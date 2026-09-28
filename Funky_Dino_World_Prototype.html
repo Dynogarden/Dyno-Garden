@@ -1,0 +1,3777 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funky Dino World</title>
+<style>
+  :root {
+    --ink: #182321;
+    --paper: #fffdf8;
+    --teal: #79a9a3;
+    --teal-dark: #5f8f89;
+    --cream: #f5edd8;
+    --pink: #e8a4a8;
+    --track: #e9e4d8;
+    --dirt: #efe2c4;
+    --racer-size: 136px;
+    --pet-w: 262px;          /* size of each dino on the home stage */
+    --pet-h: 258px;
+    /* Your sprites face left, so racers are mirrored (-1) to face the finish line.
+       Set back to 1 if you ever switch to right-facing sprites. */
+    --facing: -1;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(circle at 20% 15%, #ffffff 0 18%, transparent 19%),
+      var(--paper);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  [hidden] { display: none !important; }
+
+  /* Title stays in the page for screen readers, but takes no space on screen. */
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .game {
+    width: min(94vw, 880px);
+    padding: 20px;
+  }
+
+  /* ---------- Home: the dinos' play area ---------- */
+
+  .dino-stage {
+    position: relative;
+    height: 340px;
+    overflow: hidden;
+    border: 3px solid var(--ink);
+    border-radius: 28px;
+    background: #edf5f0;
+    box-shadow: 0 8px 0 rgba(24,35,33,.12);
+  }
+
+  /* One per dino. Carries it left and right (translateX) when it wanders.
+     Kept separate from .dino so moving doesn't fight the bob / mood animations. */
+  /* ---------- The dino garden (scenery behind the dinos) ---------- */
+  .garden {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;   /* only trees and bushes can be tapped */
+    --g: 1;                 /* scenery size; smaller on phones */
+  }
+
+  /* A soft patch of grass the dinos walk on */
+  .garden-ground {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 72px;
+    background: #e1eee4;
+    border-top: 3px solid rgba(24,35,33,.08);
+  }
+
+  .garden-item {
+    position: absolute;
+    transform: translateX(-50%);   /* "left" is the item's center */
+    line-height: 0;
+  }
+  .garden-item svg { width: 100%; height: auto; overflow: visible; }
+
+  /* Trees and bushes can be tapped */
+  .garden-tree, .garden-bush {
+    pointer-events: auto;
+    cursor: pointer;
+    transform-origin: 50% 100%;
+    border-radius: 12px;
+  }
+  .garden-tree:focus-visible, .garden-bush:focus-visible {
+    outline: 3px solid var(--teal-dark);
+    outline-offset: 4px;
+  }
+  .garden-item.shaking { animation: shake-tree .5s ease-in-out; }
+  .garden-item.rustling { animation: rustle .4s ease-in-out; }
+
+  @keyframes shake-tree {
+    0%,100% { transform: translateX(-50%) rotate(0); }
+    20% { transform: translateX(-50%) rotate(-3.5deg); }
+    45% { transform: translateX(-50%) rotate(3deg); }
+    70% { transform: translateX(-50%) rotate(-1.5deg); }
+  }
+  @keyframes rustle {
+    0%,100% { transform: translateX(-50%) scale(1, 1); }
+    30% { transform: translateX(calc(-50% - 4px)) scale(1.04, .96); }
+    65% { transform: translateX(calc(-50% + 4px)) scale(.98, 1.02); }
+  }
+
+  /* Fruit falling out of a tree or popping out of a bush */
+  .falling-fruit {
+    position: absolute;
+    z-index: 4;
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border: 2.5px solid var(--ink);
+    border-radius: 50%;
+    pointer-events: none;
+    transition: top .55s cubic-bezier(.55, 0, .8, 1.35), left .55s linear,
+                transform .35s ease, opacity .35s ease;
+  }
+  .falling-fruit.collected { transform: translateY(-34px) scale(.4); opacity: 0; }
+
+  /* ---------- Fruit basket ---------- */
+  .basket {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 0 auto 14px;
+    font-weight: 800;
+  }
+  .basket-label { font-size: 14px; opacity: .7; margin-right: 4px; }
+
+  .fruit-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    box-shadow: 0 3px 0 rgba(24,35,33,.14);
+    font-variant-numeric: tabular-nums;
+  }
+  .fruit-chip.pulse { animation: chip-pulse .4s ease; }
+  @keyframes chip-pulse { 50% { transform: scale(1.15); } }
+
+  .fruit-dot {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+  }
+
+  .dino-walker {
+    position: absolute;
+    left: 50%;
+    bottom: 20px;
+    width: var(--pet-w);
+    height: var(--pet-h);
+    margin-left: calc(var(--pet-w) / -2);
+    z-index: 1;
+    pointer-events: none;      /* the dino's big box doesn't block taps… */
+    will-change: transform;
+    transition-property: transform;
+  }
+
+  /* …only this smaller area around its body and head selects it, so trees
+     and bushes behind a dino are still easy to tap. */
+  .dino-hitbox {
+    position: absolute;
+    left: 24%;
+    right: 24%;
+    top: 24%;
+    bottom: 4%;
+    z-index: 2;
+    border-radius: 40%;
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .dino-walker.selected { z-index: 2; }
+  /* During a backyard race, one dino stands a little further back so they don't overlap. */
+  .dino-walker.back-lane { z-index: 0 !important; bottom: 58px; }
+  .dino-walker { transition: bottom .4s ease; }
+
+  .dino-shadow {
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    bottom: -6px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(24,35,33,.12);
+    transition: background .2s ease, box-shadow .2s ease;
+  }
+  /* The selected dino gets a soft teal ring on the ground. */
+  .dino-walker.selected .dino-shadow {
+    background: rgba(95,143,137,.35);
+    box-shadow: 0 0 0 3px rgba(95,143,137,.35);
+  }
+
+  .dino {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    animation: bob 2.2s ease-in-out infinite;
+    transform-origin: 50% 85%;
+  }
+
+  .dino img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center bottom;
+    transition: transform .15s ease;   /* quick turn when a dino changes direction */
+  }
+
+  .dino.happy { animation: happy .55s ease-in-out 2; }
+  .dino.sleepy { animation: sleepy 2.8s ease-in-out infinite; }
+  .dino.playing { animation: playing .45s ease-in-out infinite; }
+  .dino.walking { animation: waddle .32s ease-in-out infinite; }
+  .dino.running { animation: gallop .24s ease-in-out infinite; }
+  .dino.hop { animation: hop .7s ease-out 1; }
+  .dino.flutter { animation: flutter 1.6s ease-in-out 1; }
+  .dino.bonk { animation: bonk .5s ease-out 1; }
+
+  @keyframes bob {
+    0%,100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-5px) rotate(-1deg); }
+  }
+
+  @keyframes happy {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.04) rotate(-2deg); }
+    100% { transform: scale(1) rotate(0); }
+  }
+
+  @keyframes sleepy {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(7px); }
+  }
+
+  @keyframes waddle {
+    0%,100% { transform: translateY(0) rotate(0deg); }
+    25% { transform: translateY(-4px) rotate(-1.5deg); }
+    50% { transform: translateY(0) rotate(0deg); }
+    75% { transform: translateY(-4px) rotate(1.5deg); }
+  }
+
+  @keyframes gallop {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  /* Flying practice: lifts off, hovers with little bobs, and lands */
+  @keyframes flutter {
+    0%   { transform: translateY(0) scale(1, 1); }
+    10%  { transform: translateY(0) scale(1.04, .94); }
+    30%  { transform: translateY(-46px); }
+    45%  { transform: translateY(-38px); }
+    60%  { transform: translateY(-48px); }
+    75%  { transform: translateY(-40px); }
+    92%  { transform: translateY(0) scale(1.03, .96); }
+    100% { transform: translateY(0) scale(1, 1); }
+  }
+
+  @keyframes hop {
+    0%   { transform: translateY(0) scale(1, 1); }
+    15%  { transform: translateY(0) scale(1.04, .94); }   /* crouch */
+    45%  { transform: translateY(-26px) scale(.97, 1.04); }
+    75%  { transform: translateY(0) scale(1.03, .96); }   /* land */
+    100% { transform: translateY(0) scale(1, 1); }
+  }
+
+  @keyframes bonk {
+    0%   { transform: scale(1, 1); }
+    20%  { transform: scale(.92, 1.06) rotate(-3deg); }  /* squish on impact */
+    45%  { transform: scale(1.04, .96) rotate(2deg); }
+    70%  { transform: scale(.98, 1.02) rotate(-1deg); }
+    100% { transform: scale(1, 1); }
+  }
+
+  /* Tripping: tips forward onto its face, then pops back up.
+     --dir is 1 when facing right, -1 when facing left (set by the script). */
+  .dino.fallen {
+    animation: none;
+    transform-origin: 50% 95%;
+    transform: rotate(calc(var(--dir, -1) * 30deg)) translateY(8px) scale(1.02, .94);
+    transition: transform .28s cubic-bezier(.5, 1.5, .6, 1);
+  }
+  .dino.getup { animation: getup .6s ease-out 1; transform-origin: 50% 95%; }
+  .dino.nudge { animation: nudge .45s ease-in-out 2; }
+
+  @keyframes getup {
+    0%   { transform: rotate(calc(var(--dir, -1) * 30deg)) translateY(8px) scale(1.02, .94); }
+    60%  { transform: rotate(calc(var(--dir, -1) * -6deg)); }
+    100% { transform: rotate(0); }
+  }
+
+  @keyframes nudge {
+    0%,100% { transform: translateX(0) rotate(0); }
+    50% { transform: translateX(calc(var(--dir, -1) * 10px)) rotate(calc(var(--dir, -1) * 5deg)); }
+  }
+
+  /* Little heart that floats up when two dinos bond */
+  .heart-pop {
+    position: absolute;
+    left: 50%;
+    top: 4%;
+    z-index: 3;
+    font-size: 26px;
+    pointer-events: none;
+    animation: heart-float 1.3s ease-out forwards;
+  }
+  @keyframes heart-float {
+    0%   { transform: translate(-50%, 10px) scale(.6); opacity: 0; }
+    20%  { transform: translate(-50%, 0) scale(1.1); opacity: 1; }
+    100% { transform: translate(-50%, -54px) scale(1); opacity: 0; }
+  }
+
+  @keyframes playing {
+    0%,100% { transform: translateX(0) rotate(0); }
+    50% { transform: translateX(7px) rotate(1deg); }
+  }
+
+  .status {
+    min-height: 26px;
+    margin: 14px auto 10px;
+    text-align: center;
+    font-weight: 700;
+  }
+
+  /* Which dino the care buttons act on */
+  .pet-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 0 0 14px;
+  }
+
+  .pet-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 16px;
+    border-radius: 999px;
+    box-shadow: 0 3px 0 rgba(24,35,33,.14);
+  }
+  .pet-tab[aria-pressed="true"] { background: var(--cream); }
+  .tab-zz { font-size: 13px; }
+
+  /* Affinity between the two dinos, shown between their name buttons */
+  .bond {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px;
+    font-size: 13px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .bond-bar {
+    width: 70px;
+    height: 10px;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--track);
+  }
+  .bond-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--pink);
+    transition: width .4s ease;
+  }
+  .bond-label { opacity: .7; }
+
+  .pet-dot {
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+  }
+
+  /* Needs and Stats sit side by side under the dinos. */
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    margin: 0 0 16px;
+  }
+
+  .stats {
+    display: grid;
+    gap: 10px;
+    align-content: start;
+  }
+
+  .group-title {
+    margin: 0 0 -2px;
+    font-size: 14px;
+    font-weight: 800;
+    opacity: .6;
+  }
+
+  .stat {
+    display: grid;
+    white-space: nowrap;
+    grid-template-columns: 116px 1fr 48px;
+    gap: 10px;
+    align-items: center;
+    font-weight: 700;
+  }
+
+  .stat > span:last-child {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bar {
+    height: 16px;
+    border: 3px solid var(--ink);
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--track);
+  }
+
+  .fill {
+    height: 100%;
+    width: 0%;
+    border-radius: inherit;
+    transition: width .3s ease;
+    background: var(--teal);
+  }
+
+  /* Personality: five traits that grow with experience */
+  .personality { display: grid; gap: 8px; margin: 0 0 16px; }
+  .traits-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 14px;
+  }
+  .trait { display: grid; gap: 5px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .trait .bar { height: 10px; }
+  .trait .fill { background: #b7a3d9; }
+  .trait.top { color: var(--ink); }
+  .trait.top .fill { background: #8f74c4; }
+  .personality-note { margin: 0; font-size: 13px; opacity: .62; }
+
+  /* Stats grow slowly over a dino's life, so they get a quieter, thinner bar in pink. */
+  .traits .bar { height: 12px; }
+  .traits .fill { background: var(--pink); }
+
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    max-width: 680px;
+    margin: 0 auto;
+  }
+
+  button {
+    appearance: none;
+    border: 3px solid var(--ink);
+    border-radius: 16px;
+    padding: 12px 10px;
+    background: white;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 5px 0 rgba(24,35,33,.14);
+    transition: transform .08s ease, box-shadow .08s ease, background .15s ease;
+  }
+
+  button:hover { background: #f3faf7; }
+  button:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 rgba(24,35,33,.14);
+  }
+  button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+    transform: none;
+  }
+  button:focus-visible {
+    outline: 3px solid var(--teal-dark);
+    outline-offset: 3px;
+  }
+
+  .hint {
+    margin: 14px auto 0;
+    max-width: 540px;
+    text-align: center;
+    font-size: 13px;
+    opacity: .62;
+  }
+
+  /* A quiet link-style button for rarely used actions */
+  .text-btn {
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: underline;
+  }
+  .text-btn:hover { background: none; }
+  .text-btn:active { transform: none; box-shadow: none; }
+  .text-btn.confirming { color: #b0545a; }
+
+  /* ---------- Race ---------- */
+
+  .race-title {
+    margin: 0 0 8px;
+    text-align: center;
+    font-size: 18px;
+  }
+
+  /* Sprint / Sky race switch */
+  .race-events { display: flex; justify-content: center; gap: 10px; margin: 0 0 10px; }
+  .race-events button { padding: 8px 16px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  .race-events button[aria-pressed="true"] { background: var(--cream); }
+
+  /* Sky race: a blue sky with clouds, and taller lanes so fliers can bob */
+  .track.sky {
+    background: linear-gradient(#bfdcee, #e6f2f6 70%, #f1f7f2);
+  }
+  .track.sky .lane {
+    height: calc(var(--racer-size) + 44px);
+    border-bottom-color: rgba(255,255,255,.75);
+  }
+  .track.sky.crowded { --racer-size: 86px; }
+  .track.sky .lane-name { opacity: .7; }
+  .cloud {
+    position: absolute;
+    z-index: 0;
+    font-size: 44px;
+    opacity: .75;
+    pointer-events: none;
+    filter: saturate(0) brightness(1.25);
+  }
+  .track.sky .racer { transition: bottom .08s linear; }
+
+  /* With more than two racers, everyone shrinks a little to fit. */
+  .track.crowded { --racer-size: 100px; }
+
+  .track {
+    position: relative;
+    overflow: hidden;
+    border: 3px solid var(--ink);
+    border-radius: 24px;
+    background: var(--dirt);
+    box-shadow: 0 8px 0 rgba(24,35,33,.12);
+  }
+
+  .lane {
+    position: relative;
+    height: calc(var(--racer-size) + 20px);
+    border-bottom: 3px dashed rgba(24,35,33,.18);
+  }
+  .lane:nth-last-child(2) { border-bottom: 0; }  /* last lane (the finish line comes after it) */
+
+  .lane-name {
+    position: absolute;
+    top: 6px;
+    left: 12px;
+    font-size: 12px;
+    font-weight: 800;
+    opacity: .55;
+  }
+
+  .racer {
+    position: absolute;
+    bottom: 6px;
+    left: 0;
+    width: var(--racer-size);
+    height: var(--racer-size);
+  }
+
+  .racer img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform: scaleX(var(--facing));
+  }
+
+  .finish-line {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 12px;
+    background: repeating-conic-gradient(var(--ink) 0 25%, white 0 50%) 0 0 / 12px 12px;
+    opacity: .75;
+  }
+
+  .race-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+    margin-top: 16px;
+  }
+
+  .race-card-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .race-card-stats {
+    font-size: 13px;
+    opacity: .7;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* The stamina bar's LENGTH shows the Stamina stat (relative to the other racer),
+     and the fill inside drains as the race goes on. */
+  .stamina-track {
+    height: 14px;
+    min-width: 0;
+    border: 3px solid var(--ink);
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--track);
+  }
+  .stamina-track.empty { border-style: dashed; min-width: 20px; }
+
+  .stamina-fill {
+    height: 100%;
+    width: 100%;
+    background: var(--teal);
+  }
+
+  /* Speed boost: a puff of dust behind the racer and a warm glow */
+  .racer.boosting { filter: drop-shadow(0 0 8px rgba(255, 214, 120, .95)); }
+  .racer.boosting::after {
+    content: "💨";
+    position: absolute;
+    left: -30px;
+    bottom: 10px;
+    font-size: 30px;
+    animation: puff .3s ease-in-out infinite alternate;
+  }
+  @keyframes puff { from { transform: translateX(0) scale(1); } to { transform: translateX(-6px) scale(1.15); } }
+
+  .race-card-form {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 800;
+    opacity: .75;
+  }
+
+  .exhausted-tag {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 800;
+    color: #b0545a;
+  }
+
+  .race-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  @media (max-width: 640px) {
+    :root { --racer-size: 88px; --pet-w: 172px; --pet-h: 170px; }
+    .track.crowded { --racer-size: 64px; }
+    .track.sky.crowded { --racer-size: 58px; }
+    .track.sky .lane { height: calc(var(--racer-size) + 30px); }
+    .game { padding: 14px; }
+    .dino-stage { height: 250px; }
+    .dino-walker.back-lane { bottom: 44px; }
+    .garden { --g: .62; }
+    .traits-row { grid-template-columns: repeat(3, 1fr); gap: 10px 14px; }
+    /* Names side by side, with the friendship meter on its own line below */
+    .bond { order: 3; flex-basis: 100%; justify-content: center; }
+    .panels, .race-cards { grid-template-columns: 1fr; gap: 16px; }
+    .stat { grid-template-columns: 110px 1fr 46px; }
+    .actions { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+
+<body>
+<main class="game">
+  <h1 class="visually-hidden">Funky Dino World</h1>
+
+  <!-- ===== Home ===== -->
+  <div id="homeView">
+    <!-- Dinos are added here by the script -->
+    <section class="dino-stage" id="stage" aria-label="Play area"></section>
+
+    <div class="status" id="status" aria-live="polite">Your dinos are waking up… 🥚</div>
+
+    <div class="pet-tabs" id="petTabs" role="group" aria-label="Choose which dino to care for"></div>
+
+    <div class="panels">
+      <section class="stats" id="needsPanel" aria-label="Dino needs">
+        <h2 class="group-title" id="needsTitle">Needs</h2>
+
+        <div class="stat">
+          <span>💕 Affection</span>
+          <div class="bar"><div class="fill" id="affectionFill"></div></div>
+          <span id="affectionValue">0</span>
+        </div>
+
+        <div class="stat">
+          <span>💤 Rest</span>
+          <div class="bar"><div class="fill" id="restFill"></div></div>
+          <span id="restValue">0</span>
+        </div>
+
+        <div class="stat">
+          <span>🍎 Fullness</span>
+          <div class="bar"><div class="fill" id="fullnessFill"></div></div>
+          <span id="fullnessValue">0</span>
+        </div>
+      </section>
+
+      <section class="stats traits" id="statsPanel" aria-label="Dino stats">
+        <h2 class="group-title" id="statsTitle">Stats</h2>
+
+        <div class="stat">
+          <span>🌊 Swim</span>
+          <div class="bar"><div class="fill" id="swimFill"></div></div>
+          <span id="swimValue">0</span>
+        </div>
+
+        <div class="stat">
+          <span>🦅 Fly</span>
+          <div class="bar"><div class="fill" id="flyFill"></div></div>
+          <span id="flyValue">0</span>
+        </div>
+
+        <div class="stat">
+          <span>🏃 Run</span>
+          <div class="bar"><div class="fill" id="runFill"></div></div>
+          <span id="runValue">0</span>
+        </div>
+
+        <div class="stat">
+          <span>💪 Power</span>
+          <div class="bar"><div class="fill" id="powerFill"></div></div>
+          <span id="powerValue">0</span>
+        </div>
+
+        <div class="stat">
+          <span>⏳ Stamina</span>
+          <div class="bar"><div class="fill" id="staminaFill"></div></div>
+          <span id="staminaValue">0</span>
+        </div>
+      </section>
+    </div>
+
+    <section class="personality" aria-labelledby="personalityTitle">
+      <h2 class="group-title" id="personalityTitle">Personality</h2>
+      <div class="traits-row" id="traitsRow"></div>
+      <p class="personality-note" id="personalityNote"></p>
+    </section>
+
+    <section class="basket" id="basket" aria-label="Fruit basket"></section>
+
+    <section class="actions" aria-label="Dino interactions">
+      <button id="feedBtn">🍎 Feed</button>
+      <button id="playBtn">🎾 Play</button>
+      <button id="petBtn">💕 Pet</button>
+      <button id="flyBtn">🪽 Fly</button>
+      <button id="raceBtn">🏁 Race</button>
+    </section>
+
+    <p class="hint">
+      Tap a dino (or its name) to choose who you're caring for. Tap a tree to send them
+      to bash it for fruit, or a bush to forage berries. Your dinos are saved in this
+      browser as you play.
+    </p>
+    <p class="hint"><button class="text-btn" id="startOverBtn">Start over with new dinos</button></p>
+  </div>
+
+  <!-- ===== Race ===== -->
+  <section id="raceView" aria-label="Race" hidden>
+    <div class="race-events" id="raceEvents" role="group" aria-label="Choose a race"></div>
+    <h2 class="race-title" id="raceTitle">🏁 1,000 m sprint</h2>
+    <div class="track" id="track"></div>
+    <div class="race-cards" id="raceCards"></div>
+    <div class="status" id="raceStatus" aria-live="polite"></div>
+    <div class="race-actions">
+      <button id="startRaceBtn">🏁 Start race</button>
+      <button id="backBtn">🏠 Back home</button>
+    </div>
+  </section>
+</main>
+
+<!-- Optional: a copy of the assets folder packed into one file, used only when
+     the game is opened straight from disk (browsers won't let a page recolor
+     images loaded from disk). Online or through a local server, the game reads
+     the PNGs in the assets folder directly. -->
+<!-- Every pose and wing size in the assets folder (made by import_art.py). -->
+<script src="assets/manifest.js"></script>
+<script>
+  if (location.protocol === "file:") document.write('<script src="assets/offline_art.js"><\/script>');
+</script>
+<script>
+  const NEEDS = ["affection", "rest", "fullness"];
+  const STATS = ["swim", "fly", "run", "power", "stamina"];
+  const NEED_MAX = 100;
+  const STAT_MAX = 4000;
+
+  // ===================================================================
+  // ---- Species & colors ----
+  // Each species has one set of sprites drawn in its base color. Every
+  // other color is made by recoloring those sprites when the game loads,
+  // so every pose and animation gets the new color automatically.
+  // To add a species later: add an entry here with the same pose names.
+  // ===================================================================
+  const SPECIES = {
+    // Layered species: every pose is put together from the PNGs in
+    //   assets/<species>/<pose>/<wing stage>/back_wing.png, body.png, front_wing.png
+    // and recolored for each dino. Which poses exist comes from
+    // assets/manifest.js (import_art.py keeps it up to date), so new art shows up
+    // on its own; `poses` below is only a backup if that file is missing.
+    // Poses that aren't drawn yet borrow another (see spritesFromPoses below).
+    blob: {
+      label: "blob",
+      baseColor: "teal",
+      layered: true,
+      wings: true,
+      poses: ["normal", "run", "sleep", "wag", "happy", "bonk"],
+      sprites: {}
+    },
+    triceratops: {
+      label: "triceratops",
+      baseColor: "teal",
+      layered: true,
+      wings: true,
+      poses: ["normal", "walk", "run", "wag", "sleep"],
+      sprites: {}
+    },
+    // Bramble: the rival triceratops, drawn in brown with a bandana. Recolored
+    // to make the other sprint rivals. Rivals have one wing size (nub).
+    bramble: {
+      label: "triceratops",
+      baseColor: "brown",
+      layered: true,
+      wings: false,
+      poses: ["happy", "wag", "run"],
+      // Bramble's body is a soft, greyish brown; his bandana is a stronger gold.
+      // Recolor only pixels close to the body's hue and not too colorful, so the
+      // bandana stays gold on every rival.
+      tint: { HUE_WINDOW: 12, HUE_FADE: 8, MAX_SAT: 0.3, MAX_SAT_FADE: 0.06, FIND_MIN_SAT: 0.04 },
+      sprites: {}
+    }
+  };
+
+  // Main body color for each dino color. Shading is kept from the original
+  // sprite, so shadows and highlights land in the same places.
+  //   shade: how strongly the original shading carries over (1 = fully)
+  //   neutral: black / white, which have almost no hue
+  const COLORS = {
+    teal:        { label: "teal",         hex: "#80a8a0", nickname: "Teal" },
+    red:         { label: "red",          hex: "#c9716b", nickname: "Ember" },
+    orange:      { label: "orange",       hex: "#d69a66", nickname: "Clementine" },
+    yellow:      { label: "yellow",       hex: "#d9c070", nickname: "Sunny" },
+    lightGreen:  { label: "light green",  hex: "#a7c98a", nickname: "Sprout" },
+    forestGreen: { label: "forest green", hex: "#5b8763", nickname: "Moss" },
+    blue:        { label: "blue",         hex: "#7797c9", nickname: "Bluebell" },
+    purple:      { label: "purple",       hex: "#9a86c2", nickname: "Plum" },
+    pink:        { label: "pink",         hex: "#dea3b9", nickname: "Peony" },
+    black:       { label: "black",        hex: "#4a4c52", nickname: "Onyx", shade: .9, neutral: true },
+    white:       { label: "white",        hex: "#eeebe4", nickname: "Pearl", shade: 1, neutral: true },
+    brown:       { label: "brown",        hex: "#9c7458", nickname: "Hazel" }
+  };
+
+  // A new player's first dino gets one of these at random.
+  const STARTER_COLORS = [
+    "red", "orange", "yellow", "lightGreen", "forestGreen",
+    "blue", "purple", "pink", "black", "white", "brown"
+  ];
+
+  // Which pixels count as "body" when recoloring. Outlines, eyes, and
+  // anything not close to the base color are left alone.
+  const TINT = {
+    HUE_WINDOW: 28,      // degrees either side of the body hue that get recolored
+    HUE_FADE: 14,        // extra degrees over which the recolor fades out (soft edges)
+    MIN_SAT: .06,        // grays below this saturation are left alone
+    SAT_FADE: .08,
+    MIN_LIGHT: .10,      // very dark pixels (outlines) are left alone
+    LIGHT_FADE: .10,
+    // Pale areas (belly, horns, tail tip) keep their lightness and only pick
+    // up a soft wash of the new color, so they stay pale on every dino.
+    PALE_START: .72,     // lightness where a pixel starts counting as "pale"
+    PALE_FADE: .10,
+    PALE_MAX_SAT: .45,   // how colorful pale areas can get
+    SHADOW_DESAT: .4,    // how much shadows and spots are desaturated (0 = not at all)
+    MAX_SIZE: 720        // sprites are shrunk to this many px (tall/wide) before recoloring, for speed
+  };
+
+  // ---- color math ----
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    if (max === min) return [0, 0, l];
+    const d = max - min;
+    const s = l > .5 ? d / (2 - max - min) : d / (max + min);
+    let h;
+    if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    return [h * 60, s, l];
+  }
+
+  function hslToRgb(h, s, l) {
+    h = ((h % 360) + 360) % 360 / 360;
+    if (s === 0) return [l * 255, l * 255, l * 255];
+    const q = l < .5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const f = t => {
+      t = (t + 1) % 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    };
+    return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255];
+  }
+
+  function hexToHsl(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return rgbToHsl(n >> 16, (n >> 8) & 255, n & 255);
+  }
+
+  const clamp01 = x => Math.max(0, Math.min(1, x));
+  const hueDiff = (a, b) => ((a - b + 540) % 360) - 180; // signed, -180..180
+
+  // ---- recoloring ----
+  const imageCache = new Map();
+
+  function loadImage(src) {
+    if (!imageCache.has(src)) {
+      const img = new Image();
+      img.src = src;
+      imageCache.set(src, img.decode().then(() => img));
+    }
+    return imageCache.get(src);
+  }
+
+  function readPixels(img) {
+    // Shrink big sprites first: they're never shown larger than ~300px,
+    // and recoloring fewer pixels makes loading much faster.
+    const scale = Math.min(1, TINT.MAX_SIZE / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    // Throws a SecurityError when the page is opened straight from disk (file://).
+    return { canvas, ctx, pixels: ctx.getImageData(0, 0, canvas.width, canvas.height) };
+  }
+
+  // Finds the main body color of a sprite: the most common colorful hue.
+  function findBodyColor(pixels, overrides) {
+    const T = overrides ? { ...TINT, ...overrides } : TINT;
+    const minSat = T.FIND_MIN_SAT ?? .12, maxSat = T.MAX_SAT ?? 1;
+    const d = pixels.data;
+    const buckets = new Array(36).fill(0);
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      const [h, sat, l] = rgbToHsl(d[i], d[i + 1], d[i + 2]);
+      if (sat < minSat || sat > maxSat || l < .15 || l > .93) continue;
+      buckets[Math.floor(h / 10) % 36]++;
+    }
+    const center = buckets.indexOf(Math.max(...buckets)) * 10 + 5;
+
+    let x = 0, y = 0, sSum = 0, lSum = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      const [h, sat, l] = rgbToHsl(d[i], d[i + 1], d[i + 2]);
+      if (sat < minSat || sat > maxSat || l < .15 || l > .93) continue;
+      if (Math.abs(hueDiff(h, center)) > T.HUE_WINDOW) continue;
+      x += Math.cos(h * Math.PI / 180);
+      y += Math.sin(h * Math.PI / 180);
+      sSum += sat; lSum += l; n++;
+    }
+    if (!n) throw new Error("No body color found");
+    const h = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    return { h, s: sSum / n, l: lSum / n };
+  }
+
+  // `overrides` lets a species adjust which pixels count as body (see SPECIES.bramble.tint).
+  function recolorPixels(pixels, base, color, overrides) {
+    const TINT_ = overrides ? { ...TINT, ...overrides } : TINT;
+    const [th, ts, tl] = hexToHsl(color.hex);
+    const shade = color.shade ?? 1;
+    const d = pixels.data;
+
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      const [h, sat, l] = rgbToHsl(d[i], d[i + 1], d[i + 2]);
+
+      // How much this pixel belongs to the body (0–1), with soft edges.
+      const hueDist = Math.abs(hueDiff(h, base.h));
+      const w =
+        clamp01(1 - (hueDist - TINT_.HUE_WINDOW) / TINT_.HUE_FADE) *
+        clamp01((sat - TINT_.MIN_SAT) / TINT_.SAT_FADE) *
+        clamp01((l - TINT_.MIN_LIGHT) / TINT_.LIGHT_FADE) *
+        (TINT_.MAX_SAT ? clamp01((TINT_.MAX_SAT - sat) / TINT_.MAX_SAT_FADE) : 1);
+      if (w <= 0) continue;
+
+      // Body tones: new color, original shading.
+      const nh = color.neutral ? th : th + hueDiff(h, base.h) * .25; // keep a little hue variety
+      // Shadows are softened a little so they don't turn neon on bright colors.
+      const shadowSoften = 1 - TINT.SHADOW_DESAT * clamp01((base.l - l) / .15);
+      const ns = color.neutral ? ts : clamp01(ts * Math.min(1, sat / base.s) * shadowSoften);
+      const nl = Math.max(.04, Math.min(.97, tl + (l - base.l) * shade));
+
+      // Pale tones: same lightness, gentle wash of the new color.
+      const paleS = Math.min(sat, TINT.PALE_MAX_SAT) * (color.neutral ? .25 : 1);
+      const pale = clamp01((l - TINT.PALE_START) / TINT.PALE_FADE);
+
+      const [r, g, b] = hslToRgb(
+        th + (nh - th) * (1 - pale),
+        ns + (paleS - ns) * pale,
+        nl + (l - nl) * pale
+      );
+
+      d[i]     += (r - d[i]) * w;
+      d[i + 1] += (g - d[i + 1]) * w;
+      d[i + 2] += (b - d[i + 2]) * w;
+    }
+    return pixels;
+  }
+
+  const bodyColorCache = new Map();
+
+  async function getBodyColor(speciesId) {
+    if (!bodyColorCache.has(speciesId)) {
+      const img = await loadImage(SPECIES[speciesId].sprites.normal);
+      bodyColorCache.set(speciesId, findBodyColor(readPixels(img).pixels));
+    }
+    return bodyColorCache.get(speciesId);
+  }
+
+  async function tintImage(src, base, color) {
+    const img = await loadImage(src);
+    const { canvas, ctx, pixels } = readPixels(img);
+    ctx.putImageData(recolorPixels(pixels, base, color), 0, 0);
+    return canvas.toDataURL("image/png");
+  }
+
+  // Fallback when pixels can't be read: an approximate CSS filter. This tints
+  // the whole image (eyes and outlines shift a little too), but still works.
+  function cssFilterFor(speciesId, colorId) {
+    const [bh, bs, bl] = hexToHsl(COLORS[SPECIES[speciesId].baseColor].hex);
+    const [th, ts, tl] = hexToHsl(COLORS[colorId].hex);
+    if (COLORS[colorId].neutral) {
+      return `grayscale(1) brightness(${(tl / bl).toFixed(2)}) contrast(1.1)`;
+    }
+    return `hue-rotate(${Math.round(hueDiff(th, bh))}deg) ` +
+           `saturate(${(ts / bs).toFixed(2)}) brightness(${(tl / bl).toFixed(2)})`;
+  }
+
+  // Builds every pose of a species in a given color.
+  async function makeSpriteSet(speciesId, colorId) {
+    const species = SPECIES[speciesId];
+    if (colorId === species.baseColor) return { sprites: { ...species.sprites }, filter: "" };
+
+    try {
+      const base = await getBodyColor(speciesId);
+      const entries = await Promise.all(
+        Object.entries(species.sprites).map(async ([pose, src]) => {
+          try { return [pose, await tintImage(src, base, COLORS[colorId])]; }
+          catch { return [pose, null]; } // missing file: that pose falls back to standing
+        })
+      );
+      return { sprites: Object.fromEntries(entries.filter(([, src]) => src)), filter: "" };
+    } catch (err) {
+      console.info("Using CSS filter tint (pixel recolor unavailable):", err.message);
+      return { sprites: { ...species.sprites }, filter: cssFilterFor(speciesId, colorId) };
+    }
+  }
+
+  // Sprite sets are shared: two dinos of the same species and color reuse one set.
+  const spriteSetCache = new Map();
+  function getSpriteSet(speciesId, colorId) {
+    const key = speciesId + "|" + colorId;
+    if (!spriteSetCache.has(key)) spriteSetCache.set(key, makeSpriteSet(speciesId, colorId));
+    return spriteSetCache.get(key);
+  }
+
+  // ===================================================================
+  // ---- Layered art from the assets folder, with wings that grow with Fly ----
+  // Each wing stage is its own drawing and takes over at a Fly value. Within a
+  // stage, every point of Fly grows the wings a little, from 80% to 100% of the
+  // drawing (a small range keeps outlines close to the body's line weight).
+  // Wings grow and flap around the spot where they meet the body, which the
+  // game finds by itself from the art, so redrawn wings need no extra setup.
+  // ===================================================================
+  const ART = {
+    FOLDER: "assets",
+    LAYERS: ["back_wing", "body", "front_wing"],   // bottom → top
+    WING_LAYERS: ["back_wing", "front_wing"]
+  };
+  const WING_STAGES = [
+    { name: "nub",    from: 0 },
+    { name: "small",  from: 25 },
+    { name: "medium", from: 45 },
+    { name: "big",    from: 70 }
+  ];
+  const WINGS = {
+    FULL_AT: 150,          // Fly where big wings reach full size (they stop growing there)
+    GROW_FROM: 0.8,        // each stage starts at 80% of its drawing
+    FLAP_UP: 8,            // degrees the wings tilt for the two flap frames
+    FLAP_DOWN: -11
+  };
+
+  // The poses a species has art for (from the manifest when there is one).
+  function speciesPoses(speciesId) {
+    const listed = window.ART_MANIFEST?.[speciesId];
+    return listed ? Object.keys(listed) : SPECIES[speciesId].poses;
+  }
+  // The pose a species stands in: "normal", or its first pose if it has no standing art yet.
+  const basePose = speciesId => speciesPoses(speciesId).includes("normal") ? "normal" : speciesPoses(speciesId)[0];
+
+  // If a pose isn't drawn at this wing size, use the closest smaller size that is.
+  function stageName(species, pose, stage) {
+    const drawn = window.ART_MANIFEST?.[species]?.[pose];
+    if (!drawn) return WING_STAGES[stage].name;
+    for (let i = stage; i >= 0; i--) if (drawn.includes(WING_STAGES[i].name)) return WING_STAGES[i].name;
+    return drawn[0];
+  }
+
+  const artPath = (species, pose, stage, layer) =>
+    `${ART.FOLDER}/${species}/${pose}/${stageName(species, pose, stage)}/${layer}.png`;
+
+  // Opened from disk, use the packed copy if it's there; otherwise the PNG itself.
+  function artURL(path) {
+    return (location.protocol === "file:" && window.OFFLINE_ART?.[path]) || path;
+  }
+
+  // Which drawing to use and how big, for a Fly value.
+  function wingLook(fly) {
+    let i = 0;
+    WING_STAGES.forEach((st, j) => { if (fly >= st.from) i = j; });
+    const start = WING_STAGES[i].from;
+    const end = WING_STAGES[i + 1]?.from ?? WINGS.FULL_AT;
+    const t = Math.max(0, Math.min(1, (fly - start) / (end - start)));
+    return { stage: i, scale: WINGS.GROW_FROM + (1 - WINGS.GROW_FROM) * t };
+  }
+
+  // The species' main body color, found once from its standing body.
+  const speciesBaseCache = new Map();
+  function speciesBase(speciesId) {
+    if (!speciesBaseCache.has(speciesId)) {
+      speciesBaseCache.set(speciesId, loadImage(artURL(artPath(speciesId, basePose(speciesId), 0, "body")))
+        .then(img => findBodyColor(readPixels(img).pixels, SPECIES[speciesId].tint)));
+    }
+    return speciesBaseCache.get(speciesId);
+  }
+
+  // One layer, recolored once per color and reused.
+  const artLayerCache = new Map();
+  function artLayer(speciesId, path, colorId) {
+    const key = path + "|" + colorId;
+    if (!artLayerCache.has(key)) {
+      artLayerCache.set(key, (async () => {
+        const img = await loadImage(artURL(path));
+        if (colorId === SPECIES[speciesId].baseColor) return img;
+        const base = await speciesBase(speciesId);
+        const { canvas, ctx, pixels } = readPixels(img);
+        ctx.putImageData(recolorPixels(pixels, base, COLORS[colorId], SPECIES[speciesId].tint), 0, 0);
+        return canvas;
+      })());
+    }
+    return artLayerCache.get(key);
+  }
+
+  // Where a wing meets the body: the middle of the area where the two overlap
+  // (as a fraction of the image). Falls back to the bottom middle of the wing.
+  const anchorCache = new Map();
+  function wingAnchor(speciesId, pose, stage, layer) {
+    const key = [speciesId, pose, stage, layer].join("|");
+    if (!anchorCache.has(key)) {
+      anchorCache.set(key, (async () => {
+        const [wing, body] = await Promise.all([
+          loadImage(artURL(artPath(speciesId, pose, stage, layer))),
+          loadImage(artURL(artPath(speciesId, pose, stage, "body")))
+        ]);
+        const W = 160, H = Math.round(W * wing.naturalHeight / wing.naturalWidth);
+        const alpha = img => {
+          const c = document.createElement("canvas");
+          c.width = W; c.height = H;
+          const ctx = c.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, W, H);
+          return ctx.getImageData(0, 0, W, H).data;
+        };
+        try {
+          const a = alpha(wing), b = alpha(body);
+          let sx = 0, sy = 0, n = 0, minX = W, maxX = 0, maxY = 0;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const i = (y * W + x) * 4 + 3;
+            if (a[i] < 60) continue;
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+            if (b[i] >= 60) { sx += x; sy += y; n++; }
+          }
+          if (n > 3) return [sx / n / W, sy / n / H];
+          if (maxX >= minX) return [(minX + maxX) / 2 / W, maxY / H];
+        } catch { /* images from disk can't be read: use a sensible default */ }
+        return [0.55, 0.6];
+      })());
+    }
+    return anchorCache.get(key);
+  }
+
+  // Stacks one pose's layers with the wings at a given size and tilt.
+  async function drawPose(speciesId, colorId, pose, stage, scale, tilt = 0) {
+    const imgs = await Promise.all(ART.LAYERS.map(l => artLayer(speciesId, artPath(speciesId, pose, stage, l), colorId)));
+    const anchors = await Promise.all(ART.LAYERS.map(l =>
+      ART.WING_LAYERS.includes(l) ? wingAnchor(speciesId, pose, stage, l) : null));
+    const w = imgs[0].naturalWidth || imgs[0].width, h = imgs[0].naturalHeight || imgs[0].height;
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d");
+    imgs.forEach((img, i) => {
+      if (!anchors[i]) return ctx.drawImage(img, 0, 0, w, h);
+      const [ax, ay] = [anchors[i][0] * w, anchors[i][1] * h];
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(tilt * Math.PI / 180);
+      ctx.scale(scale, scale);
+      ctx.translate(-ax, -ay);
+      ctx.drawImage(img, 0, 0, w, h);
+      ctx.restore();
+    });
+    return c.toDataURL("image/png");
+  }
+
+  // Every drawn pose (plus two flap frames) for one species, color, stage and wing size.
+  const lookCache = new Map();
+  function layeredLook(speciesId, colorId, stage, scale) {
+    const key = [speciesId, colorId, stage, scale.toFixed(2)].join("|");
+    if (!lookCache.has(key)) {
+      lookCache.set(key, (async () => {
+        const frames = {};
+        const stand = basePose(speciesId);
+        for (const pose of speciesPoses(speciesId)) {
+          try { frames[pose] = await drawPose(speciesId, colorId, pose, stage, scale); }
+          catch (err) {
+            if (pose === stand) throw err;             // can't show this dino at all
+            console.info(`No ${pose} art for ${speciesId} (${WING_STAGES[stage].name} wings); using another pose.`);
+          }
+        }
+        frames.normal ??= frames[stand];
+        frames.flapUp = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_UP);
+        frames.flapDown = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_DOWN);
+        return { sprites: spritesFromPoses(frames), filter: "" };
+      })());
+    }
+    return lookCache.get(key);
+  }
+
+  // The game asks for more poses than are drawn so far. Until they are,
+  // each borrows the closest drawn one. Happy moments flutter the wings.
+  function spritesFromPoses(f) {
+    const n = f.normal;
+    return {
+      normal: n,
+      sleep: f.sleep ?? n,
+      run: f.run ?? n,
+      walk: f.walk ?? f.run ?? n,      // stepping between the run pose and standing
+      happy: f.happy ?? n,
+      bonk: f.bonk ?? n,
+      fall: f.fall ?? f.bonk ?? n,
+      wag: f.wag ?? f.flapUp,
+      happyWag: f.wag ?? f.flapUp,
+      flapUp: f.flapUp,
+      flapDown: f.flapDown
+    };
+  }
+
+  // Rebuilds a pet's look from its current Fly.
+  async function refreshLook(d) {
+    const { stage, scale } = wingLook(d.fly);
+    const token = d.lookToken = (d.lookToken ?? 0) + 1;
+    let look;
+    try {
+      look = await layeredLook(d.species, d.color, stage, scale);
+    } catch (err) {
+      console.warn(err);
+      statusEl.textContent = "Couldn't load the dino art. Keep the assets folder next to the game file.";
+      return;
+    }
+    if (token !== d.lookToken) return;             // a newer rebuild already started
+    const grew = d.wingStage !== undefined && stage > d.wingStage;
+    d.wingStage = stage;
+    d.sprites = look.sprites;
+    d.filter = "";
+    d.img.style.filter = "";
+    if (!d.wagInterval) showPose(d, d.pose ?? "normal");
+    if (grew) wingsGrewUp(d);
+  }
+
+  // ===================================================================
+  // ---- Rivals ----
+  // The dinos you race against. Each one is Bramble's art (assets/bramble) recolored, with
+  // its own racing style. Only Run and Stamina matter in races so far.
+  // Their stats are balanced so each wins about a third of the time when
+  // they race each other.
+  // ===================================================================
+  const RIVALS = [
+    { name: "Bramble", style: "all-rounder", species: "bramble", color: "brown",
+      stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
+    { name: "Juniper", style: "steady",      species: "bramble", color: "purple",
+      stats: { swim: 20, fly: 20, run: 17, power: 20, stamina: 24 } },
+    { name: "Pip",     style: "sprinter",    species: "bramble", color: "yellow",
+      stats: { swim: 20, fly: 20, run: 24, power: 20, stamina: 21 } }
+  ];
+
+  // Sky race rivals: blobs with medium wings (a fixed look for now, whatever
+  // their Fly). Balanced like the sprint rivals: one steady, one sprinter.
+  const SKY_RIVALS = [
+    { name: "Wren",   style: "all-rounder", species: "blob", color: "blue",   wingStage: 2,
+      stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
+    { name: "Puffin", style: "steady",      species: "blob", color: "white",  wingStage: 2,
+      stats: { swim: 20, fly: 17, run: 20, power: 20, stamina: 24 } },
+    { name: "Zephyr", style: "sprinter",    species: "blob", color: "orange", wingStage: 2,
+      stats: { swim: 20, fly: 24, run: 20, power: 20, stamina: 21 } }
+  ];
+
+  // The kinds of race. Each uses one stat for speed; Stamina works the same in both.
+  const RACE_EVENTS = {
+    sprint: { tab: "🏃 Sprint",    title: "🏁 1,000 m sprint",    stat: "run", statLabel: "Run",
+              rivals: RIVALS,     tired: "is running out of steam!" },
+    sky:    { tab: "☁️ Sky race",  title: "☁️ 1,000 m sky race",  stat: "fly", statLabel: "Fly",
+              rivals: SKY_RIVALS, tired: "has tired wings and is gliding low!", needsWings: true }
+  };
+  let raceEvent = "sprint";
+
+  // A rival's sprites in a given color. Layered rivals use a fixed wing stage.
+  function rivalLook(rv, colorId) {
+    if (!SPECIES[rv.species].layered) return getSpriteSet(rv.species, colorId);
+    return layeredLook(rv.species, colorId, rv.wingStage ?? 0, 1);
+  }
+
+  // If a rival's color matches your racing dino's, it borrows one of these.
+  const RIVAL_SPARE_COLORS = ["red", "blue", "orange", "pink", "forestGreen", "white", "black", "lightGreen", "purple", "yellow"];
+
+  // Ready for a difficulty setting: rivals' stats are multiplied by the
+  // current level's scale. (No menu for it yet; change `current` to try it.)
+  const RACE_DIFFICULTY = {
+    current: "normal",
+    statScale: { easy: 0.75, normal: 1, hard: 1.5 }
+  };
+
+  function rivalStat(rv, key) {
+    return Math.round(rv.stats[key] * RACE_DIFFICULTY.statScale[RACE_DIFFICULTY.current]);
+  }
+
+  // ===================================================================
+  // ---- Dinos ----
+  // Everything about one dino lives on one object: its needs and stats,
+  // its look, and the timers that drive its animations on screen.
+  // ===================================================================
+  const pets = [];
+  let selectedPet = null;
+  let nextId = 1;
+
+  function createDino(speciesId, colorId) {
+    return {
+      id: nextId++,
+      species: speciesId,
+      color: colorId,
+      name: COLORS[colorId].nickname,
+      // needs
+      affection: 60,
+      rest: 80,
+      fullness: 50,
+      // stats
+      swim: 10,
+      fly: 10,
+      run: 10,
+      power: 10,
+      stamina: 10,
+      // look (filled in by applyAppearance)
+      sprites: { ...SPECIES[speciesId].sprites },
+      filter: "",
+      // on-screen state (filled in by createPetView)
+      x: 0,
+      facingRight: false,
+      lastInteraction: 0,
+      inScenario: false,
+      // personality (filled in by hatchPersonality or the save)
+      traits: null,
+      lean: null,
+      moving: false,
+      moodTimer: null,
+      wagInterval: null,
+      animateTimer: null,
+      walkTimer: null,
+      walkResolve: null,
+      idleTimer: null,
+      napInterval: null
+    };
+  }
+
+  function maxFor(stat) {
+    return STATS.includes(stat) ? STAT_MAX : NEED_MAX;
+  }
+
+  function changeStat(d, stat, amount) {
+    const before = d[stat];
+    d[stat] = Math.max(0, Math.min(maxFor(stat), d[stat] + amount));
+    // A blob's wings grow a little with every point of Fly.
+    if (stat === "fly" && d[stat] !== before && SPECIES[d.species].wings && d.img) refreshLook(d);
+  }
+
+  const randBetween = (a, b) => a + Math.random() * (b - a);
+
+  // ---- Page elements ----
+  const stageEl = document.getElementById("stage");
+  const statusEl = document.getElementById("status");
+  const tabsEl = document.getElementById("petTabs");
+  const homeView = document.getElementById("homeView");
+  const raceView = document.getElementById("raceView");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const bars = {};
+  const values = {};
+  for (const key of [...NEEDS, ...STATS]) {
+    bars[key] = document.getElementById(key + "Fill");
+    values[key] = document.getElementById(key + "Value");
+  }
+
+  // ---- Showing the selected dino ----
+  function render() {
+    const d = selectedPet;
+    if (!d) return;
+    for (const stat of [...NEEDS, ...STATS]) {
+      let pct = (d[stat] / maxFor(stat)) * 100;
+      // Early stats are tiny next to 4,000, so give them a sliver of bar you can actually see.
+      if (STATS.includes(stat) && d[stat] > 0) pct = Math.max(pct, 2);
+      bars[stat].style.width = pct + "%";
+      values[stat].textContent = d[stat].toLocaleString();
+    }
+    document.getElementById("needsTitle").textContent = `${d.name}'s needs`;
+    document.getElementById("statsTitle").textContent = `${d.name}'s stats`;
+    // A little 💤 next to the name of any dino that's napping.
+    for (const p of pets) if (p.tab) p.tab.querySelector(".tab-zz").hidden = !isAsleep(p);
+    renderBasket();
+    renderPersonality();
+  }
+
+  function buildTabs() {
+    tabsEl.innerHTML = "";
+    pets.forEach((d, i) => {
+      // Affinity chip sits between the two dinos' names.
+      if (i === 1) {
+        const bond = document.createElement("div");
+        bond.className = "bond";
+        bond.id = "bond";
+        bond.innerHTML = `<span aria-hidden="true">💞</span>
+          <div class="bond-bar"><div class="bond-fill" id="bondFill"></div></div>
+          <span class="bond-label" id="bondLabel"></span>`;
+        tabsEl.appendChild(bond);
+      }
+      const tab = document.createElement("button");
+      tab.className = "pet-tab";
+      tab.innerHTML = `<span class="pet-dot" style="background:${COLORS[d.color].hex}"></span>${d.name}` +
+        `<span class="tab-zz" hidden aria-label="(asleep)">💤</span>`;
+      tab.addEventListener("click", () => selectPet(d));
+      d.tab = tab;
+      tabsEl.appendChild(tab);
+    });
+    renderBond();
+  }
+
+  function selectPet(d) {
+    selectedPet = d;
+    for (const p of pets) {
+      p.walker.classList.toggle("selected", p === d);
+      p.tab.setAttribute("aria-pressed", String(p === d));
+    }
+    render();
+  }
+
+  // ===================================================================
+  // ---- The dino garden ----
+  // Scenery the dinos wander in front of. Each item is data, so trees and
+  // bushes can later hold real fruit to shake down or forage.
+  //   x: where its center sits, as a % of the stage width
+  //   y: how far above the bottom of the stage it stands (px)
+  //   size: width in px (scaled down on phones)
+  // The drawings are simple SVG placeholders in the game's line style; any
+  // item can swap to your own art later by giving it an image instead.
+  // ===================================================================
+  const INK = "#182321";
+
+  // Each fruit: how it's named, its color, and what eating one does.
+  const FRUITS = {
+    apple:     { label: "apple",     serving: "an apple",           color: "#d9776b", fullness: 25 },
+    peach:     { label: "peach",     serving: "a peach",            color: "#eba36a", fullness: 22 },
+    blueberry: { label: "blueberry", serving: "a few blueberries",  color: "#7f86c9", fullness: 12 },
+    raspberry: { label: "raspberry", serving: "a few raspberries",  color: "#d97c9c", fullness: 12 }
+  };
+
+  const garden = [
+    { type: "tree",   fruit: "apple",     fruitCount: 5, x: 9,  y: 46, size: 170 },
+    { type: "tree",   fruit: "peach",     fruitCount: 4, x: 90, y: 46, size: 150 },
+    // Bushes sit next to the trees at the edges of the garden, where the
+    // dinos spend less time standing around, so they're easier to reach.
+    { type: "bush",   fruit: "blueberry", fruitCount: 5, x: 21, y: 46, size: 112 },
+    { type: "bush",   fruit: "raspberry", fruitCount: 4, x: 79, y: 46, size: 100 },
+    { type: "flower", color: "#e8a4b8", x: 32, y: 52, size: 26 },
+    { type: "flower", color: "#fbf6ea", x: 35.5, y: 46, size: 22 },
+    { type: "flower", color: "#e8c547", x: 51, y: 54, size: 24 },
+    { type: "flower", color: "#b7a3d9", x: 64, y: 50, size: 24 },
+    { type: "flower", color: "#e8a4b8", x: 67.5, y: 56, size: 20 },
+    { type: "rock",   x: 45, y: 48, size: 44 },
+    { type: "rock",   x: 58, y: 54, size: 28 }
+  ];
+
+  // Overlapping blobs with one shared outline: draw every blob with a thick
+  // ink stroke first, then all the fills on top.
+  function blobs(circles, fill) {
+    const outline = circles.map(([cx, cy, r]) =>
+      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${INK}" stroke="${INK}" stroke-width="8"/>`).join("");
+    const fills = circles.map(([cx, cy, r]) =>
+      `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}"/>`).join("");
+    return outline + fills;
+  }
+
+  function fruitDots(spots, count, color, r) {
+    return spots.slice(0, count).map(([cx, cy]) => `
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" stroke="${INK}" stroke-width="2.5"/>
+      <circle cx="${cx - r * .35}" cy="${cy - r * .35}" r="${r * .28}" fill="#fff" opacity=".55"/>`).join("");
+  }
+
+  // Where fruit hangs on each drawing (in the drawing's own coordinates).
+  const FRUIT_SPOTS = {
+    tree: { w: 160, h: 220, spots: [[58, 62], [104, 52], [118, 98], [66, 104], [92, 86], [38, 96]] },
+    bush: { w: 120, h: 72,  spots: [[32, 40], [58, 26], [84, 38], [46, 52], [72, 50]] }
+  };
+
+  const DRAW = {
+    tree(item) {
+      const spots = FRUIT_SPOTS.tree.spots;
+      return `<svg viewBox="0 0 160 220" aria-hidden="true">
+        <path d="M68 218 L71 128 Q80 118 89 128 L92 218 Z" fill="#a7805f" stroke="${INK}"
+              stroke-width="4" stroke-linejoin="round"/>
+        <path d="M80 150 Q70 140 62 142" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>
+        ${blobs([[80, 66, 50], [40, 100, 34], [120, 100, 34], [80, 112, 40], [52, 64, 30], [110, 62, 30]], "#9cc08e")}
+        <ellipse cx="80" cy="128" rx="46" ry="12" fill="#86ad7b" opacity=".7"/>
+        ${fruitDots(spots, item.fruitCount, FRUITS[item.fruit].color, 8)}
+      </svg>`;
+    },
+    bush(item) {
+      const spots = FRUIT_SPOTS.bush.spots;
+      return `<svg viewBox="0 0 120 72" aria-hidden="true">
+        ${blobs([[30, 46, 24], [60, 36, 30], [90, 46, 24], [60, 54, 22]], "#8fb887")}
+        <ellipse cx="60" cy="62" rx="40" ry="7" fill="#7aa574" opacity=".7"/>
+        ${fruitDots(spots, item.fruitCount, FRUITS[item.fruit].color, 5)}
+      </svg>`;
+    },
+    flower(item) {
+      const petals = [0, 72, 144, 216, 288].map(a => {
+        const rad = (a - 90) * Math.PI / 180;
+        return `<circle cx="${15 + Math.cos(rad) * 6}" cy="${16 + Math.sin(rad) * 6}" r="5"
+                  fill="${item.color}" stroke="${INK}" stroke-width="2"/>`;
+      }).join("");
+      return `<svg viewBox="0 0 30 52" aria-hidden="true">
+        <path d="M15 52 L15 22" stroke="#6f9a66" stroke-width="3" stroke-linecap="round"/>
+        <path d="M15 40 Q22 34 25 38 Q20 43 15 40 Z" fill="#8fb887" stroke="${INK}" stroke-width="1.5"/>
+        ${petals}
+        <circle cx="15" cy="16" r="4" fill="#e8c547" stroke="${INK}" stroke-width="2"/>
+      </svg>`;
+    },
+    rock() {
+      return `<svg viewBox="0 0 50 30" aria-hidden="true">
+        <path d="M4 28 Q2 14 14 8 Q24 2 36 7 Q48 12 46 28 Z" fill="#c2beb3" stroke="${INK}"
+              stroke-width="3" stroke-linejoin="round"/>
+        <path d="M14 14 Q20 10 26 11" fill="none" stroke="#fff" stroke-width="2.5"
+              stroke-linecap="round" opacity=".6"/>
+      </svg>`;
+    }
+  };
+
+  for (const item of garden) item.maxFruit = item.fruitCount ?? 0;
+
+  const itemName = item => `${FRUITS[item.fruit].label} ${item.type}`;
+
+  function drawItem(item) {
+    item.el.innerHTML = item.image
+      ? `<img src="${item.image}" alt="" style="width:100%">`
+      : DRAW[item.type](item);
+    if (item.fruit) {
+      const n = item.fruitCount;
+      const fruitWord = n === 1 ? FRUITS[item.fruit].label : FRUITS[item.fruit].label + "s";
+      item.el.setAttribute("aria-label", item.type === "tree"
+        ? `${itemName(item)}, ${n} ${fruitWord}. Send your dino to bash it.`
+        : `${itemName(item)}, ${n} ${fruitWord}. Forage it.`);
+    }
+  }
+
+  function renderGarden() {
+    let layer = stageEl.querySelector(".garden");
+    if (!layer) {
+      layer = document.createElement("div");
+      layer.className = "garden";
+      stageEl.prepend(layer);
+    }
+    layer.innerHTML = `<div class="garden-ground" aria-hidden="true"></div>`;
+    for (const item of garden) {
+      const el = document.createElement("div");
+      el.className = `garden-item garden-${item.type}`;
+      el.style.left = item.x + "%";
+      el.style.bottom = item.y + "px";
+      el.style.width = `calc(${item.size}px * var(--g))`;
+      item.el = el;
+      if (item.fruit) {
+        el.tabIndex = 0;
+        el.setAttribute("role", "button");
+        const act = () => (item.type === "tree" ? tapTree(item) : forageBush(item));
+        el.addEventListener("click", act);
+        el.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); }
+        });
+      } else {
+        el.setAttribute("aria-hidden", "true");
+      }
+      drawItem(item);
+      layer.appendChild(el);
+    }
+  }
+
+  // ===================================================================
+  // ---- Foraging & the fruit basket ----
+  //   • Tap a bush: you forage one serving of berries into the basket.
+  //   • Tap a tree: your selected dino walks over and bashes it (costs a
+  //     little Rest, builds Power, knocks down up to 2 fruit). If that dino
+  //     is asleep or too sleepy, you shake the tree yourself for 1 fruit.
+  //   • A really hungry dino will bash a tree on its own and eat what falls.
+  //   • Trees and bushes slowly regrow their fruit.
+  // ===================================================================
+  const FORAGE = {
+    BASH_REST: 3,           // Rest one bash costs (head-bonking is tiring!)
+    BASH_POWER: 1,          // Power gained per bash
+    BASH_HITS: 2,           // head-bonks per bash; each can knock down a fruit
+    HUNGRY_AT: 25,          // below this Fullness a dino may go bash a tree itself
+    HUNGRY_BASH_CHANCE: .5, // chance per idle moment when that hungry
+    REGROW_EVERY: 15000     // ms between one tree or bush regrowing one fruit
+  };
+
+  const basket = { apple: 3, peach: 0, blueberry: 0, raspberry: 0 };
+  const basketEl = document.getElementById("basket");
+
+  function renderBasket() {
+    if (!selectedPet) return;
+    const name = selectedPet.name;
+    basketEl.innerHTML = `<span class="basket-label">🧺 Feed ${name}:</span>` +
+      Object.entries(basket).map(([id, n]) => `
+        <button class="fruit-chip" data-fruit="${id}" ${n ? "" : "disabled"}
+                aria-label="Feed ${name} ${FRUITS[id].serving} (${n} in the basket)">
+          <span class="fruit-dot" style="background:${FRUITS[id].color}"></span>${n}
+        </button>`).join("");
+    for (const chip of basketEl.querySelectorAll(".fruit-chip")) {
+      chip.addEventListener("click", () => feed(selectedPet, chip.dataset.fruit));
+    }
+  }
+
+  function addToBasket(fruitId) {
+    basket[fruitId]++;
+    renderBasket();
+    basketEl.querySelector(`[data-fruit="${fruitId}"]`)?.classList.add("pulse");
+  }
+
+  // Where one of an item's fruit sits on screen, in stage pixels.
+  function fruitSpotOnStage(item, index) {
+    const layout = FRUIT_SPOTS[item.type];
+    const [cx, cy] = layout.spots[index];
+    const stageBox = stageEl.getBoundingClientRect();
+    const box = item.el.getBoundingClientRect();
+    return {
+      left: box.left - stageBox.left + (cx / layout.w) * box.width,
+      top: box.top - stageBox.top + (cy / layout.h) * box.height
+    };
+  }
+
+  // Takes one fruit off a tree/bush and animates it falling. Resolves with the
+  // fallen fruit element once it lands (or null if there was none left).
+  function dropFruit(item, { fall = true } = {}) {
+    if (item.fruitCount <= 0) return Promise.resolve(null);
+    const start = fruitSpotOnStage(item, item.fruitCount - 1);
+    item.fruitCount--;
+    drawItem(item);
+
+    const fruit = document.createElement("span");
+    fruit.className = "falling-fruit";
+    fruit.style.background = FRUITS[item.fruit].color;
+    fruit.style.left = start.left + "px";
+    fruit.style.top = start.top + "px";
+    stageEl.appendChild(fruit);
+
+    // Trees drop fruit to the grass; bushes pop a berry up and out.
+    const landTop = fall
+      ? stageEl.clientHeight - randBetween(22, 40)
+      : start.top - 26;
+    const landLeft = start.left + randBetween(-22, 22);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fruit.style.top = landTop + "px";
+      fruit.style.left = landLeft + "px";
+    }));
+    // Safety net: if nothing picks this fruit up (say, a bash got
+    // interrupted), it goes into the basket on its own after a moment.
+    const fruitId = item.fruit;
+    setTimeout(() => {
+      if (fruit.isConnected && !fruit.classList.contains("collected")) collectFruit(fruit, fruitId);
+    }, 2500);
+    return new Promise(resolve => setTimeout(() => resolve(fruit), 580));
+  }
+
+  // A fallen fruit floats up and away as it goes into the basket (or a dino's mouth).
+  function collectFruit(fruit, fruitId, { toBasket = true } = {}) {
+    if (!fruit || fruit.classList.contains("collected")) return;  // never count one twice
+    fruit.classList.add("collected");
+    setTimeout(() => fruit.remove(), 400);
+    if (toBasket) addToBasket(fruitId);
+  }
+
+  function shakeItem(item, kind = "shaking") {
+    item.el.classList.remove("shaking", "rustling");
+    void item.el.offsetWidth;
+    item.el.classList.add(kind);
+    setTimeout(() => item.el.classList.remove(kind), 520);
+  }
+
+  // Eating a fruit: the actual effect on a dino.
+  function eatFruit(d, fruitId) {
+    const f = FRUITS[fruitId];
+    changeStat(d, "fullness", f.fullness);
+    changeStat(d, "stamina", FEED_STAMINA);
+    animate(d, "happy");
+    setMood(d, "happy");
+    if (d === selectedPet) render();
+  }
+
+  // ---- Bushes: you forage them by hand ----
+  async function forageBush(item) {
+    if (item.fruitCount <= 0) {
+      shakeItem(item, "rustling");
+      statusEl.textContent = `The ${itemName(item)} is picked clean. Check back in a bit.`;
+      return;
+    }
+    shakeItem(item, "rustling");
+    const fruit = await dropFruit(item, { fall: false });
+    collectFruit(fruit, item.fruit);
+    statusEl.textContent = `You foraged ${FRUITS[item.fruit].serving} for the basket. 🧺`;
+  }
+
+  // ---- Trees: your selected dino bashes them ----
+  function tapTree(item) {
+    const d = selectedPet;
+    if (!raceView.hidden) return;
+    if (item.fruitCount <= 0) {
+      shakeItem(item);
+      statusEl.textContent = `The ${itemName(item)} is bare. Its fruit will grow back soon.`;
+      return;
+    }
+
+    if (isAsleep(d) || d.rest <= SLEEPY_AT) {
+      // The dino can't, so you give it a shake yourself.
+      shakeItem(item);
+      dropFruit(item).then(fruit => collectFruit(fruit, item.fruit));
+      statusEl.textContent = isAsleep(d)
+        ? `${d.name} is napping, so you shook the ${itemName(item)} yourself. One ${FRUITS[item.fruit].label} for the basket!`
+        : `${d.name} is too sleepy, so you shook the ${itemName(item)} yourself. One ${FRUITS[item.fruit].label} for the basket!`;
+      return;
+    }
+
+    markInteraction(d);
+    startBash(d, item, { hungry: false });
+  }
+
+  // Where the center of a garden item is, in the same units as a dino's x.
+  function itemStageX(item) {
+    return (item.x / 100 - .5) * stageEl.clientWidth;
+  }
+
+  function startBash(d, tree, { hungry }) {
+    return runScript([d], async ctx => {
+      const treeX = itemStageX(tree);
+      const side = d.x < treeX ? -1 : 1;                   // come at it from the side the dino is on
+      const spot = treeX + side * d.walker.offsetWidth * .45;
+
+      ctx.say(hungry
+        ? `${d.name}'s tummy is rumbling… he's eyeing the ${itemName(tree)}. 👀`
+        : `${d.name} is heading for the ${itemName(tree)}!`);
+      await ctx.walk(d, spot, { speed: hungry ? 110 : 130, running: !hungry });
+      face(d, treeX > d.x);
+      await ctx.wait(250);
+
+      const dir = treeX > d.x ? 1 : -1;
+      const fallen = [];
+      // If this gets interrupted (you tap a button mid-bash), anything that
+      // already fell still goes into the basket.
+      ctx.onCancel = () => Promise.all(fallen)
+        .then(fs => fs.filter(Boolean).forEach(f => collectFruit(f, tree.fruit)));
+      for (let hit = 0; hit < FORAGE.BASH_HITS; hit++) {
+        placeAt(d, d.x - dir * 16, 200);                   // wind up…
+        await ctx.wait(220);
+        placeAt(d, d.x + dir * 16, 90);                    // …and BONK
+        await ctx.wait(90);
+        setMood(d, "bonk", 500);
+        animate(d, "bonk", 500);
+        shakeItem(tree);
+        if (tree.fruitCount > 0) fallen.push(dropFruit(tree));
+        await ctx.wait(520);
+      }
+
+      changeStat(d, "rest", -FORAGE.BASH_REST);
+      changeStat(d, "power", FORAGE.BASH_POWER);
+      experience(d, hungry ? "hungryBash" : "bash");
+      if (d === selectedPet) render();
+
+      const fruits = (await Promise.all(fallen)).filter(Boolean);
+      const fruitId = tree.fruit;
+      const label = FRUITS[fruitId].label;
+
+      if (hungry && fruits.length) {
+        // Gobbles the first one; anything else goes in the basket.
+        collectFruit(fruits[0], fruitId, { toBasket: false });
+        eatFruit(d, fruitId);
+        fruits.slice(1).forEach(f => collectFruit(f, fruitId));
+        ctx.say(`${d.name} was so hungry he bashed the ${itemName(tree)} and gobbled up ${FRUITS[fruitId].serving}! 😋`);
+      } else {
+        fruits.forEach(f => collectFruit(f, fruitId));
+        wagTail(d);
+        ctx.say(fruits.length
+          ? `${d.name} bashed the ${itemName(tree)}! ${fruits.length} ${fruits.length === 1 ? label : label + "s"} for the basket. 💪 Power +${FORAGE.BASH_POWER}`
+          : `${d.name} bashed the ${itemName(tree)}, but nothing fell. 💪 Power +${FORAGE.BASH_POWER}`);
+      }
+      await ctx.wait(MOOD_DURATION);
+    });
+  }
+
+  // The nearest tree that still has fruit, for a hungry dino.
+  function nearestFruitTree(d) {
+    return garden
+      .filter(item => item.type === "tree" && item.fruitCount > 0)
+      .sort((a, b) => Math.abs(itemStageX(a) - d.x) - Math.abs(itemStageX(b) - d.x))[0];
+  }
+
+  // Fruit slowly grows back.
+  setInterval(() => {
+    const growing = garden.filter(item => item.fruit && item.fruitCount < item.maxFruit);
+    if (!growing.length) return;
+    const item = growing[Math.floor(Math.random() * growing.length)];
+    item.fruitCount++;
+    drawItem(item);
+  }, FORAGE.REGROW_EVERY);
+
+  // ---- Putting a dino on the stage ----
+  function createPetView(d) {
+    const walker = document.createElement("div");
+    walker.className = "dino-walker";
+    walker.innerHTML = `
+      <div class="dino-shadow"></div>
+      <div class="dino-hitbox"></div>
+      <div class="dino"><img alt=""></div>`;
+    stageEl.appendChild(walker);
+
+    d.walker = walker;
+    d.el = walker.querySelector(".dino");
+    d.img = walker.querySelector("img");
+    const description = `${d.name} the ${COLORS[d.color].label} ${SPECIES[d.species].label}`;
+    d.el.setAttribute("aria-label", description);
+    d.img.alt = description;
+
+    walker.querySelector(".dino-hitbox").addEventListener("click", () => selectPet(d));
+  }
+
+  async function applyAppearance(d) {
+    d.img.style.visibility = "hidden"; // avoid a flash of the base color
+    if (SPECIES[d.species].layered) {
+      d.pose = isAsleep(d) ? "sleep" : "normal";
+      await refreshLook(d);
+      d.img.style.visibility = "";
+      return;
+    }
+    const look = await getSpriteSet(d.species, d.color);
+    d.sprites = { ...look.sprites };
+    d.filter = look.filter;
+    d.img.style.filter = d.filter;
+    showPose(d, isAsleep(d) ? "sleep" : "normal");
+    d.img.style.visibility = "";
+  }
+
+  // ===================================================================
+  // ---- Poses & animations (per dino) ----
+  // ===================================================================
+  // How long a mood sprite stays up before a dino goes back to normal (ms).
+  const MOOD_DURATION = 1400;
+  // How fast the tail flips between frames during a wag (ms per frame).
+  const WAG_FRAME_TIME = 160;
+  // Walking flip-book speed (ms per frame) for a relaxed stroll.
+  const WALK_FRAME_TIME = 220;
+  // Dinos only break into the run sprite once their Run stat reaches this.
+  // Below it, they hurry along with their walk sprite instead.
+  const RUN_SPRITE_MIN_RUN = 50;
+
+  // Which frames a dino uses to get around, and how fast they flip.
+  function gaitFor(d, running) {
+    if (!running) return { poses: ["walk", "normal"], frameTime: WALK_FRAME_TIME };
+    const poses = d.run >= RUN_SPRITE_MIN_RUN ? ["run", "normal"] : ["walk", "normal"];
+    return { poses, frameTime: strideTime(d.run) };  // higher Run = quicker legs either way
+  }
+
+  // If a species doesn't have its own sprite for a pose yet, it borrows one.
+  // e.g. no "fall" sprite → use "bonk" (draw child_triceratops_teal_fall and
+  // add it to SPECIES to replace it).
+  const POSE_FALLBACKS = { fall: "bonk" };
+
+  function showPose(d, pose) {
+    d.pose = pose;
+    d.img.src = d.sprites[pose] ?? d.sprites[POSE_FALLBACKS[pose]] ?? d.sprites.normal;
+  }
+
+  // Stops whatever sprite effect is running (a mood timer or a frame loop).
+  function clearSpriteEffects(d) {
+    clearTimeout(d.moodTimer);
+    clearInterval(d.wagInterval);
+    d.wagInterval = null;
+  }
+
+  function setMood(d, mood, duration = MOOD_DURATION) {
+    clearSpriteEffects(d); // repeated clicks extend the mood instead of cutting it short
+    showPose(d, mood);
+    if (mood !== "normal") {
+      d.moodTimer = setTimeout(() => showPose(d, "normal"), duration);
+    }
+  }
+
+  // Flip-book: loops through a list of poses until something else takes over.
+  function loopPoses(d, poses, frameTime) {
+    clearSpriteEffects(d);
+    let i = 0;
+    showPose(d, poses[0]);
+    d.wagInterval = setInterval(() => {
+      i = (i + 1) % poses.length;
+      showPose(d, poses[i]);
+    }, frameTime);
+  }
+
+  // Tail wag: toggles between the wag and happy sprites, then settles back to normal.
+  function wagTail(d, duration = MOOD_DURATION) {
+    loopPoses(d, ["wag", "happy"], WAG_FRAME_TIME);
+    d.moodTimer = setTimeout(() => {
+      clearSpriteEffects(d);
+      showPose(d, "normal");
+    }, duration);
+  }
+
+  const MOTION_CLASSES = ["happy", "sleepy", "playing", "walking", "running", "hop", "bonk", "flutter",
+                          "fallen", "getup", "nudge"];
+
+  function animate(d, kind, duration = MOOD_DURATION) {
+    clearTimeout(d.animateTimer);
+    d.el.classList.remove(...MOTION_CLASSES);
+    // Force a reflow so repeated clicks restart the animation.
+    void d.el.offsetWidth;
+    d.el.classList.add(kind);
+    d.animateTimer = setTimeout(() => d.el.classList.remove(kind), duration);
+  }
+
+  // Sprites are drawn facing left; facing right mirrors them.
+  function face(d, right) {
+    d.facingRight = right;
+    d.el.style.setProperty("--dir", right ? 1 : -1); // lets CSS tip/nudge toward where it faces
+    d.img.style.transform = right ? "scaleX(-1)" : "";
+  }
+
+  // ===================================================================
+  // ---- Moving around ----
+  // ===================================================================
+  const IDLE = {
+    WAIT_MIN: 2500,           // ms between idle actions (min)
+    WAIT_MAX: 5500,           // ms between idle actions (max)
+    QUIET_AFTER_ACTION: 3000, // ms a dino stays still after you interact with it
+    WALK_SPEED: 70,           // px per second
+    MIN_WALK: 40,             // px; shorter walks look like jitters
+    // Chance of each solo idle action (should add up to 1)
+    WALK_CHANCE: .55,
+    // Chance each idle moment that a dino does something from its personality instead
+    TRAIT_ACTION_CHANCE: .35,
+    // Idle wandering stays within this share of the stage's walkable width,
+    // leaving the trees and bushes at the edges clear. (Scenarios and
+    // heading to a tree can still go all the way.)
+    WANDER_SPREAD: .65,
+    HOP_CHANCE: .25,          // the rest is "look around"
+    // Chance, on each idle moment, that a two-dino scenario starts instead
+    SCENARIO_CHANCE: .08
+  };
+
+  function placeAt(d, x, ms = 0) {
+    d.walker.style.transition = ms ? `transform ${ms}ms linear, bottom .4s ease` : "bottom .4s ease";
+    d.walker.style.transform = `translateX(${x}px)`;
+    d.x = x;
+  }
+
+  // How far a dino can wander from center without leaving the stage.
+  function walkRange(d) {
+    const stageW = stageEl.clientWidth;
+    const boxW = d.walker.offsetWidth;
+    const boxH = d.walker.offsetHeight;
+    let spriteW = boxW * 0.9;
+    if (d.img.naturalWidth) {
+      spriteW = Math.min(boxW, boxH * (d.img.naturalWidth / d.img.naturalHeight));
+    }
+    return Math.max(0, (stageW - spriteW) / 2 - 10);
+  }
+
+  function clampX(d, x) {
+    const r = walkRange(d);
+    return Math.max(-r, Math.min(r, x));
+  }
+
+  // Walk (or run) to a spot. Resolves when the dino arrives or is stopped.
+  function walkTo(d, x, { speed = IDLE.WALK_SPEED, running = false } = {}) {
+    stopWalking(d);
+    x = clampX(d, x);
+    const distance = Math.abs(x - d.x);
+    if (distance < 2) return Promise.resolve();
+
+    const ms = (distance / speed) * 1000;
+    face(d, x > d.x);
+    placeAt(d, x, ms);
+    animate(d, running ? "running" : "walking", ms);
+    const gait = gaitFor(d, running);
+    d.moving = true;
+    loopPoses(d, gait.poses, gait.frameTime);
+
+    return new Promise(resolve => {
+      d.walkResolve = resolve;
+      d.walkTimer = setTimeout(() => finishWalk(d), ms);
+    });
+  }
+
+  function finishWalk(d) {
+    clearTimeout(d.walkTimer);
+    d.walkTimer = null;
+    d.el.classList.remove("walking", "running");
+    if (d.moving) {
+      d.moving = false;
+      clearSpriteEffects(d);
+      showPose(d, "normal");
+    }
+    const resolve = d.walkResolve;
+    d.walkResolve = null;
+    if (resolve) resolve();
+  }
+
+  // Freeze a dino wherever it is mid-walk.
+  function stopWalking(d) {
+    if (!d.walkResolve) return;
+    const x = new DOMMatrix(getComputedStyle(d.walker).transform).m41;
+    placeAt(d, x);
+    finishWalk(d);
+  }
+
+  // Keep dinos on stage if the window gets narrower.
+  window.addEventListener("resize", () => {
+    for (const d of pets) {
+      const x = clampX(d, d.x);
+      if (x !== d.x) placeAt(d, x, 300);
+    }
+  });
+
+  // ===================================================================
+  // ---- Idle life ----
+  // When nobody is paying attention to a dino, every few seconds it does
+  // something on its own: wander, hop, or look around. Now and then two
+  // idle dinos start a scenario together instead (see Scenarios).
+  // ===================================================================
+  function isBusy(d) {
+    return (
+      isAsleep(d) ||
+      d.inScenario ||
+      !raceView.hidden ||
+      document.hidden ||
+      performance.now() - d.lastInteraction < IDLE.QUIET_AFTER_ACTION
+    );
+  }
+
+  function scheduleIdle(d, delay) {
+    clearTimeout(d.idleTimer);
+    const wait = delay ?? randBetween(IDLE.WAIT_MIN, IDLE.WAIT_MAX);
+    d.idleTimer = setTimeout(() => idleTick(d), wait);
+  }
+
+  function idleTick(d) {
+    if (isBusy(d)) return scheduleIdle(d);
+
+    // Worn out? Nap time.
+    if (d.rest <= SLEEPY_AT) {
+      startNap(d);
+      return scheduleIdle(d);
+    }
+
+    if (!reduceMotion && !scenario && d.fullness < FORAGE.HUNGRY_AT &&
+        d.rest > SLEEPY_AT && Math.random() < FORAGE.HUNGRY_BASH_CHANCE) {
+      const tree = nearestFruitTree(d);
+      if (tree && startBash(d, tree, { hungry: true })) return;
+    }
+
+    if (!reduceMotion && !scenario && Math.random() < TRIP_CHANCE) {
+      if (startTrip(d)) return;
+    }
+
+    // Social and playful dinos start things together more often; shy ones less.
+    const together = (traitPull(d, "social") + traitPull(d, "playful")) / 2 / Math.sqrt(traitPull(d, "shy"));
+    if (!reduceMotion && !scenario && Math.random() < IDLE.SCENARIO_CHANCE * together) {
+      const partner = pets.find(p => p !== d && !isBusy(p));
+      if (partner && startScenario(d, partner)) return;
+    }
+
+    if (!reduceMotion && Math.random() < IDLE.TRAIT_ACTION_CHANCE) {
+      return scheduleIdle(d, traitAction(d) + randBetween(IDLE.WAIT_MIN, IDLE.WAIT_MAX));
+    }
+
+    const roll = Math.random();
+    let actionTime = 0;
+
+    if (roll < IDLE.WALK_CHANCE && !reduceMotion) {
+      actionTime = idleWalk(d);
+    } else if (roll < IDLE.WALK_CHANCE + IDLE.HOP_CHANCE && !reduceMotion) {
+      animate(d, "hop", 700);
+      actionTime = 700;
+    } else {
+      // Look around: glance the other way, sometimes glance back.
+      face(d, !d.facingRight);
+      if (Math.random() < .5) setTimeout(() => { if (!d.inScenario) face(d, !d.facingRight); }, 900);
+      actionTime = 1000;
+    }
+
+    scheduleIdle(d, actionTime + randBetween(IDLE.WAIT_MIN, IDLE.WAIT_MAX));
+  }
+
+  // Waddle to a random spot. Returns how long the walk takes (ms).
+  function idleWalk(d) {
+    const range = walkRange(d) * IDLE.WANDER_SPREAD;
+    let target = randBetween(-range, range);
+    if (Math.abs(target - d.x) < IDLE.MIN_WALK) {
+      target = d.x > 0 ? -range * Math.random() : range * Math.random();
+    }
+    const distance = Math.abs(clampX(d, target) - d.x);
+    if (distance < IDLE.MIN_WALK) return 0;
+    walkTo(d, target);
+    return (distance / IDLE.WALK_SPEED) * 1000;
+  }
+
+  // Call this whenever the player does something with a dino.
+  function markInteraction(d) {
+    d.lastInteraction = performance.now();
+    lastPlayerAction = d.lastInteraction;
+    cancelScenario();
+    stopWalking(d);
+    scheduleIdle(d);
+  }
+
+  // ===================================================================
+  // ---- Affinity ----
+  // How close two dinos are (0–100). It grows when they do things together,
+  // and some scenarios only happen once they're close enough.
+  // ===================================================================
+  const AFFINITY = {
+    START: 10,            // two brand-new dinos are acquaintances
+    MAX: 100,
+    // How much each shared activity adds
+    GAINS: { follow: 2, chase: 3, hopWatch: 1, race: 3, help: 2 },
+    // Named levels: [minimum affinity, name]
+    LEVELS: [[0, "Acquaintances"], [25, "Friends"], [50, "Good friends"], [75, "Best friends"]],
+    HELP_MIN: 50,         // a dino helps a fallen friend at this affinity or higher…
+    NEARBY: .5            // …if they're within this fraction of the stage width
+  };
+
+  const affinities = new Map();
+  const pairKey = (a, b) => [a.id, b.id].sort((x, y) => x - y).join("-");
+
+  function getAffinity(a, b) {
+    return affinities.get(pairKey(a, b)) ?? AFFINITY.START;
+  }
+
+  function affinityLevel(value) {
+    let name = AFFINITY.LEVELS[0][1];
+    for (const [min, label] of AFFINITY.LEVELS) if (value >= min) name = label;
+    return name;
+  }
+
+  // Adds affinity, pops a heart over both dinos, and returns the new level's
+  // name if they just reached one (otherwise null).
+  function addAffinity(a, b, amount) {
+    const before = getAffinity(a, b);
+    const after = Math.min(AFFINITY.MAX, before + amount);
+    affinities.set(pairKey(a, b), after);
+    if (after > before) { heartPop(a); heartPop(b); }
+    renderBond();
+    const levelBefore = affinityLevel(before), levelAfter = affinityLevel(after);
+    return levelAfter !== levelBefore ? levelAfter : null;
+  }
+
+  // A dino's wings just reached their next drawn stage.
+  function wingsGrewUp(d) {
+    heartPop(d, "✨");
+    if (!d.el.classList.contains("flutter")) animate(d, "hop", 700);
+    statusEl.textContent = `✨ ${d.name}'s wings grew! Now ${WING_STAGES[d.wingStage].name} wings.`;
+  }
+
+  function heartPop(d, emoji = "💞") {
+    const heart = document.createElement("span");
+    heart.className = "heart-pop";
+    heart.textContent = emoji;
+    heart.setAttribute("aria-hidden", "true");
+    d.walker.appendChild(heart);
+    setTimeout(() => heart.remove(), 1300);
+  }
+
+  function renderBond() {
+    if (pets.length < 2 || !document.getElementById("bondFill")) return;
+    const value = getAffinity(pets[0], pets[1]);
+    document.getElementById("bondFill").style.width = (value / AFFINITY.MAX) * 100 + "%";
+    document.getElementById("bondLabel").textContent = affinityLevel(value);
+    document.getElementById("bond").title = `Affinity ${value} / ${AFFINITY.MAX}`;
+    document.getElementById("bond").setAttribute("aria-label",
+      `${pets[0].name} and ${pets[1].name}: ${affinityLevel(value)}, affinity ${value} out of ${AFFINITY.MAX}`);
+  }
+
+  // End-of-scenario bonding: add affinity and announce a new level if reached.
+  async function bond(ctx, a, b, amount) {
+    // Social dinos warm up to each other faster.
+    const warmth = (traitPull(a, "social") + traitPull(b, "social")) / 2;
+    const newLevel = addAffinity(a, b, Math.max(1, Math.round(amount * (0.5 + warmth / 2))));
+    if (newLevel) {
+      await ctx.wait(1400);
+      ctx.say(`💞 ${a.name} and ${b.name} are now ${newLevel.toLowerCase()}!`);
+      await ctx.wait(1200);
+    }
+  }
+
+  // ===================================================================
+  // ---- Personality ----
+  // Five traits (0–100) that shape what a dino does on its own. Each dino
+  // hatches with a small lean toward one of them, and everything it
+  // experiences nudges them from there. Gains shrink as a trait gets high, and
+  // shy and brave pull against each other.
+  // ===================================================================
+  const TRAITS = {
+    social:  { emoji: "💬", label: "Social",  about: "Seeks out other dinos and you" },
+    curious: { emoji: "🔍", label: "Curious", about: "Investigates objects and unusual things" },
+    playful: { emoji: "🎈", label: "Playful", about: "Starts games and silly behaviors" },
+    shy:     { emoji: "🙈", label: "Shy",     about: "Hangs back and watches before joining" },
+    brave:   { emoji: "🦁", label: "Brave",   about: "Approaches new things readily" }
+  };
+  const TRAIT_KEYS = Object.keys(TRAITS);
+
+  const PERSONALITY = {
+    START: 20,             // every trait starts around here…
+    JITTER: 4,             // …give or take this much
+    LEAN: 12,              // the trait a dino hatches leaning toward gets this extra
+    OPPOSITES: { shy: "brave", brave: "shy" },
+    OPPOSE: 0.4,           // raising one of a pair lowers the other by this share
+    POP_EVERY: 5,          // a little emoji floats up each time a trait passes a multiple of this
+    LONELY_AFTER: 120000,  // ms awake with no attention before a dino starts turning shy
+    LONELY_NUDGE: 0.03,    // shy gained per needs tick (5 s) while lonely
+    // What experiences nudge which traits (and by how much)
+    NUDGES: {
+      pet:          { social: 1.2 },
+      gentlePat:    { social: 0.5 },
+      feed:         { social: 0.5 },
+      play:         { playful: 1.5, social: 0.4 },
+      flyPractice:  { brave: 1, playful: 0.3 },
+      bash:         { brave: 0.8, curious: 0.6 },
+      hungryBash:   { brave: 0.5, curious: 0.5 },
+      wokenEarly:   { shy: 1 },
+      raced:        { brave: 1 },
+      wonRace:      { brave: 0.5 },
+      cameLast:     { shy: 0.4 },
+      follow:       { social: 1 },
+      chase:        { playful: 1 },
+      hopper:       { playful: 0.8 },
+      watcher:      { curious: 0.6, shy: 0.3 },
+      backyardRace: { playful: 0.6, brave: 0.5 },
+      bump:         { playful: 0.3 },
+      helped:       { social: 1 },
+      helper:       { social: 1, brave: 0.5 },
+      fellAlone:    { shy: 0.5 }
+    }
+  };
+
+  function hatchPersonality() {
+    const traits = {};
+    for (const k of TRAIT_KEYS) traits[k] = PERSONALITY.START + randBetween(-PERSONALITY.JITTER, PERSONALITY.JITTER);
+    const lean = TRAIT_KEYS[Math.floor(Math.random() * TRAIT_KEYS.length)];
+    traits[lean] += PERSONALITY.LEAN;
+    const opposite = PERSONALITY.OPPOSITES[lean];
+    if (opposite) traits[opposite] -= PERSONALITY.LEAN / 3;
+    return { traits, lean };
+  }
+
+  const trait = (d, k) => d.traits?.[k] ?? PERSONALITY.START;
+  // How strongly a trait shows, compared to a new dino: 1 at the start, 2 at 60, 3 at 100.
+  const traitPull = (d, k) => 0.5 + trait(d, k) / 40;
+
+  function nudgeTrait(d, k, amount) {
+    if (!d.traits) return;
+    const before = d.traits[k];
+    const gain = amount * (1 - before / 100);
+    d.traits[k] = Math.min(100, before + gain);
+    const opposite = PERSONALITY.OPPOSITES[k];
+    if (opposite) d.traits[opposite] = Math.max(0, d.traits[opposite] - gain * PERSONALITY.OPPOSE);
+    const step = PERSONALITY.POP_EVERY;
+    if (Math.floor(d.traits[k] / step) > Math.floor(before / step) && d.walker) heartPop(d, TRAITS[k].emoji);
+    if (d === selectedPet) renderPersonality();
+  }
+
+  // Applies one of the experiences in PERSONALITY.NUDGES.
+  function experience(d, what) {
+    for (const [k, amount] of Object.entries(PERSONALITY.NUDGES[what] ?? {})) nudgeTrait(d, k, amount);
+  }
+
+  // "Curious", "Playful & social", or "Still finding their way" when nothing stands out yet.
+  function personalitySummary(d) {
+    const sorted = TRAIT_KEYS.map(k => [k, trait(d, k)]).sort((a, b) => b[1] - a[1]);
+    const [[top, a], [second, b]] = sorted;
+    if (a - sorted.at(-1)[1] < 8) return "still finding their way";
+    if (a - b < 5) return `${TRAITS[top].label.toLowerCase()} & ${TRAITS[second].label.toLowerCase()}`;
+    return TRAITS[top].label.toLowerCase();
+  }
+
+  const traitsRowEl = document.getElementById("traitsRow");
+  for (const k of TRAIT_KEYS) {
+    const el = document.createElement("div");
+    el.className = "trait";
+    el.title = TRAITS[k].about;
+    el.innerHTML = `<span>${TRAITS[k].emoji} ${TRAITS[k].label}</span>
+      <div class="bar" role="img"><div class="fill" id="trait-${k}"></div></div>`;
+    traitsRowEl.appendChild(el);
+  }
+
+  function renderPersonality() {
+    const d = selectedPet;
+    if (!d?.traits) return;
+    const top = TRAIT_KEYS.reduce((a, b) => (trait(d, b) > trait(d, a) ? b : a));
+    for (const k of TRAIT_KEYS) {
+      const fill = document.getElementById("trait-" + k);
+      fill.style.width = trait(d, k) + "%";
+      fill.parentElement.setAttribute("aria-label", `${TRAITS[k].label}: ${Math.round(trait(d, k))} out of 100`);
+      fill.closest(".trait").classList.toggle("top", k === top);
+    }
+    document.getElementById("personalityTitle").textContent = `${d.name}'s personality: ${personalitySummary(d)}`;
+    document.getElementById("personalityNote").textContent =
+      `Hatched a little ${TRAITS[d.lean]?.label.toLowerCase() ?? "curious"}. How you raise ${d.name} nudges these over time.`;
+  }
+
+  // ---- Things dinos do on their own because of who they are ----
+  // Picked by trait strength, so a very curious dino investigates far more often.
+  let lastPlayerAction = 0;
+  const describeItem = item => item.fruit ? `the ${itemName(item)}` : item.type === "flower" ? "a flower" : "a little rock";
+
+  // Only chat in the status line now and then, and never right after you did something.
+  function mumble(text) {
+    if (performance.now() - lastPlayerAction > 4000 && Math.random() < 0.6) statusEl.textContent = text;
+  }
+
+  // Walks somewhere, then does something if it actually got there.
+  function goThen(d, x, then, opts) {
+    const target = clampX(d, x);
+    walkTo(d, target, opts).then(() => {
+      if (Math.abs(d.x - target) < 3 && !d.inScenario && !isAsleep(d)) then();
+    });
+    return (Math.abs(target - d.x) / (opts?.speed ?? IDLE.WALK_SPEED)) * 1000;
+  }
+
+  const TRAIT_ACTIONS = {
+    curious(d) {
+      const item = garden[Math.floor(Math.random() * garden.length)];
+      const ix = itemStageX(item);
+      const side = d.x < ix ? -1 : 1;
+      return goThen(d, ix + side * d.walker.offsetWidth * 0.3, () => {
+        face(d, ix > d.x);
+        animate(d, "nudge", 900);
+        mumble(`${d.name} is sniffing ${describeItem(item)}. 🔍`);
+      }) + 1000;
+    },
+    social(d) {
+      const other = pets.find(p => p !== d);
+      if (!other || Math.random() < 0.35) {
+        // Comes to the front to see you.
+        return goThen(d, 0, () => {
+          animate(d, "hop", 700);
+          wagTail(d);
+          mumble(`${d.name} came over to see you! 💬`);
+        }) + 1400;
+      }
+      const side = d.x < other.x ? -1 : 1;
+      return goThen(d, other.x + side * petGap(d), () => {
+        face(d, other.x > d.x);
+        wagTail(d);
+        mumble(isAsleep(other)
+          ? `${d.name} is keeping sleepy ${other.name} company. 💬`
+          : `${d.name} toddled over to hang out with ${other.name}. 💬`);
+      }) + 1400;
+    },
+    playful(d) {
+      animate(d, "hop", 700);
+      setTimeout(() => { if (!d.inScenario && !isAsleep(d)) { face(d, !d.facingRight); animate(d, "hop", 700); } }, 750);
+      setTimeout(() => { if (!d.inScenario && !isAsleep(d)) wagTail(d); }, 1500);
+      mumble(`${d.name} is doing a silly little dance. 🎈`);
+      return 2900;
+    },
+    shy(d) {
+      const other = pets.find(p => p !== d);
+      const away = other ? Math.sign(d.x - other.x) || 1 : (Math.random() < .5 ? -1 : 1);
+      return goThen(d, away * walkRange(d) * 0.85, () => {
+        if (other) face(d, other.x > d.x);
+        mumble(`${d.name} is watching from a distance. 🙈`);
+      }) + 1200;
+    },
+    brave(d) {
+      const trees = garden.filter(item => item.type === "tree");
+      const tree = trees[Math.floor(Math.random() * trees.length)];
+      const tx = itemStageX(tree);
+      return goThen(d, tx + (d.x < tx ? -1 : 1) * d.walker.offsetWidth * 0.45, () => {
+        face(d, tx > d.x);
+        animate(d, "hop", 700);
+        mumble(`${d.name} marched right up to the ${itemName(tree)}. 🦁`);
+      }, { speed: 110 }) + 900;
+    }
+  };
+
+  function traitAction(d) {
+    const weights = TRAIT_KEYS.map(k => traitPull(d, k) ** 2);
+    let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
+    const k = TRAIT_KEYS.find((_, i) => (roll -= weights[i]) < 0) ?? TRAIT_KEYS[0];
+    return TRAIT_ACTIONS[k](d);
+  }
+
+  // ===================================================================
+  // ---- Scenarios ----
+  // Little moments two dinos act out together. Each one has:
+  //   weight:   how likely it is compared to the others
+  //   canStart: whether it makes sense right now (e.g. not too hungry or sleepy)
+  //   run:      the script, using ctx.walk / ctx.wait so it can be
+  //             interrupted cleanly the moment you tap a care button
+  // To add a scenario, add an entry to SCENARIOS.
+  // ===================================================================
+  const CANCELLED = Symbol("scenario cancelled");
+  // Chasing and racing need some pep: a bit of food in the belly and not too sleepy.
+  const SCENARIO_MIN = { fullness: 25, rest: 30 };
+  const peppy = d => d.fullness >= SCENARIO_MIN.fullness && d.rest >= SCENARIO_MIN.rest;
+  let scenario = null;
+
+  function makeScenarioContext(cast) {
+    const ctx = { cast, cancelled: false, waits: new Set() };
+    ctx.check = () => { if (ctx.cancelled) throw CANCELLED; };
+    // Mark a step's cancellation as handled even if the script hasn't
+    // awaited it yet (e.g. a walk that runs alongside a wait).
+    const quiet = promise => { promise.catch(() => {}); return promise; };
+    ctx.wait = ms => quiet(new Promise(resolve => {
+      const done = () => { clearTimeout(timer); ctx.waits.delete(done); resolve(); };
+      const timer = setTimeout(done, ms);
+      ctx.waits.add(done);
+    }).then(ctx.check));
+    ctx.walk = (d, x, opts) => quiet(walkTo(d, x, opts).then(ctx.check));
+    ctx.say = text => { if (!ctx.cancelled) statusEl.textContent = text; };
+    return ctx;
+  }
+
+  function startScenario(a, b) {
+    const options = SCENARIOS.filter(s => s.canStart(a, b));
+    if (!options.length) return false;
+
+    // Weighted pick: each scenario can favor certain personalities.
+    const weightOf = s => s.weight * (s.suits ? (s.suits(a) + s.suits(b)) / 2 : 1);
+    let roll = Math.random() * options.reduce((sum, s) => sum + weightOf(s), 0);
+    const pick = options.find(s => (roll -= weightOf(s)) < 0) ?? options[0];
+
+    // Roles: some scenarios put the dino who fits best first (the braver one
+    // leads, the more playful one hops). Otherwise it's a coin flip.
+    if (pick.firstRole) {
+      if (pick.firstRole(b) + randBetween(-8, 8) > pick.firstRole(a) + randBetween(-8, 8)) [a, b] = [b, a];
+    } else if (Math.random() < .5) [a, b] = [b, a];
+
+    return runScript([a, b], async ctx => {
+      // A shy dino watches for a moment before joining in.
+      const shyOne = [a, b].find(d => trait(d, "shy") > 30 && trait(d, "shy") > trait(d, "brave"));
+      if (shyOne && Math.random() < trait(shyOne, "shy") / 100 + 0.2) {
+        const other = shyOne === a ? b : a;
+        face(shyOne, other.x > shyOne.x);
+        ctx.say(`${shyOne.name} watches for a moment before joining in… 🙈`);
+        await ctx.wait(1200 + trait(shyOne, "shy") * 12);
+      }
+      await pick.run(a, b, ctx);
+    });
+  }
+
+  // Runs any scripted moment (a scenario, a trip, …) for a set of dinos.
+  function runScript(cast, script) {
+    const ctx = makeScenarioContext(cast);
+    scenario = ctx;
+    for (const d of ctx.cast) {
+      d.inScenario = true;
+      clearTimeout(d.idleTimer);
+      stopWalking(d);
+      clearSpriteEffects(d);
+      showPose(d, "normal");
+    }
+
+    script(ctx)
+      .catch(err => { if (err !== CANCELLED) console.error(err); })
+      .finally(() => {
+        for (const d of ctx.cast) {
+          d.inScenario = false;
+          d.walker.classList.remove("back-lane");
+          scheduleIdle(d);
+        }
+        if (scenario === ctx) scenario = null;
+      });
+    return true;
+  }
+
+  // Stops the current scenario right away (e.g. when you tap a care button).
+  function cancelScenario() {
+    const ctx = scenario;
+    if (!ctx) return;
+    scenario = null;
+    ctx.cancelled = true;
+    ctx.onCancel?.();
+    for (const done of [...ctx.waits]) done();
+    for (const d of ctx.cast) {
+      stopWalking(d);
+      clearSpriteEffects(d);
+      d.el.classList.remove(...MOTION_CLASSES);
+      d.walker.classList.remove("back-lane");
+      showPose(d, isAsleep(d) ? "sleep" : "normal");
+    }
+  }
+
+  const petGap = d => d.walker.offsetWidth * 0.7; // how close one dino stands behind another
+
+  // ---- Bonk! ----
+  // If two dinos wander into each other, they bump heads, flash their bonk
+  // pose, and bounce apart a little.
+  const BONK = {
+    DISTANCE: .72,        // bump when closer than this × a dino's width (about when heads meet)
+    KNOCKBACK: 22,        // px each dino bounces back
+    POSE_TIME: 900,       // ms the bonk sprite stays up
+    RECOVER: 1500,        // ms they stand dazed before wandering again
+    COOLDOWN: 30000,      // ms before dinos can bonk again (they just pass by until then)
+    CHECK_EVERY: 80       // ms between collision checks
+  };
+  let lastBonk = -Infinity;
+
+  function currentX(d) {
+    return new DOMMatrix(getComputedStyle(d.walker).transform).m41;
+  }
+
+  function bonk(a, b) {
+    lastBonk = performance.now();
+    const [left, right] = currentX(a) < currentX(b) ? [a, b] : [b, a];
+
+    for (const d of [left, right]) {
+      stopWalking(d);
+      const away = d === left ? -1 : 1;
+      face(d, d === left);                         // turn toward the other one
+      setMood(d, "bonk", BONK.POSE_TIME);
+      animate(d, "bonk", 500);
+      placeAt(d, clampX(d, d.x + away * BONK.KNOCKBACK), 250);
+      if (!d.inScenario) scheduleIdle(d, BONK.RECOVER + randBetween(IDLE.WAIT_MIN, IDLE.WAIT_MAX));
+    }
+    statusEl.textContent = `Bonk! ${left.name} and ${right.name} bumped into each other. 💫`;
+  }
+
+  // Watches for two freely wandering dinos walking into each other.
+  // (Scenarios handle their own bumping, so dinos in a scenario are skipped.)
+  let lastGap = null;
+  setInterval(() => {
+    if (pets.length < 2 || !raceView.hidden || document.hidden) return;
+    const [a, b] = pets;
+    const free = d => !d.inScenario && !isAsleep(d);
+    if (!free(a) || !free(b) || (!a.walkResolve && !b.walkResolve)) { lastGap = null; return; }
+
+    const gap = Math.abs(currentX(a) - currentX(b));
+    const closing = lastGap !== null && gap < lastGap;
+    lastGap = gap;
+
+    const touching = gap < a.walker.offsetWidth * BONK.DISTANCE;
+    if (touching && closing && performance.now() - lastBonk > BONK.COOLDOWN) {
+      lastGap = null;
+      bonk(a, b);
+    }
+  }, BONK.CHECK_EVERY);
+
+  // Backyard races tire dinos out a little and build Run.
+  const BACKYARD_RACE_FULLNESS = 5;
+  const BACKYARD_RACE_RUN = 1;
+
+  const SCENARIOS = [
+    {
+      id: "follow",
+      weight: 3,
+      canStart: () => true,
+      suits: d => traitPull(d, "social"),
+      firstRole: d => trait(d, "brave") - trait(d, "shy"),   // the leader
+      async run(leader, follower, ctx) {
+        ctx.say(`${follower.name} is following ${leader.name} around. 👣`);
+        for (let i = 0; i < 3; i++) {
+          const r = walkRange(leader);
+          let target = randBetween(-r, r);
+          if (Math.abs(target - leader.x) < 100) target = leader.x > 0 ? -r * .8 : r * .8;
+          const dir = Math.sign(target - leader.x) || 1;
+
+          const leading = ctx.walk(leader, target, { speed: 110 });
+          await ctx.wait(400);                                   // a beat, then tag along
+          await Promise.all([leading, ctx.walk(follower, target - dir * petGap(follower), { speed: 120 })]);
+          await ctx.wait(450);
+        }
+        face(leader, follower.x > leader.x);                     // turns around…
+        await ctx.wait(500);
+        ctx.say(`${leader.name} finally noticed ${follower.name} tagging along. 💚`);
+        wagTail(leader);
+        wagTail(follower);
+        await ctx.wait(MOOD_DURATION);
+        experience(leader, "follow"); experience(follower, "follow");
+        await bond(ctx, leader, follower, AFFINITY.GAINS.follow);
+      }
+    },
+
+    {
+      id: "chase",
+      weight: 2,
+      suits: d => traitPull(d, "playful"),
+      canStart: (a, b) => peppy(a) && peppy(b),
+      async run(a, b, ctx) {
+        ctx.say(`${a.name} and ${b.name} are chasing each other! 💨`);
+        let runner = a, chaser = b;
+        for (let i = 0; i < 4; i++) {
+          // The runner flees toward the side away from the chaser.
+          const r = walkRange(runner);
+          const target = (chaser.x < runner.x ? 1 : -1) * r * randBetween(.7, 1);
+          const dir = Math.sign(target - runner.x) || 1;
+
+          const fleeing = ctx.walk(runner, target, { speed: 190, running: true });
+          await ctx.wait(250);
+          await Promise.all([
+            fleeing,
+            ctx.walk(chaser, target - dir * petGap(chaser) * .8, { speed: 200, running: true })
+          ]);
+          await ctx.wait(250);
+          [runner, chaser] = [chaser, runner];                   // tag, you're it!
+        }
+        ctx.say(`${a.name} and ${b.name} flopped down, tails wagging. 💚`);
+        wagTail(a, 1800);
+        wagTail(b, 1800);
+        await ctx.wait(1800);
+        experience(a, "chase"); experience(b, "chase");
+        await bond(ctx, a, b, AFFINITY.GAINS.chase);
+      }
+    },
+
+    {
+      id: "hopWatch",
+      weight: 3,
+      canStart: () => true,
+      suits: d => (traitPull(d, "playful") + traitPull(d, "shy")) / 2,
+      firstRole: d => trait(d, "playful") - trait(d, "shy"),  // the hopper
+      async run(hopper, watcher, ctx) {
+        ctx.say(`${hopper.name} is hopping around while ${watcher.name} watches. 👀`);
+        for (let i = 0; i < 4; i++) {
+          face(watcher, hopper.x > watcher.x);
+          const x = clampX(hopper, hopper.x + (Math.random() < .5 ? -1 : 1) * randBetween(30, 70));
+          face(hopper, x > hopper.x);
+          animate(hopper, "hop", 700);
+          placeAt(hopper, x, 700);                               // drift a little mid-hop
+          await ctx.wait(700);
+          face(watcher, hopper.x > watcher.x);                   // eyes follow the hopper
+          await ctx.wait(randBetween(250, 600));
+        }
+        ctx.say(`${watcher.name} seems very impressed. 💚`);
+        wagTail(watcher);
+        await ctx.wait(MOOD_DURATION);
+        experience(hopper, "hopper"); experience(watcher, "watcher");
+        await bond(ctx, hopper, watcher, AFFINITY.GAINS.hopWatch);
+      }
+    },
+
+    {
+      id: "bump",
+      weight: 2,
+      canStart: () => performance.now() - lastBonk > BONK.COOLDOWN,
+      async run(a, b, ctx) {
+        // Both wander along, not looking where they're going…
+        const [left, right] = a.x < b.x ? [a, b] : [b, a];
+        const touch = left.walker.offsetWidth * BONK.DISTANCE;
+
+        // Make some room first if they're already close.
+        if (right.x - left.x < touch * 3) {
+          await Promise.all([
+            ctx.walk(left, left.x - 120, { speed: 90 }),
+            ctx.walk(right, right.x + 120, { speed: 90 })
+          ]);
+          await ctx.wait(300);
+        }
+
+        // …then walk toward the same spot at the same speed, so they meet head-on.
+        const mid = (left.x + right.x) / 2;
+        await Promise.all([
+          ctx.walk(left, mid - touch / 2, { speed: 80 }),
+          ctx.walk(right, mid + touch / 2, { speed: 80 })
+        ]);
+        bonk(left, right);
+        await ctx.wait(BONK.RECOVER);
+        ctx.say(`${left.name} and ${right.name} shook it off. 😅`);
+        experience(left, "bump"); experience(right, "bump");
+        await ctx.wait(600);
+      }
+    },
+
+    {
+      id: "race",
+      weight: 2,
+      suits: d => (traitPull(d, "playful") + traitPull(d, "brave")) / 2,
+      canStart: (a, b) => peppy(a) && peppy(b),
+      async run(a, b, ctx) {
+        ctx.say(`${a.name} and ${b.name} are lining up for a race…`);
+        b.walker.classList.add("back-lane");                     // side by side, not on top of each other
+
+        const r = Math.min(walkRange(a), walkRange(b));
+        const side = Math.random() < .5 ? 1 : -1;                // race left→right or right→left
+        const start = -r * side, finish = r * side;
+
+        await Promise.all([ctx.walk(a, start, { speed: 110 }), ctx.walk(b, start, { speed: 110 })]);
+        face(a, finish > start);
+        face(b, finish > start);
+        await ctx.wait(600);
+        ctx.say("Ready… set… go! 🏁");
+        await ctx.wait(400);
+
+        // Same idea as the big race: Run sets speed, and pace wobbles
+        // a little on each third of the yard.
+        const distance = Math.abs(finish - start);
+        const avgSpeed = (baseSpeed(a.run) + baseSpeed(b.run)) / 2;
+        const pxPerSec = distance / 2.4;                         // an average dino takes ~2.4 s
+        let winner = null;
+
+        const dash = async d => {
+          for (let leg = 1; leg <= 3; leg++) {
+            const wobble = 1 + (Math.random() * 2 - 1) * RACE.PACE_VARIANCE * 1.5;
+            const speed = pxPerSec * (baseSpeed(d.run) / avgSpeed) * wobble;
+            await ctx.walk(d, start + (finish - start) * leg / 3, { speed, running: true });
+          }
+          winner ??= d;                                          // first one across wins
+        };
+        await Promise.all([dash(a), dash(b)]);
+
+        for (const d of [a, b]) {
+          changeStat(d, "fullness", -BACKYARD_RACE_FULLNESS);
+          changeStat(d, "run", BACKYARD_RACE_RUN);
+        }
+        render();
+        ctx.say(`${winner.name} won the race across the yard! 🏆 Both got a little faster.`);
+        wagTail(winner, 1800);
+        await ctx.wait(1800);
+        experience(a, "backyardRace"); experience(b, "backyardRace");
+        await bond(ctx, a, b, AFFINITY.GAINS.race);
+      }
+    }
+  ];
+
+  // ===================================================================
+  // ---- Tripping (an affinity-based moment) ----
+  // Now and then a wandering dino trips and falls. On its own it gets back
+  // up after a bit. But if another dino with high affinity is nearby, that
+  // friend rushes over, checks on it, and helps it up, which brings them
+  // even closer. A nearby dino that isn't close yet just glances over.
+  // ===================================================================
+  const TRIP_CHANCE = .04;          // chance per idle moment that a dino trips
+
+  function nearbyFriend(d) {
+    const other = pets.find(p => p !== d);
+    if (!other || isBusy(other)) return { other, helps: false };
+    const near = Math.abs(other.x - d.x) <= stageEl.clientWidth * AFFINITY.NEARBY;
+    // Social and brave dinos help friends they're a little less close to.
+    const helpAt = AFFINITY.HELP_MIN - (trait(other, "social") + trait(other, "brave") - 2 * PERSONALITY.START) / 4;
+    const close = getAffinity(d, other) >= helpAt;
+    return { other, near, helps: near && close };
+  }
+
+  function startTrip(d) {
+    const { other, near, helps } = nearbyFriend(d);
+    const cast = helps ? [d, other] : [d];
+    return runScript(cast, async ctx => {
+      // Trot along… and trip.
+      const r = walkRange(d);
+      let target = randBetween(-r, r);
+      if (Math.abs(target - d.x) < 120) target = d.x > 0 ? -r * .6 : r * .6;
+      ctx.walk(d, target, { speed: 95 });
+      await ctx.wait(randBetween(700, 1100));
+      stopWalking(d);
+
+      d.el.classList.remove(...MOTION_CLASSES);
+      d.el.classList.add("fallen");
+      showPose(d, "fall");
+      ctx.say(`${d.name} tripped and fell! 😣`);
+      await ctx.wait(900);
+
+      if (helps) {
+        // A close friend checks in and helps them up.
+        const side = other.x < d.x ? -1 : 1;
+        ctx.say(`${other.name} rushed over to check on ${d.name}…`);
+        await ctx.walk(other, d.x + side * other.walker.offsetWidth * .9, { speed: 170, running: true });
+        face(other, d.x > other.x);
+        await ctx.wait(350);
+        animate(other, "nudge", 900);
+        await ctx.wait(900);
+
+        d.el.classList.remove("fallen");
+        animate(d, "getup", 600);
+        showPose(d, "normal");
+        await ctx.wait(600);
+        face(d, other.x > d.x);
+        ctx.say(`${d.name} got back up with a little help from ${other.name}. 💚`);
+        wagTail(d);
+        wagTail(other);
+        await ctx.wait(MOOD_DURATION);
+        experience(d, "helped"); experience(other, "helper");
+        await bond(ctx, d, other, AFFINITY.GAINS.help);
+      } else {
+        // On their own: lie there a moment, then get up and shake it off.
+        if (other && near && !isBusy(other)) face(other, d.x > other.x); // glances over
+        await ctx.wait(1600);
+        d.el.classList.remove("fallen");
+        animate(d, "getup", 600);
+        showPose(d, "normal");
+        await ctx.wait(600);
+        ctx.say(`${d.name} got back up and shook it off.`);
+        experience(d, "fellAlone");
+        await ctx.wait(800);
+      }
+    });
+  }
+
+  // ===================================================================
+  // ---- Napping ----
+  // Dinos nap on their own when their Rest gets low, and wake up by
+  // themselves once fully rested. You can't send them to bed, but you can
+  // wake them early (by feeding, playing, or racing) and they won't love it:
+  // Affection drops a little, and more the less rested they are.
+  // Petting a sleeping dino is gentle enough that it stays asleep.
+  // ===================================================================
+  const SLEEPY_AT = 20;            // at or below this Rest, a dino dozes off
+  const NAP_TICK = 300;            // ms between refills
+  const NAP_REST_PER_TICK = 2;     // Rest gained per tick
+  const WAKE_PENALTY_MAX = 6;      // Affection lost waking a dino with ~0 Rest (min 1)
+
+  function isAsleep(d) {
+    return d.napInterval !== null;
+  }
+
+  function startNap(d, message = `${d.name} is worn out and curled up for a nap. 💤`) {
+    if (isAsleep(d)) return;
+    stopWalking(d);
+    clearSpriteEffects(d);
+    clearTimeout(d.animateTimer);
+    d.el.classList.remove(...MOTION_CLASSES);
+    d.el.classList.add("sleepy"); // slow breathing bob for the whole nap
+    showPose(d, "sleep");
+    if (message) statusEl.textContent = message;
+
+    d.napInterval = setInterval(() => {
+      changeStat(d, "rest", NAP_REST_PER_TICK);
+      if (d.rest >= NEED_MAX) wakeUp(d, `${d.name} woke up fully rested! ☀️`);
+      if (d === selectedPet) render();
+    }, NAP_TICK);
+    render();
+  }
+
+  function wakeUp(d, message) {
+    clearInterval(d.napInterval);
+    d.napInterval = null;
+    d.el.classList.remove("sleepy");
+    showPose(d, "normal");
+    d.lastInteraction = performance.now(); // a groggy moment before wandering off
+    if (message) statusEl.textContent = message;
+    render();
+  }
+
+  // Waking a dino before it's done napping. Returns the Affection lost.
+  function wakeEarly(d) {
+    const penalty = Math.max(1, Math.round(WAKE_PENALTY_MAX * (1 - d.rest / NEED_MAX)));
+    changeStat(d, "affection", -penalty);
+    experience(d, "wokenEarly");
+    wakeUp(d);
+    return penalty;
+  }
+
+  const grumpyNote = penalty => penalty ? ` (Woken early: Affection −${penalty})` : "";
+
+  // ===================================================================
+  // ---- Care actions (always for the selected dino) ----
+  // ===================================================================
+  const PLAY_RUN = 1;               // zooming around slowly builds Run
+  const PLAY_MIN_FULLNESS = 10;     // too hungry to play below this
+
+  const FULL_THRESHOLD = 90;        // at or above this, a dino refuses food
+  // (How filling each fruit is lives in FRUITS, in the garden section.)
+  const FEED_STAMINA = 1;           // small, slow growth
+
+  document.getElementById("playBtn").addEventListener("click", () => {
+    const d = selectedPet;
+    markInteraction(d);
+
+    if (d.rest <= SLEEPY_AT) {
+      statusEl.textContent = isAsleep(d)
+        ? `${d.name} is fast asleep and too sleepy to play. Let him rest. 💤`
+        : `${d.name} is too sleepy to play…`;
+      if (!isAsleep(d)) startNap(d, `${d.name} is too sleepy to play, and dozed right off. 💤`);
+      return;
+    }
+    if (d.fullness < PLAY_MIN_FULLNESS) {
+      statusEl.textContent = `${d.name} is too hungry to play. Try feeding him first. 🍎`;
+      return;
+    }
+
+    const penalty = isAsleep(d) ? wakeEarly(d) : 0;
+    changeStat(d, "affection", +5);
+    changeStat(d, "rest", -5);
+    changeStat(d, "fullness", -8);
+    changeStat(d, "run", PLAY_RUN);
+    experience(d, "play");
+
+    statusEl.textContent = penalty
+      ? `${d.name} got woken up to play, but zoomed around anyway!${grumpyNote(penalty)}`
+      : `${d.name} zoomed around! His little tail is going crazy.`;
+    animate(d, "playing");
+    wagTail(d);
+    render();
+  });
+
+  // ---- Flying practice ----
+  // A short flap-and-hover that builds Fly. Blobs' wings grow a little with
+  // every point (see "Blob: wings that grow with Fly").
+  const FLY_PRACTICE = {
+    FLY: 1,              // Fly gained per practice
+    REST: 6,             // flapping is tiring…
+    FULLNESS: 6,         // …and makes you hungry
+    AFFECTION: 3,
+    FLAP_FRAME_TIME: 120 // ms per flap frame
+  };
+
+  document.getElementById("flyBtn").addEventListener("click", () => {
+    const d = selectedPet;
+    markInteraction(d);
+
+    if (!SPECIES[d.species].wings) {
+      statusEl.textContent = `${d.name} flaps his little arms very hard. ${SPECIES[d.species].label}s can't fly!`;
+      animate(d, "hop", 700);
+      return;
+    }
+    if (d.rest <= SLEEPY_AT) {
+      statusEl.textContent = isAsleep(d)
+        ? `${d.name} is fast asleep and too sleepy to fly. Let him rest. 💤`
+        : `${d.name} is too sleepy to fly…`;
+      if (!isAsleep(d)) startNap(d, `${d.name} is too sleepy to fly, and dozed right off. 💤`);
+      return;
+    }
+    if (d.fullness < PLAY_MIN_FULLNESS) {
+      statusEl.textContent = `${d.name} is too hungry to fly. Try feeding him first. 🍎`;
+      return;
+    }
+
+    const penalty = isAsleep(d) ? wakeEarly(d) : 0;
+    changeStat(d, "rest", -FLY_PRACTICE.REST);
+    changeStat(d, "fullness", -FLY_PRACTICE.FULLNESS);
+    changeStat(d, "affection", FLY_PRACTICE.AFFECTION);
+    const stageBefore = wingLook(d.fly).stage;
+    changeStat(d, "fly", FLY_PRACTICE.FLY);   // wings grow a touch (and may reach a new stage)
+    experience(d, "flyPractice");
+
+    animate(d, "flutter", 1600);
+    loopPoses(d, ["flapUp", "flapDown"], FLY_PRACTICE.FLAP_FRAME_TIME);
+    d.moodTimer = setTimeout(() => { clearSpriteEffects(d); showPose(d, "normal"); }, 1600);
+
+    if (wingLook(d.fly).stage === stageBefore) {
+      statusEl.textContent = penalty
+        ? `${d.name} got woken up for flying practice, but flapped his heart out anyway!${grumpyNote(penalty)}`
+        : `${d.name} flapped up into the air! 🪽 Fly +${FLY_PRACTICE.FLY}`;
+    }
+    render();
+  });
+
+  // Feeds a dino one fruit from the basket. With no fruit chosen, it uses
+  // whichever fruit you have the most of.
+  function feed(d, fruitId) {
+    fruitId ??= Object.keys(basket).sort((a, b) => basket[b] - basket[a])[0];
+    if (!basket[fruitId]) {
+      statusEl.textContent = "The basket is empty! Tap a tree or a bush to gather some fruit. 🧺";
+      return;
+    }
+
+    markInteraction(d);
+    if (d.fullness >= FULL_THRESHOLD) {
+      statusEl.textContent = isAsleep(d)
+        ? `${d.name} is asleep, and not hungry anyway.`
+        : `${d.name} sniffs the ${FRUITS[fruitId].label} and turns away. He's stuffed.`;
+      if (!isAsleep(d)) setMood(d, "normal");
+      return;
+    }
+
+    const penalty = isAsleep(d) ? wakeEarly(d) : 0;
+    basket[fruitId]--;
+    eatFruit(d, fruitId);
+    experience(d, "feed");
+    statusEl.textContent = penalty
+      ? `The smell of fruit woke ${d.name} up. He ate ${FRUITS[fruitId].serving}.${grumpyNote(penalty)}`
+      : `${d.name} chomped down ${FRUITS[fruitId].serving}. Crunch crunch! 😋`;
+    render();
+  }
+
+  document.getElementById("feedBtn").addEventListener("click", () => feed(selectedPet));
+
+  document.getElementById("petBtn").addEventListener("click", () => {
+    const d = selectedPet;
+    markInteraction(d);
+
+    if (isAsleep(d)) {
+      // Gentle enough not to wake them.
+      changeStat(d, "affection", +3);
+      experience(d, "gentlePat");
+      statusEl.textContent = `You gave ${d.name} a gentle pat. He smiled in his sleep. 💚`;
+      render();
+      return;
+    }
+
+    changeStat(d, "affection", +8);
+    experience(d, "pet");
+    statusEl.textContent = `${d.name} is very pleased with the attention. 💚`;
+    animate(d, "happy");
+    setMood(d, "happy");
+    render();
+  });
+
+  // =====================================================================
+  // ---- Racing ----
+  // The selected dino races Bramble on a straight course. Speed comes from
+  // Run. Stamina drains as they run (faster runners burn it faster), and once
+  // it's gone they slow down by 60% for the rest of the race. Pace wobbles
+  // randomly to keep things tense.
+  // =====================================================================
+  const RACE = {
+    COURSE: 1000,              // meters
+    BASE_SPEED: 20,            // m/s at Run 0
+    RUN_SPEED: 0.5,            // extra m/s per point of Run
+    // Stamina burned per meter = STAMINA_BURN × current speed.
+    // So a faster dino needs more Stamina to go the distance, which keeps
+    // Run and Stamina both important all the way up to 4,000.
+    STAMINA_BURN: 0.00075,
+    EXHAUSTED_SPEED: 0.4,      // out of stamina → 40% speed (a permanent −60%)
+    PACE_VARIANCE: 0.12,       // random pace swings of up to ±12%
+    PACE_CHANGE_MIN: 0.8,      // seconds between pace changes (min) — longer swings
+    PACE_CHANGE_MAX: 1.6,      // seconds between pace changes (max)    don't average out
+    // Form: every race, each dino has a slightly good or bad day.
+    FORM_SPEED: 0.05,          // up to ±5% speed
+    FORM_STAMINA: 0.15,        // up to ±15% stamina
+    // Care tilts the form roll: a well-rested, well-fed dino is more likely to
+    // be on top form, and a tired or hungry one more likely to have an off day.
+    CARE_SHIFT: 0.8,           // how far care can tilt the roll (0 = not at all)
+    FORM_NOTICE: 0.3,          // how good (or bad) a form roll must be to get a notice
+    // Boosts: short bursts of speed that can swing a close race.
+    BOOST_CHANCE: 0.2,         // chance per second of starting a boost
+    BOOST_MAX: 3,              // boosts per dino per race
+    // Out of stamina? A boost is a "second wind": full speed again while it lasts.
+    BOOST_SECONDS: 1.0,        // how long a boost lasts (as watched)
+    BOOST_SPEED: 0.4,          // +40% speed while boosting (costs no extra stamina)
+    BEHIND_GAP: 0.02,          // a dino more than 2% of the course behind…
+    BEHIND_MULT: 2,            // …is this many times likelier to boost (comebacks!)
+    PACE_SMOOTHING: 3,         // how quickly pace eases toward its new target
+    TARGET_SECONDS: 8,         // how long a race takes to watch, whatever the stats
+    // Running animation: ms per frame. Higher Run = quicker legs.
+    // Uses a log curve so early points of Run make a visible difference
+    // without a 4,000-Run dino turning into a blur.
+    STRIDE_SLOWEST: 200,       // ms per frame at Run 0
+    STRIDE_FASTEST: 80,        // ms per frame, never quicker than this
+    STRIDE_RUN_EFFECT: 16,     // how strongly Run shortens each frame
+    STRIDE_TIRED: 1.6,         // out of stamina → legs move this much slower
+    // What racing costs your dino (and the Fullness it needs to race)
+    MIN_FULLNESS: 15,
+    REST_COST: 5,
+    FULLNESS_COST: 8
+  };
+
+  const trackEl = document.getElementById("track");
+  const raceCardsEl = document.getElementById("raceCards");
+  const raceStatusEl = document.getElementById("raceStatus");
+  const startRaceBtn = document.getElementById("startRaceBtn");
+  const backBtn = document.getElementById("backBtn");
+
+  let racers = [];
+  let racePet = null;
+  let raceFrame = null;
+  let celebrateInterval = null;
+  let celebrateTimer = null;
+
+  const CELEBRATE_FRAME_TIME = 180;   // ms per frame of a winner's wag
+  const CELEBRATE_DURATION = 2500;    // ms of wagging before settling on the first win frame
+
+  function baseSpeed(run) {
+    return RACE.BASE_SPEED + run * RACE.RUN_SPEED;
+  }
+
+  // ms per running frame for a given Run stat.
+  // Run 10 ≈ 184 ms, Run 20 ≈ 175 ms, Run 100 ≈ 145 ms, Run 4,000 ≈ 80 ms.
+  function strideTime(run) {
+    return Math.max(
+      RACE.STRIDE_FASTEST,
+      RACE.STRIDE_SLOWEST - RACE.STRIDE_RUN_EFFECT * Math.log2(1 + run / 10)
+    );
+  }
+
+  function stopCelebration() {
+    clearInterval(celebrateInterval);
+    clearTimeout(celebrateTimer);
+    celebrateInterval = null;
+  }
+
+  function celebrate(racer) {
+    stopCelebration();
+    const frames = racer.winFrames;
+    let i = 0;
+    racer.imgEl.src = frames[0];
+    if (frames.length < 2) return;
+
+    celebrateInterval = setInterval(() => {
+      i = (i + 1) % frames.length;
+      racer.imgEl.src = frames[i];
+    }, CELEBRATE_FRAME_TIME);
+
+    celebrateTimer = setTimeout(() => {
+      stopCelebration();
+      racer.imgEl.src = frames[0];
+    }, CELEBRATE_DURATION);
+  }
+
+  // rollForm: false before the race starts (so the preview has no surprises),
+  // true when the race actually begins.
+  // How well cared-for a dino is going into a race, from -1 (exhausted and
+  // starving) through 0 (average) to +1 (fully rested and fed).
+  function careScore(d) {
+    const score = ((d.rest - 50) / 50 + (d.fullness - 50) / 50) / 2;
+    return Math.max(-1, Math.min(1, score));
+  }
+
+  // rollForm: false before the race starts (so the preview has no surprises),
+  // true when the race actually begins. playerCare: the player dino's
+  // careScore from just before the race.
+  function makeRacers(rollForm = false, playerCare = careScore(racePet)) {
+    const roll = (range, care) => {
+      if (!rollForm) return 1;
+      const tilted = (Math.random() * 2 - 1) + care * RACE.CARE_SHIFT;
+      return 1 + Math.max(-1, Math.min(1, tilted)) * range;
+    };
+    const p = racePet;
+    const ev = RACE_EVENTS[raceEvent];
+    const sky = raceEvent === "sky";
+    const entrants = [
+      // runFrames: sprites the racer flips between while running.
+      // winFrames: sprites shown when this dino wins. One frame = a still pose;
+      // two or more = a flip-book the racer loops through (like a tail wag).
+      { id: "player", name: p.name, sprite: p.sprites.normal, isPlayer: true,
+        // Sky race: wings flap between two frames. Sprint: legs, as before.
+        runFrames: (sky ? [p.sprites.flapUp, p.sprites.flapDown]
+                        : [p.run >= RUN_SPRITE_MIN_RUN ? p.sprites.run : p.sprites.walk, p.sprites.normal])
+                   .map(f => f ?? p.sprites.normal),
+        winFrames: [p.sprites.wag, p.sprites.happy].map(f => f ?? p.sprites.normal),
+        filter: p.filter,
+        care: playerCare,
+        stats: { speed: p[ev.stat], stamina: p.stamina } },
+      ...raceLineup.map((rv, i) => {
+        const sp = rv.look.sprites;
+        const speed = rivalStat(rv, ev.stat);
+        return {
+          id: `rival-${i}`, name: rv.name, sprite: sp.normal, isPlayer: false,
+          runFrames: (sky ? [sp.flapUp, sp.flapDown]
+                          : [speed >= RUN_SPRITE_MIN_RUN ? sp.run : sp.walk, sp.normal])
+                     .map(f => f ?? sp.normal),
+          winFrames: [sp.happyWag, sp.happy].map(f => f ?? sp.normal),
+          filter: rv.look.filter,
+          care: 0,   // rivals always race in average shape
+          stats: { speed, stamina: rivalStat(rv, "stamina") }
+        };
+      })
+    ];
+
+    return entrants.map(r => {
+      const formSpeed = roll(RACE.FORM_SPEED, r.care);
+      const formStamina = roll(RACE.FORM_STAMINA, r.care);
+      return {
+      ...r,
+      formRolled: rollForm,
+      formSpeed,
+      formStamina,
+      speed: baseSpeed(r.stats.speed) * formSpeed,
+      currentSpeed: baseSpeed(r.stats.speed) * formSpeed,
+      staminaMax: r.stats.stamina * formStamina,
+      boostTime: 0,
+      boosts: 0,
+      pos: 0,
+      stamina: r.stats.stamina * formStamina,
+      exhausted: r.stats.stamina <= 0,
+      pace: 1,
+      paceTarget: 1,
+      paceTimer: 0,
+      stride: strideTime(r.stats.speed),
+      bobPhase: Math.random() * Math.PI * 2,
+      frameIndex: 0,
+      frameClock: 0
+      };
+    });
+  }
+
+  // A short description of a racer's form, shown once the race begins.
+  function formLabel(r) {
+    const score = ((r.formSpeed - 1) / RACE.FORM_SPEED + (r.formStamina - 1) / RACE.FORM_STAMINA) / 2;
+    if (score > RACE.FORM_NOTICE) return "😤 On top form today";
+    if (score < -RACE.FORM_NOTICE) return "😪 Having an off day";
+    return "";
+  }
+
+  // Before the race: a hint of how your dino's care might affect its form.
+  function conditionLabel(r) {
+    if (r.care >= .3) return "💪 Well rested & fed: good odds of top form";
+    if (r.care <= -.3) return "🥱 Tired or hungry: could have an off day";
+    return "🙂 In decent shape";
+  }
+
+  function buildRaceUI() {
+    trackEl.classList.toggle("crowded", racers.length > 2);
+    trackEl.classList.toggle("sky", raceEvent === "sky");
+    const longest = Math.max(1, ...racers.map(r => r.stats.stamina));
+    const clouds = raceEvent !== "sky" ? "" :
+      [[8, 12], [34, 58], [61, 20], [83, 66], [47, 84]].map(([x, y]) =>
+        `<div class="cloud" style="left:${x}%;top:${y}%" aria-hidden="true">☁️</div>`).join("");
+
+    trackEl.innerHTML = clouds + racers.map(r => `
+      <div class="lane">
+        <span class="lane-name">${r.name}</span>
+        <div class="racer" id="racer-${r.id}">
+          <img src="${r.sprite}" alt="${r.name}" style="filter: ${r.filter || "none"}">
+        </div>
+      </div>`).join("") + `<div class="finish-line" aria-hidden="true"></div>`;
+
+    raceCardsEl.innerHTML = racers.map(r => `
+      <div class="race-card">
+        <div class="race-card-head">
+          <strong>${r.name}</strong>
+          <span class="race-card-stats">
+            ${RACE_EVENTS[raceEvent].statLabel} ${r.stats.speed.toLocaleString()}, Stamina ${r.stats.stamina.toLocaleString()}
+          </span>
+        </div>
+        <div class="stamina-track ${r.stats.stamina <= 0 ? "empty" : ""}"
+             style="width: ${(r.stats.stamina / longest) * 100}%"
+             role="img" aria-label="${r.name}'s stamina">
+          <div class="stamina-fill" id="stamina-${r.id}"></div>
+        </div>
+        <div class="race-card-form">${r.formRolled ? formLabel(r) : r.isPlayer ? conditionLabel(r) : ""}</div>
+        <div class="exhausted-tag" id="tired-${r.id}" hidden>💨 Out of stamina!</div>
+      </div>`).join("");
+
+    for (const r of racers) {
+      r.el = document.getElementById("racer-" + r.id);
+      r.imgEl = r.el.querySelector("img");
+      r.fillEl = document.getElementById("stamina-" + r.id);
+      r.tiredEl = document.getElementById("tired-" + r.id);
+    }
+
+    drawRacers();
+  }
+
+  function drawRacers() {
+    for (const r of racers) {
+      const progress = Math.min(1, r.pos / RACE.COURSE);
+      r.el.style.left = `calc((100% - var(--racer-size) - 12px) * ${progress})`;
+      if (raceEvent === "sky" && r.flying) {
+        // Bob up and down in the air; tired wings fly lower.
+        const lift = r.exhausted ? 8 : 24;
+        r.el.style.bottom = `${6 + lift + Math.sin(r.bobPhase) * 7}px`;
+      } else {
+        r.el.style.bottom = "";
+      }
+      const staminaPct = r.staminaMax > 0 ? (r.stamina / r.staminaMax) * 100 : 0;
+      r.fillEl.style.width = staminaPct + "%";
+      r.tiredEl.hidden = !r.exhausted;
+    }
+  }
+
+  let raceLineup = [];
+
+  async function openRace() {
+    const d = selectedPet;
+    markInteraction(d);
+    if (isAsleep(d) && d.rest <= SLEEPY_AT) {
+      statusEl.textContent = `${d.name} is fast asleep and too sleepy to race. Let him rest. 💤`;
+      return;
+    }
+    racePet = d;
+    const penalty = isAsleep(d) ? wakeEarly(d) : 0;
+    for (const p of pets) stopWalking(p);
+
+    homeView.hidden = true;
+    raceView.hidden = false;
+    await loadRaceEvent(raceEvent, grumpyNote(penalty));
+  }
+
+  // Sets up the chosen race: its rivals, lanes, and cards.
+  async function loadRaceEvent(eventId, note = "") {
+    const d = racePet;
+    const ev = RACE_EVENTS[eventId];
+    raceEvent = eventId;
+    for (const b of raceEventsEl.children) b.setAttribute("aria-pressed", String(b.dataset.event === eventId));
+    raceTitleEl.textContent = ev.title;
+    startRaceBtn.textContent = "🏁 Start race";
+    startRaceBtn.disabled = true;
+    stopCelebration();
+    trackEl.innerHTML = "";
+    raceCardsEl.innerHTML = "";
+
+    if (ev.needsWings && !SPECIES[d.species].wings) {
+      trackEl.classList.remove("sky", "crowded");
+      raceStatusEl.textContent = `${d.name} doesn't have wings, so he can't enter the sky race.`;
+      return;
+    }
+    raceStatusEl.textContent = "The racers are lining up…";
+
+    // Give each rival its color (avoiding your dino's), then wait for any
+    // recoloring to finish. After the first race this is instant.
+    const used = new Set([d.color]);
+    const lineup = await Promise.all(ev.rivals.map(rv => {
+      const color = [rv.color, ...RIVAL_SPARE_COLORS].find(c => !used.has(c));
+      used.add(color);
+      return rivalLook(rv, color).then(look => ({ ...rv, color, look }));
+    }));
+    if (raceView.hidden || racePet !== d || raceEvent !== eventId) return;   // moved on before it finished
+    raceLineup = lineup;
+
+    racers = makeRacers();
+    buildRaceUI();
+    startRaceBtn.disabled = false;
+    const names = raceLineup.map(rv => rv.name);
+    raceStatusEl.textContent =
+      `${d.name} vs ${names.slice(0, -1).join(", ")}, and ${names.at(-1)}. First to the flag wins!${note}`;
+  }
+
+  const raceEventsEl = document.getElementById("raceEvents");
+  const raceTitleEl = document.getElementById("raceTitle");
+  for (const [id, ev] of Object.entries(RACE_EVENTS)) {
+    const b = document.createElement("button");
+    b.dataset.event = id;
+    b.textContent = ev.tab;
+    b.setAttribute("aria-pressed", String(id === raceEvent));
+    b.addEventListener("click", () => { if (!raceFrame && id !== raceEvent) loadRaceEvent(id); });
+    raceEventsEl.appendChild(b);
+  }
+
+  function closeRace() {
+    stopCelebration();
+    cancelAnimationFrame(raceFrame);
+    raceFrame = null;
+    startRaceBtn.disabled = false;
+    backBtn.disabled = false;
+    for (const b of raceEventsEl.children) b.disabled = false;
+
+    raceView.hidden = true;
+    homeView.hidden = false;
+    for (const d of pets) d.lastInteraction = performance.now();
+    render();
+  }
+
+  function startRace() {
+    const p = racePet;
+    if (p.rest <= SLEEPY_AT) {
+      raceStatusEl.textContent = `${p.name} is too sleepy to race. Let him nap first.`;
+      return;
+    }
+    if (p.fullness < RACE.MIN_FULLNESS) {
+      raceStatusEl.textContent = `${p.name} is too hungry to race. Feed him first. 🍎`;
+      return;
+    }
+
+    const care = careScore(p);   // measured before the race tires them out
+    changeStat(p, "rest", -RACE.REST_COST);
+    changeStat(p, "fullness", -RACE.FULLNESS_COST);
+    render();
+
+    stopCelebration();
+    racers = makeRacers(true, care);
+    buildRaceUI();
+
+    // Stats can range from 0 to 4,000, so real speeds vary hugely. Instead of
+    // making high-level races flash by, we speed up or slow down the clock so
+    // the fastest dino's no-surprises finish takes about TARGET_SECONDS to watch.
+    const fastest = Math.max(...racers.map(r => r.speed));
+    const timeScale = (RACE.COURSE / fastest) / RACE.TARGET_SECONDS;
+
+    startRaceBtn.disabled = true;
+    backBtn.disabled = true;
+    for (const b of raceEventsEl.children) b.disabled = true;
+    raceStatusEl.textContent = raceEvent === "sky" ? "And they're up! 🪽" : "And they're off! 💨";
+    for (const r of racers) {
+      r.imgEl.src = r.runFrames[0]; // first stride right away
+      r.flying = true;
+    }
+
+    let last = performance.now();
+
+    function frame(now) {
+      const realDt = Math.min(0.05, (now - last) / 1000); // cap so a lagging tab can't teleport racers
+      last = now;
+      const simDt = realDt * timeScale;
+
+      const leader = Math.max(...racers.map(r => r.pos));
+      for (const r of racers) {
+        // Random pace wobble: every so often pick a new target pace, then ease toward it.
+        r.paceTimer -= realDt;
+        if (r.paceTimer <= 0) {
+          r.paceTarget = 1 + (Math.random() * 2 - 1) * RACE.PACE_VARIANCE;
+          r.paceTimer = RACE.PACE_CHANGE_MIN +
+            Math.random() * (RACE.PACE_CHANGE_MAX - RACE.PACE_CHANGE_MIN);
+        }
+        r.pace += (r.paceTarget - r.pace) * Math.min(1, realDt * RACE.PACE_SMOOTHING);
+
+        // Boosts: a small random chance each moment, higher for whoever's behind.
+        if (r.boostTime <= 0 && r.boosts < RACE.BOOST_MAX) {
+          let chance = RACE.BOOST_CHANCE * realDt;
+          if (leader - r.pos > RACE.COURSE * RACE.BEHIND_GAP) chance *= RACE.BEHIND_MULT;
+          if (Math.random() < chance) {
+            r.boostTime = RACE.BOOST_SECONDS;
+            r.boosts++;
+            r.el.classList.add("boosting");
+            raceStatusEl.textContent = r.exhausted
+              ? `💨 ${r.name} got a second wind!`
+              : `💨 ${r.name} found a burst of speed!`;
+          }
+        }
+        const boost = r.boostTime > 0 ? 1 + RACE.BOOST_SPEED : 1;
+        if (r.boostTime > 0) {
+          r.boostTime -= realDt;
+          if (r.boostTime <= 0) r.el.classList.remove("boosting");
+        }
+
+        const slowed = r.exhausted && r.boostTime <= 0;   // a boost lifts tiredness while it lasts
+        r.currentSpeed = r.speed * r.pace * boost * (slowed ? RACE.EXHAUSTED_SPEED : 1);
+        const distance = r.currentSpeed * simDt;
+        r.pos += distance;
+
+        if (!r.exhausted) {
+          // Stamina burns at the un-boosted speed, so boosts are "free".
+          const unboosted = r.currentSpeed / boost;
+          r.stamina -= RACE.STAMINA_BURN * unboosted * unboosted * simDt;
+          if (r.stamina <= 0) {
+            r.stamina = 0;
+            r.exhausted = true;
+            raceStatusEl.textContent = `${r.name} ${RACE_EVENTS[raceEvent].tired}`;
+          }
+        }
+      }
+
+      // Running animation: flip to the next frame once enough time has passed.
+      // Pace wobble and tiredness change how quickly the legs move, too.
+      for (const r of racers) {
+        const tired = r.exhausted && r.boostTime <= 0 ? RACE.STRIDE_TIRED : 1;
+        const frameTime = (r.stride * tired) / (r.pace * (r.boostTime > 0 ? 1 + RACE.BOOST_SPEED : 1));
+        r.bobPhase += realDt * (r.exhausted ? 3 : 5);
+        r.frameClock += realDt * 1000;
+        if (r.frameClock >= frameTime) {
+          r.frameClock -= frameTime;
+          r.frameIndex = (r.frameIndex + 1) % r.runFrames.length;
+          r.imgEl.src = r.runFrames[r.frameIndex];
+        }
+      }
+
+      drawRacers();
+
+      const finished = racers.filter(r => r.pos >= RACE.COURSE);
+      if (finished.length) {
+        endRace(finished);
+        return;
+      }
+      raceFrame = requestAnimationFrame(frame);
+    }
+
+    raceFrame = requestAnimationFrame(frame);
+  }
+
+  function endRace(finished) {
+    raceFrame = null;
+
+    // If more than one dino crossed the line this frame, whoever overshot
+    // the most crossed first.
+    for (const r of finished) {
+      r.overshoot = (r.pos - RACE.COURSE) / r.currentSpeed; // sim-seconds since crossing
+    }
+    const winner = finished.reduce((a, b) => (b.overshoot > a.overshoot ? b : a));
+
+    // Rewind everyone to the moment the winner crossed, to measure the gap
+    // and work out where everyone placed.
+    const others = racers.filter(r => r !== winner);
+    for (const r of racers) r.finishPos = r === winner ? RACE.COURSE : r.pos - r.currentSpeed * winner.overshoot;
+    const order = [...racers].sort((a, b) => b.finishPos - a.finishPos);
+    const margin = RACE.COURSE - order[1].finishPos;
+    const marginText = margin < 3 ? "by a nose" : `by ${Math.round(margin)} m`;
+    const place = order.findIndex(r => r.isPlayer) + 1;
+    experience(racePet, "raced");
+    if (place === 1) experience(racePet, "wonRace");
+    if (place === racers.length) experience(racePet, "cameLast");
+    const ordinal = n => n + (["th", "st", "nd", "rd"][n] ?? "th");
+
+    // Everyone stops running; the winner celebrates.
+    for (const r of racers) r.el.classList.remove("boosting");
+    for (const r of others) r.imgEl.src = r.sprite;
+    celebrate(winner);
+    if (winner.isPlayer) {
+      raceStatusEl.textContent = `🏆 ${racePet.name} wins ${marginText}!`;
+    } else {
+      raceStatusEl.textContent = place === 2
+        ? `${winner.name} wins ${marginText}. ${racePet.name} came in 2nd, so close!`
+        : `${winner.name} wins ${marginText}. ${racePet.name} came in ${ordinal(place)}.`;
+    }
+
+    startRaceBtn.textContent = "🏁 Race again";
+    startRaceBtn.disabled = false;
+    backBtn.disabled = false;
+    for (const b of raceEventsEl.children) b.disabled = false;
+  }
+
+  document.getElementById("raceBtn").addEventListener("click", openRace);
+  startRaceBtn.addEventListener("click", startRace);
+  backBtn.addEventListener("click", closeRace);
+
+  // ===================================================================
+  // ---- Startup ----
+  // Two starter dinos, each a different random color.
+  // For testing, add ?colors=blue,pink (any COLORS keys) to the page address.
+  // ===================================================================
+  const STARTER_COUNT = 2;
+  // For testing: one of each. The blob is the base creature going forward.
+  const STARTER_SPECIES = ["blob", "triceratops"];
+
+  function pickStarterColors() {
+    const params = new URLSearchParams(location.search);
+    const forced = (params.get("colors") || params.get("color") || "")
+      .split(",").filter(c => COLORS[c]);
+    const pool = STARTER_COLORS.filter(c => !forced.includes(c));
+    const picks = forced.slice(0, STARTER_COUNT);
+    while (picks.length < STARTER_COUNT && pool.length) {
+      picks.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    return picks;
+  }
+
+  // ===================================================================
+  // ---- Needs drain over time ----
+  // Awake dinos slowly get sleepy and hungry. Napping dinos still get a bit
+  // hungry (Rest refills while they sleep, see Napping). When Rest gets low
+  // they nap on their own; when Fullness gets low they may go bash a tree.
+  // ===================================================================
+  const DRAIN = {
+    TICK: 5000,               // ms between small drains
+    FULLNESS_PER_MIN: 1.5,    // a full belly empties in about an hour
+    REST_PER_MIN: 1.2,        // fully rested → sleepy in about an hour
+    ASLEEP_HUNGER: 0.5,       // napping dinos get hungry at half speed
+    // While you're away (tab closed), needs drain at a quarter speed and never
+    // go below these, so you come back to hungry dinos, not starving ones.
+    AWAY_SPEED: 0.25,
+    AWAY_FLOOR: 10
+  };
+
+  setInterval(() => {
+    const minutes = DRAIN.TICK / 60000;
+    for (const d of pets) {
+      // Left alone a long while, a dino turns a little shy.
+      if (!isAsleep(d) && performance.now() - d.lastInteraction > PERSONALITY.LONELY_AFTER) {
+        nudgeTrait(d, "shy", PERSONALITY.LONELY_NUDGE);
+      }
+      d.drain ??= { rest: 0, fullness: 0 };
+      d.drain.fullness += DRAIN.FULLNESS_PER_MIN * minutes * (isAsleep(d) ? DRAIN.ASLEEP_HUNGER : 1);
+      if (!isAsleep(d)) d.drain.rest += DRAIN.REST_PER_MIN * minutes;
+      for (const need of ["rest", "fullness"]) {
+        const whole = Math.floor(d.drain[need]);   // needs stay whole numbers
+        if (whole > 0) { changeStat(d, need, -whole); d.drain[need] -= whole; }
+      }
+    }
+    render();
+  }, DRAIN.TICK);
+
+  // ===================================================================
+  // ---- Saving ----
+  // The game saves itself to this browser every few seconds and when you
+  // leave. Saves live only in this browser on this device.
+  // ===================================================================
+  const SAVE_KEY = "funkyDinoWorld.save.v1";
+  const SAVE_EVERY = 5000;
+
+  function saveGame() {
+    const state = {
+      version: 1,
+      savedAt: Date.now(),
+      nextId,
+      selectedId: selectedPet?.id,
+      pets: pets.map(d => ({
+        id: d.id, species: d.species, color: d.color, name: d.name, asleep: isAsleep(d),
+        traits: d.traits, lean: d.lean,
+        ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
+      })),
+      affinities: [...affinities],
+      basket: { ...basket },
+      fruit: garden.filter(item => item.fruit).map(item => item.fruitCount)
+    };
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* storage unavailable: play on unsaved */ }
+  }
+
+  function loadSave() {
+    try {
+      const state = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (state?.version !== 1 || !state.pets?.length) return null;
+      if (!state.pets.every(p => SPECIES[p.species] && COLORS[p.color])) return null;
+      return state;
+    } catch { return null; }
+  }
+
+  function forgetSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing to forget */ }
+  }
+
+  // "Start over" asks for a second tap instead of a pop-up.
+  const startOverBtn = document.getElementById("startOverBtn");
+  let startOverTimer = null;
+  startOverBtn.addEventListener("click", () => {
+    if (!startOverBtn.classList.contains("confirming")) {
+      startOverBtn.classList.add("confirming");
+      startOverBtn.textContent = "Tap again to start over (your dinos will be gone)";
+      startOverTimer = setTimeout(() => {
+        startOverBtn.classList.remove("confirming");
+        startOverBtn.textContent = "Start over with new dinos";
+      }, 4000);
+      return;
+    }
+    clearTimeout(startOverTimer);
+    starting = true;         // don't let the leave-page save bring them back
+    forgetSave();
+    location.reload();
+  });
+
+  let starting = false;
+  setInterval(() => { if (!starting) saveGame(); }, SAVE_EVERY);
+  addEventListener("pagehide", () => { if (!starting) saveGame(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && !starting) saveGame(); });
+
+  function describeAway(ms) {
+    const min = Math.round(ms / 60000);
+    if (min < 1) return "";
+    if (min < 60) return `${min} minute${min === 1 ? "" : "s"}`;
+    const h = Math.round(min / 60);
+    if (h < 24) return `${h} hour${h === 1 ? "" : "s"}`;
+    const days = Math.round(h / 24);
+    return `${days} day${days === 1 ? "" : "s"}`;
+  }
+
+  // ===================================================================
+  // ---- Startup ----
+  // Loads your saved dinos, or hatches two new ones (a blob and a triceratops
+  // in random colors). Add ?colors=blue,pink to the page address to test
+  // specific colors (this starts fresh instead of loading the save).
+  // ===================================================================
+  renderGarden();
+
+  const forcingColors = new URLSearchParams(location.search).has("colors");
+  const save = forcingColors ? null : loadSave();
+  let welcome;
+
+  if (save) {
+    const awayMs = Math.max(0, Date.now() - save.savedAt);
+    const awayMin = awayMs / 60000;
+    for (const p of save.pets) {
+      const d = createDino(p.species, p.color);
+      d.id = p.id;
+      d.name = p.name;
+      // Personality (saves from before personalities hatch one now).
+      const hatched = hatchPersonality();
+      d.traits = { ...hatched.traits, ...(p.traits ?? {}) };
+      d.lean = p.lean ?? hatched.lean;
+      for (const k of [...NEEDS, ...STATS]) if (typeof p[k] === "number") d[k] = p[k];
+      // Catch up on time away: needs drain slowly, and a napping dino finished its nap.
+      const eat = DRAIN.FULLNESS_PER_MIN * DRAIN.AWAY_SPEED * awayMin * (p.asleep ? DRAIN.ASLEEP_HUNGER : 1);
+      d.fullness = Math.round(Math.max(Math.min(d.fullness, DRAIN.AWAY_FLOOR), d.fullness - eat));
+      // If they got sleepy while you were away, they napped and woke up rested.
+      const tired = d.rest - DRAIN.REST_PER_MIN * DRAIN.AWAY_SPEED * awayMin;
+      d.rest = p.asleep
+        ? (awayMin > 1 ? NEED_MAX : d.rest)
+        : (tired <= SLEEPY_AT ? NEED_MAX : Math.round(tired));
+      d.wasAsleep = p.asleep && awayMin <= 1;
+      pets.push(d);
+      createPetView(d);
+    }
+    nextId = Math.max(save.nextId ?? 1, ...pets.map(d => d.id + 1));
+    for (const [key, value] of save.affinities ?? []) affinities.set(key, value);
+    Object.assign(basket, save.basket ?? {});
+    // Fruit kept growing while you were away.
+    const regrown = Math.floor(awayMs / FORAGE.REGROW_EVERY);
+    garden.filter(item => item.fruit).forEach((item, i) => {
+      const saved = save.fruit?.[i] ?? item.fruitCount;
+      item.fruitCount = Math.min(item.maxFruit, saved + regrown);
+      drawItem(item);
+    });
+    const away = describeAway(awayMs);
+    welcome = away
+      ? `Welcome back! You were away ${away}. ${pets.map(d => d.name).join(" and ")} missed you. 💚`
+      : `${pets.map(d => d.name).join(" and ")} are waiting for you. 💚`;
+  } else {
+    for (const [i, color] of pickStarterColors().entries()) {
+      const d = createDino(STARTER_SPECIES[i % STARTER_SPECIES.length], color);
+      Object.assign(d, hatchPersonality());
+      pets.push(d);
+      createPetView(d);
+    }
+    welcome = `${pets.map(d => d.name).join(" and ")} hatched and are waiting for you. 🥚💚`;
+  }
+
+  // Start them a little apart, facing each other.
+  pets.forEach((d, i) => {
+    const side = i % 2 === 0 ? -1 : 1;
+    placeAt(d, side * stageEl.clientWidth * 0.2);
+    face(d, side < 0);
+    applyAppearance(d).then(() => { if (d.wasAsleep || d.rest <= SLEEPY_AT) startNap(d, null); });
+    scheduleIdle(d, randBetween(1500, 4000));
+  });
+
+  // Recolor the rivals in the background so the race screen opens instantly.
+  setTimeout(() => [...RIVALS, ...SKY_RIVALS].forEach(rv => rivalLook(rv, rv.color)), 1500);
+
+  buildTabs();
+  selectPet(pets.find(d => d.id === save?.selectedId) ?? pets[0]);
+  statusEl.textContent = welcome;
+  saveGame();
+</script>
+</body>
+</html>

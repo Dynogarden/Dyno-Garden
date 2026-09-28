@@ -1,0 +1,152 @@
+"""Turns your Procreate/Photoshop files into game art.
+
+1. Export each pose from Procreate as a PSD and put it in the psd_inbox folder
+   next to the game. Name it like the ones you've made so far:
+       blob_teal_wag.psd                (nub wings)
+       blob_teal_wag_small_wings.psd    (small / medium / big wings)
+       triceratops_teal_run_big_wings.psd
+       bramble_happy.psd                (rivals have one wing size)
+   Only the layers that are switched on are used. Stack them back wing,
+   body (any number of layers), front wing, from bottom to top.
+2. Run:   python import_art.py
+   (the first time, install its helpers with: pip install psd-tools pillow)
+
+It writes the layers into assets/<species>/<pose>/<wing size>/, lists every
+pose it finds in assets/manifest.js (so the game uses new poses on its own),
+and refreshes assets/offline_art.js for opening the game from disk.
+Imported PSDs move to psd_inbox/done so they aren't imported twice.
+"""
+import base64, json, pathlib, re, shutil, sys
+
+root = pathlib.Path(__file__).parent
+inbox = root / "psd_inbox"
+assets = root / "assets"
+
+# Every piece of art is cropped from the same part of the 1808 x 1558 canvas
+# and shrunk by half, so all layers from all files line up.
+CROP = (183, 26, 1737, 1554)
+SIZE = (777, 764)
+STAGES = ["nub", "small", "medium", "big"]
+
+
+def parse_name(stem):
+    """blob_teal_run_small_wings -> ("blob", "run", "small")"""
+    words = stem.lower().split("_")
+    species = words.pop(0)
+    if words and words[0] == "teal":           # the base color isn't part of the name
+        words.pop(0)
+    stage = "nub"
+    if len(words) >= 2 and words[-1] == "wings" and words[-2] in STAGES:
+        stage = words[-2]
+        words = words[:-2]
+    pose = "_".join(words) or "normal"
+    return species, pose, stage
+
+
+def import_psd(path):
+    from psd_tools import PSDImage
+    from PIL import Image
+
+    psd = PSDImage.open(path)
+    if psd.size != (1808, 1558):
+        print(f"  ! {path.name}: canvas is {psd.size[0]} x {psd.size[1]}, expected 1808 x 1558. Skipped.")
+        return False
+
+    layers = []
+    def walk(group):
+        for layer in group:
+            if not layer.is_visible():
+                continue
+            if layer.is_group():
+                walk(layer)
+                continue
+            img = layer.topil()
+            if img is None or img.getbbox() is None:
+                continue
+            full = Image.new("RGBA", psd.size, (0, 0, 0, 0))
+            full.paste(img.convert("RGBA"), (layer.left, layer.top))
+            if layer.opacity < 255:
+                alpha = full.getchannel("A").point(lambda a: a * layer.opacity // 255)
+                full.putalpha(alpha)
+            layers.append((layer.name, full))
+    walk(psd)
+    if len(layers) < 3:
+        print(f"  ! {path.name}: needs at least 3 visible layers (back wing, body, front wing). Skipped.")
+        return False
+
+    top_groups = [l.name for l in psd if l.is_visible() and l.is_group()]
+    if len(top_groups) > 1:
+        print(f"  ! {path.name}: more than one group is switched on ({', '.join(top_groups)}). "
+              "Imported anyway; check it looks right.")
+
+    # The body is the biggest layer; everything below it is the back wing and
+    # everything above it the front wing (plus body details like blush, merged in).
+    sizes = [sum(im.getchannel("A").histogram()[41:]) for _, im in layers]
+    body_i = sizes.index(max(sizes))
+    if body_i == 0 or body_i == len(layers) - 1:
+        print(f"  ! {path.name}: couldn't find wings on both sides of the body. Skipped.")
+        return False
+
+    def merge(images):
+        out = images[0].copy()
+        for im in images[1:]:
+            out.alpha_composite(im)
+        return out
+
+    parts = {
+        "back_wing": merge([im for _, im in layers[:body_i]]),
+        "body": merge([im for _, im in layers[body_i:-1]]),
+        "front_wing": layers[-1][1],
+    }
+    species, pose, stage = parse_name(path.stem)
+    out_dir = assets / species / pose / stage
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, im in parts.items():
+        im.crop(CROP).resize(SIZE, Image.LANCZOS).save(out_dir / f"{name}.png", optimize=True)
+    print(f"  + {path.name} -> assets/{species}/{pose}/{stage}/")
+    return True
+
+
+def write_manifest():
+    manifest = {}
+    for species_dir in sorted(p for p in assets.iterdir() if p.is_dir()):
+        poses = {}
+        for pose_dir in sorted(p for p in species_dir.iterdir() if p.is_dir()):
+            stages = [s for s in STAGES if all((pose_dir / s / f"{n}.png").exists()
+                                               for n in ("back_wing", "body", "front_wing"))]
+            if stages:
+                poses[pose_dir.name] = stages
+        if poses:
+            manifest[species_dir.name] = poses
+    (assets / "manifest.js").write_text(
+        "// Made by import_art.py: every pose and wing size in the assets folder.\n"
+        "window.ART_MANIFEST = " + json.dumps(manifest, indent=1) + ";\n")
+    for species, poses in manifest.items():
+        print(f"  {species}: " + ", ".join(f"{p} ({len(s)} wing size{'s' if len(s) > 1 else ''})" for p, s in poses.items()))
+
+
+def write_offline_art():
+    art = {}
+    for png in sorted(assets.rglob("*.png")):
+        art[png.relative_to(root).as_posix()] = "data:image/png;base64," + base64.b64encode(png.read_bytes()).decode()
+    (assets / "offline_art.js").write_text(
+        "// Made by import_art.py. Used only when the game is opened from disk.\n"
+        "window.OFFLINE_ART = " + json.dumps(art, indent=0) + ";\n")
+
+
+if __name__ == "__main__":
+    inbox.mkdir(exist_ok=True)
+    psds = sorted(inbox.glob("*.psd"))
+    if psds:
+        print(f"Importing {len(psds)} file(s):")
+        done = inbox / "done"
+        done.mkdir(exist_ok=True)
+        for psd in psds:
+            if import_psd(psd):
+                shutil.move(str(psd), done / psd.name)
+    else:
+        print("No PSDs in psd_inbox; refreshing the art lists only.")
+    print("Poses in the game:")
+    write_manifest()
+    write_offline_art()
+    print("Done. Reload the game to see the new art.")

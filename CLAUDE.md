@@ -1,0 +1,84 @@
+# Funky Dino World
+
+A web pet sim: hatch, raise, and race dinos whose personalities grow from how
+they're raised. The owner is an artist building it incrementally; they draw all
+the art in Procreate and send it as layered PSDs.
+
+## Files
+
+- `Funky_Dino_World_Prototype.html`: the whole game (HTML, CSS, and one script).
+  Sections in the script are marked with `// ---- Name ----` banners.
+- `assets/<species>/<pose>/<wing size>/{back_wing,body,front_wing}.png`: all dino art.
+  Species: `blob`, `triceratops`, `bramble` (rival). Wing sizes: nub, small, medium, big.
+- `assets/manifest.js`: lists every pose and wing size present. The game reads
+  poses from here, so new art needs no code change.
+- `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
+  is opened from disk (`file://`), because browsers won't let canvas read pixels
+  from disk images, and recoloring needs that.
+- `import_art.py`: PSDs dropped in `psd_inbox/` become asset PNGs, and it
+  rewrites `manifest.js` and `offline_art.js`. The body is the largest visible
+  layer; layers below are the back wing and layers above the front wing. It crops
+  the 1808x1558 canvas to (183, 26, 1737, 1554) and halves it to 777x764 so every
+  layer lines up. After changing art, always run it.
+
+## Running
+
+Serve the folder (`python3 -m http.server`) and open the HTML; double-clicking
+it also works thanks to `offline_art.js`. Saves go to localStorage key
+`funkyDinoWorld.save.v1`. Add `?colors=blue,pink` to start a fresh pair in
+those colors without loading the save.
+
+## How the game fits together
+
+- **Art:** each pose is composed on a canvas from its three layers, recolored per
+  dino color from the species' teal (or brown) base (`recolorPixels`, `TINT`;
+  species can override with `SPECIES.<id>.tint`). Wings pivot where they overlap
+  the body (`wingAnchor`, found automatically). Poses not drawn yet borrow
+  another (`spritesFromPoses`).
+- **Wings grow with Fly:** `WING_STAGES` (nub 0, small 25, medium 45, big 70),
+  scaled 80% to 100% within each stage, full at `WINGS.FULL_AT` (150).
+- **Needs** (affection, rest, fullness, 0 to 100) and **stats** (swim, fly, run,
+  power, stamina, 0 to 4000). No Energy stat: it was removed on purpose.
+  Needs drain over time (`DRAIN`), with gentler catch-up while away.
+- **Napping is automatic** at Rest <= `SLEEPY_AT` (20). There is no Sleep button;
+  waking a dino early costs Affection.
+- **Care actions:** Feed (from the fruit basket), Play, Pet, Fly (practice), Race.
+  Tapping a tree sends the selected dino to bash it (Power); bushes are foraged.
+- **Idle life and scenarios:** `IDLE`, `SCENARIOS` (follow, chase, hopWatch, bump,
+  race). Scenarios are async scripts using `ctx.walk` / `ctx.wait` / `ctx.say`
+  so they can be cancelled cleanly. `startTrip` is an affinity-driven event.
+- **Affinity** between the two dinos (`AFFINITY`) unlocks help-when-fallen.
+- **Personality:** `TRAITS` social, curious, playful, shy, brave. Dinos hatch with
+  a small lean; experiences nudge traits (`PERSONALITY.NUDGES`, `experience()`);
+  traits drive idle actions (`TRAIT_ACTIONS`), scenario choice and roles, and
+  shy hesitation.
+- **Races:** `RACE` (sprint uses Run, sky race uses Fly), rivals in `RIVALS` /
+  `SKY_RIVALS`, per-race form tilted by care, boosts (including second winds
+  when out of stamina). `RACE_DIFFICULTY` is ready for a difficulty picker.
+  Balance changes were checked with quick simulations of win rates.
+- **Saving:** `saveGame` / `loadSave` every 5 s and on leave. Old saves missing
+  newer fields get defaults (e.g. a freshly hatched personality).
+
+## Working with the owner
+
+- They ask for one feature at a time and test in the browser. Keep changes
+  focused, keep tuning numbers in the named settings objects with short comments,
+  and explain what changed in plain language (they're an artist, not a programmer).
+- Test in a real browser (Playwright works well) before handing back: both
+  served over http and opened from disk, and at phone width.
+- For now they work locally only and preview the HTML in VS Code's preview
+  (which opens it from disk, so `offline_art.js` must stay current). Don't
+  publish or update the claude.ai artifact unless they ask.
+- The folder is a local git repo with no remote. They call a commit "taking a
+  snapshot". Suggest one after a feature they've tested and liked, after an art
+  import, and before a big or risky change. Commit only when they say to.
+
+## Open threads
+
+- Missing art: Bramble has no standing (`normal`) pose yet, so he stands in
+  `happy`. Triceratops has no happy or bonk pose yet.
+- Small art notes: in `triceratops_teal_run.psd` (nub) there are two copies of
+  the back nub; big wings sometimes overlap the head.
+- Ideas discussed but not built: hatching and breeding (the core loop's missing
+  piece), a race difficulty picker, a playtest feedback form, and more
+  permutation stats shown in the art (like neck length).

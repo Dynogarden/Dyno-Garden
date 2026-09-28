@@ -1,0 +1,10 @@
+# Mac clutter
+.DS_Store
+
+# Python cache from import_art.py
+__pycache__/
+
+# Source PSDs are huge (~26 MB each); import_art.py turns them into the PNGs we keep.
+# Keep your own backups of the PSDs outside this folder.
+*.psd
+psd_inbox/done/
