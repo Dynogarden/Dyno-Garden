@@ -135,6 +135,22 @@
   }
   .falling-fruit.collected { transform: translateY(-34px) scale(.4); opacity: 0; }
 
+  /* A fruit a dino is carrying over to a friend, held up by its head. */
+  .carried-fruit {
+    position: absolute;
+    z-index: 3;
+    left: calc(50% + var(--dir, -1) * 20%);
+    top: 22%;
+    width: 18px;
+    height: 18px;
+    margin-left: -9px;
+    border: 2.5px solid var(--ink);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: carry-bob .35s ease-in-out infinite alternate;
+  }
+  @keyframes carry-bob { to { transform: translateY(-5px); } }
+
   /* ---------- Fruit basket ---------- */
   .basket {
     display: flex;
@@ -1467,7 +1483,8 @@
       walkTimer: null,
       walkResolve: null,
       idleTimer: null,
-      napInterval: null
+      napInterval: null,
+      snuggleWith: null        // the friend it's curled up with, while napping together
     };
   }
 
@@ -1980,12 +1997,20 @@
       const fruitId = tree.fruit;
       const label = FRUITS[fruitId].label;
 
+      // A close friend who's hungry may get one (after this dino eats, if it's hungry too).
+      const friend = fruits.length > (hungry ? 1 : 0) ? friendToShareWith(d) : null;
+      const shared = friend ? fruits.pop() : null;
+
       if (hungry && fruits.length) {
         // Gobbles the first one; anything else goes in the basket.
         collectFruit(fruits[0], fruitId, { toBasket: false });
         eatFruit(d, fruitId);
         fruits.slice(1).forEach(f => collectFruit(f, fruitId));
         ctx.say(`${d.name} was so hungry he bashed the ${itemName(tree)} and gobbled up ${FRUITS[fruitId].serving}! 😋`);
+      } else if (shared) {
+        fruits.forEach(f => collectFruit(f, fruitId));
+        ctx.say(`${d.name} bashed the ${itemName(tree)} and picked up ${FRUITS[fruitId].serving} for ${friend.name}` +
+          (fruits.length ? `, plus ${fruits.length} for the basket.` : ".") + ` 💪 Power exp +${FORAGE.BASH_POWER}`);
       } else {
         fruits.forEach(f => collectFruit(f, fruitId));
         wagTail(d);
@@ -1993,9 +2018,69 @@
           ? `${d.name} bashed the ${itemName(tree)}! ${fruits.length} ${fruits.length === 1 ? label : FRUITS[fruitId].plural} for the basket. 💪 Power exp +${FORAGE.BASH_POWER}`
           : `${d.name} bashed the ${itemName(tree)}, but nothing fell. 💪 Power exp +${FORAGE.BASH_POWER}`);
       }
+      if (shared) await shareFruit(ctx, d, friend, shared, fruitId);
       trainStat(d, "power", FORAGE.BASH_POWER);   // after the message, so a level up is added to it
       await ctx.wait(MOOD_DURATION);
     });
+  }
+
+  // ---- Sharing fruit with a hungry friend ----
+  // After bashing a tree, a dino may carry a fruit over to a close friend
+  // who's hungry. Social dinos share more often; shy ones only share with a
+  // best friend. It's extra special if it's the friend's favorite fruit.
+  const SHARING = {
+    MIN_AFFINITY: 50,      // Good friends and up share…
+    SHY_MIN_AFFINITY: 75,  // …but shy dinos only share with a Best friend
+    FRIEND_HUNGRY_AT: 40,  // the friend's Fullness has to be below this
+    CHANCE: 0.6,           // chance a typical dino shares (social dinos share more, up to 95%)
+    AFFINITY: 3,           // affinity gained from sharing…
+    FAVORITE_BONUS: 2,     // …plus this if it's the friend's favorite fruit
+    WALK_SPEED: 120        // px per second, carrying the fruit over
+  };
+
+  // The friend this dino would share a fruit with right now, if any.
+  function friendToShareWith(d) {
+    const friend = pets.find(p => p !== d);
+    if (!friend || isAsleep(friend) || friend.inScenario) return null;
+    if (friend.fullness >= SHARING.FRIEND_HUNGRY_AT) return null;
+    const shy = trait(d, "shy") > 30 && trait(d, "shy") > trait(d, "brave");
+    if (getAffinity(d, friend) < (shy ? SHARING.SHY_MIN_AFFINITY : SHARING.MIN_AFFINITY)) return null;
+    return Math.random() < Math.min(0.95, SHARING.CHANCE * traitPull(d, "social")) ? friend : null;
+  }
+
+  async function shareFruit(ctx, d, friend, fruitEl, fruitId) {
+    joinScript(ctx, friend);
+    // Pick the fruit up off the grass and carry it over.
+    collectFruit(fruitEl, fruitId, { toBasket: false });
+    const carried = document.createElement("span");
+    carried.className = "carried-fruit";
+    carried.style.background = FRUITS[fruitId].color;
+    carried.setAttribute("aria-hidden", "true");
+    d.el.appendChild(carried);
+    // Interrupted on the way? The fruit goes in the basket instead.
+    const alsoOnCancel = ctx.onCancel;
+    ctx.onCancel = () => {
+      alsoOnCancel?.();
+      if (carried.isConnected) { carried.remove(); addToBasket(fruitId); }
+    };
+
+    face(friend, d.x > friend.x);
+    await ctx.wait(500);
+    const side = d.x > friend.x ? 1 : -1;
+    await ctx.walk(d, friend.x + side * petGap(d), { speed: SHARING.WALK_SPEED });
+    face(d, friend.x > d.x);
+    face(friend, d.x > friend.x);
+    await ctx.wait(350);
+
+    carried.remove();
+    eatFruit(friend, fruitId);
+    ctx.say(`${d.name} shared ${FRUITS[fruitId].serving} with ${friend.name}, who was getting hungry. 💞`);
+    wagTail(d, 1800);
+    experience(d, "sharedFruit");
+    experience(friend, "gotFruit");
+    await ctx.wait(1800);
+    const favorite = fruitId === friend.favorite;
+    await bond(ctx, d, friend, SHARING.AFFINITY + (favorite ? SHARING.FAVORITE_BONUS : 0));
   }
 
   // The nearest tree that still has fruit, for a hungry dino.
@@ -2257,6 +2342,7 @@
 
     // Worn out? Nap time.
     if (d.rest <= SLEEPY_AT) {
+      if (snuggleUpIfFriendAsleep(d)) return;
       startNap(d);
       return scheduleIdle(d);
     }
@@ -2447,7 +2533,10 @@
       bump:         { playful: 0.3 },
       helped:       { social: 1 },
       helper:       { social: 1, brave: 0.5 },
-      fellAlone:    { shy: 0.5 }
+      fellAlone:    { shy: 0.5 },
+      sharedFruit:  { social: 1.2 },
+      gotFruit:     { social: 0.6 },
+      snuggled:     { social: 0.8 }
     }
   };
 
@@ -2673,15 +2762,9 @@
 
   // Runs any scripted moment (a scenario, a trip, …) for a set of dinos.
   function runScript(cast, script) {
-    const ctx = makeScenarioContext(cast);
+    const ctx = makeScenarioContext([]);
     scenario = ctx;
-    for (const d of ctx.cast) {
-      d.inScenario = true;
-      clearTimeout(d.idleTimer);
-      stopWalking(d);
-      clearSpriteEffects(d);
-      showPose(d, "normal");
-    }
+    for (const d of cast) joinScript(ctx, d);
 
     script(ctx)
       .catch(err => { if (err !== CANCELLED) console.error(err); })
@@ -2689,11 +2772,22 @@
         for (const d of ctx.cast) {
           d.inScenario = false;
           d.walker.classList.remove("back-lane");
+          if (isAsleep(d)) showPose(d, "sleep");   // a nap that started during the script
           scheduleIdle(d);
         }
         if (scenario === ctx) scenario = null;
       });
     return true;
+  }
+
+  // Brings a dino into a script (at the start, or partway through).
+  function joinScript(ctx, d) {
+    ctx.cast.push(d);
+    d.inScenario = true;
+    clearTimeout(d.idleTimer);
+    stopWalking(d);
+    clearSpriteEffects(d);
+    showPose(d, "normal");
   }
 
   // Stops the current scenario right away (e.g. when you tap a care button).
@@ -3045,16 +3139,21 @@
     if (message) statusEl.textContent = message;
 
     d.napInterval = setInterval(() => {
-      changeStat(d, "rest", NAP_REST_PER_TICK);
+      const together = d.snuggleWith && isAsleep(d.snuggleWith);
+      changeStat(d, "rest", Math.round(NAP_REST_PER_TICK * (together ? SNUGGLE.REST_BOOST : 1)));
       if (d.rest >= NEED_MAX) wakeUp(d, `${d.name} woke up fully rested! ☀️`);
       if (d === selectedPet) render();
     }, NAP_TICK);
     render();
+    // A tired best friend may come curl up too.
+    setTimeout(() => inviteSnuggle(d), SNUGGLE.NOTICE_AFTER);
   }
 
   function wakeUp(d, message) {
     clearInterval(d.napInterval);
     d.napInterval = null;
+    if (d.snuggleWith) d.snuggleWith.snuggleWith = null;
+    d.snuggleWith = null;
     d.el.classList.remove("sleepy");
     showPose(d, "normal");
     d.lastInteraction = performance.now(); // a groggy moment before wandering off
@@ -3067,8 +3166,79 @@
     const penalty = Math.max(1, Math.round(WAKE_PENALTY_MAX * (1 - d.rest / NEED_MAX)));
     changeStat(d, "affection", -penalty);
     experience(d, "wokenEarly");
+    const partner = d.snuggleWith;
     wakeUp(d);
+    // Curled up together? The commotion wakes the other one too.
+    if (partner && isAsleep(partner)) {
+      const theirs = wakeEarly(partner);
+      animate(partner, "hop", 600);
+      queueMicrotask(() => {
+        statusEl.textContent += ` ${partner.name} was curled up next to ${d.name} and woke up too (Affection −${theirs}).`;
+      });
+    }
     return penalty;
+  }
+
+  // ---- Curling up together (Best friends) ----
+  // When a dino dozes off, a best friend who's a bit tired may toddle over
+  // and nap beside it. A sleepy dino whose best friend is already napping
+  // goes to lie down next to them. Napping together refills Rest faster and
+  // brings them closer, but waking one early wakes the other too.
+  const SNUGGLE = {
+    MIN_AFFINITY: 75,     // Best friends only
+    TIRED_AT: 60,         // an awake friend joins only if its Rest is at or below this
+    CHANCE: 0.6,          // chance a typical friend comes over (social dinos more often, up to 95%)
+    NOTICE_AFTER: 1500,   // ms after one dozes off before the friend notices
+    CLOSENESS: 0.55,      // how close they lie, × a dino's width
+    REST_BOOST: 1.5,      // Rest refills this much faster while napping together
+    AFFINITY: 2           // affinity gained each time they curl up together
+  };
+
+  const otherPet = d => pets.find(p => p !== d);
+
+  function canSnuggle(a, b) {
+    return b && !reduceMotion && !scenario && raceView.hidden && !document.hidden &&
+      !a.inScenario && !b.inScenario && getAffinity(a, b) >= SNUGGLE.MIN_AFFINITY;
+  }
+
+  // Called a moment after a dino dozes off: its best friend may join.
+  function inviteSnuggle(sleeper) {
+    const friend = otherPet(sleeper);
+    if (!isAsleep(sleeper) || sleeper.snuggleWith || !friend || isAsleep(friend)) return;
+    if (!canSnuggle(friend, sleeper) || friend.rest > SNUGGLE.TIRED_AT) return;
+    if (Math.random() >= Math.min(0.95, SNUGGLE.CHANCE * traitPull(friend, "social"))) return;
+    curlUpBeside(friend, sleeper);
+  }
+
+  // For a sleepy dino: its best friend is already napping, so it naps there.
+  function snuggleUpIfFriendAsleep(d) {
+    const friend = otherPet(d);
+    if (!friend || !isAsleep(friend) || friend.snuggleWith || !canSnuggle(d, friend)) return false;
+    return curlUpBeside(d, friend);
+  }
+
+  function curlUpBeside(mover, sleeper) {
+    return runScript([mover], async ctx => {
+      // Lie down on the near side, or the far side if the near one is off the edge.
+      const gap = mover.walker.offsetWidth * SNUGGLE.CLOSENESS;
+      const near = mover.x < sleeper.x ? -1 : 1;
+      let spot = sleeper.x + near * gap;
+      if (clampX(mover, spot) !== spot) spot = sleeper.x - near * gap;
+
+      ctx.say(`${mover.name} yawns and toddles over to ${sleeper.name}… 🥱`);
+      await ctx.walk(mover, spot, { speed: IDLE.WALK_SPEED * 0.8 });
+      face(mover, sleeper.x > mover.x);
+      await ctx.wait(400);
+      if (!isAsleep(sleeper)) return;              // they woke up in the meantime
+
+      startNap(mover, `${mover.name} curled up next to ${sleeper.name} for a nap together. 💤💞`);
+      mover.snuggleWith = sleeper;
+      sleeper.snuggleWith = mover;
+      experience(mover, "snuggled");
+      experience(sleeper, "snuggled");
+      await ctx.wait(900);
+      await bond(ctx, mover, sleeper, SNUGGLE.AFFINITY);
+    });
   }
 
   const grumpyNote = penalty => penalty ? ` (Woken early: Affection −${penalty})` : "";

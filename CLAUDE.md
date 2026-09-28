@@ -54,7 +54,12 @@ those colors without loading the save.
 - **Idle life and scenarios:** `IDLE`, `SCENARIOS` (follow, chase, hopWatch, bump,
   race). Scenarios are async scripts using `ctx.walk` / `ctx.wait` / `ctx.say`
   so they can be cancelled cleanly. `startTrip` is an affinity-driven event.
-- **Affinity** between the two dinos (`AFFINITY`) unlocks help-when-fallen.
+- **Affinity** between the two dinos (`AFFINITY`) unlocks help-when-fallen and
+  fruit sharing (`SHARING`): after a tree bash, a dino may carry a fruit to a
+  hungry Good friend (shy dinos: Best friends only), with extra affinity if it's
+  the friend's favorite. Scripts can pull a dino in partway with `joinScript`.
+  Best friends curl up to nap together (`SNUGGLE`, `d.snuggleWith`): faster
+  Rest and a little affinity, but waking one early wakes both.
 - **Personality:** `TRAITS` social, curious, playful, shy, brave. Dinos hatch with
   a small lean; experiences nudge traits (`PERSONALITY.NUDGES`, `experience()`);
   traits drive idle actions (`TRAIT_ACTIONS`), scenario choice and roles, and
