@@ -40,6 +40,13 @@ those colors without loading the save.
 - **Needs** (affection, rest, fullness, 0 to 100) and **stats** (swim, fly, run,
   power, stamina, 0 to 4000). No Energy stat: it was removed on purpose.
   Needs drain over time (`DRAIN`), with gentler catch-up while away.
+- **Stat levels:** training never adds points directly. It fills exp sections
+  (`trainStat`), and 8 sections level the stat up by a random amount set by
+  that stat's grade, E to S (`LEVELING`: 7 to 20 points). Grades are rolled at
+  hatch and saved along with exp and levels. Wings therefore grow in level-up jumps.
+- **Favorite fruit:** each dino hatches with one (`d.favorite`). Eating it gives
+  `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
+- The personality panel has a Show/Hide toggle, remembered in localStorage.
 - **Napping is automatic** at Rest <= `SLEEPY_AT` (20). There is no Sleep button;
   waking a dino early costs Affection.
 - **Care actions:** Feed (from the fruit basket), Play, Pet, Fly (practice), Race.
@@ -75,8 +82,10 @@ those colors without loading the save.
 
 ## Open threads
 
-- Missing art: Bramble has no standing (`normal`) pose yet, so he stands in
-  `happy`. Triceratops has no happy or bonk pose yet.
+- Missing art: Triceratops has no bonk pose yet, and its happy pose only exists
+  at nub wings, so bigger-winged triceratops show nub wings while happy.
+- Pose folders must be lowercase. macOS treats `Normal` and `normal` as the same
+  name, so a hand-made `Normal` folder catches imports and the game can't find it.
 - Small art notes: in `triceratops_teal_run.psd` (nub) there are two copies of
   the back nub; big wings sometimes overlap the head.
 - Ideas discussed but not built: hatching and breeding (the core loop's missing

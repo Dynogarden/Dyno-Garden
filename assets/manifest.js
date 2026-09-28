@@ -42,6 +42,9 @@ window.ART_MANIFEST = {
   "happy": [
    "nub"
   ],
+  "normal": [
+   "nub"
+  ],
   "run": [
    "nub"
   ],
@@ -50,6 +53,9 @@ window.ART_MANIFEST = {
   ]
  },
  "triceratops": {
+  "happy": [
+   "nub"
+  ],
   "normal": [
    "nub",
    "small",

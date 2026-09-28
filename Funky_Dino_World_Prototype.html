@@ -464,9 +464,39 @@
   .trait.top .fill { background: #8f74c4; }
   .personality-note { margin: 0; font-size: 13px; opacity: .62; }
 
-  /* Stats grow slowly over a dino's life, so they get a quieter, thinner bar in pink. */
-  .traits .bar { height: 12px; }
-  .traits .fill { background: var(--pink); }
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .section-head .text-btn { padding: 0 4px; opacity: .7; }
+  .personality-body { display: grid; gap: 8px; }
+  .personality-body[hidden] { display: none; }
+
+  /* Stats: a grade letter, an exp meter of 8 sections, and the stat's value. */
+  .traits .stat { grid-template-columns: 104px 26px 1fr 48px; }
+  .grade {
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 20px;
+    text-align: center;
+    background: var(--cream);
+  }
+  .grade.grade-S { background: #f2d27a; }
+  .grade.grade-A { background: #f3c6c2; }
+  .exp {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 3px;
+  }
+  .exp span {
+    height: 12px;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--track);
+  }
+  .exp span.on { background: var(--pink); }
+  .stat.leveled { animation: leveled 1.2s ease; }
+  @keyframes leveled { 20% { background: #fbe7b5; } 100% { background: transparent; } }
+  .fruit-chip .fav { font-size: 12px; margin-left: -2px; }
 
   .actions {
     display: grid;
@@ -700,6 +730,7 @@
     .bond { order: 3; flex-basis: 100%; justify-content: center; }
     .panels, .race-cards { grid-template-columns: 1fr; gap: 16px; }
     .stat { grid-template-columns: 110px 1fr 46px; }
+    .traits .stat { grid-template-columns: 104px 26px 1fr 46px; }
     .actions { grid-template-columns: repeat(2, 1fr); }
   }
 </style>
@@ -744,42 +775,52 @@
       <section class="stats traits" id="statsPanel" aria-label="Dino stats">
         <h2 class="group-title" id="statsTitle">Stats</h2>
 
-        <div class="stat">
+        <div class="stat" id="swimRow">
           <span>🌊 Swim</span>
-          <div class="bar"><div class="fill" id="swimFill"></div></div>
+          <span class="grade" id="swimGrade"></span>
+          <div class="exp" id="swimExp" role="img"></div>
           <span id="swimValue">0</span>
         </div>
 
-        <div class="stat">
+        <div class="stat" id="flyRow">
           <span>🦅 Fly</span>
-          <div class="bar"><div class="fill" id="flyFill"></div></div>
+          <span class="grade" id="flyGrade"></span>
+          <div class="exp" id="flyExp" role="img"></div>
           <span id="flyValue">0</span>
         </div>
 
-        <div class="stat">
+        <div class="stat" id="runRow">
           <span>🏃 Run</span>
-          <div class="bar"><div class="fill" id="runFill"></div></div>
+          <span class="grade" id="runGrade"></span>
+          <div class="exp" id="runExp" role="img"></div>
           <span id="runValue">0</span>
         </div>
 
-        <div class="stat">
+        <div class="stat" id="powerRow">
           <span>💪 Power</span>
-          <div class="bar"><div class="fill" id="powerFill"></div></div>
+          <span class="grade" id="powerGrade"></span>
+          <div class="exp" id="powerExp" role="img"></div>
           <span id="powerValue">0</span>
         </div>
 
-        <div class="stat">
+        <div class="stat" id="staminaRow">
           <span>⏳ Stamina</span>
-          <div class="bar"><div class="fill" id="staminaFill"></div></div>
+          <span class="grade" id="staminaGrade"></span>
+          <div class="exp" id="staminaExp" role="img"></div>
           <span id="staminaValue">0</span>
         </div>
       </section>
     </div>
 
     <section class="personality" aria-labelledby="personalityTitle">
-      <h2 class="group-title" id="personalityTitle">Personality</h2>
-      <div class="traits-row" id="traitsRow"></div>
-      <p class="personality-note" id="personalityNote"></p>
+      <div class="section-head">
+        <h2 class="group-title" id="personalityTitle">Personality</h2>
+        <button class="text-btn" id="personalityToggle" aria-expanded="true" aria-controls="personalityBody">Hide</button>
+      </div>
+      <div class="personality-body" id="personalityBody">
+        <div class="traits-row" id="traitsRow"></div>
+        <p class="personality-note" id="personalityNote"></p>
+      </div>
     </section>
 
     <section class="basket" id="basket" aria-label="Fruit basket"></section>
@@ -828,6 +869,7 @@
   const STATS = ["swim", "fly", "run", "power", "stamina"];
   const NEED_MAX = 100;
   const STAT_MAX = 4000;
+  const STAT_LABELS = { swim: "Swim", fly: "Fly", run: "Run", power: "Power", stamina: "Stamina" };
 
   // ===================================================================
   // ---- Species & colors ----
@@ -856,7 +898,7 @@
       baseColor: "teal",
       layered: true,
       wings: true,
-      poses: ["normal", "walk", "run", "wag", "sleep"],
+      poses: ["normal", "walk", "run", "wag", "sleep", "happy"],
       sprites: {}
     },
     // Bramble: the rival triceratops, drawn in brown with a bandana. Recolored
@@ -866,7 +908,7 @@
       baseColor: "brown",
       layered: true,
       wings: false,
-      poses: ["happy", "wag", "run"],
+      poses: ["normal", "happy", "wag", "run"],
       // Bramble's body is a soft, greyish brown; his bandana is a stronger gold.
       // Recolor only pixels close to the body's hue and not too colorful, so the
       // bandana stays gold on every rival.
@@ -1404,6 +1446,9 @@
       run: 10,
       power: 10,
       stamina: 10,
+      // stat grades, exp meters, and levels (see "Stat levels & grades")
+      ...hatchTraining(),
+      favorite: pickRandom(Object.keys(FRUITS)),   // eating this one builds extra Stamina
       // look (filled in by applyAppearance)
       sprites: { ...SPECIES[speciesId].sprites },
       filter: "",
@@ -1438,6 +1483,71 @@
   }
 
   const randBetween = (a, b) => a + Math.random() * (b - a);
+  const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pickRandom = list => list[Math.floor(Math.random() * list.length)];
+
+  // ===================================================================
+  // ---- Stat levels & grades ----
+  // Training fills a stat's exp meter one section at a time. When all the
+  // sections are full, the stat levels up and gains a chunk of points. How
+  // big a chunk depends on that stat's grade (E, the lowest, up to S), which
+  // each dino hatches with. Grades are random for now; breeding could pass
+  // them down later.
+  // ===================================================================
+  const LEVELING = {
+    SECTIONS: 8,     // exp sections to fill for one level up
+    // Points gained per level up, [lowest, highest], for each grade
+    GAIN: { E: [7, 9], D: [9, 11], C: [11, 13], B: [13, 15], A: [15, 17], S: [17, 20] },
+    // How likely each grade is when a dino hatches (out of 100)
+    ODDS: { E: 20, D: 30, C: 27, B: 14, A: 7, S: 2 }
+  };
+  const GRADE_KEYS = Object.keys(LEVELING.GAIN);
+
+  function rollGrade() {
+    let roll = Math.random() * 100;
+    for (const g of GRADE_KEYS) if ((roll -= LEVELING.ODDS[g]) < 0) return g;
+    return GRADE_KEYS[0];
+  }
+
+  // A fresh set of grades, exp meters, and levels for a newly hatched dino.
+  function hatchTraining() {
+    return {
+      grades: Object.fromEntries(STATS.map(s => [s, rollGrade()])),
+      exp: Object.fromEntries(STATS.map(s => [s, 0])),
+      levels: Object.fromEntries(STATS.map(s => [s, 0]))
+    };
+  }
+
+  // Fills `sections` of a stat's exp meter, leveling it up each time the
+  // meter is full. Returns how many points the stat gained.
+  function trainStat(d, stat, sections = 1) {
+    d.exp[stat] += sections;
+    let gained = 0;
+    while (d.exp[stat] >= LEVELING.SECTIONS) {
+      d.exp[stat] -= LEVELING.SECTIONS;
+      d.levels[stat]++;
+      const before = d[stat];
+      changeStat(d, stat, randInt(...LEVELING.GAIN[d.grades[stat]]));
+      gained += d[stat] - before;
+    }
+    if (gained) announceLevelUp(d, stat, gained);
+    if (d === selectedPet) render();
+    return gained;
+  }
+
+  // The level-up news goes after whatever the action itself says.
+  function announceLevelUp(d, stat, gained) {
+    if (d.walker) heartPop(d, "⬆️");
+    queueMicrotask(() => {
+      statusEl.textContent += ` ⬆️ ${d.name}'s ${STAT_LABELS[stat]} leveled up! +${gained} (now ${d[stat].toLocaleString()})`;
+    });
+    const row = document.getElementById(stat + "Row");
+    if (d === selectedPet && row) {
+      row.classList.remove("leveled");
+      void row.offsetWidth;
+      row.classList.add("leveled");
+    }
+  }
 
   // ---- Page elements ----
   const stageEl = document.getElementById("stage");
@@ -1449,21 +1559,33 @@
 
   const bars = {};
   const values = {};
-  for (const key of [...NEEDS, ...STATS]) {
-    bars[key] = document.getElementById(key + "Fill");
-    values[key] = document.getElementById(key + "Value");
+  for (const key of [...NEEDS, ...STATS]) values[key] = document.getElementById(key + "Value");
+  for (const need of NEEDS) bars[need] = document.getElementById(need + "Fill");
+  // Each stat's exp meter: one little box per section.
+  for (const stat of STATS) {
+    document.getElementById(stat + "Exp").innerHTML = "<span></span>".repeat(LEVELING.SECTIONS);
   }
 
   // ---- Showing the selected dino ----
   function render() {
     const d = selectedPet;
     if (!d) return;
-    for (const stat of [...NEEDS, ...STATS]) {
-      let pct = (d[stat] / maxFor(stat)) * 100;
-      // Early stats are tiny next to 4,000, so give them a sliver of bar you can actually see.
-      if (STATS.includes(stat) && d[stat] > 0) pct = Math.max(pct, 2);
-      bars[stat].style.width = pct + "%";
+    for (const need of NEEDS) {
+      bars[need].style.width = (d[need] / NEED_MAX) * 100 + "%";
+      values[need].textContent = d[need].toLocaleString();
+    }
+    for (const stat of STATS) {
+      const grade = d.grades[stat];
+      const [lo, hi] = LEVELING.GAIN[grade];
+      const gradeEl = document.getElementById(stat + "Grade");
+      gradeEl.textContent = grade;
+      gradeEl.className = "grade grade-" + grade;
+      const exp = document.getElementById(stat + "Exp");
+      exp.querySelectorAll("span").forEach((box, i) => box.classList.toggle("on", i < d.exp[stat]));
+      exp.setAttribute("aria-label", `${STAT_LABELS[stat]} exp: ${d.exp[stat]} of ${LEVELING.SECTIONS}`);
       values[stat].textContent = d[stat].toLocaleString();
+      document.getElementById(stat + "Row").title =
+        `${STAT_LABELS[stat]} level ${d.levels[stat]}, grade ${grade}: +${lo} to ${hi} each level up`;
     }
     document.getElementById("needsTitle").textContent = `${d.name}'s needs`;
     document.getElementById("statsTitle").textContent = `${d.name}'s stats`;
@@ -1520,10 +1642,16 @@
 
   // Each fruit: how it's named, its color, and what eating one does.
   const FRUITS = {
-    apple:     { label: "apple",     serving: "an apple",           color: "#d9776b", fullness: 25 },
-    peach:     { label: "peach",     serving: "a peach",            color: "#eba36a", fullness: 22 },
-    blueberry: { label: "blueberry", serving: "a few blueberries",  color: "#7f86c9", fullness: 12 },
-    raspberry: { label: "raspberry", serving: "a few raspberries",  color: "#d97c9c", fullness: 12 }
+    apple:     { label: "apple",     plural: "apples",      serving: "an apple",           color: "#d9776b", fullness: 25 },
+    peach:     { label: "peach",     plural: "peaches",     serving: "a peach",            color: "#eba36a", fullness: 22 },
+    blueberry: { label: "blueberry", plural: "blueberries", serving: "a few blueberries",  color: "#7f86c9", fullness: 12 },
+    raspberry: { label: "raspberry", plural: "raspberries", serving: "a few raspberries",  color: "#d97c9c", fullness: 12 }
+  };
+
+  // Every dino hatches with a random favorite fruit. Eating it builds extra
+  // Stamina, on top of the usual Stamina exp from eating (FEED_STAMINA).
+  const FAVORITE_FRUIT = {
+    STAMINA: 2        // extra Stamina exp sections for eating the favorite
   };
 
   const garden = [
@@ -1666,7 +1794,7 @@
   // ===================================================================
   const FORAGE = {
     BASH_REST: 3,           // Rest one bash costs (head-bonking is tiring!)
-    BASH_POWER: 1,          // Power gained per bash
+    BASH_POWER: 1,          // Power exp sections per bash
     BASH_HITS: 2,           // head-bonks per bash; each can knock down a fruit
     HUNGRY_AT: 25,          // below this Fullness a dino may go bash a tree itself
     HUNGRY_BASH_CHANCE: .5, // chance per idle moment when that hungry
@@ -1682,8 +1810,9 @@
     basketEl.innerHTML = `<span class="basket-label">🧺 Feed ${name}:</span>` +
       Object.entries(basket).map(([id, n]) => `
         <button class="fruit-chip" data-fruit="${id}" ${n ? "" : "disabled"}
-                aria-label="Feed ${name} ${FRUITS[id].serving} (${n} in the basket)">
-          <span class="fruit-dot" style="background:${FRUITS[id].color}"></span>${n}
+                aria-label="Feed ${name} ${FRUITS[id].serving} (${n} in the basket)${id === selectedPet.favorite ? ", their favorite" : ""}">
+          <span class="fruit-dot" style="background:${FRUITS[id].color}"></span>${n}${id === selectedPet.favorite
+            ? `<span class="fav" title="${name}'s favorite">💖</span>` : ""}
         </button>`).join("");
     for (const chip of basketEl.querySelectorAll(".fruit-chip")) {
       chip.addEventListener("click", () => feed(selectedPet, chip.dataset.fruit));
@@ -1760,7 +1889,11 @@
   function eatFruit(d, fruitId) {
     const f = FRUITS[fruitId];
     changeStat(d, "fullness", f.fullness);
-    changeStat(d, "stamina", FEED_STAMINA);
+    if (fruitId === d.favorite) {
+      if (d.walker) heartPop(d, "💖");
+      queueMicrotask(() => { statusEl.textContent += ` 💖 ${f.plural[0].toUpperCase() + f.plural.slice(1)} are ${d.name}'s favorite! Extra Stamina exp.`; });
+    }
+    trainStat(d, "stamina", FEED_STAMINA + (fruitId === d.favorite ? FAVORITE_FRUIT.STAMINA : 0));
     animate(d, "happy");
     setMood(d, "happy");
     if (d === selectedPet) render();
@@ -1840,7 +1973,6 @@
       }
 
       changeStat(d, "rest", -FORAGE.BASH_REST);
-      changeStat(d, "power", FORAGE.BASH_POWER);
       experience(d, hungry ? "hungryBash" : "bash");
       if (d === selectedPet) render();
 
@@ -1858,9 +1990,10 @@
         fruits.forEach(f => collectFruit(f, fruitId));
         wagTail(d);
         ctx.say(fruits.length
-          ? `${d.name} bashed the ${itemName(tree)}! ${fruits.length} ${fruits.length === 1 ? label : label + "s"} for the basket. 💪 Power +${FORAGE.BASH_POWER}`
-          : `${d.name} bashed the ${itemName(tree)}, but nothing fell. 💪 Power +${FORAGE.BASH_POWER}`);
+          ? `${d.name} bashed the ${itemName(tree)}! ${fruits.length} ${fruits.length === 1 ? label : FRUITS[fruitId].plural} for the basket. 💪 Power exp +${FORAGE.BASH_POWER}`
+          : `${d.name} bashed the ${itemName(tree)}, but nothing fell. 💪 Power exp +${FORAGE.BASH_POWER}`);
       }
+      trainStat(d, "power", FORAGE.BASH_POWER);   // after the message, so a level up is added to it
       await ctx.wait(MOOD_DURATION);
     });
   }
@@ -2383,6 +2516,19 @@
       `Hatched a little ${TRAITS[d.lean]?.label.toLowerCase() ?? "curious"}. How you raise ${d.name} nudges these over time.`;
   }
 
+  // Show/hide the personality panel. Remembered in this browser only.
+  const PERSONALITY_SHOWN_KEY = "funkyDinoWorld.showPersonality";
+  const personalityToggle = document.getElementById("personalityToggle");
+  function showPersonality(shown) {
+    document.getElementById("personalityBody").hidden = !shown;
+    personalityToggle.textContent = shown ? "Hide" : "Show";
+    personalityToggle.setAttribute("aria-expanded", String(shown));
+    try { localStorage.setItem(PERSONALITY_SHOWN_KEY, shown ? "1" : "0"); } catch { /* not remembered */ }
+  }
+  personalityToggle.addEventListener("click", () =>
+    showPersonality(document.getElementById("personalityBody").hidden));
+  try { if (localStorage.getItem(PERSONALITY_SHOWN_KEY) === "0") showPersonality(false); } catch { /* shown */ }
+
   // ---- Things dinos do on their own because of who they are ----
   // Picked by trait strength, so a very curious dino investigates far more often.
   let lastPlayerAction = 0;
@@ -2624,7 +2770,7 @@
 
   // Backyard races tire dinos out a little and build Run.
   const BACKYARD_RACE_FULLNESS = 5;
-  const BACKYARD_RACE_RUN = 1;
+  const BACKYARD_RACE_RUN = 1;       // Run exp sections for each racer
 
   const SCENARIOS = [
     {
@@ -2786,10 +2932,10 @@
 
         for (const d of [a, b]) {
           changeStat(d, "fullness", -BACKYARD_RACE_FULLNESS);
-          changeStat(d, "run", BACKYARD_RACE_RUN);
+          trainStat(d, "run", BACKYARD_RACE_RUN);
         }
         render();
-        ctx.say(`${winner.name} won the race across the yard! 🏆 Both got a little faster.`);
+        ctx.say(`${winner.name} won the race across the yard! 🏆 Both got some Run exp.`);
         wagTail(winner, 1800);
         await ctx.wait(1800);
         experience(a, "backyardRace"); experience(b, "backyardRace");
@@ -2930,12 +3076,12 @@
   // ===================================================================
   // ---- Care actions (always for the selected dino) ----
   // ===================================================================
-  const PLAY_RUN = 1;               // zooming around slowly builds Run
+  const PLAY_RUN = 1;               // Run exp sections per play
   const PLAY_MIN_FULLNESS = 10;     // too hungry to play below this
 
   const FULL_THRESHOLD = 90;        // at or above this, a dino refuses food
   // (How filling each fruit is lives in FRUITS, in the garden section.)
-  const FEED_STAMINA = 1;           // small, slow growth
+  const FEED_STAMINA = 1;           // Stamina exp sections per fruit
 
   document.getElementById("playBtn").addEventListener("click", () => {
     const d = selectedPet;
@@ -2957,7 +3103,7 @@
     changeStat(d, "affection", +5);
     changeStat(d, "rest", -5);
     changeStat(d, "fullness", -8);
-    changeStat(d, "run", PLAY_RUN);
+    trainStat(d, "run", PLAY_RUN);
     experience(d, "play");
 
     statusEl.textContent = penalty
@@ -2972,7 +3118,7 @@
   // A short flap-and-hover that builds Fly. Blobs' wings grow a little with
   // every point (see "Blob: wings that grow with Fly").
   const FLY_PRACTICE = {
-    FLY: 1,              // Fly gained per practice
+    FLY: 1,              // Fly exp sections per practice
     REST: 6,             // flapping is tiring…
     FULLNESS: 6,         // …and makes you hungry
     AFFECTION: 3,
@@ -3005,7 +3151,7 @@
     changeStat(d, "fullness", -FLY_PRACTICE.FULLNESS);
     changeStat(d, "affection", FLY_PRACTICE.AFFECTION);
     const stageBefore = wingLook(d.fly).stage;
-    changeStat(d, "fly", FLY_PRACTICE.FLY);   // wings grow a touch (and may reach a new stage)
+    trainStat(d, "fly", FLY_PRACTICE.FLY);    // wings grow at each level up (and may reach a new stage)
     experience(d, "flyPractice");
 
     animate(d, "flutter", 1600);
@@ -3015,7 +3161,7 @@
     if (wingLook(d.fly).stage === stageBefore) {
       statusEl.textContent = penalty
         ? `${d.name} got woken up for flying practice, but flapped his heart out anyway!${grumpyNote(penalty)}`
-        : `${d.name} flapped up into the air! 🪽 Fly +${FLY_PRACTICE.FLY}`;
+        : `${d.name} flapped up into the air! 🪽 Fly exp +${FLY_PRACTICE.FLY}`;
     }
     render();
   });
@@ -3640,6 +3786,7 @@
       pets: pets.map(d => ({
         id: d.id, species: d.species, color: d.color, name: d.name, asleep: isAsleep(d),
         traits: d.traits, lean: d.lean,
+        grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
         ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
       })),
       affinities: [...affinities],
@@ -3720,6 +3867,11 @@
       d.traits = { ...hatched.traits, ...(p.traits ?? {}) };
       d.lean = p.lean ?? hatched.lean;
       for (const k of [...NEEDS, ...STATS]) if (typeof p[k] === "number") d[k] = p[k];
+      // Grades, exp, and favorite fruit (saves from before these get fresh ones).
+      d.grades = { ...d.grades, ...(p.grades ?? {}) };
+      d.exp = { ...d.exp, ...(p.exp ?? {}) };
+      d.levels = { ...d.levels, ...(p.levels ?? {}) };
+      if (FRUITS[p.favorite]) d.favorite = p.favorite;
       // Catch up on time away: needs drain slowly, and a napping dino finished its nap.
       const eat = DRAIN.FULLNESS_PER_MIN * DRAIN.AWAY_SPEED * awayMin * (p.asleep ? DRAIN.ASLEEP_HUNGER : 1);
       d.fullness = Math.round(Math.max(Math.min(d.fullness, DRAIN.AWAY_FLOOR), d.fullness - eat));
