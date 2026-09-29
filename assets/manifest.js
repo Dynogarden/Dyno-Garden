@@ -39,6 +39,9 @@ window.ART_MANIFEST = {
   ]
  },
  "bramble": {
+  "bonk": [
+   "nub"
+  ],
   "happy": [
    "nub"
   ],
@@ -48,13 +51,25 @@ window.ART_MANIFEST = {
   "run": [
    "nub"
   ],
+  "sleep": [
+   "nub"
+  ],
   "wag": [
    "nub"
   ]
  },
  "triceratops": {
+  "bonk": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
   "happy": [
-   "nub"
+   "nub",
+   "small",
+   "medium",
+   "big"
   ],
   "normal": [
    "nub",

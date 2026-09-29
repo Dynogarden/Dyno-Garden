@@ -486,7 +486,8 @@
   .personality-body[hidden] { display: none; }
 
   /* Stats: a grade letter, an exp meter of 8 sections, and the stat's value. */
-  .traits .stat { grid-template-columns: 104px 26px 1fr 48px; }
+  .traits .stat { grid-template-columns: 100px 26px 40px 1fr 44px; gap: 8px; }
+  .level { font-size: 13px; font-variant-numeric: tabular-nums; opacity: .75; }
   .grade {
     border: 2px solid var(--ink);
     border-radius: 6px;
@@ -510,15 +511,16 @@
     background: var(--track);
   }
   .exp span.on { background: var(--pink); }
+  .exp.maxed span { background: #f2d27a; }   /* level 99: a full gold meter */
   .stat.leveled { animation: leveled 1.2s ease; }
   @keyframes leveled { 20% { background: #fbe7b5; } 100% { background: transparent; } }
   .fruit-chip .fav { font-size: 12px; margin-left: -2px; }
 
   .actions {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: 12px;
-    max-width: 680px;
+    max-width: 760px;
     margin: 0 auto;
   }
 
@@ -586,6 +588,8 @@
   .race-events { display: flex; justify-content: center; gap: 10px; margin: 0 0 10px; }
   .race-events button { padding: 8px 16px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
   .race-events button[aria-pressed="true"] { background: var(--cream); }
+  .difficulty-picker { flex-wrap: wrap; gap: 6px; }
+  .difficulty-picker button { padding: 5px 11px; font-size: 13px; border-width: 2px; }
 
   /* Sky race: a blue sky with clouds, and taller lanes so fliers can bob */
   .track.sky {
@@ -724,6 +728,88 @@
     color: #b0545a;
   }
 
+  /* ---------- Bonk Ring ---------- */
+  .ring-arena {
+    --racer-size: 170px;        /* only two dinos here, so they can be bigger */
+    position: relative;
+    height: calc(var(--racer-size) + 74px);
+    overflow: hidden;
+    border: 3px solid var(--ink);
+    border-radius: 24px;
+    background: linear-gradient(#e6f0ec, #eef4ef 60%, #dfe9dc);
+    box-shadow: 0 8px 0 rgba(24,35,33,.12);
+  }
+  .ring-arena.shake { animation: ring-shake .25s ease; }
+  @keyframes ring-shake { 30% { transform: translateX(-3px); } 70% { transform: translateX(3px); } }
+  /* The ring itself: a sandy mat, seen from the side. Its ends are the edges. */
+  .ring-mat {
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: 16px;
+    height: 30px;
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    background: #ecd6ae;
+  }
+  .ring-mat::before, .ring-mat::after {       /* edge markers */
+    content: "";
+    position: absolute;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background: #b0545a;
+  }
+  .ring-mat::before { left: 6px; }
+  .ring-mat::after { right: 6px; }
+  .ring-dino {
+    position: absolute;
+    bottom: 28px;
+    width: var(--racer-size);
+    height: var(--racer-size);
+    transition: left .22s ease-out;
+  }
+  .ring-dino img { width: 100%; height: 100%; object-fit: contain; }
+  .ring-dino img:not([src]) { visibility: hidden; }   /* until the art is ready */
+  /* Sprites face left: the dino on the left turns to face right. */
+  .ring-dino.left img { transform: scaleX(var(--facing)); }
+  .ring-dino.big-bonk { filter: drop-shadow(0 0 10px rgba(255, 190, 90, .95)); }
+  .ring-dino.napping::after {
+    content: "💤";
+    position: absolute;
+    top: 4%;
+    left: 50%;
+    font-size: 26px;
+    animation: puff .6s ease-in-out infinite alternate;
+  }
+  .ring-dino.out { transition: left .5s ease-in, transform .6s ease-in, opacity .6s ease-in; opacity: 0; }
+  .ring-dino.left.out { transform: translateY(70px) rotate(-50deg); }
+  .ring-dino.right.out { transform: translateY(70px) rotate(50deg); }
+  .ring-opponents { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 0 0 10px; }
+  .ring-opponents button { padding: 8px 16px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  .ring-opponents button[aria-pressed="true"] { background: var(--cream); }
+  .ring-tag { margin-top: 6px; font-size: 13px; font-weight: 800; color: #b0545a; }
+  /* At the very edge: wobbling, one more push and they're out */
+  .ring-dino.teetering { transform-origin: 50% 100%; animation: teeter .45s ease-in-out infinite alternate; }
+  @keyframes teeter { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+  /* Push on or power nap? */
+  .ring-choice {
+    max-width: 440px;
+    margin: 14px auto 0;
+    padding: 10px 12px 12px;
+    border: 3px solid var(--ink);
+    border-radius: 18px;
+    background: #fff4d9;
+    text-align: center;
+    animation: chip-pulse .35s ease;
+  }
+  .ring-choice[hidden] { display: none; }
+  .ring-choice-prompt { margin: 0 0 8px; font-weight: 800; }
+  .ring-choice-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ring-choice button.leaning { background: var(--cream); }
+
   .race-actions {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -737,6 +823,7 @@
     .track.crowded { --racer-size: 64px; }
     .track.sky.crowded { --racer-size: 58px; }
     .track.sky .lane { height: calc(var(--racer-size) + 30px); }
+    .ring-arena { --racer-size: 118px; }
     .game { padding: 14px; }
     .dino-stage { height: 250px; }
     .dino-walker.back-lane { bottom: 44px; }
@@ -746,7 +833,7 @@
     .bond { order: 3; flex-basis: 100%; justify-content: center; }
     .panels, .race-cards { grid-template-columns: 1fr; gap: 16px; }
     .stat { grid-template-columns: 110px 1fr 46px; }
-    .traits .stat { grid-template-columns: 104px 26px 1fr 46px; }
+    .traits .stat { grid-template-columns: 96px 26px 38px 1fr 40px; gap: 6px; }
     .actions { grid-template-columns: repeat(2, 1fr); }
   }
 </style>
@@ -794,6 +881,7 @@
         <div class="stat" id="swimRow">
           <span>🌊 Swim</span>
           <span class="grade" id="swimGrade"></span>
+          <span class="level" id="swimLevel"></span>
           <div class="exp" id="swimExp" role="img"></div>
           <span id="swimValue">0</span>
         </div>
@@ -801,6 +889,7 @@
         <div class="stat" id="flyRow">
           <span>🦅 Fly</span>
           <span class="grade" id="flyGrade"></span>
+          <span class="level" id="flyLevel"></span>
           <div class="exp" id="flyExp" role="img"></div>
           <span id="flyValue">0</span>
         </div>
@@ -808,6 +897,7 @@
         <div class="stat" id="runRow">
           <span>🏃 Run</span>
           <span class="grade" id="runGrade"></span>
+          <span class="level" id="runLevel"></span>
           <div class="exp" id="runExp" role="img"></div>
           <span id="runValue">0</span>
         </div>
@@ -815,6 +905,7 @@
         <div class="stat" id="powerRow">
           <span>💪 Power</span>
           <span class="grade" id="powerGrade"></span>
+          <span class="level" id="powerLevel"></span>
           <div class="exp" id="powerExp" role="img"></div>
           <span id="powerValue">0</span>
         </div>
@@ -822,6 +913,7 @@
         <div class="stat" id="staminaRow">
           <span>⏳ Stamina</span>
           <span class="grade" id="staminaGrade"></span>
+          <span class="level" id="staminaLevel"></span>
           <div class="exp" id="staminaExp" role="img"></div>
           <span id="staminaValue">0</span>
         </div>
@@ -847,6 +939,7 @@
       <button id="petBtn">💕 Pet</button>
       <button id="flyBtn">🪽 Fly</button>
       <button id="raceBtn">🏁 Race</button>
+      <button id="ringBtn">🤼 Ring</button>
     </section>
 
     <p class="hint">
@@ -860,6 +953,7 @@
   <!-- ===== Race ===== -->
   <section id="raceView" aria-label="Race" hidden>
     <div class="race-events" id="raceEvents" role="group" aria-label="Choose a race"></div>
+    <div class="race-events difficulty-picker" role="group" aria-label="Difficulty"></div>
     <h2 class="race-title" id="raceTitle">🏁 1,000 m sprint</h2>
     <div class="track" id="track"></div>
     <div class="race-cards" id="raceCards"></div>
@@ -867,6 +961,32 @@
     <div class="race-actions">
       <button id="startRaceBtn">🏁 Start race</button>
       <button id="backBtn">🏠 Back home</button>
+    </div>
+  </section>
+
+  <!-- ===== Bonk Ring ===== -->
+  <section id="ringView" aria-label="Bonk Ring" hidden>
+    <div class="ring-opponents" id="ringOpponents" role="group" aria-label="Choose an opponent"></div>
+    <div class="race-events difficulty-picker" role="group" aria-label="Difficulty"></div>
+    <h2 class="race-title">🤼 Bonk Ring</h2>
+    <div class="ring-arena" id="ringArena">
+      <div class="ring-mat" aria-hidden="true"></div>
+      <div class="ring-dino left" id="ringLeft"><img alt=""></div>
+      <div class="ring-dino right" id="ringRight"><img alt=""></div>
+    </div>
+    <!-- Shown when your dino runs out of stamina mid-bout -->
+    <div class="ring-choice" id="ringChoice" role="group" aria-labelledby="ringChoicePrompt" hidden>
+      <p class="ring-choice-prompt" id="ringChoicePrompt" aria-live="assertive"></p>
+      <div class="ring-choice-buttons">
+        <button data-choice="push">💪 Push on</button>
+        <button data-choice="nap">💤 Power nap</button>
+      </div>
+    </div>
+    <div class="race-cards" id="ringCards"></div>
+    <div class="status" id="ringStatus" aria-live="polite"></div>
+    <div class="race-actions">
+      <button id="startBoutBtn">🤼 Start bout</button>
+      <button id="ringBackBtn">🏠 Back home</button>
     </div>
   </section>
 </main>
@@ -1388,13 +1508,19 @@
   // Their stats are balanced so each wins about a third of the time when
   // they race each other.
   // ===================================================================
+  // They're also your opponents in the Bonk Ring, where only Power and
+  // Stamina matter. whenTired: what they do once out of stamina there
+  // ("push" on at half strength, or take a power "nap").
   const RIVALS = [
     { name: "Bramble", style: "all-rounder", species: "bramble", color: "brown",
+      ringStyle: "stubborn: pushes on when tired", whenTired: "push",
       stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
     { name: "Juniper", style: "steady",      species: "bramble", color: "purple",
-      stats: { swim: 20, fly: 20, run: 17, power: 20, stamina: 24 } },
+      ringStyle: "patient: takes power naps to recover", whenTired: "nap",
+      stats: { swim: 20, fly: 20, run: 17, power: 19, stamina: 24 } },
     { name: "Pip",     style: "sprinter",    species: "bramble", color: "yellow",
-      stats: { swim: 20, fly: 20, run: 24, power: 20, stamina: 21 } }
+      ringStyle: "scrappy: bonks hard, pushes on when tired", whenTired: "push",
+      stats: { swim: 20, fly: 20, run: 24, power: 21, stamina: 21 } }
   ];
 
   // Sky race rivals: blobs with medium wings (a fixed look for now, whatever
@@ -1410,9 +1536,9 @@
 
   // The kinds of race. Each uses one stat for speed; Stamina works the same in both.
   const RACE_EVENTS = {
-    sprint: { tab: "🏃 Sprint",    title: "🏁 1,000 m sprint",    stat: "run", statLabel: "Run",
+    sprint: { tab: "🏃 Sprint",    title: "🏁 1,000 m sprint",    stat: "run", statLabel: "Run", expIcon: "🏃",
               rivals: RIVALS,     tired: "is running out of steam!" },
-    sky:    { tab: "☁️ Sky race",  title: "☁️ 1,000 m sky race",  stat: "fly", statLabel: "Fly",
+    sky:    { tab: "☁️ Sky race",  title: "☁️ 1,000 m sky race",  stat: "fly", statLabel: "Fly", expIcon: "🦅",
               rivals: SKY_RIVALS, tired: "has tired wings and is gliding low!", needsWings: true }
   };
   let raceEvent = "sprint";
@@ -1426,15 +1552,55 @@
   // If a rival's color matches your racing dino's, it borrows one of these.
   const RIVAL_SPARE_COLORS = ["red", "blue", "orange", "pink", "forestGreen", "white", "black", "lightGreen", "purple", "yellow"];
 
-  // Ready for a difficulty setting: rivals' stats are multiplied by the
-  // current level's scale. (No menu for it yet; change `current` to try it.)
+  // Difficulty: rivals' stats are multiplied by the chosen level's scale.
+  // One setting for races and the ring, picked on either screen and saved.
   const RACE_DIFFICULTY = {
     current: "normal",
-    statScale: { easy: 0.75, normal: 1, hard: 1.5 }
+    levels: {
+      easy:     { label: "🌱 Easy",     scale: 0.75 },  // rivals in the teens
+      normal:   { label: "🙂 Normal",   scale: 1 },     // around 20
+      hard:     { label: "🔥 Hard",     scale: 1.5 },   // around 30
+      champion: { label: "👑 Champion", scale: 2.8 }    // the 50s and 60s
+    }
   };
 
   function rivalStat(rv, key) {
-    return Math.round(rv.stats[key] * RACE_DIFFICULTY.statScale[RACE_DIFFICULTY.current]);
+    return Math.round(rv.stats[key] * RACE_DIFFICULTY.levels[RACE_DIFFICULTY.current].scale);
+  }
+
+  // The difficulty buttons, on both the race and the ring screen.
+  function buildDifficultyPickers() {
+    for (const picker of document.querySelectorAll(".difficulty-picker")) {
+      picker.innerHTML = "";
+      for (const [id, level] of Object.entries(RACE_DIFFICULTY.levels)) {
+        const b = document.createElement("button");
+        b.dataset.level = id;
+        b.textContent = level.label;
+        b.addEventListener("click", () => setDifficulty(id));
+        picker.appendChild(b);
+      }
+    }
+    renderDifficultyPickers();
+  }
+
+  function renderDifficultyPickers() {
+    for (const b of document.querySelectorAll(".difficulty-picker button")) {
+      b.setAttribute("aria-pressed", String(b.dataset.level === RACE_DIFFICULTY.current));
+    }
+  }
+
+  // Locked while a race or bout is on.
+  function setDifficultyEnabled(enabled) {
+    for (const b of document.querySelectorAll(".difficulty-picker button")) b.disabled = !enabled;
+  }
+
+  function setDifficulty(id) {
+    if (id === RACE_DIFFICULTY.current || !RACE_DIFFICULTY.levels[id]) return;
+    RACE_DIFFICULTY.current = id;
+    renderDifficultyPickers();
+    if (!raceView.hidden) loadRaceEvent(raceEvent);        // line up the rivals again
+    if (!ringView.hidden) loadOpponent(ringOpponent);
+    saveGame();
   }
 
   // ===================================================================
@@ -1513,6 +1679,7 @@
   // ===================================================================
   const LEVELING = {
     SECTIONS: 8,     // exp sections to fill for one level up
+    MAX_LEVEL: 99,   // a stat stops leveling up here
     // Points gained per level up, [lowest, highest], for each grade
     GAIN: { E: [7, 9], D: [9, 11], C: [11, 13], B: [13, 15], A: [15, 17], S: [17, 20] },
     // How likely each grade is when a dino hatches (out of 100)
@@ -1538,25 +1705,43 @@
   // Fills `sections` of a stat's exp meter, leveling it up each time the
   // meter is full. Returns how many points the stat gained.
   function trainStat(d, stat, sections = 1) {
+    if (d.levels[stat] >= LEVELING.MAX_LEVEL) return 0;   // maxed out: no more exp
     d.exp[stat] += sections;
     let gained = 0;
-    while (d.exp[stat] >= LEVELING.SECTIONS) {
+    while (d.exp[stat] >= LEVELING.SECTIONS && d.levels[stat] < LEVELING.MAX_LEVEL) {
       d.exp[stat] -= LEVELING.SECTIONS;
       d.levels[stat]++;
       const before = d[stat];
       changeStat(d, stat, randInt(...LEVELING.GAIN[d.grades[stat]]));
       gained += d[stat] - before;
     }
+    if (d.levels[stat] >= LEVELING.MAX_LEVEL) d.exp[stat] = 0;
     if (gained) announceLevelUp(d, stat, gained);
     if (d === selectedPet) render();
     return gained;
   }
 
+  // "🏃 Run exp +2", or "🏃 Run is maxed 🌟" once it can't level up any more.
+  // (Call before trainStat.)
+  function expText(d, stat, sections, icon) {
+    return d.levels[stat] >= LEVELING.MAX_LEVEL
+      ? `${icon} ${STAT_LABELS[stat]} is maxed 🌟`
+      : `${icon} ${STAT_LABELS[stat]} exp +${sections}`;
+  }
+
+  // " ⬆️ Level up! Run +12" for the stats that leveled up (by label → points), or "".
+  function levelUpNote(gains) {
+    const ups = Object.entries(gains).filter(([, g]) => g).map(([label, g]) => `${label} +${g}`);
+    return ups.length ? ` ⬆️ Level up! ${ups.join(", ")}` : "";
+  }
+
   // The level-up news goes after whatever the action itself says.
   function announceLevelUp(d, stat, gained) {
     if (d.walker) heartPop(d, "⬆️");
+    const maxed = d.levels[stat] >= LEVELING.MAX_LEVEL;
     queueMicrotask(() => {
-      statusEl.textContent += ` ⬆️ ${d.name}'s ${STAT_LABELS[stat]} leveled up! +${gained} (now ${d[stat].toLocaleString()})`;
+      statusEl.textContent += ` ⬆️ ${d.name}'s ${STAT_LABELS[stat]} leveled up! +${gained} (now ${d[stat].toLocaleString()})` +
+        (maxed ? ` 🌟 That's the max level, ${LEVELING.MAX_LEVEL}!` : "");
     });
     const row = document.getElementById(stat + "Row");
     if (d === selectedPet && row) {
@@ -1598,11 +1783,16 @@
       gradeEl.textContent = grade;
       gradeEl.className = "grade grade-" + grade;
       const exp = document.getElementById(stat + "Exp");
-      exp.querySelectorAll("span").forEach((box, i) => box.classList.toggle("on", i < d.exp[stat]));
-      exp.setAttribute("aria-label", `${STAT_LABELS[stat]} exp: ${d.exp[stat]} of ${LEVELING.SECTIONS}`);
+      const maxed = d.levels[stat] >= LEVELING.MAX_LEVEL;
+      exp.classList.toggle("maxed", maxed);
+      exp.querySelectorAll("span").forEach((box, i) => box.classList.toggle("on", maxed || i < d.exp[stat]));
+      exp.setAttribute("aria-label", maxed
+        ? `${STAT_LABELS[stat]}: max level`
+        : `${STAT_LABELS[stat]} exp: ${d.exp[stat]} of ${LEVELING.SECTIONS}`);
       values[stat].textContent = d[stat].toLocaleString();
+      document.getElementById(stat + "Level").textContent = `Lv ${d.levels[stat]}`;
       document.getElementById(stat + "Row").title =
-        `${STAT_LABELS[stat]} level ${d.levels[stat]}, grade ${grade}: +${lo} to ${hi} each level up`;
+        `${STAT_LABELS[stat]} level ${d.levels[stat]} of ${LEVELING.MAX_LEVEL}, grade ${grade}: +${lo} to ${hi} each level up`;
     }
     document.getElementById("needsTitle").textContent = `${d.name}'s needs`;
     document.getElementById("statsTitle").textContent = `${d.name}'s stats`;
@@ -1932,7 +2122,7 @@
   // ---- Trees: your selected dino bashes them ----
   function tapTree(item) {
     const d = selectedPet;
-    if (!raceView.hidden) return;
+    if (homeView.hidden) return;              // away at a race or the ring
     if (item.fruitCount <= 0) {
       shakeItem(item);
       statusEl.textContent = `The ${itemName(item)} is bare. Its fruit will grow back soon.`;
@@ -2325,7 +2515,7 @@
     return (
       isAsleep(d) ||
       d.inScenario ||
-      !raceView.hidden ||
+      homeView.hidden ||                        // away at a race or the ring
       document.hidden ||
       performance.now() - d.lastInteraction < IDLE.QUIET_AFTER_ACTION
     );
@@ -2536,7 +2726,12 @@
       fellAlone:    { shy: 0.5 },
       sharedFruit:  { social: 1.2 },
       gotFruit:     { social: 0.6 },
-      snuggled:     { social: 0.8 }
+      snuggled:     { social: 0.8 },
+      ringBout:     { brave: 0.8, playful: 0.4 },
+      wonBout:      { brave: 0.5 },
+      lostBout:     { shy: 0.3 },
+      chosePush:    { brave: 0.3 },
+      choseNap:     { shy: 0.3 }
     }
   };
 
@@ -2846,7 +3041,7 @@
   // (Scenarios handle their own bumping, so dinos in a scenario are skipped.)
   let lastGap = null;
   setInterval(() => {
-    if (pets.length < 2 || !raceView.hidden || document.hidden) return;
+    if (pets.length < 2 || homeView.hidden || document.hidden) return;
     const [a, b] = pets;
     const free = d => !d.inScenario && !isAsleep(d);
     if (!free(a) || !free(b) || (!a.walkResolve && !b.walkResolve)) { lastGap = null; return; }
@@ -3197,7 +3392,7 @@
   const otherPet = d => pets.find(p => p !== d);
 
   function canSnuggle(a, b) {
-    return b && !reduceMotion && !scenario && raceView.hidden && !document.hidden &&
+    return b && !reduceMotion && !scenario && !homeView.hidden && !document.hidden &&
       !a.inScenario && !b.inScenario && getAffinity(a, b) >= SNUGGLE.MIN_AFFINITY;
   }
 
@@ -3433,7 +3628,11 @@
     // What racing costs your dino (and the Fullness it needs to race)
     MIN_FULLNESS: 15,
     REST_COST: 5,
-    FULLNESS_COST: 8
+    FULLNESS_COST: 8,
+    // What it earns: exp in the race's stat (Run for sprints, Fly for sky races)
+    STAT_EXP: 2,               // sections for taking part…
+    WIN_STAT_EXP: 1,           // …plus this for winning
+    STAMINA_EXP: 1
   };
 
   const trackEl = document.getElementById("track");
@@ -3715,6 +3914,7 @@
     startRaceBtn.disabled = false;
     backBtn.disabled = false;
     for (const b of raceEventsEl.children) b.disabled = false;
+    setDifficultyEnabled(true);
 
     raceView.hidden = true;
     homeView.hidden = false;
@@ -3751,6 +3951,7 @@
     startRaceBtn.disabled = true;
     backBtn.disabled = true;
     for (const b of raceEventsEl.children) b.disabled = true;
+    setDifficultyEnabled(false);
     raceStatusEl.textContent = raceEvent === "sky" ? "And they're up! 🪽" : "And they're off! 💨";
     for (const r of racers) {
       r.imgEl.src = r.runFrames[0]; // first stride right away
@@ -3873,15 +4074,482 @@
         : `${winner.name} wins ${marginText}. ${racePet.name} came in ${ordinal(place)}.`;
     }
 
+    // Exp for racing, in the race's own stat.
+    const ev = RACE_EVENTS[raceEvent];
+    const statExp = RACE.STAT_EXP + (place === 1 ? RACE.WIN_STAT_EXP : 0);
+    const expNote = ` ${expText(racePet, ev.stat, statExp, ev.expIcon)}, ${expText(racePet, "stamina", RACE.STAMINA_EXP, "⏳")}`;
+    const statGain = trainStat(racePet, ev.stat, statExp);
+    const staminaGain = trainStat(racePet, "stamina", RACE.STAMINA_EXP);
+    raceStatusEl.textContent += expNote + levelUpNote({ [ev.statLabel]: statGain, Stamina: staminaGain });
+
     startRaceBtn.textContent = "🏁 Race again";
     startRaceBtn.disabled = false;
     backBtn.disabled = false;
     for (const b of raceEventsEl.children) b.disabled = false;
+    setDifficultyEnabled(true);
   }
 
   document.getElementById("raceBtn").addEventListener("click", openRace);
   startRaceBtn.addEventListener("click", startRace);
   backBtn.addEventListener("click", closeRace);
+
+  // =====================================================================
+  // ---- Bonk Ring ----
+  // A lighthearted one-on-one pushing match against one of the rivals. The
+  // two dinos meet in the middle and bonk heads; each clash pushes the softer
+  // bonker back. Push your opponent off the edge to win. Power sets how hard
+  // a dino bonks, and every bonk uses some Stamina. A dino that runs out
+  // either pushes on at half strength or curls up for a quick power nap to
+  // get some back, and can be nudged along while it dozes. Brave dinos tend
+  // to push on; shy ones tend to nap.
+  // Balanced with simulated bouts against Bramble (20/20): at equal Power and
+  // Stamina it's about 50/50 over ~10 clashes, 2 points ahead ~65%, 5 ahead ~83%,
+  // 5 behind ~11%. Even a much stronger dino needs at least 4 clashes.
+  // Good care swings an even bout to about 61% (poor care, about 41%).
+  // =====================================================================
+  const RING = {
+    EDGE: 100,                // the ring's edge, measured from the middle
+    PUSH: 160,                // how far one clash would push if one side had all the force…
+    MAX_SHIFT: 40,            // …but no single clash pushes more than this (no 2-bonk wipeouts)
+    // Momentum: winning a clash gives a boost for the next, building over a run
+    MOMENTUM: 0.3,            // +30% force per clash in a row…
+    MOMENTUM_MAX: 3,          // …for up to this many
+    POWER_EFFECT: 0.9,        // how much a Power edge counts (1 = fully; lower = more upsets)
+    VARIANCE: 0.5,            // each bonk is up to ±50% harder or softer
+    // Form, like races: a good or bad day, tilted by care (RACE.CARE_SHIFT)
+    FORM_POWER: 0.08,         // up to ±8% Power
+    FORM_STAMINA: 0.15,       // up to ±15% Stamina
+    // Big bonks: now and then a dino bonks extra hard, more often when pushed back
+    BIG_BONK_CHANCE: 0.12,
+    BIG_BONK: 1.7,            // × force
+    BEHIND_AT: 0.4,           // pushed past this share of the way to its edge…
+    BEHIND_MULT: 2,           // …a dino is this many times likelier to big-bonk
+    STAMINA_PER_BONK: 0.2,    // stamina each bonk uses, × the dino's Power
+    TIRED_FORCE: 0.55,        // out of stamina and pushing on: bonks this hard
+    NAP_CLASHES: 2,           // clashes a power nap lasts
+    NAP_REFILL: 0.7,          // share of stamina a power nap gives back
+    NAP_NUDGE: 0.5,           // a nudge on a napping dino pushes this share of PUSH…
+    TIRED_NUDGE: 0.75,        // …× this if the nudger is worn out itself
+                              // (with these, napping and pushing on come out about even)
+    MAX_CLASHES: 18,          // then time's up: whoever holds more of the ring wins
+    // A dino pushed to the edge teeters there; it's only out if it loses the next clash too.
+    // Out of stamina: you get CHOICE_SECONDS to pick push on or nap; otherwise your dino
+    // does what its personality says.
+    CHOICE_SECONDS: 4,
+    // Timing, in ms, as watched
+    WIND_UP: 380,
+    CHARGE: 200,
+    IMPACT: 560,
+    SETTLE: 320,
+    // Spacing, in px: standing apart, and stepping back to wind up
+    GAP_READY: 26,
+    GAP_WIND_UP: 40,
+    // What a bout costs your dino, and what it earns
+    MIN_FULLNESS: 15,
+    REST_COST: 6,
+    FULLNESS_COST: 8,
+    POWER_EXP: 2,             // Power exp sections for taking part…
+    WIN_POWER_EXP: 1,         // …plus this for winning
+    STAMINA_EXP: 1
+  };
+
+  const ringView = document.getElementById("ringView");
+  const ringArena = document.getElementById("ringArena");
+  const ringCardsEl = document.getElementById("ringCards");
+  const ringStatusEl = document.getElementById("ringStatus");
+  const startBoutBtn = document.getElementById("startBoutBtn");
+  const ringBackBtn = document.getElementById("ringBackBtn");
+  const ringSides = { left: document.getElementById("ringLeft"), right: document.getElementById("ringRight") };
+  const RING_STOPPED = Symbol("ring stopped");
+
+  let ringPet = null;
+  let ringOpponent = RIVALS[0];
+  let ringLook = null;          // the opponent's sprites, recolored
+  let ringFighters = [];        // [your dino, the opponent]
+  let ringContact = 0;          // where they meet: −EDGE (left edge) … +EDGE (right edge)
+  let ringToken = 0;            // changes when the ring is left or reset, stopping a bout
+
+  const ringChips = new Map();
+  for (const rv of RIVALS) {
+    const b = document.createElement("button");
+    b.textContent = rv.name;
+    b.addEventListener("click", () => { if (rv !== ringOpponent) loadOpponent(rv); });
+    document.getElementById("ringOpponents").appendChild(b);
+    ringChips.set(rv, b);
+  }
+
+  function makeFighter(side, f, rollForm) {
+    const roll = range => {
+      if (!rollForm) return 1;
+      const tilted = (Math.random() * 2 - 1) + f.care * RACE.CARE_SHIFT;
+      return 1 + Math.max(-1, Math.min(1, tilted)) * range;
+    };
+    const formPower = roll(RING.FORM_POWER);
+    const formStamina = roll(RING.FORM_STAMINA);
+    return {
+      ...f, side, formRolled: rollForm, formPower, formStamina,
+      power: f.stats.power * formPower,
+      staminaMax: f.stats.stamina * formStamina,
+      stamina: f.stats.stamina * formStamina,
+      tired: false,
+      napping: 0,
+      streak: 0,                // clashes won in a row (momentum)
+      el: ringSides[side],
+      img: ringSides[side].querySelector("img")
+    };
+  }
+
+  function makeFighters(rollForm = false, care = careScore(ringPet)) {
+    const p = ringPet;
+    const rv = ringOpponent;
+    return [
+      makeFighter("left", { name: p.name, sprites: p.sprites, filter: p.filter, isPlayer: true, care,
+        stats: { power: p.power, stamina: p.stamina } }, rollForm),
+      makeFighter("right", { name: rv.name, sprites: ringLook.sprites, filter: ringLook.filter, isPlayer: false,
+        care: 0, whenTired: rv.whenTired,
+        stats: { power: rivalStat(rv, "power"), stamina: rivalStat(rv, "stamina") } }, rollForm)
+    ];
+  }
+
+  // Out of stamina: rivals have their habit; your dino's personality decides.
+  function choiceWhenTired(f) {
+    if (f.whenTired) return f.whenTired;
+    const napChance = Math.max(.15, Math.min(.85, .5 + (trait(ringPet, "shy") - trait(ringPet, "brave")) / 80));
+    return Math.random() < napChance ? "nap" : "push";
+  }
+
+  // Your dino just ran out of stamina: pause and let you pick. If you don't
+  // pick within CHOICE_SECONDS, it does what its personality says.
+  const ringChoiceEl = document.getElementById("ringChoice");
+  const ringChoicePromptEl = document.getElementById("ringChoicePrompt");
+
+  async function askTiredChoice(f, wait) {
+    const leaning = choiceWhenTired(f);
+    let picked = null;
+    const buttons = [...ringChoiceEl.querySelectorAll("button")];
+    const onPick = e => { picked = e.currentTarget.dataset.choice; };
+    for (const b of buttons) {
+      b.addEventListener("click", onPick);
+      b.classList.toggle("leaning", b.dataset.choice === leaning);
+    }
+    ringChoiceEl.hidden = false;
+    ringStatusEl.textContent = `${f.name} is out of stamina! Push on, or take a power nap?`;
+    try {
+      for (let t = RING.CHOICE_SECONDS; t > 0 && !picked; t--) {
+        ringChoicePromptEl.textContent = (leaning === "nap"
+          ? `${f.name} is yawning… napping in ${t}`
+          : `${f.name} wants to keep going… pushing on in ${t}`);
+        for (let i = 0; i < 10 && !picked; i++) await wait(100);
+      }
+    } finally {
+      for (const b of buttons) b.removeEventListener("click", onPick);
+      ringChoiceEl.hidden = true;
+    }
+    // Choosing for them shapes them a little: pushing through is brave, resting is shy.
+    if (picked) experience(ringPet, picked === "nap" ? "choseNap" : "chosePush");
+    return picked ?? leaning;
+  }
+
+  function ringFormLabel(f) {
+    const score = ((f.formPower - 1) / RING.FORM_POWER + (f.formStamina - 1) / RING.FORM_STAMINA) / 2;
+    if (score > RACE.FORM_NOTICE) return "😤 On top form today";
+    if (score < -RACE.FORM_NOTICE) return "😪 Having an off day";
+    return "";
+  }
+
+  // Your dino's current look (its wings may have grown since the ring opened).
+  const ringSprites = f => (f.isPlayer ? ringPet.sprites : f.sprites);
+
+  function showRingSprite(f, pose) {
+    const sprites = ringSprites(f);
+    const src = sprites[pose] ?? sprites.normal;
+    if (src) f.img.src = src;
+    f.img.style.filter = f.filter || "none";
+  }
+
+  // Puts both dinos where they meet (heads touching), each standing `gap` px back.
+  function placeFighters(gapLeft = 0, gapRight = gapLeft) {
+    const pct = 50 + (ringContact / RING.EDGE) * 42;     // the mat spans 8%–92%
+    ringSides.left.style.left = `calc(${pct}% - var(--racer-size) * .88 - ${gapLeft}px)`;
+    ringSides.right.style.left = `calc(${pct}% - var(--racer-size) * .12 + ${gapRight}px)`;
+  }
+
+  function buildRingUI() {
+    const longest = Math.max(1, ...ringFighters.map(f => f.stats.stamina));
+    ringCardsEl.innerHTML = ringFighters.map(f => `
+      <div class="race-card">
+        <div class="race-card-head">
+          <strong>${f.name}</strong>
+          <span class="race-card-stats">Power ${Math.round(f.stats.power).toLocaleString()}, Stamina ${Math.round(f.stats.stamina).toLocaleString()}</span>
+        </div>
+        <div class="stamina-track ${f.stats.stamina <= 0 ? "empty" : ""}"
+             style="width: ${(f.stats.stamina / longest) * 100}%" role="img" aria-label="${f.name}'s stamina">
+          <div class="stamina-fill"></div>
+        </div>
+        <div class="race-card-form">${f.formRolled ? ringFormLabel(f) : f.isPlayer ? conditionLabel(f) : ringOpponent.ringStyle}</div>
+        <div class="ring-tag" hidden></div>
+      </div>`).join("");
+    ringCardsEl.querySelectorAll(".race-card").forEach((card, i) => {
+      ringFighters[i].fillEl = card.querySelector(".stamina-fill");
+      ringFighters[i].tagEl = card.querySelector(".ring-tag");
+    });
+    for (const f of ringFighters) {
+      f.el.classList.remove("out", "napping", "big-bonk", "teetering");
+      f.img.alt = f.name;
+      showRingSprite(f, "normal");
+    }
+    placeFighters(RING.GAP_READY);
+    drawRingCards();
+  }
+
+  function drawRingCards() {
+    for (const f of ringFighters) {
+      f.fillEl.style.width = (f.staminaMax > 0 ? (f.stamina / f.staminaMax) * 100 : 0) + "%";
+      const tag = f.napping ? "💤 Taking a power nap" : f.tired ? "😮‍💨 Worn out: bonking softly" : "";
+      f.tagEl.textContent = tag;
+      f.tagEl.hidden = !tag;
+    }
+  }
+
+  function setRingButtons(enabled) {
+    startBoutBtn.disabled = !enabled;
+    ringBackBtn.disabled = !enabled;
+    for (const b of ringChips.values()) b.disabled = !enabled;
+    setDifficultyEnabled(enabled);
+  }
+
+  async function openRing() {
+    const d = selectedPet;
+    markInteraction(d);
+    if (isAsleep(d) && d.rest <= SLEEPY_AT) {
+      statusEl.textContent = `${d.name} is fast asleep and too sleepy for the ring. Let him rest. 💤`;
+      return;
+    }
+    ringPet = d;
+    const penalty = isAsleep(d) ? wakeEarly(d) : 0;
+    for (const p of pets) stopWalking(p);
+    homeView.hidden = true;
+    ringView.hidden = false;
+    await loadOpponent(ringOpponent, grumpyNote(penalty));
+  }
+
+  // Sets up a bout against a rival: its colors, the cards, both dinos in place.
+  async function loadOpponent(rv, note = "") {
+    const d = ringPet;
+    const token = ++ringToken;
+    ringOpponent = rv;
+    for (const [r, b] of ringChips) b.setAttribute("aria-pressed", String(r === rv));
+    stopCelebration();
+    startBoutBtn.textContent = "🤼 Start bout";
+    startBoutBtn.disabled = true;
+    ringStatusEl.textContent = `${rv.name} is stepping into the ring…`;
+    const color = [rv.color, ...RIVAL_SPARE_COLORS].find(c => c !== d.color);
+    const look = await rivalLook(rv, color);
+    if (token !== ringToken) return;              // moved on before it finished
+    ringLook = look;
+    ringContact = 0;
+    ringFighters = makeFighters();
+    buildRingUI();
+    startBoutBtn.disabled = false;
+    ringStatusEl.textContent = `${d.name} vs ${rv.name}. Bonk them out of the ring! 🤼${note}`;
+  }
+
+  function closeRing() {
+    ringToken++;                                  // stops a bout in progress
+    stopCelebration();
+    setRingButtons(true);
+    ringView.hidden = true;
+    homeView.hidden = false;
+    for (const d of pets) d.lastInteraction = performance.now();
+    render();
+  }
+
+  async function startBout() {
+    const p = ringPet;
+    if (p.rest <= SLEEPY_AT) {
+      ringStatusEl.textContent = `${p.name} is too sleepy to bonk. Let him nap first.`;
+      return;
+    }
+    if (p.fullness < RING.MIN_FULLNESS) {
+      ringStatusEl.textContent = `${p.name} is too hungry to bonk. Feed him first. 🍎`;
+      return;
+    }
+    const care = careScore(p);   // measured before the bout tires them out
+    changeStat(p, "rest", -RING.REST_COST);
+    changeStat(p, "fullness", -RING.FULLNESS_COST);
+    render();
+
+    stopCelebration();
+    ringContact = 0;
+    ringFighters = makeFighters(true, care);
+    buildRingUI();
+    setRingButtons(false);
+    const token = ++ringToken;
+    try {
+      await runBout(token);
+    } catch (err) {
+      if (err !== RING_STOPPED) throw err;
+    } finally {
+      if (token === ringToken) setRingButtons(true);
+    }
+  }
+
+  async function runBout(token) {
+    const wait = async ms => {
+      await new Promise(resolve => setTimeout(resolve, ms));
+      if (token !== ringToken) throw RING_STOPPED;
+    };
+    const say = text => { ringStatusEl.textContent = text; };
+    const [left, right] = ringFighters;
+    // How far a dino has been pushed toward its own edge, 0 (middle) to 1 (edge).
+    const pushedBack = f => Math.max(0, (f === left ? -ringContact : ringContact) / RING.EDGE);
+
+    function bonkForce(f) {
+      f.bigBonk = false;
+      if (f.napping) return 0;
+      let force = Math.pow(Math.max(0, f.power), RING.POWER_EFFECT) * (1 + (Math.random() * 2 - 1) * RING.VARIANCE);
+      const chance = RING.BIG_BONK_CHANCE * (pushedBack(f) > RING.BEHIND_AT ? RING.BEHIND_MULT : 1);
+      if (Math.random() < chance) { f.bigBonk = true; force *= RING.BIG_BONK; }
+      if (f.tired) force *= RING.TIRED_FORCE;
+      return force;
+    }
+
+    say("Bow to each other… and bonk! 🤼");
+    await wait(700);
+
+    for (let clash = 0; clash < RING.MAX_CLASHES; clash++) {
+      const awake = ringFighters.filter(f => !f.napping);
+      // Wind up (step back), then charge in.
+      for (const f of awake) showRingSprite(f, "normal");
+      placeFighters(left.napping ? 0 : RING.GAP_WIND_UP, right.napping ? 0 : RING.GAP_WIND_UP);
+      await wait(RING.WIND_UP);
+      for (const f of awake) showRingSprite(f, "walk");
+      placeFighters(0);
+      await wait(RING.CHARGE);
+
+      // BONK: the harder bonker pushes the meeting point toward the other's edge.
+      // Whoever's on a run of clash wins bonks a bit harder (momentum).
+      const roll = f => 1 + RING.MOMENTUM * Math.min(f.streak, RING.MOMENTUM_MAX);
+      const fl = bonkForce(left) * roll(left);
+      const fr = bonkForce(right) * roll(right);
+      let shift;
+      if (!fl && !fr) shift = 0;
+      else if (!fl) shift = -RING.PUSH * RING.NAP_NUDGE * (right.tired ? RING.TIRED_NUDGE : 1);
+      else if (!fr) shift = RING.PUSH * RING.NAP_NUDGE * (left.tired ? RING.TIRED_NUDGE : 1);
+      else shift = RING.PUSH * (fl - fr) / (fl + fr);
+      shift = Math.max(-RING.MAX_SHIFT, Math.min(RING.MAX_SHIFT, shift));
+      if (shift) {
+        const clashWinner = shift > 0 ? left : right;
+        clashWinner.streak++;
+        (clashWinner === left ? right : left).streak = 0;
+      }
+      // Already teetering at the edge and pushed again? That's a ring-out.
+      const ringOut = Math.abs(ringContact) >= RING.EDGE && Math.sign(shift) === Math.sign(ringContact);
+      ringContact = Math.max(-RING.EDGE, Math.min(RING.EDGE, ringContact + shift));
+
+      for (const f of awake) {
+        showRingSprite(f, "bonk");
+        f.el.classList.toggle("big-bonk", f.bigBonk);
+      }
+      ringArena.classList.remove("shake");
+      void ringArena.offsetWidth;
+      ringArena.classList.add("shake");
+      placeFighters(0);
+
+      const pusher = shift >= 0 ? left : right;
+      const pushed = pusher === left ? right : left;
+      const napper = ringFighters.find(f => f.napping);
+      if (!fl && !fr) say("Both of them are snoozing in the middle of the ring… 💤");
+      else if (napper) say(pusher.tired
+        ? `${pusher.name} wearily nudges the snoozing ${napper.name}… not much oomph left. 😮‍💨`
+        : `${pusher.name} gently nudges the snoozing ${napper.name} toward the edge…`);
+      else if (ringOut) say(`${pusher.name} gives one last push…`);
+      else if (pushedBack(pushed) >= 1) say(`${pushed.name} is teetering on the very edge! 😬`);
+      else if (pusher.bigBonk) say(`💥 ${pusher.name} lands a big bonk!`);
+      else if (Math.abs(shift) < 12) say("Head to head! Neither one budges.");
+      else if (pusher.streak >= 3) say(`🔥 ${pusher.name} is on a roll!`);
+      else if (pushedBack(pushed) > .7) say(`${pushed.name} is getting close to the edge! 😬`);
+      else say(`${pusher.name} pushes ${pushed.name} back!`);
+      for (const f of ringFighters) f.el.classList.toggle("teetering", !ringOut && pushedBack(f) >= 1);
+      await wait(RING.IMPACT);
+      for (const f of ringFighters) f.el.classList.remove("big-bonk");
+
+      if (ringOut) return finishBout(pusher, "out", wait);
+
+      // Stamina: each bonk uses some. Out of it? Push on softly, or power nap.
+      for (const f of ringFighters) {
+        if (f.napping) {
+          if (--f.napping === 0) {
+            f.stamina = f.staminaMax * RING.NAP_REFILL;
+            f.el.classList.remove("napping");
+            showRingSprite(f, "normal");
+            say(`☀️ ${f.name} wakes up from the power nap, refreshed!`);
+          }
+        } else if (!f.tired) {
+          f.stamina -= RING.STAMINA_PER_BONK * f.power;
+          if (f.stamina <= 0) {
+            f.stamina = 0;
+            drawRingCards();
+            const choice = f.isPlayer ? await askTiredChoice(f, wait) : choiceWhenTired(f);
+            if (choice === "nap") {
+              f.napping = RING.NAP_CLASHES;
+              f.el.classList.add("napping");
+              showRingSprite(f, "sleep");
+              say(`${f.name} is out of stamina and curls up for a quick power nap… 💤`);
+            } else {
+              f.tired = true;
+              say(`${f.name} is out of stamina, but pushes on! 😮‍💨`);
+            }
+          }
+        }
+      }
+      drawRingCards();
+      for (const f of ringFighters) if (!f.napping) showRingSprite(f, "normal");
+      await wait(RING.SETTLE);
+    }
+    return finishBout(ringContact >= 0 ? left : right, "time", wait);
+  }
+
+  async function finishBout(winner, how, wait) {
+    const loser = ringFighters.find(f => f !== winner);
+    const p = ringPet;
+    for (const f of ringFighters) f.el.classList.remove("napping", "teetering");
+    drawRingCards();
+
+    if (how === "out") {
+      showRingSprite(loser, "bonk");
+      // The winner stops at the edge; the loser slides over it and tumbles off.
+      ringContact = Math.sign(ringContact) * RING.EDGE;
+      const slide = 70;   // px
+      placeFighters(loser.side === "left" ? slide : 0, loser.side === "right" ? slide : 0);
+      loser.el.classList.add("out");
+      ringStatusEl.textContent = loser.napping
+        ? `🏆 ${winner.name} nudged the sleepy ${loser.name} right out of the ring!`
+        : `🏆 ${winner.name} bonked ${loser.name} right out of the ring!`;
+    } else {
+      showRingSprite(loser, "normal");
+      ringStatusEl.textContent = `⏱️ Time! ${winner.name} wins by holding more of the ring.`;
+    }
+    const sp = ringSprites(winner);
+    celebrate({ imgEl: winner.img, winFrames: [sp.wag, sp.happy].map(f => f ?? sp.normal) });
+
+    // What your dino gets out of it.
+    const won = winner.isPlayer;
+    const powerExp = RING.POWER_EXP + (won ? RING.WIN_POWER_EXP : 0);
+    const expNote = ` ${expText(p, "power", powerExp, "💪")}, ${expText(p, "stamina", RING.STAMINA_EXP, "⏳")}`;
+    const powerGain = trainStat(p, "power", powerExp);
+    const staminaGain = trainStat(p, "stamina", RING.STAMINA_EXP);
+    experience(p, "ringBout");
+    experience(p, won ? "wonBout" : "lostBout");
+    ringStatusEl.textContent += (won ? "" : ` ${p.name} gave it a good go!`) + expNote +
+      levelUpNote({ Power: powerGain, Stamina: staminaGain });
+    startBoutBtn.textContent = "🤼 Bonk again";
+    await wait(0);
+  }
+
+  document.getElementById("ringBtn").addEventListener("click", openRing);
+  startBoutBtn.addEventListener("click", startBout);
+  ringBackBtn.addEventListener("click", closeRing);
 
   // ===================================================================
   // ---- Startup ----
@@ -3960,6 +4628,7 @@
         ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
       })),
       affinities: [...affinities],
+      difficulty: RACE_DIFFICULTY.current,
       basket: { ...basket },
       fruit: garden.filter(item => item.fruit).map(item => item.fruitCount)
     };
@@ -4056,6 +4725,7 @@
     }
     nextId = Math.max(save.nextId ?? 1, ...pets.map(d => d.id + 1));
     for (const [key, value] of save.affinities ?? []) affinities.set(key, value);
+    if (RACE_DIFFICULTY.levels[save.difficulty]) RACE_DIFFICULTY.current = save.difficulty;
     Object.assign(basket, save.basket ?? {});
     // Fruit kept growing while you were away.
     const regrown = Math.floor(awayMs / FORAGE.REGROW_EVERY);
@@ -4091,6 +4761,7 @@
   setTimeout(() => [...RIVALS, ...SKY_RIVALS].forEach(rv => rivalLook(rv, rv.color)), 1500);
 
   buildTabs();
+  buildDifficultyPickers();
   selectPet(pets.find(d => d.id === save?.selectedId) ?? pets[0]);
   statusEl.textContent = welcome;
   saveGame();

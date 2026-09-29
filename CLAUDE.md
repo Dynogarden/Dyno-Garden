@@ -42,7 +42,8 @@ those colors without loading the save.
   Needs drain over time (`DRAIN`), with gentler catch-up while away.
 - **Stat levels:** training never adds points directly. It fills exp sections
   (`trainStat`), and 8 sections level the stat up by a random amount set by
-  that stat's grade, E to S (`LEVELING`: 7 to 20 points). Grades are rolled at
+  that stat's grade, E to S (`LEVELING`: 7 to 20 points). Levels cap at
+  `LEVELING.MAX_LEVEL` (99), where the meter turns gold. Grades are rolled at
   hatch and saved along with exp and levels. Wings therefore grow in level-up jumps.
 - **Favorite fruit:** each dino hatches with one (`d.favorite`). Eating it gives
   `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
@@ -66,8 +67,19 @@ those colors without loading the save.
   shy hesitation.
 - **Races:** `RACE` (sprint uses Run, sky race uses Fly), rivals in `RIVALS` /
   `SKY_RIVALS`, per-race form tilted by care, boosts (including second winds
-  when out of stamina). `RACE_DIFFICULTY` is ready for a difficulty picker.
+  when out of stamina). Races give exp in their stat (Run or Fly) plus Stamina.
+  `RACE_DIFFICULTY` (Easy, Normal, Hard, Champion ×2.8 = rivals in the 50s–60s)
+  scales rival stats for races and the ring; picked on either screen, saved.
   Balance changes were checked with quick simulations of win rates.
+- **Bonk Ring** (🤼 Ring button, `RING`): a one-on-one pushing match against
+  a sprint rival (their `power`, `whenTired`, `ringStyle` in `RIVALS`). Clashes
+  push the meeting point toward an edge (capped per clash, with momentum for
+  clash streaks); a dino at the edge teeters and is out only if pushed again.
+  Out of stamina a dino pushes on softly or power-naps: you get a few seconds
+  to choose, else its personality decides (shy vs brave). Earns Power and
+  Stamina exp. Tuned with bout simulations (napping and pushing on come out
+  about even; close bouts last ~10 clashes). Home
+  life pauses whenever `homeView` is hidden (race or ring).
 - **Saving:** `saveGame` / `loadSave` every 5 s and on leave. Old saves missing
   newer fields get defaults (e.g. a freshly hatched personality).
 
@@ -87,12 +99,14 @@ those colors without loading the save.
 
 ## Open threads
 
-- Missing art: Triceratops has no bonk pose yet, and its happy pose only exists
-  at nub wings, so bigger-winged triceratops show nub wings while happy.
 - Pose folders must be lowercase. macOS treats `Normal` and `normal` as the same
   name, so a hand-made `Normal` folder catches imports and the game can't find it.
 - Small art notes: in `triceratops_teal_run.psd` (nub) there are two copies of
   the back nub; big wings sometimes overlap the head.
+- Bramble's `bonk` and `sleep` came from an older 1371 × 1380 master file, so
+  import_art.py skipped them. They were placed by hand (scaled 0.4925 and offset
+  (33, 85) in the 777 × 764 asset space, fitted to his standing pose) with empty
+  wing layers. New Bramble PSDs should use the 1808 × 1558 canvas.
 - Ideas discussed but not built: hatching and breeding (the core loop's missing
-  piece), a race difficulty picker, a playtest feedback form, and more
+  piece), a playtest feedback form, and more
   permutation stats shown in the art (like neck length).
