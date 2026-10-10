@@ -135,6 +135,60 @@
   }
   .falling-fruit.collected { transform: translateY(-34px) scale(.4); opacity: 0; }
 
+  /* An egg in the garden, tinted with the baby's color. It wobbles as hatching nears. */
+  .egg {
+    position: absolute;
+    bottom: 24px;
+    width: 46px;
+    height: 58px;
+    margin-left: -23px;
+    z-index: 1;
+    border: 3px solid var(--ink);
+    border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%;
+    background: var(--egg, var(--cream));
+    box-shadow: inset -6px -8px 0 rgba(24,35,33,.1);
+    cursor: pointer;
+    transform-origin: 50% 100%;
+    animation: egg-wobble 2.6s ease-in-out infinite;
+  }
+  .egg::before, .egg::after {                 /* speckles */
+    content: "";
+    position: absolute;
+    border-radius: 50%;
+    background: rgba(255,255,255,.7);
+  }
+  .egg::before { width: 9px; height: 7px; left: 10px; top: 14px; }
+  .egg::after { width: 6px; height: 6px; right: 11px; top: 28px; }
+  .egg.ready { animation-duration: .8s; }
+  .egg.hatching { animation: egg-hatch .7s ease-in forwards; }
+  @keyframes egg-wobble {
+    0%, 70%, 100% { transform: rotate(0); }
+    78% { transform: rotate(-9deg); }
+    86% { transform: rotate(8deg); }
+    94% { transform: rotate(-4deg); }
+  }
+  @keyframes egg-hatch { 40% { transform: scale(1.15, .9); } 100% { transform: scale(1.4); opacity: 0; } }
+  .fruit-icon { font-size: 15px; line-height: 1; }
+
+  /* A fruit being eaten, by the dino's mouth. It shrinks bite by bite. */
+  .eating-fruit {
+    position: absolute;
+    z-index: 3;
+    left: calc(50% + var(--dir, -1) * 29%);
+    top: 54%;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    border: 2.5px solid var(--ink);
+    border-radius: 50%;
+    pointer-events: none;
+    transition: transform .2s ease-out;
+  }
+  .dino.chomp { animation: chomp .38s ease-in-out 1; }
+  @keyframes chomp {
+    40% { transform: translateY(5px) rotate(calc(var(--dir, -1) * -5deg)); }
+  }
+
   /* A fruit a dino is carrying over to a friend, held up by its head. */
   .carried-fruit {
     position: absolute;
@@ -186,9 +240,10 @@
     position: absolute;
     left: 50%;
     bottom: 20px;
-    width: var(--pet-w);
-    height: var(--pet-h);
-    margin-left: calc(var(--pet-w) / -2);
+    /* --size: 1 for grown dinos, smaller for babies (set by the script) */
+    width: calc(var(--pet-w) * var(--size, 1));
+    height: calc(var(--pet-h) * var(--size, 1));
+    margin-left: calc(var(--pet-w) * var(--size, 1) / -2);
     z-index: 1;
     pointer-events: none;      /* the dino's big box doesn't block taps… */
     will-change: transform;
@@ -197,6 +252,7 @@
 
   /* …only this smaller area around its body and head selects it, so trees
      and bushes behind a dino are still easy to tap. */
+  .dino-hitbox:focus-visible { outline: 3px solid var(--teal-dark); outline-offset: 2px; }
   .dino-hitbox {
     position: absolute;
     left: 24%;
@@ -382,7 +438,16 @@
   .pet-tab[aria-pressed="true"] { background: var(--cream); }
   .tab-zz { font-size: 13px; }
 
-  /* Affinity between the two dinos, shown between their name buttons */
+  /* The selected dino's friendship with each other dino, under the name buttons */
+  .bonds {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 18px;
+    margin: -6px 0 14px;
+  }
+  .bonds:empty { display: none; }
+  .bond-name { opacity: .8; }
   .bond {
     display: inline-flex;
     align-items: center;
@@ -392,20 +457,35 @@
     font-weight: 800;
     white-space: nowrap;
   }
+  /* Affinity meter: zero in the middle, getting along fills right, not getting along fills left */
   .bond-bar {
-    width: 70px;
+    position: relative;
+    width: 84px;
     height: 10px;
     border: 2px solid var(--ink);
     border-radius: 999px;
     overflow: hidden;
     background: var(--track);
   }
+  .bond-bar::after {               /* the middle (zero) mark */
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2px;
+    margin-left: -1px;
+    background: rgba(24,35,33,.35);
+  }
   .bond-fill {
-    height: 100%;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
     width: 0%;
     background: var(--pink);
-    transition: width .4s ease;
   }
+  .bond-fill.sour { background: #8fa6c4; }
   .bond-label { opacity: .7; }
 
   .pet-dot {
@@ -518,9 +598,9 @@
 
   .actions {
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 12px;
-    max-width: 760px;
+    max-width: 680px;
     margin: 0 auto;
   }
 
@@ -728,6 +808,42 @@
     color: #b0545a;
   }
 
+  /* ---------- Coins & shop ---------- */
+  .wallet {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    margin: 0 auto 10px;
+    font-weight: 800;
+  }
+  .coins { font-variant-numeric: tabular-nums; }
+  .shop-btn { padding: 5px 14px; border-radius: 999px; font-size: 14px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  .shop-coins { margin: 0 0 12px; text-align: center; font-size: 18px; font-weight: 800; }
+  .shop-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 14px;
+    margin: 0 0 12px;
+  }
+  .shop-item {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 14px 10px 12px;
+    border: 3px solid var(--ink);
+    border-radius: 18px;
+    background: white;
+    text-align: center;
+  }
+  .shop-item.sold { opacity: .5; }
+  .shop-item-art { height: 64px; display: grid; place-items: center; font-size: 44px; }
+  .shop-item-name { font-weight: 800; }
+  .shop-item-note { font-size: 13px; opacity: .65; min-height: 1.2em; }
+  .shop-item button { padding: 7px 14px; border-radius: 999px; font-size: 14px; }
+  .egg.shop-egg { position: relative; bottom: auto; margin: 0; animation: none; cursor: default; }
+  .shop-actions { display: grid; max-width: 220px; margin: 0 auto; }
+
   /* ---------- Bonk Ring ---------- */
   .ring-arena {
     --racer-size: 170px;        /* only two dinos here, so they can be bigger */
@@ -830,7 +946,6 @@
     .garden { --g: .62; }
     .traits-row { grid-template-columns: repeat(3, 1fr); gap: 10px 14px; }
     /* Names side by side, with the friendship meter on its own line below */
-    .bond { order: 3; flex-basis: 100%; justify-content: center; }
     .panels, .race-cards { grid-template-columns: 1fr; gap: 16px; }
     .stat { grid-template-columns: 110px 1fr 46px; }
     .traits .stat { grid-template-columns: 96px 26px 38px 1fr 40px; gap: 6px; }
@@ -851,6 +966,7 @@
     <div class="status" id="status" aria-live="polite">Your dinos are waking up… 🥚</div>
 
     <div class="pet-tabs" id="petTabs" role="group" aria-label="Choose which dino to care for"></div>
+    <div class="bonds" id="bonds" aria-label="Friendships"></div>
 
     <div class="panels">
       <section class="stats" id="needsPanel" aria-label="Dino needs">
@@ -931,19 +1047,23 @@
       </div>
     </section>
 
+    <div class="wallet">
+      <span class="coins" id="coinCount" aria-live="polite">🪙 0</span>
+      <button class="shop-btn" id="shopBtn">🛒 Shop</button>
+    </div>
+
     <section class="basket" id="basket" aria-label="Fruit basket"></section>
 
     <section class="actions" aria-label="Dino interactions">
       <button id="feedBtn">🍎 Feed</button>
       <button id="playBtn">🎾 Play</button>
-      <button id="petBtn">💕 Pet</button>
       <button id="flyBtn">🪽 Fly</button>
       <button id="raceBtn">🏁 Race</button>
       <button id="ringBtn">🤼 Ring</button>
     </section>
 
     <p class="hint">
-      Tap a dino (or its name) to choose who you're caring for. Tap a tree to send them
+      Tap a dino to pet it (that also picks who you're caring for, as does tapping its name). Tap a tree to send them
       to bash it for fruit, or a bush to forage berries. Your dinos are saved in this
       browser as you play.
     </p>
@@ -962,6 +1082,16 @@
       <button id="startRaceBtn">🏁 Start race</button>
       <button id="backBtn">🏠 Back home</button>
     </div>
+  </section>
+
+  <!-- ===== Shop ===== -->
+  <section id="shopView" aria-label="Shop" hidden>
+    <h2 class="race-title">🛒 Shop</h2>
+    <p class="shop-coins" id="shopCoins"></p>
+    <div class="shop-items" id="shopItems"></div>
+    <p class="hint" id="shopRestock"></p>
+    <div class="status" id="shopStatus" aria-live="polite"></div>
+    <div class="shop-actions"><button id="shopBackBtn">🏠 Back home</button></div>
   </section>
 
   <!-- ===== Bonk Ring ===== -->
@@ -1557,15 +1687,31 @@
   const RACE_DIFFICULTY = {
     current: "normal",
     levels: {
-      easy:     { label: "🌱 Easy",     scale: 0.75 },  // rivals in the teens
-      normal:   { label: "🙂 Normal",   scale: 1 },     // around 20
-      hard:     { label: "🔥 Hard",     scale: 1.5 },   // around 30
-      champion: { label: "👑 Champion", scale: 2.8 }    // the 50s and 60s
+      // Each level is about 4× the one before. Rival stats land around 20 × scale.
+      easy:     { label: "🌱 Easy",     scale: 0.75 },  // around 15
+      normal:   { label: "🙂 Normal",   scale: 3 },     // around 60
+      hard:     { label: "🔥 Hard",     scale: 12.5 },  // around 250
+      champion: { label: "👑 Champion", scale: 50 }     // around 1,000
     }
   };
+  const difficultyScale = () => RACE_DIFFICULTY.levels[RACE_DIFFICULTY.current].scale;
 
-  function rivalStat(rv, key) {
-    return Math.round(rv.stats[key] * RACE_DIFFICULTY.levels[RACE_DIFFICULTY.current].scale);
+  // Rivals are balanced around stats of 20 (in RIVALS). Each level moves them
+  // to its own range while keeping their styles the same. Checked with race
+  // simulations: at every level the rivals each win about a third of the time
+  // against each other, and a dino with their stats wins about 1 race in 4.
+  //  • Races: each rival's speed compared to the others stays the same (so a
+  //    "slightly slower" rival isn't left far behind at high stats), and so
+  //    does its Stamina compared to its Run (or Fly).
+  //  • The ring compares Power and Stamina as ratios, so those just scale.
+  function rivalRaceStats(rv, speedStat) {
+    const base = 20 * difficultyScale();
+    const speed = base + (rv.stats[speedStat] - 20) * baseSpeed(base) / baseSpeed(20);
+    return { speed: Math.round(speed), stamina: Math.round(speed * rv.stats.stamina / rv.stats[speedStat]) };
+  }
+
+  function rivalRingStat(rv, key) {
+    return Math.round(rv.stats[key] * difficultyScale());
   }
 
   // The difficulty buttons, on both the race and the ring screen.
@@ -1630,7 +1776,13 @@
       stamina: 10,
       // stat grades, exp meters, and levels (see "Stat levels & grades")
       ...hatchTraining(),
-      favorite: pickRandom(Object.keys(FRUITS)),   // eating this one builds extra Stamina
+      favorite: pickRandom(Object.keys(FRUITS).filter(f => !FRUITS[f].special)),   // eating this one builds extra Stamina
+      // breeding (see "Breeding")
+      mate: 0,                 // invisible: fills slowly over time, or all at once with a heart fruit
+      parents: null,           // [id, id] for dinos that hatched from an egg
+      bornAt: null,            // when a baby hatched (ms since 1970)
+      baby: false,
+      size: 1,                 // babies start at BREED.BABY_SIZE and grow
       // look (filled in by applyAppearance)
       sprites: { ...SPECIES[speciesId].sprites },
       filter: "",
@@ -1652,6 +1804,12 @@
       napInterval: null,
       snuggleWith: null        // the friend it's curled up with, while napping together
     };
+  }
+
+  // The nearest other dino (or undefined if there's only one).
+  function otherPet(d, filter = () => true) {
+    return pets.filter(p => p !== d && filter(p))
+      .sort((a, b) => Math.abs(a.x - d.x) - Math.abs(b.x - d.x))[0];
   }
 
   function maxFor(stat) {
@@ -1687,10 +1845,12 @@
   };
   const GRADE_KEYS = Object.keys(LEVELING.GAIN);
 
-  function rollGrade() {
-    let roll = Math.random() * 100;
-    for (const g of GRADE_KEYS) if ((roll -= LEVELING.ODDS[g]) < 0) return g;
-    return GRADE_KEYS[0];
+  // A random grade with the hatching odds, leaving out any in `except`.
+  function rollGrade(except = []) {
+    const options = GRADE_KEYS.filter(g => !except.includes(g));
+    let roll = Math.random() * options.reduce((sum, g) => sum + LEVELING.ODDS[g], 0);
+    for (const g of options) if ((roll -= LEVELING.ODDS[g]) < 0) return g;
+    return options[0];
   }
 
   // A fresh set of grades, exp meters, and levels for a newly hatched dino.
@@ -1800,21 +1960,12 @@
     for (const p of pets) if (p.tab) p.tab.querySelector(".tab-zz").hidden = !isAsleep(p);
     renderBasket();
     renderPersonality();
+    renderBonds();
   }
 
   function buildTabs() {
     tabsEl.innerHTML = "";
-    pets.forEach((d, i) => {
-      // Affinity chip sits between the two dinos' names.
-      if (i === 1) {
-        const bond = document.createElement("div");
-        bond.className = "bond";
-        bond.id = "bond";
-        bond.innerHTML = `<span aria-hidden="true">💞</span>
-          <div class="bond-bar"><div class="bond-fill" id="bondFill"></div></div>
-          <span class="bond-label" id="bondLabel"></span>`;
-        tabsEl.appendChild(bond);
-      }
+    pets.forEach(d => {
       const tab = document.createElement("button");
       tab.className = "pet-tab";
       tab.innerHTML = `<span class="pet-dot" style="background:${COLORS[d.color].hex}"></span>${d.name}` +
@@ -1823,7 +1974,7 @@
       d.tab = tab;
       tabsEl.appendChild(tab);
     });
-    renderBond();
+    renderBonds();
   }
 
   function selectPet(d) {
@@ -1849,16 +2000,29 @@
 
   // Each fruit: how it's named, its color, and what eating one does.
   const FRUITS = {
-    apple:     { label: "apple",     plural: "apples",      serving: "an apple",           color: "#d9776b", fullness: 25 },
-    peach:     { label: "peach",     plural: "peaches",     serving: "a peach",            color: "#eba36a", fullness: 22 },
-    blueberry: { label: "blueberry", plural: "blueberries", serving: "a few blueberries",  color: "#7f86c9", fullness: 12 },
-    raspberry: { label: "raspberry", plural: "raspberries", serving: "a few raspberries",  color: "#d97c9c", fullness: 12 }
+    // stamina: Stamina exp sections from eating one (handed out bite by bite)
+    apple:     { label: "apple",     plural: "apples",      serving: "an apple",           color: "#d9776b", fullness: 25, stamina: 2 },
+    peach:     { label: "peach",     plural: "peaches",     serving: "a peach",            color: "#eba36a", fullness: 22, stamina: 2 },
+    blueberry: { label: "blueberry", plural: "blueberries", serving: "a few blueberries",  color: "#7f86c9", fullness: 12, stamina: 1 },
+    raspberry: { label: "raspberry", plural: "raspberries", serving: "a few raspberries",  color: "#d97c9c", fullness: 12, stamina: 1 },
+    // Special: doesn't grow in the garden. Fills a dino's Mate (see Breeding).
+    heart:     { label: "heart fruit", plural: "heart fruits", serving: "a heart fruit", color: "#e46b8a", fullness: 5,
+                 icon: "💗", special: true }
   };
 
   // Every dino hatches with a random favorite fruit. Eating it builds extra
-  // Stamina, on top of the usual Stamina exp from eating (FEED_STAMINA).
+  // Stamina, on top of the usual Stamina exp from eating (each fruit's `stamina`).
   const FAVORITE_FRUIT = {
-    STAMINA: 2        // extra Stamina exp sections for eating the favorite
+    STAMINA: 1        // extra Stamina exp sections for eating the favorite
+  };
+
+  // Eating from the basket: the fruit sits by the dino's mouth and shrinks
+  // with each bite. Fullness comes a quarter per bite, and Stamina exp is
+  // handed out along the way (an apple's 2 sections come at bites 2 and 4).
+  // Interrupted mid-meal? The dino keeps what it already ate.
+  const EATING = {
+    BITES: 4,
+    BITE_TIME: 650     // ms per bite
   };
 
   const garden = [
@@ -2008,7 +2172,7 @@
     REGROW_EVERY: 15000     // ms between one tree or bush regrowing one fruit
   };
 
-  const basket = { apple: 3, peach: 0, blueberry: 0, raspberry: 0 };
+  const basket = { apple: 3, peach: 0, blueberry: 0, raspberry: 0, heart: 1 };
   const basketEl = document.getElementById("basket");
 
   function renderBasket() {
@@ -2018,7 +2182,8 @@
       Object.entries(basket).map(([id, n]) => `
         <button class="fruit-chip" data-fruit="${id}" ${n ? "" : "disabled"}
                 aria-label="Feed ${name} ${FRUITS[id].serving} (${n} in the basket)${id === selectedPet.favorite ? ", their favorite" : ""}">
-          <span class="fruit-dot" style="background:${FRUITS[id].color}"></span>${n}${id === selectedPet.favorite
+          ${FRUITS[id].icon ? `<span class="fruit-icon" aria-hidden="true">${FRUITS[id].icon}</span>`
+            : `<span class="fruit-dot" style="background:${FRUITS[id].color}"></span>`}${n}${id === selectedPet.favorite
             ? `<span class="fav" title="${name}'s favorite">💖</span>` : ""}
         </button>`).join("");
     for (const chip of basketEl.querySelectorAll(".fruit-chip")) {
@@ -2100,10 +2265,53 @@
       if (d.walker) heartPop(d, "💖");
       queueMicrotask(() => { statusEl.textContent += ` 💖 ${f.plural[0].toUpperCase() + f.plural.slice(1)} are ${d.name}'s favorite! Extra Stamina exp.`; });
     }
-    trainStat(d, "stamina", FEED_STAMINA + (fruitId === d.favorite ? FAVORITE_FRUIT.STAMINA : 0));
+    trainStat(d, "stamina", (f.stamina ?? FEED_STAMINA) + (fruitId === d.favorite ? FAVORITE_FRUIT.STAMINA : 0));
     animate(d, "happy");
     setMood(d, "happy");
     if (d === selectedPet) render();
+  }
+
+  // Eating a fruit from the basket, bite by bite (see EATING).
+  function eatSlowly(d, fruitId, note = "") {
+    const f = FRUITS[fruitId];
+    const sections = f.stamina ?? FEED_STAMINA;
+    const favorite = fruitId === d.favorite;
+    return runScript([d], async ctx => {
+      const fruit = document.createElement("span");
+      fruit.className = "eating-fruit";
+      fruit.style.background = f.color;
+      fruit.setAttribute("aria-hidden", "true");
+      d.el.appendChild(fruit);
+      ctx.onCancel = () => fruit.remove();
+      ctx.say(`${d.name} is munching on ${f.serving}… 😋${note}`);
+      await ctx.wait(350);
+
+      const share = (total, bite) =>        // this bite's part of a total, in whole numbers
+        Math.round(total * bite / EATING.BITES) - Math.round(total * (bite - 1) / EATING.BITES);
+      const expNote = expText(d, "stamina", sections + (favorite ? FAVORITE_FRUIT.STAMINA : 0), "⏳");
+      for (let bite = 1; bite <= EATING.BITES; bite++) {
+        animate(d, "chomp", 380);
+        await ctx.wait(170);
+        fruit.style.transform = `scale(${1 - bite / EATING.BITES})`;
+        changeStat(d, "fullness", share(f.fullness, bite));
+        // Exp lands on the later bites (2 sections: bites 2 and 4; 1 section: bite 4).
+        const exp = Math.floor(sections * bite / EATING.BITES) - Math.floor(sections * (bite - 1) / EATING.BITES);
+        if (bite === EATING.BITES) {
+          fruit.remove();
+          if (favorite) heartPop(d, "💖");
+          animate(d, "happy");
+          setMood(d, "happy");
+          ctx.say(`${d.name} finished ${f.serving}. Crunch crunch! 😋` +
+            (favorite ? ` 💖 ${f.plural[0].toUpperCase() + f.plural.slice(1)} are ${d.name}'s favorite!` : "") +
+            ` ${expNote}`);
+          trainStat(d, "stamina", exp + (favorite ? FAVORITE_FRUIT.STAMINA : 0));   // after the message, so a level up is added to it
+        } else if (exp) {
+          trainStat(d, "stamina", exp);
+        }
+        if (d === selectedPet) render();
+        await ctx.wait(EATING.BITE_TIME - 170);
+      }
+    });
   }
 
   // ---- Bushes: you forage them by hand ----
@@ -2196,7 +2404,12 @@
         collectFruit(fruits[0], fruitId, { toBasket: false });
         eatFruit(d, fruitId);
         fruits.slice(1).forEach(f => collectFruit(f, fruitId));
-        ctx.say(`${d.name} was so hungry he bashed the ${itemName(tree)} and gobbled up ${FRUITS[fruitId].serving}! 😋`);
+        // A hungry dino it doesn't get along with watches and gets none.
+        const onlooker = otherPet(d);
+        const leftOut = !shared && onlooker && !isAsleep(onlooker) &&
+          onlooker.fullness < SHARING.FRIEND_HUNGRY_AT && getAffinity(d, onlooker) < 0;
+        ctx.say(`${d.name} was so hungry he bashed the ${itemName(tree)} and gobbled up ${FRUITS[fruitId].serving}! 😋` +
+          (leftOut ? ` ${onlooker.name} watched hungrily and didn't get any. 💢` + sour(d, onlooker, AFFINITY.SOUR.leftOut) : ""));
       } else if (shared) {
         fruits.forEach(f => collectFruit(f, fruitId));
         ctx.say(`${d.name} bashed the ${itemName(tree)} and picked up ${FRUITS[fruitId].serving} for ${friend.name}` +
@@ -2230,7 +2443,7 @@
 
   // The friend this dino would share a fruit with right now, if any.
   function friendToShareWith(d) {
-    const friend = pets.find(p => p !== d);
+    const friend = otherPet(d, p => p.fullness < SHARING.FRIEND_HUNGRY_AT);
     if (!friend || isAsleep(friend) || friend.inScenario) return null;
     if (friend.fullness >= SHARING.FRIEND_HUNGRY_AT) return null;
     const shy = trait(d, "shy") > 30 && trait(d, "shy") > trait(d, "brave");
@@ -2306,7 +2519,15 @@
     d.el.setAttribute("aria-label", description);
     d.img.alt = description;
 
-    walker.querySelector(".dino-hitbox").addEventListener("click", () => selectPet(d));
+    // Tap a dino to pet it (and choose it). Keyboard: Tab to it, then Enter or Space.
+    const hitbox = walker.querySelector(".dino-hitbox");
+    hitbox.tabIndex = 0;
+    hitbox.setAttribute("role", "button");
+    hitbox.setAttribute("aria-label", `Pet ${d.name}`);
+    hitbox.addEventListener("click", () => petDino(d));
+    hitbox.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); petDino(d); }
+    });
   }
 
   async function applyAppearance(d) {
@@ -2391,7 +2612,7 @@
   }
 
   const MOTION_CLASSES = ["happy", "sleepy", "playing", "walking", "running", "hop", "bonk", "flutter",
-                          "fallen", "getup", "nudge"];
+                          "fallen", "getup", "nudge", "chomp"];
 
   function animate(d, kind, duration = MOOD_DURATION) {
     clearTimeout(d.animateTimer);
@@ -2543,6 +2764,8 @@
       if (tree && startBash(d, tree, { hungry: true })) return;
     }
 
+    if (tryCourtship(d)) return;
+
     if (!reduceMotion && !scenario && Math.random() < TRIP_CHANCE) {
       if (startTrip(d)) return;
     }
@@ -2550,7 +2773,8 @@
     // Social and playful dinos start things together more often; shy ones less.
     const together = (traitPull(d, "social") + traitPull(d, "playful")) / 2 / Math.sqrt(traitPull(d, "shy"));
     if (!reduceMotion && !scenario && Math.random() < IDLE.SCENARIO_CHANCE * together) {
-      const partner = pets.find(p => p !== d && !isBusy(p));
+      const free = pets.filter(p => p !== d && !isBusy(p));
+      const partner = free[Math.floor(Math.random() * free.length)];
       if (partner && startScenario(d, partner)) return;
     }
 
@@ -2600,16 +2824,28 @@
 
   // ===================================================================
   // ---- Affinity ----
-  // How close two dinos are (0–100). It grows when they do things together,
-  // and some scenarios only happen once they're close enough.
+  // How two dinos feel about each other, from −100 (can't stand each other)
+  // to 100 (best friends). It grows when they do things together and sours
+  // after bad moments: a bonk, being laughed at, losing a race, being left out
+  // at snack time. Sour pairs squabble, which can end in a huff or in making
+  // up. Climbing back above zero is a big moment of its own.
+  // Some scenarios only happen once dinos are close enough.
   // ===================================================================
   const AFFINITY = {
     START: 10,            // two brand-new dinos are acquaintances
+    MIN: -100,
     MAX: 100,
     // How much each shared activity adds
-    GAINS: { follow: 2, chase: 3, hopWatch: 1, race: 3, help: 2 },
+    GAINS: { follow: 2, chase: 3, hopWatch: 1, race: 3, help: 2, squabbleMakeUp: 3 },
+    // How much each sour moment takes away (social dinos shrug off some of it)
+    SOUR: { bonk: 3, laughedAt: 3, sulk: 2, leftOut: 2, squabble: 2 },
+    BONK_SOUR_CHANCE: .5, // chance an accidental bonk annoys them…
+    LAUGH_IT_OFF: 50,     // …unless they're at least this close: then they laugh
+    SULK_CHANCE: .35,     // chance the loser of a backyard race sulks (shy dinos more, playful less)
+    MAKE_UP_CHANCE: .35,  // chance a squabble ends in making up (social dinos more)
     // Named levels: [minimum affinity, name]
-    LEVELS: [[0, "Acquaintances"], [25, "Friends"], [50, "Good friends"], [75, "Best friends"]],
+    LEVELS: [[-100, "Can't stand each other"], [-60, "Grumpy with each other"], [-25, "A bit prickly"],
+             [0, "Acquaintances"], [25, "Friends"], [50, "Good friends"], [75, "Best friends"]],
     HELP_MIN: 50,         // a dino helps a fallen friend at this affinity or higher…
     NEARBY: .5            // …if they're within this fraction of the stage width
   };
@@ -2627,16 +2863,29 @@
     return name;
   }
 
-  // Adds affinity, pops a heart over both dinos, and returns the new level's
-  // name if they just reached one (otherwise null).
+  // Changes affinity (up or down) and pops a 💞 or 💢 over both dinos.
+  // Returns { before, after, level }, where level is the new level's name if
+  // they just moved into a different one (otherwise null).
   function addAffinity(a, b, amount) {
     const before = getAffinity(a, b);
-    const after = Math.min(AFFINITY.MAX, before + amount);
+    const after = Math.max(AFFINITY.MIN, Math.min(AFFINITY.MAX, before + amount));
     affinities.set(pairKey(a, b), after);
-    if (after > before) { heartPop(a); heartPop(b); }
-    renderBond();
-    const levelBefore = affinityLevel(before), levelAfter = affinityLevel(after);
-    return levelAfter !== levelBefore ? levelAfter : null;
+    const pop = after > before ? "💞" : after < before ? "💢" : null;
+    if (pop) { heartPop(a, pop); heartPop(b, pop); }
+    renderBonds();
+    const levelAfter = affinityLevel(after);
+    return { before, after, level: levelAfter !== affinityLevel(before) ? levelAfter : null };
+  }
+
+  // How much social dinos warm to each other: 1 for a new dino, up to 3.
+  const warmthOf = (a, b) => (traitPull(a, "social") + traitPull(b, "social")) / 2;
+
+  // A sour moment. Returns a line to show if they just sank to a lower level.
+  function sour(a, b, amount) {
+    // Social dinos let things go more easily (down to a third of it).
+    const scaled = Math.max(1, Math.round(amount * Math.max(1 / 3, 1.5 - warmthOf(a, b) / 2)));
+    const { level } = addAffinity(a, b, -scaled);
+    return level ? ` ${a.name} and ${b.name} are now ${level.toLowerCase()}. 😤` : "";
   }
 
   // A dino's wings just reached their next drawn stage.
@@ -2655,24 +2904,47 @@
     setTimeout(() => heart.remove(), 1300);
   }
 
-  function renderBond() {
-    if (pets.length < 2 || !document.getElementById("bondFill")) return;
-    const value = getAffinity(pets[0], pets[1]);
-    document.getElementById("bondFill").style.width = (value / AFFINITY.MAX) * 100 + "%";
-    document.getElementById("bondLabel").textContent = affinityLevel(value);
-    document.getElementById("bond").title = `Affinity ${value} / ${AFFINITY.MAX}`;
-    document.getElementById("bond").setAttribute("aria-label",
-      `${pets[0].name} and ${pets[1].name}: ${affinityLevel(value)}, affinity ${value} out of ${AFFINITY.MAX}`);
+  // The selected dino's friendship with each other dino, under the name buttons.
+  // Each meter fills right from the middle when they get along, left when they don't.
+  function renderBonds() {
+    const el = document.getElementById("bonds");
+    const d = selectedPet;
+    if (!el || !d) return;
+    el.innerHTML = pets.filter(o => o !== d).map(o => {
+      const value = getAffinity(d, o);
+      const left = value >= 0 ? 50 : 50 + value / 2;
+      return `<div class="bond" title="Affinity ${value} (from ${AFFINITY.MIN} to ${AFFINITY.MAX})"
+          aria-label="${d.name} and ${o.name}: ${affinityLevel(value)}, affinity ${value} (from ${AFFINITY.MIN} to ${AFFINITY.MAX})">
+        <span aria-hidden="true">${value < 0 ? "💢" : "💞"}</span>
+        <span class="bond-name">${o.name}</span>
+        <div class="bond-bar"><div class="bond-fill ${value < 0 ? "sour" : ""}" style="left:${left}%;width:${Math.abs(value) / 2}%"></div></div>
+        <span class="bond-label">${affinityLevel(value)}</span>
+      </div>`;
+    }).join("");
   }
 
   // End-of-scenario bonding: add affinity and announce a new level if reached.
+  // Coming back from a falling-out means more: making up gets its own moment.
   async function bond(ctx, a, b, amount) {
     // Social dinos warm up to each other faster.
-    const warmth = (traitPull(a, "social") + traitPull(b, "social")) / 2;
-    const newLevel = addAffinity(a, b, Math.max(1, Math.round(amount * (0.5 + warmth / 2))));
-    if (newLevel) {
+    const { before, after, level } = addAffinity(a, b, Math.max(1, Math.round(amount * (0.5 + warmthOf(a, b) / 2))));
+    if (!level) return;
+    await ctx.wait(1400);
+    if (before < 0 && after >= 0) {
+      ctx.say(`🤝 ${a.name} and ${b.name} made up! Whatever it was, it's water under the bridge. 💞`);
+      for (const d of [a, b]) {
+        face(d, (d === a ? b : a).x > d.x);
+        wagTail(d, 2000);
+        setTimeout(() => heartPop(d), 500);
+        setTimeout(() => heartPop(d), 1000);
+        experience(d, "madeUp");
+      }
+      await ctx.wait(2200);
+    } else if (after < 0) {
+      ctx.say(`🌤️ ${a.name} and ${b.name} are warming up to each other. Now just ${level.toLowerCase()}.`);
       await ctx.wait(1400);
-      ctx.say(`💞 ${a.name} and ${b.name} are now ${newLevel.toLowerCase()}!`);
+    } else {
+      ctx.say(`💞 ${a.name} and ${b.name} are now ${level.toLowerCase()}!`);
       await ctx.wait(1200);
     }
   }
@@ -2731,7 +3003,11 @@
       wonBout:      { brave: 0.5 },
       lostBout:     { shy: 0.3 },
       chosePush:    { brave: 0.3 },
-      choseNap:     { shy: 0.3 }
+      choseNap:     { shy: 0.3 },
+      laughedAt:    { shy: 0.6 },
+      sulked:       { shy: 0.3 },
+      squabbled:    { brave: 0.3 },
+      madeUp:       { social: 1 }
     }
   };
 
@@ -2844,7 +3120,8 @@
       }) + 1000;
     },
     social(d) {
-      const other = pets.find(p => p !== d);
+      const others = pets.filter(p => p !== d);
+      const other = others[Math.floor(Math.random() * others.length)];
       if (!other || Math.random() < 0.35) {
         // Comes to the front to see you.
         return goThen(d, 0, () => {
@@ -2870,7 +3147,7 @@
       return 2900;
     },
     shy(d) {
-      const other = pets.find(p => p !== d);
+      const other = otherPet(d);
       const away = other ? Math.sign(d.x - other.x) || 1 : (Math.random() < .5 ? -1 : 1);
       return goThen(d, away * walkRange(d) * 0.85, () => {
         if (other) face(d, other.x > d.x);
@@ -3035,25 +3312,36 @@
       if (!d.inScenario) scheduleIdle(d, BONK.RECOVER + randBetween(IDLE.WAIT_MIN, IDLE.WAIT_MAX));
     }
     statusEl.textContent = `Bonk! ${left.name} and ${right.name} bumped into each other. 💫`;
+    // Close friends laugh it off; otherwise it may annoy them. Returns true if it did.
+    if (getAffinity(left, right) >= AFFINITY.LAUGH_IT_OFF) {
+      statusEl.textContent += " They laughed it off. 😄";
+    } else if (Math.random() < AFFINITY.BONK_SOUR_CHANCE) {
+      statusEl.textContent += " Neither of them looks happy about it. 💢" + sour(left, right, AFFINITY.SOUR.bonk);
+      return true;
+    }
+    return false;
   }
 
   // Watches for two freely wandering dinos walking into each other.
   // (Scenarios handle their own bumping, so dinos in a scenario are skipped.)
-  let lastGap = null;
+  const lastGaps = new Map();   // per pair of dinos
   setInterval(() => {
     if (pets.length < 2 || homeView.hidden || document.hidden) return;
-    const [a, b] = pets;
     const free = d => !d.inScenario && !isAsleep(d);
-    if (!free(a) || !free(b) || (!a.walkResolve && !b.walkResolve)) { lastGap = null; return; }
+    for (let i = 0; i < pets.length; i++) for (let j = i + 1; j < pets.length; j++) {
+      const a = pets[i], b = pets[j], key = pairKey(a, b);
+      if (!free(a) || !free(b) || (!a.walkResolve && !b.walkResolve)) { lastGaps.delete(key); continue; }
 
-    const gap = Math.abs(currentX(a) - currentX(b));
-    const closing = lastGap !== null && gap < lastGap;
-    lastGap = gap;
+      const gap = Math.abs(currentX(a) - currentX(b));
+      const closing = lastGaps.has(key) && gap < lastGaps.get(key);
+      lastGaps.set(key, gap);
 
-    const touching = gap < a.walker.offsetWidth * BONK.DISTANCE;
-    if (touching && closing && performance.now() - lastBonk > BONK.COOLDOWN) {
-      lastGap = null;
-      bonk(a, b);
+      const touching = gap < Math.min(a.walker.offsetWidth, b.walker.offsetWidth) * BONK.DISTANCE;
+      if (touching && closing && performance.now() - lastBonk > BONK.COOLDOWN) {
+        lastGaps.delete(key);
+        bonk(a, b);
+        return;
+      }
     }
   }, BONK.CHECK_EVERY);
 
@@ -3065,7 +3353,7 @@
     {
       id: "follow",
       weight: 3,
-      canStart: () => true,
+      canStart: (a, b) => getAffinity(a, b) >= -25,              // not when they're grumpy with each other
       suits: d => traitPull(d, "social"),
       firstRole: d => trait(d, "brave") - trait(d, "shy"),   // the leader
       async run(leader, follower, ctx) {
@@ -3096,7 +3384,7 @@
       id: "chase",
       weight: 2,
       suits: d => traitPull(d, "playful"),
-      canStart: (a, b) => peppy(a) && peppy(b),
+      canStart: (a, b) => peppy(a) && peppy(b) && getAffinity(a, b) >= -60,   // not when they can't stand each other
       async run(a, b, ctx) {
         ctx.say(`${a.name} and ${b.name} are chasing each other! 💨`);
         let runner = a, chaser = b;
@@ -3174,11 +3462,63 @@
           ctx.walk(left, mid - touch / 2, { speed: 80 }),
           ctx.walk(right, mid + touch / 2, { speed: 80 })
         ]);
-        bonk(left, right);
+        const annoyed = bonk(left, right);
         await ctx.wait(BONK.RECOVER);
-        ctx.say(`${left.name} and ${right.name} shook it off. 😅`);
+        ctx.say(annoyed
+          ? `${left.name} and ${right.name} glared at each other. 💢`
+          : `${left.name} and ${right.name} shook it off. 😅`);
         experience(left, "bump"); experience(right, "bump");
         await ctx.wait(600);
+      }
+    },
+
+    {
+      // Only for dinos who aren't getting along. Ends in a huff, or (more
+      // often for social dinos) in a little making up.
+      id: "squabble",
+      weight: 4,
+      canStart: (a, b) => getAffinity(a, b) < 0,
+      suits: d => 1 / traitPull(d, "social"),
+      async run(a, b, ctx) {
+        const [left, right] = a.x < b.x ? [a, b] : [b, a];
+        const gap = left.walker.offsetWidth * .9;
+        const mid = (left.x + right.x) / 2;
+        await Promise.all([
+          ctx.walk(left, mid - gap / 2, { speed: 100 }),
+          ctx.walk(right, mid + gap / 2, { speed: 100 })
+        ]);
+        face(left, true);
+        face(right, false);
+        ctx.say(`${a.name} and ${b.name} are squabbling! 💢`);
+        for (let i = 0; i < 3; i++) {
+          for (const d of [a, b]) {
+            animate(d, "hop", 500);
+            heartPop(d, "💢");
+            await ctx.wait(550);
+          }
+        }
+        experience(a, "squabbled"); experience(b, "squabbled");
+
+        if (Math.random() < AFFINITY.MAKE_UP_CHANCE * warmthOf(a, b)) {
+          ctx.say(`…then ${a.name} gave ${b.name} a little nudge. Sorry? 🥺`);
+          animate(a, "nudge", 900);
+          await ctx.wait(1100);
+          ctx.say(`${b.name} wagged back. They're on better terms now. 💞`);
+          wagTail(a);
+          wagTail(b);
+          await ctx.wait(MOOD_DURATION);
+          await bond(ctx, a, b, AFFINITY.GAINS.squabbleMakeUp);
+        } else {
+          face(left, false);                                     // backs to each other
+          face(right, true);
+          ctx.say(`${a.name} and ${b.name} turned their backs on each other with a huff. 😤` +
+            sour(a, b, AFFINITY.SOUR.squabble));
+          await ctx.wait(1800);
+          await Promise.all([
+            ctx.walk(left, left.x - 140, { speed: 90 }),
+            ctx.walk(right, right.x + 140, { speed: 90 })
+          ]);
+        }
       }
     },
 
@@ -3224,10 +3564,21 @@
           trainStat(d, "run", BACKYARD_RACE_RUN);
         }
         render();
-        ctx.say(`${winner.name} won the race across the yard! 🏆 Both got some Run exp.`);
+        const loser = winner === a ? b : a;
+        // Sometimes the loser sulks (shy dinos more often, playful ones hardly ever).
+        const sulks = Math.random() < AFFINITY.SULK_CHANCE * traitPull(loser, "shy") / traitPull(loser, "playful");
         wagTail(winner, 1800);
-        await ctx.wait(1800);
         experience(a, "backyardRace"); experience(b, "backyardRace");
+        if (sulks) {
+          face(loser, loser.x > winner.x);                         // turns its back
+          ctx.say(`${winner.name} won the race across the yard! 🏆 ${loser.name} is sulking about losing. 💢` +
+            sour(a, b, AFFINITY.SOUR.sulk));
+          experience(loser, "sulked");
+          await ctx.wait(2200);
+          return;
+        }
+        ctx.say(`${winner.name} won the race across the yard! 🏆 Both got some Run exp.`);
+        await ctx.wait(1800);
         await bond(ctx, a, b, AFFINITY.GAINS.race);
       }
     }
@@ -3243,7 +3594,7 @@
   const TRIP_CHANCE = .04;          // chance per idle moment that a dino trips
 
   function nearbyFriend(d) {
-    const other = pets.find(p => p !== d);
+    const other = otherPet(d);
     if (!other || isBusy(other)) return { other, helps: false };
     const near = Math.abs(other.x - d.x) <= stageEl.clientWidth * AFFINITY.NEARBY;
     // Social and brave dinos help friends they're a little less close to.
@@ -3293,8 +3644,17 @@
         await bond(ctx, d, other, AFFINITY.GAINS.help);
       } else {
         // On their own: lie there a moment, then get up and shake it off.
-        if (other && near && !isBusy(other)) face(other, d.x > other.x); // glances over
-        await ctx.wait(1600);
+        let laughedAt = false;
+        if (other && near && !isBusy(other)) {
+          face(other, d.x > other.x);                                  // glances over…
+          if (getAffinity(d, other) < 0) {                             // …and a sour one giggles
+            laughedAt = true;
+            animate(other, "hop", 700);
+            ctx.say(`${other.name} giggled instead of helping. 💢` + sour(d, other, AFFINITY.SOUR.laughedAt));
+            experience(d, "laughedAt");
+          }
+        }
+        await ctx.wait(laughedAt ? 2200 : 1600);
         d.el.classList.remove("fallen");
         animate(d, "getup", 600);
         showPose(d, "normal");
@@ -3389,7 +3749,6 @@
     AFFINITY: 2           // affinity gained each time they curl up together
   };
 
-  const otherPet = d => pets.find(p => p !== d);
 
   function canSnuggle(a, b) {
     return b && !reduceMotion && !scenario && !homeView.hidden && !document.hidden &&
@@ -3398,8 +3757,8 @@
 
   // Called a moment after a dino dozes off: its best friend may join.
   function inviteSnuggle(sleeper) {
-    const friend = otherPet(sleeper);
-    if (!isAsleep(sleeper) || sleeper.snuggleWith || !friend || isAsleep(friend)) return;
+    const friend = otherPet(sleeper, p => !isAsleep(p) && getAffinity(p, sleeper) >= SNUGGLE.MIN_AFFINITY);
+    if (!isAsleep(sleeper) || sleeper.snuggleWith || !friend) return;
     if (!canSnuggle(friend, sleeper) || friend.rest > SNUGGLE.TIRED_AT) return;
     if (Math.random() >= Math.min(0.95, SNUGGLE.CHANCE * traitPull(friend, "social"))) return;
     curlUpBeside(friend, sleeper);
@@ -3407,8 +3766,8 @@
 
   // For a sleepy dino: its best friend is already napping, so it naps there.
   function snuggleUpIfFriendAsleep(d) {
-    const friend = otherPet(d);
-    if (!friend || !isAsleep(friend) || friend.snuggleWith || !canSnuggle(d, friend)) return false;
+    const friend = otherPet(d, p => isAsleep(p) && !p.snuggleWith && getAffinity(p, d) >= SNUGGLE.MIN_AFFINITY);
+    if (!friend || !canSnuggle(d, friend)) return false;
     return curlUpBeside(d, friend);
   }
 
@@ -3534,13 +3893,15 @@
   // Feeds a dino one fruit from the basket. With no fruit chosen, it uses
   // whichever fruit you have the most of.
   function feed(d, fruitId) {
-    fruitId ??= Object.keys(basket).sort((a, b) => basket[b] - basket[a])[0];
+    // The Feed button never uses up a special fruit like the heart fruit.
+    fruitId ??= Object.keys(basket).filter(f => !FRUITS[f].special).sort((a, b) => basket[b] - basket[a])[0];
     if (!basket[fruitId]) {
       statusEl.textContent = "The basket is empty! Tap a tree or a bush to gather some fruit. 🧺";
       return;
     }
 
     markInteraction(d);
+    if (fruitId === "heart") return feedHeartFruit(d);
     if (d.fullness >= FULL_THRESHOLD) {
       statusEl.textContent = isAsleep(d)
         ? `${d.name} is asleep, and not hungry anyway.`
@@ -3551,19 +3912,18 @@
 
     const penalty = isAsleep(d) ? wakeEarly(d) : 0;
     basket[fruitId]--;
-    eatFruit(d, fruitId);
     experience(d, "feed");
-    statusEl.textContent = penalty
-      ? `The smell of fruit woke ${d.name} up. He ate ${FRUITS[fruitId].serving}.${grumpyNote(penalty)}`
-      : `${d.name} chomped down ${FRUITS[fruitId].serving}. Crunch crunch! 😋`;
     render();
+    eatSlowly(d, fruitId, penalty ? ` (The smell of fruit woke ${d.name} up.${grumpyNote(penalty)})` : "");
   }
 
   document.getElementById("feedBtn").addEventListener("click", () => feed(selectedPet));
 
-  document.getElementById("petBtn").addEventListener("click", () => {
-    const d = selectedPet;
+  // Petting: tap a dino (it's chosen as well).
+  function petDino(d) {
+    selectPet(d);
     markInteraction(d);
+    heartPop(d, "💕");
 
     if (isAsleep(d)) {
       // Gentle enough not to wake them.
@@ -3580,7 +3940,7 @@
     animate(d, "happy");
     setMood(d, "happy");
     render();
-  });
+  }
 
   // =====================================================================
   // ---- Racing ----
@@ -3593,10 +3953,11 @@
     COURSE: 1000,              // meters
     BASE_SPEED: 20,            // m/s at Run 0
     RUN_SPEED: 0.5,            // extra m/s per point of Run
-    // Stamina burned per meter = STAMINA_BURN × current speed.
-    // So a faster dino needs more Stamina to go the distance, which keeps
-    // Run and Stamina both important all the way up to 4,000.
-    STAMINA_BURN: 0.00075,
+    // Stamina burned per meter = STAMINA_PER_RUN × the dino's Run (or Fly),
+    // more while it's going faster than its usual pace. A full race at a steady
+    // pace uses about 1.15 × its Run in Stamina, so Run and Stamina stay equally
+    // important whether stats are 20 or 2,000.
+    STAMINA_PER_RUN: 0.00115,
     EXHAUSTED_SPEED: 0.4,      // out of stamina → 40% speed (a permanent −60%)
     PACE_VARIANCE: 0.12,       // random pace swings of up to ±12%
     PACE_CHANGE_MIN: 0.8,      // seconds between pace changes (min) — longer swings
@@ -3723,7 +4084,7 @@
         stats: { speed: p[ev.stat], stamina: p.stamina } },
       ...raceLineup.map((rv, i) => {
         const sp = rv.look.sprites;
-        const speed = rivalStat(rv, ev.stat);
+        const { speed, stamina } = rivalRaceStats(rv, ev.stat);
         return {
           id: `rival-${i}`, name: rv.name, sprite: sp.normal, isPlayer: false,
           runFrames: (sky ? [sp.flapUp, sp.flapDown]
@@ -3732,7 +4093,7 @@
           winFrames: [sp.happyWag, sp.happy].map(f => f ?? sp.normal),
           filter: rv.look.filter,
           care: 0,   // rivals always race in average shape
-          stats: { speed, stamina: rivalStat(rv, "stamina") }
+          stats: { speed, stamina }
         };
       })
     ];
@@ -3858,7 +4219,13 @@
   }
 
   // Sets up the chosen race: its rivals, lanes, and cards.
+  // Recoloring the rivals can take a moment, so each load gets a number and
+  // only the newest one is used. (Before, a slow, outdated load could land
+  // in the middle of a race and swap in fresh racers.)
+  let raceLoad = 0;
   async function loadRaceEvent(eventId, note = "") {
+    if (raceFrame) return;                        // never while a race is running
+    const load = ++raceLoad;
     const d = racePet;
     const ev = RACE_EVENTS[eventId];
     raceEvent = eventId;
@@ -3885,7 +4252,7 @@
       used.add(color);
       return rivalLook(rv, color).then(look => ({ ...rv, color, look }));
     }));
-    if (raceView.hidden || racePet !== d || raceEvent !== eventId) return;   // moved on before it finished
+    if (load !== raceLoad || raceFrame || raceView.hidden || racePet !== d) return;   // outdated, or moved on
     raceLineup = lineup;
 
     racers = makeRacers();
@@ -3908,6 +4275,7 @@
   }
 
   function closeRace() {
+    raceLoad++;                                   // forget any lineup still loading
     stopCelebration();
     cancelAnimationFrame(raceFrame);
     raceFrame = null;
@@ -3923,6 +4291,7 @@
   }
 
   function startRace() {
+    if (raceFrame) return;                        // one race at a time
     const p = racePet;
     if (p.rest <= SLEEPY_AT) {
       raceStatusEl.textContent = `${p.name} is too sleepy to race. Let him nap first.`;
@@ -4003,7 +4372,7 @@
         if (!r.exhausted) {
           // Stamina burns at the un-boosted speed, so boosts are "free".
           const unboosted = r.currentSpeed / boost;
-          r.stamina -= RACE.STAMINA_BURN * unboosted * unboosted * simDt;
+          r.stamina -= RACE.STAMINA_PER_RUN * r.stats.speed * (unboosted / r.speed) * unboosted * simDt;
           if (r.stamina <= 0) {
             r.stamina = 0;
             r.exhausted = true;
@@ -4080,7 +4449,8 @@
     const expNote = ` ${expText(racePet, ev.stat, statExp, ev.expIcon)}, ${expText(racePet, "stamina", RACE.STAMINA_EXP, "⏳")}`;
     const statGain = trainStat(racePet, ev.stat, statExp);
     const staminaGain = trainStat(racePet, "stamina", RACE.STAMINA_EXP);
-    raceStatusEl.textContent += expNote + levelUpNote({ [ev.statLabel]: statGain, Stamina: staminaGain });
+    raceStatusEl.textContent += expNote + levelUpNote({ [ev.statLabel]: statGain, Stamina: staminaGain }) +
+      earnPrize(COINS.PLACE_SHARE[place - 1] ?? 0);
 
     startRaceBtn.textContent = "🏁 Race again";
     startRaceBtn.disabled = false;
@@ -4207,7 +4577,7 @@
         stats: { power: p.power, stamina: p.stamina } }, rollForm),
       makeFighter("right", { name: rv.name, sprites: ringLook.sprites, filter: ringLook.filter, isPlayer: false,
         care: 0, whenTired: rv.whenTired,
-        stats: { power: rivalStat(rv, "power"), stamina: rivalStat(rv, "stamina") } }, rollForm)
+        stats: { power: rivalRingStat(rv, "power"), stamina: rivalRingStat(rv, "stamina") } }, rollForm)
     ];
   }
 
@@ -4542,7 +4912,7 @@
     experience(p, "ringBout");
     experience(p, won ? "wonBout" : "lostBout");
     ringStatusEl.textContent += (won ? "" : ` ${p.name} gave it a good go!`) + expNote +
-      levelUpNote({ Power: powerGain, Stamina: staminaGain });
+      levelUpNote({ Power: powerGain, Stamina: staminaGain }) + earnPrize(won ? 1 : COINS.BOUT_LOSS_SHARE);
     startBoutBtn.textContent = "🤼 Bonk again";
     await wait(0);
   }
@@ -4550,6 +4920,457 @@
   document.getElementById("ringBtn").addEventListener("click", openRing);
   startBoutBtn.addEventListener("click", startBout);
   ringBackBtn.addEventListener("click", closeRing);
+
+  // ===================================================================
+  // ---- Breeding ----
+  // Every grown-up dino has an invisible Mate value (0–100) that slowly
+  // fills over time. A heart fruit fills it at once, and a dino that eats one
+  // shares it with a nearby friend, filling theirs too. When two grown dinos
+  // who are at least Friends both have a full Mate, they share a moment and
+  // an egg appears. It hatches into a baby blob in a mix of both parents'
+  // colors, at 60% size, that grows up over time. Babies inherit their
+  // parents' stat grades (now and then one step better or worse) and a
+  // little of their personality. Family never breeds: not parents with their
+  // babies, and not siblings with each other.
+  // ===================================================================
+  const BREED = {
+    MATE_MAX: 100,
+    MATE_PER_MIN: 100 / 120,   // Mate fills in about 2 hours of a grown dino's life…
+    MATE_AWAY_SPEED: 0.25,     // …at a quarter of that speed while you're away
+    MIN_AFFINITY: 25,          // parents need to be at least Friends
+    COURTSHIP_AFFINITY: 4,     // and having an egg together brings them closer
+    MAX_DINOS: 4,              // the garden's limit (eggs count too)
+    EGG_HATCH_SECONDS: 120,    // how long an egg takes to hatch
+    EGG_READY_SECONDS: 30,     // wobbles harder this close to hatching
+    BABY_SIZE: 0.6,            // newborns are this size…
+    GROW_UP_MINUTES: 60,       // …and reach full size after this long (time away counts)
+    BABY_STAT: 5,              // every stat starts here
+    MUTATION_CHANCE: 1 / 6,    // chance per stat of a grade neither parent has
+    PERSONALITY_FROM_PARENTS: 0.5, // share of each trait that comes from the parents' average
+    MIX_JITTER: 0.15,          // each egg's color leans up to this much toward one parent
+    FAMILY_AFFINITY: 40,       // how close a newborn starts out with each parent
+    BABY_NAMES: ["Bean", "Mochi", "Pebble", "Tater", "Biscuit", "Nugget", "Puddle", "Dumpling",
+                 "Jellybean", "Waffle", "Noodle", "Clover", "Button", "Tofu", "Pudding", "Maple"]
+  };
+
+  // ---- Mixing colors ----
+  // Colors are blended by lightness, colorfulness and hue separately (in
+  // OKLab, a color space that matches how we see), so red + blue makes a real
+  // purple and yellow + blue a green, instead of a muddy grey. Black and
+  // white have no hue of their own, so they just lighten, darken or mute.
+  const srgbToLinear = c => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+  const linearToSrgb = c => (c <= .0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - .055);
+
+  function hexToOklab(hex) {
+    const [r, g, b] = [1, 3, 5].map(i => srgbToLinear(parseInt(hex.slice(i, i + 2), 16) / 255));
+    const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b);
+    const m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b);
+    const s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+    return [.2104542553 * l + .793617785 * m - .0040720468 * s,
+            1.9779984951 * l - 2.428592205 * m + .4505937099 * s,
+            .0259040371 * l + .7827717662 * m - .808675766 * s];
+  }
+
+  function oklabToHex([L, A, B]) {
+    const l = (L + .3963377774 * A + .2158037573 * B) ** 3;
+    const m = (L - .1055613458 * A - .0638541728 * B) ** 3;
+    const s = (L - .0894841775 * A - 1.291485548 * B) ** 3;
+    const rgb = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s,
+                 -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s,
+                 -.0041960863 * l - .7034186147 * m + 1.707614701 * s];
+    return "#" + rgb.map(c => Math.round(Math.max(0, Math.min(1, linearToSrgb(c))) * 255)
+      .toString(16).padStart(2, "0")).join("");
+  }
+
+  // The closest named color, for describing a mix ("purple-ish").
+  function nearestColorName(hex) {
+    const lab = hexToOklab(hex);
+    const dist = id => hexToOklab(COLORS[id].hex).reduce((sum, v, i) => sum + (v - lab[i]) ** 2, 0);
+    return Object.keys(COLORS).filter(id => !COLORS[id].custom).sort((a, b) => dist(a) - dist(b))[0];
+  }
+
+  // Blends two dinos' colors into a new one (registered in COLORS) and returns its id.
+  function mixColors(idA, idB) {
+    const a = COLORS[idA], b = COLORS[idB];
+    const t = .5 + randBetween(-BREED.MIX_JITTER, BREED.MIX_JITTER);
+    const [la, lb] = [hexToOklab(a.hex), hexToOklab(b.hex)];
+    const chroma = lab => Math.hypot(lab[1], lab[2]);
+    const [ca, cb] = [chroma(la), chroma(lb)];
+    // Hue: averaged around the color wheel, each side counting by how colorful it is.
+    const hx = Math.cos(Math.atan2(la[2], la[1])) * ca * (1 - t) + Math.cos(Math.atan2(lb[2], lb[1])) * cb * t;
+    const hy = Math.sin(Math.atan2(la[2], la[1])) * ca * (1 - t) + Math.sin(Math.atan2(lb[2], lb[1])) * cb * t;
+    const hue = Math.atan2(hy, hx);
+    const L = la[0] * (1 - t) + lb[0] * t;
+    const C = ca * (1 - t) + cb * t;
+    const hex = oklabToHex([L, C * Math.cos(hue), C * Math.sin(hue)]);
+    const id = "mix-" + hex.slice(1);
+    if (!COLORS[id]) {
+      const near = COLORS[nearestColorName(hex)].label;
+      const label = idA === idB ? a.label
+        : !a.custom && !b.custom ? `${a.label} and ${b.label}`
+        : `${near}-ish`;
+      COLORS[id] = {
+        label, hex, nickname: null, custom: true,
+        shade: (a.shade ?? 1) * (1 - t) + (b.shade ?? 1) * t,
+        neutral: hexToHsl(hex)[1] < .12            // greys recolor like black and white do
+      };
+    }
+    return id;
+  }
+
+  // ---- Who can breed ----
+  const isFamily = (a, b) =>
+    a.parents?.includes(b.id) || b.parents?.includes(a.id) ||
+    !!(a.parents && b.parents && a.parents.some(id => b.parents.includes(id)));
+
+  const compatible = (a, b) =>
+    !a.baby && !b.baby && !isFamily(a, b) && getAffinity(a, b) >= BREED.MIN_AFFINITY;
+
+  const roomForAnother = () => pets.length + eggs.length < BREED.MAX_DINOS;
+
+  function readyToBreed(a, b) {
+    return compatible(a, b) && a.mate >= BREED.MATE_MAX && b.mate >= BREED.MATE_MAX &&
+      roomForAnother() && !isAsleep(a) && !isAsleep(b) && !homeView.hidden;
+  }
+
+  // Called from idle life: a dino with a full Mate looks for a partner who's ready too.
+  function tryCourtship(d) {
+    if (d.mate < BREED.MATE_MAX || scenario || reduceMotion) return false;
+    const partner = otherPet(d, p => !isBusy(p) && readyToBreed(d, p));
+    return partner ? runScript([d, partner], ctx => courtship(ctx, d, partner)) : false;
+  }
+
+  async function courtship(ctx, a, b) {
+    const [left, right] = a.x < b.x ? [a, b] : [b, a];
+    const mid = (left.x + right.x) / 2;
+    const gap = Math.min(left.walker.offsetWidth, right.walker.offsetWidth) * .8;
+    await Promise.all([
+      ctx.walk(left, mid - gap / 2, { speed: 90 }),
+      ctx.walk(right, mid + gap / 2, { speed: 90 })
+    ]);
+    face(left, true);
+    face(right, false);
+    ctx.say(`${a.name} and ${b.name} are gazing at each other… 💗`);
+    for (let i = 0; i < 3; i++) {
+      heartPop(left, "💗");
+      heartPop(right, "💗");
+      await ctx.wait(800);
+    }
+    wagTail(left, 1800);
+    wagTail(right, 1800);
+    a.mate = b.mate = 0;
+    layEgg(mid, a, b);
+    ctx.say(`🥚 An egg! ${a.name} and ${b.name} are going to be parents. Keep an eye on it.`);
+    await ctx.wait(2000);
+    await bond(ctx, a, b, BREED.COURTSHIP_AFFINITY);
+    saveGame();
+  }
+
+  // ---- The heart fruit ----
+  // Fills the eater's Mate, and it shares the fruit with the nearest friend
+  // it could have an egg with, filling theirs too.
+  function feedHeartFruit(d) {
+    if (d.baby) {
+      statusEl.textContent = `${d.name} sniffs the heart fruit, but is still too little for that. 🍼`;
+      return;
+    }
+    const penalty = isAsleep(d) ? wakeEarly(d) : 0;
+    basket.heart--;
+    changeStat(d, "fullness", FRUITS.heart.fullness);
+    d.mate = BREED.MATE_MAX;
+    heartPop(d, "💗");
+    animate(d, "happy");
+    setMood(d, "happy");
+    render();
+
+    const partner = otherPet(d, p => compatible(d, p) && !isAsleep(p) && !p.inScenario);
+    if (!partner) {
+      const reason = !roomForAnother() ? " (The garden is full, though: no room for an egg right now.)"
+        : pets.some(p => p !== d && compatible(d, p)) ? " Their sweetheart is busy right now, but they'll find each other later."
+        : pets.some(p => p !== d && !p.baby && !isFamily(d, p)) ? " There's nobody close enough to share it with yet."
+        : "";
+      statusEl.textContent = `${d.name} ate the heart fruit and feels all warm and fuzzy. 💗${reason}${grumpyNote(penalty)}`;
+      return;
+    }
+    runScript([d, partner], async ctx => {
+      ctx.say(`${d.name} took a bite of the heart fruit and is bringing the rest to ${partner.name}… 💗`);
+      const side = d.x < partner.x ? -1 : 1;
+      await ctx.walk(d, partner.x + side * petGap(d), { speed: 110 });
+      face(d, partner.x > d.x);
+      face(partner, d.x > partner.x);
+      await ctx.wait(400);
+      partner.mate = BREED.MATE_MAX;
+      changeStat(partner, "fullness", FRUITS.heart.fullness);
+      heartPop(partner, "💗");
+      animate(partner, "happy");
+      ctx.say(`${d.name} and ${partner.name} shared the heart fruit. 💗`);
+      await ctx.wait(1400);
+      if (readyToBreed(d, partner)) await courtship(ctx, d, partner);
+    });
+  }
+
+  // ---- Eggs ----
+  const eggs = [];   // { x, colorId, parents: [id, id], hatchAt, el }
+
+  function layEgg(x, a, b) {
+    const egg = { x, colorId: mixColors(a.color, b.color), parents: [a.id, b.id],
+                  hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
+    eggs.push(egg);
+    drawEgg(egg);
+  }
+
+  // A pale version of the baby's color, for the shell.
+  function eggShellColor(colorId) {
+    const [L, A, B] = hexToOklab(COLORS[colorId].hex);
+    return oklabToHex([L + (1 - L) * .45, A * .6, B * .6]);
+  }
+
+  function drawEgg(egg) {
+    const el = document.createElement("button");
+    el.className = "egg";
+    el.style.left = `calc(50% + ${egg.x}px)`;
+    el.style.setProperty("--egg", eggShellColor(egg.colorId));
+    el.setAttribute("aria-label", "An egg");
+    el.addEventListener("click", () => {
+      const secs = Math.max(0, Math.ceil((egg.hatchAt - Date.now()) / 1000));
+      statusEl.textContent = secs > 60
+        ? `The egg is warm. It'll hatch in about ${Math.round(secs / 60)} minutes. 🥚`
+        : secs > 0 ? `The egg is wiggling! It'll hatch any moment now. 🥚`
+        : `The egg is about to hatch… 🥚`;
+    });
+    stageEl.appendChild(el);
+    egg.el = el;
+  }
+
+  function babyName() {
+    const taken = new Set(pets.map(p => p.name));
+    const free = BREED.BABY_NAMES.filter(n => !taken.has(n));
+    return free.length ? pickRandom(free) : `${pickRandom(BREED.BABY_NAMES)} ${pets.length + 1}`;
+  }
+
+  // Each grade comes from one parent or the other. But with MUTATION_CHANCE
+  // it's a grade neither parent has, picked with the usual hatching odds (so
+  // S stays rare). A baby with no parents (a shop egg) rolls its own.
+  function inheritGrades(pa, pb) {
+    return Object.fromEntries(STATS.map(stat => {
+      const fromParents = [pa, pb].filter(Boolean).map(p => p.grades[stat]);
+      if (!fromParents.length) return [stat, rollGrade()];
+      if (Math.random() < BREED.MUTATION_CHANCE) return [stat, rollGrade(fromParents)];
+      return [stat, pickRandom(fromParents)];
+    }));
+  }
+
+  function hatchEgg(egg) {
+    eggs.splice(eggs.indexOf(egg), 1);
+    egg.el.classList.add("hatching");
+    setTimeout(() => egg.el.remove(), 700);
+
+    const [pa, pb] = (egg.parents ?? []).map(id => pets.find(p => p.id === id));   // shop eggs have none
+    const d = createDino("blob", egg.colorId);
+    Object.assign(d, {
+      name: babyName(), parents: egg.parents, bornAt: Date.now(), baby: true, size: BREED.BABY_SIZE,
+      affection: 70, rest: 90, fullness: 60
+    });
+    for (const stat of STATS) d[stat] = BREED.BABY_STAT;
+    d.grades = inheritGrades(pa, pb);
+    // Personality: partly their own lean, partly their parents'.
+    const hatched = hatchPersonality();
+    const share = BREED.PERSONALITY_FROM_PARENTS;
+    d.traits = Object.fromEntries(TRAIT_KEYS.map(k => {
+      const parentAvg = [pa, pb].filter(Boolean).reduce((sum, p, _, all) => sum + trait(p, k) / all.length, 0) || hatched.traits[k];
+      return [k, hatched.traits[k] * (1 - share) + parentAvg * share];
+    }));
+    d.lean = hatched.lean;
+
+    pets.push(d);
+    createPetView(d);
+    applySize(d);
+    placeAt(d, egg.x);
+    applyAppearance(d);
+    scheduleIdle(d, 3000);
+    for (const parent of [pa, pb]) if (parent) affinities.set(pairKey(d, parent), BREED.FAMILY_AFFINITY);
+    buildTabs();
+    selectPet(selectedPet);
+    setTimeout(() => heartPop(d, "🐣"), 300);
+    for (const parent of [pa, pb]) if (parent && !isBusy(parent)) { face(parent, d.x > parent.x); wagTail(parent); }
+    statusEl.textContent = `🐣 The egg hatched! Say hello to ${d.name}, a little ${COLORS[d.color].label} blob.`;
+    saveGame();
+  }
+
+  // Eggs hatch on time (and wobble harder when they're close).
+  setInterval(() => {
+    for (const egg of [...eggs]) {
+      const left = egg.hatchAt - Date.now();
+      egg.el.classList.toggle("ready", left < BREED.EGG_READY_SECONDS * 1000);
+      if (left <= 0 && !homeView.hidden && !document.hidden) hatchEgg(egg);
+    }
+  }, 1000);
+
+  // ---- Growing up ----
+  function applySize(d) {
+    d.walker.style.setProperty("--size", d.size);
+  }
+
+  // Called every needs tick: babies grow, and grown dinos' Mate fills.
+  function breedingTick(minutes) {
+    for (const d of pets) {
+      if (d.baby) {
+        const grown = (Date.now() - d.bornAt) / (BREED.GROW_UP_MINUTES * 60000);
+        d.size = BREED.BABY_SIZE + (1 - BREED.BABY_SIZE) * Math.min(1, grown);
+        applySize(d);
+        if (grown >= 1) {
+          d.baby = false;
+          d.size = 1;
+          heartPop(d, "🎉");
+          statusEl.textContent = `🎉 ${d.name} is all grown up!`;
+        }
+      } else {
+        d.mate = Math.min(BREED.MATE_MAX, d.mate + BREED.MATE_PER_MIN * minutes);
+      }
+    }
+  }
+
+  // ===================================================================
+  // ---- Coins & the shop ----
+  // Races and ring bouts pay out coins (more at harder difficulties). The
+  // shop always sells heart fruit, plus a few eggs in random colors that
+  // restock every 5–6 minutes. A bought egg hatches in the garden like any
+  // other, into a baby with no parents and grades of its own.
+  // ===================================================================
+  const COINS = {
+    // Coins for 1st place in a race or winning a bout, by difficulty
+    PRIZE: { easy: 30, normal: 60, hard: 120, champion: 250 },
+    PLACE_SHARE: [1, .5, .25, .1],   // races: 1st, 2nd, 3rd and 4th get this share of the prize
+    BOUT_LOSS_SHARE: .25             // ring: losing a bout still earns this share
+  };
+
+  const SHOP = {
+    HEART_PRICE: 300,
+    EGG_PRICE: 500,
+    EGG_SLOTS: 3,                    // eggs on sale at a time
+    RESTOCK_MIN: 5,                  // minutes between restocks (picked at random
+    RESTOCK_MAX: 6,                  //   between these)
+    RARE_MIX_CHANCE: 1 / 3           // chance an egg is a mix of two colors instead of a plain one
+  };
+
+  let coins = 0;
+  const shop = { eggs: [], restockAt: 0 };   // eggs: [{ colorId, sold }]
+
+  const shopView = document.getElementById("shopView");
+  const shopStatusEl = document.getElementById("shopStatus");
+
+  function renderCoins() {
+    document.getElementById("coinCount").textContent = `🪙 ${coins.toLocaleString()}`;
+    document.getElementById("coinCount").setAttribute("aria-label", `${coins.toLocaleString()} coins`);
+    if (!shopView.hidden) renderShop();
+  }
+
+  // Pays out a prize: `share` of this difficulty's prize. Returns " 🪙 +60".
+  function earnPrize(share) {
+    const amount = Math.round(COINS.PRIZE[RACE_DIFFICULTY.current] * share);
+    coins += amount;
+    renderCoins();
+    return amount ? ` 🪙 +${amount}` : "";
+  }
+
+  function shopEggColor() {
+    if (Math.random() < SHOP.RARE_MIX_CHANCE) {
+      const a = pickRandom(STARTER_COLORS);
+      const b = pickRandom(STARTER_COLORS.filter(c => c !== a));
+      return mixColors(a, b);
+    }
+    return pickRandom(STARTER_COLORS);
+  }
+
+  function restockShop() {
+    shop.eggs = Array.from({ length: SHOP.EGG_SLOTS }, () => ({ colorId: shopEggColor(), sold: false }));
+    shop.restockAt = Date.now() + randBetween(SHOP.RESTOCK_MIN, SHOP.RESTOCK_MAX) * 60000;
+  }
+
+  function renderShop() {
+    document.getElementById("shopCoins").textContent = `🪙 ${coins.toLocaleString()} coins`;
+    const item = ({ art, name, note, price, sold, noRoom, action }) => `
+      <div class="shop-item ${sold || noRoom ? "sold" : ""}">
+        <div class="shop-item-art" aria-hidden="true">${art}</div>
+        <div class="shop-item-name">${name}</div>
+        <div class="shop-item-note">${note}</div>
+        <button data-buy="${action}" ${sold || noRoom || coins < price ? "disabled" : ""}>
+          ${sold ? "Sold" : noRoom ? "No room" : `Buy · 🪙 ${price}`}</button>
+      </div>`;
+    const full = !roomForAnother();
+    document.getElementById("shopItems").innerHTML =
+      item({ art: "💗", name: "Heart fruit", note: `${basket.heart} in your basket`,
+             price: SHOP.HEART_PRICE, action: "heart" }) +
+      shop.eggs.map((egg, i) => {
+        const c = COLORS[egg.colorId];
+        return item({
+          art: `<span class="egg shop-egg" style="--egg:${eggShellColor(egg.colorId)}"></span>`,
+          name: `${c.label[0].toUpperCase()}${c.label.slice(1)} egg`,
+          note: egg.sold ? "" : full ? "The garden is full" : c.custom ? "✨ A rare mix" : "",
+          price: SHOP.EGG_PRICE, sold: egg.sold, noRoom: full, action: `egg-${i}`
+        });
+      }).join("");
+    for (const b of document.querySelectorAll("#shopItems [data-buy]")) {
+      b.addEventListener("click", () => buy(b.dataset.buy));
+    }
+    renderRestock();
+  }
+
+  function renderRestock() {
+    const secs = Math.max(0, Math.round((shop.restockAt - Date.now()) / 1000));
+    document.getElementById("shopRestock").textContent =
+      `New eggs in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  }
+
+  function buy(what) {
+    if (what === "heart") {
+      if (coins < SHOP.HEART_PRICE) return;
+      coins -= SHOP.HEART_PRICE;
+      basket.heart++;
+      shopStatusEl.textContent = "💗 Bought a heart fruit! It's waiting in your basket.";
+    } else {
+      const egg = shop.eggs[Number(what.split("-")[1])];
+      if (!egg || egg.sold || coins < SHOP.EGG_PRICE || !roomForAnother()) return;
+      coins -= SHOP.EGG_PRICE;
+      egg.sold = true;
+      // Set it down somewhere in the garden; it hatches like any other egg.
+      const x = randBetween(-.3, .3) * stageEl.clientWidth;
+      const laid = { x, colorId: egg.colorId, parents: null, hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
+      eggs.push(laid);
+      drawEgg(laid);
+      shopStatusEl.textContent = `🥚 Bought a ${COLORS[egg.colorId].label} egg! It's waiting in the garden.`;
+    }
+    renderCoins();
+    renderBasket();
+    saveGame();
+  }
+
+  function openShop() {
+    markInteraction(selectedPet);
+    for (const p of pets) stopWalking(p);
+    homeView.hidden = true;
+    shopView.hidden = false;
+    shopStatusEl.textContent = "";
+    renderShop();
+  }
+
+  function closeShop() {
+    shopView.hidden = true;
+    homeView.hidden = false;
+    for (const d of pets) d.lastInteraction = performance.now();
+    render();
+  }
+
+  document.getElementById("shopBtn").addEventListener("click", openShop);
+  document.getElementById("shopBackBtn").addEventListener("click", closeShop);
+
+  // Restock on time, and keep the countdown ticking while the shop is open.
+  setInterval(() => {
+    if (Date.now() >= shop.restockAt) {
+      restockShop();
+      if (!shopView.hidden) { renderShop(); shopStatusEl.textContent = "🥚 Fresh eggs just came in!"; }
+    } else if (!shopView.hidden) renderRestock();
+  }, 1000);
 
   // ===================================================================
   // ---- Startup ----
@@ -4604,6 +5425,7 @@
         if (whole > 0) { changeStat(d, need, -whole); d.drain[need] -= whole; }
       }
     }
+    breedingTick(minutes);
     render();
   }, DRAIN.TICK);
 
@@ -4625,10 +5447,17 @@
         id: d.id, species: d.species, color: d.color, name: d.name, asleep: isAsleep(d),
         traits: d.traits, lean: d.lean,
         grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
+        mate: d.mate, parents: d.parents, bornAt: d.bornAt, baby: d.baby, size: d.size,
         ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
       })),
       affinities: [...affinities],
       difficulty: RACE_DIFFICULTY.current,
+      coins,
+      shop: { eggs: shop.eggs, restockAt: shop.restockAt },
+      eggs: eggs.map(({ x, colorId, parents, hatchAt }) => ({ x, colorId, parents, hatchAt })),
+      // Mixed colors still in use (dinos, eggs, eggs for sale), so they keep their colors.
+      customColors: Object.fromEntries([...new Set([...pets, ...eggs, ...shop.eggs].map(x => x.color ?? x.colorId))]
+        .filter(id => COLORS[id]?.custom).map(id => [id, COLORS[id]])),
       basket: { ...basket },
       fruit: garden.filter(item => item.fruit).map(item => item.fruitCount)
     };
@@ -4639,6 +5468,7 @@
     try {
       const state = JSON.parse(localStorage.getItem(SAVE_KEY));
       if (state?.version !== 1 || !state.pets?.length) return null;
+      for (const [id, c] of Object.entries(state.customColors ?? {})) COLORS[id] ??= c;
       if (!state.pets.every(p => SPECIES[p.species] && COLORS[p.color])) return null;
       return state;
     } catch { return null; }
@@ -4671,6 +5501,12 @@
   setInterval(() => { if (!starting) saveGame(); }, SAVE_EVERY);
   addEventListener("pagehide", () => { if (!starting) saveGame(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && !starting) saveGame(); });
+
+  // "Ember", "Ember and Bluebell", "Ember, Bluebell and Tater"
+  function namesList(dinos) {
+    const names = dinos.map(d => d.name);
+    return names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  }
 
   function describeAway(ms) {
     const min = Math.round(ms / 60000);
@@ -4711,6 +5547,10 @@
       d.exp = { ...d.exp, ...(p.exp ?? {}) };
       d.levels = { ...d.levels, ...(p.levels ?? {}) };
       if (FRUITS[p.favorite]) d.favorite = p.favorite;
+      // Breeding (saves from before breeding start with an empty Mate).
+      Object.assign(d, { mate: p.mate ?? 0, parents: p.parents ?? null, bornAt: p.bornAt ?? null,
+                         baby: !!p.baby, size: p.size ?? 1 });
+      if (!d.baby) d.mate = Math.min(BREED.MATE_MAX, d.mate + BREED.MATE_PER_MIN * BREED.MATE_AWAY_SPEED * awayMin);
       // Catch up on time away: needs drain slowly, and a napping dino finished its nap.
       const eat = DRAIN.FULLNESS_PER_MIN * DRAIN.AWAY_SPEED * awayMin * (p.asleep ? DRAIN.ASLEEP_HUNGER : 1);
       d.fullness = Math.round(Math.max(Math.min(d.fullness, DRAIN.AWAY_FLOOR), d.fullness - eat));
@@ -4726,6 +5566,9 @@
     nextId = Math.max(save.nextId ?? 1, ...pets.map(d => d.id + 1));
     for (const [key, value] of save.affinities ?? []) affinities.set(key, value);
     if (RACE_DIFFICULTY.levels[save.difficulty]) RACE_DIFFICULTY.current = save.difficulty;
+    for (const e of save.eggs ?? []) if (COLORS[e.colorId]) { eggs.push(e); drawEgg(e); }
+    coins = save.coins ?? 0;
+    if (save.shop?.eggs?.every(e => COLORS[e.colorId])) Object.assign(shop, save.shop);
     Object.assign(basket, save.basket ?? {});
     // Fruit kept growing while you were away.
     const regrown = Math.floor(awayMs / FORAGE.REGROW_EVERY);
@@ -4736,8 +5579,8 @@
     });
     const away = describeAway(awayMs);
     welcome = away
-      ? `Welcome back! You were away ${away}. ${pets.map(d => d.name).join(" and ")} missed you. 💚`
-      : `${pets.map(d => d.name).join(" and ")} are waiting for you. 💚`;
+      ? `Welcome back! You were away ${away}. ${namesList(pets)} missed you. 💚`
+      : `${namesList(pets)} are waiting for you. 💚`;
   } else {
     for (const [i, color] of pickStarterColors().entries()) {
       const d = createDino(STARTER_SPECIES[i % STARTER_SPECIES.length], color);
@@ -4745,14 +5588,15 @@
       pets.push(d);
       createPetView(d);
     }
-    welcome = `${pets.map(d => d.name).join(" and ")} hatched and are waiting for you. 🥚💚`;
+    welcome = `${namesList(pets)} hatched and are waiting for you. 🥚💚`;
   }
 
-  // Start them a little apart, facing each other.
+  // Start them spread out across the garden (two face each other).
   pets.forEach((d, i) => {
-    const side = i % 2 === 0 ? -1 : 1;
-    placeAt(d, side * stageEl.clientWidth * 0.2);
-    face(d, side < 0);
+    applySize(d);
+    const spread = pets.length < 2 ? 0 : -0.25 + 0.5 * i / (pets.length - 1);
+    placeAt(d, spread * stageEl.clientWidth * (pets.length > 2 ? 1.2 : 0.8));
+    face(d, spread < 0);
     applyAppearance(d).then(() => { if (d.wasAsleep || d.rest <= SLEEPY_AT) startNap(d, null); });
     scheduleIdle(d, randBetween(1500, 4000));
   });
@@ -4762,6 +5606,8 @@
 
   buildTabs();
   buildDifficultyPickers();
+  if (!shop.eggs.length) restockShop();
+  renderCoins();
   selectPet(pets.find(d => d.id === save?.selectedId) ?? pets[0]);
   statusEl.textContent = welcome;
   saveGame();

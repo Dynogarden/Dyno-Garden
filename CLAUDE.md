@@ -50,17 +50,24 @@ those colors without loading the save.
 - The personality panel has a Show/Hide toggle, remembered in localStorage.
 - **Napping is automatic** at Rest <= `SLEEPY_AT` (20). There is no Sleep button;
   waking a dino early costs Affection.
-- **Care actions:** Feed (from the fruit basket), Play, Pet, Fly (practice), Race.
-  Tapping a tree sends the selected dino to bash it (Power); bushes are foraged.
+- **Care actions:** tap a dino to pet it (`petDino`; there's no Pet button),
+  Feed (from the fruit basket: the dino eats it in 4 bites, `eatSlowly`/`EATING`,
+  with each fruit's `stamina` exp handed out along the way), Play, Fly
+  (practice), Race, Ring. Tapping a tree sends the selected dino to bash it
+  (Power); bushes are foraged.
 - **Idle life and scenarios:** `IDLE`, `SCENARIOS` (follow, chase, hopWatch, bump,
   race). Scenarios are async scripts using `ctx.walk` / `ctx.wait` / `ctx.say`
   so they can be cancelled cleanly. `startTrip` is an affinity-driven event.
-- **Affinity** between the two dinos (`AFFINITY`) unlocks help-when-fallen and
+- **Affinity** between the two dinos (`AFFINITY`, −100 to 100) unlocks help-when-fallen and
   fruit sharing (`SHARING`): after a tree bash, a dino may carry a fruit to a
   hungry Good friend (shy dinos: Best friends only), with extra affinity if it's
   the friend's favorite. Scripts can pull a dino in partway with `joinScript`.
   Best friends curl up to nap together (`SNUGGLE`, `d.snuggleWith`): faster
   Rest and a little affinity, but waking one early wakes both.
+  Sour moments (`sour()`, `AFFINITY.SOUR`) push it below zero: annoying bonks,
+  giggling at a fall, sulking after a backyard race, being left out at snack
+  time. Sour pairs get a `squabble` scenario (huff, or make up). Crossing back
+  above zero is a special "made up" moment in `bond()`.
 - **Personality:** `TRAITS` social, curious, playful, shy, brave. Dinos hatch with
   a small lean; experiences nudge traits (`PERSONALITY.NUDGES`, `experience()`);
   traits drive idle actions (`TRAIT_ACTIONS`), scenario choice and roles, and
@@ -68,8 +75,10 @@ those colors without loading the save.
 - **Races:** `RACE` (sprint uses Run, sky race uses Fly), rivals in `RIVALS` /
   `SKY_RIVALS`, per-race form tilted by care, boosts (including second winds
   when out of stamina). Races give exp in their stat (Run or Fly) plus Stamina.
-  `RACE_DIFFICULTY` (Easy, Normal, Hard, Champion ×2.8 = rivals in the 50s–60s)
-  scales rival stats for races and the ring; picked on either screen, saved.
+  `RACE_DIFFICULTY` (Easy ~15, Normal ~60, Hard ~250, Champion ~1,000) moves
+  rivals to each level while keeping their styles (`rivalRaceStats`,
+  `rivalRingStat`); picked on either screen, saved. Race stamina use scales
+  with Run (`STAMINA_PER_RUN`), so races play the same at any stat level.
   Balance changes were checked with quick simulations of win rates.
 - **Bonk Ring** (🤼 Ring button, `RING`): a one-on-one pushing match against
   a sprint rival (their `power`, `whenTired`, `ringStyle` in `RIVALS`). Clashes
@@ -80,6 +89,21 @@ those colors without loading the save.
   Stamina exp. Tuned with bout simulations (napping and pushing on come out
   about even; close bouts last ~10 clashes). Home
   life pauses whenever `homeView` is hidden (race or ring).
+- **Breeding** (`BREED`): grown dinos have an invisible `mate` (0–100) that
+  fills over ~2 h; a heart fruit (`FRUITS.heart`, special: the Feed button
+  skips it; you start with 1) fills it and is shared with the nearest
+  compatible partner. Two grown, non-family dinos who are at least Friends
+  with full Mate court and lay an egg (`eggs`), which hatches after 2 min
+  into a baby blob (`d.baby`, `d.size` 0.6 → 1 over 60 min) in a color mixed
+  from both parents (`mixColors`, OKLab hue/chroma blend, registered in
+  `COLORS` as `mix-<hex>` and saved under `customColors`). Babies take each
+  grade from a parent, with a 1/6 chance (`MUTATION_CHANCE`) of a grade
+  neither parent has, and some personality. Up to 4 dinos (eggs count). Anything that
+  needs "the other dino" uses `otherPet(d, filter)` (the nearest one).
+- **Coins & shop** (`COINS`, `SHOP`): races and bouts pay coins by difficulty
+  and placing. The 🛒 Shop (its own view, like races) always sells heart
+  fruit (300) and 3 eggs (500) in random colors (1 in 3 a rare mix), restocked
+  every 5–6 min. Bought eggs hatch like bred ones, with no parents.
 - **Saving:** `saveGame` / `loadSave` every 5 s and on leave. Old saves missing
   newer fields get defaults (e.g. a freshly hatched personality).
 
@@ -107,6 +131,8 @@ those colors without loading the save.
   import_art.py skipped them. They were placed by hand (scaled 0.4925 and offset
   (33, 85) in the 777 × 764 asset space, fitted to his standing pose) with empty
   wing layers. New Bramble PSDs should use the 1808 × 1558 canvas.
-- Ideas discussed but not built: hatching and breeding (the core loop's missing
-  piece), a playtest feedback form, and more
+- Plans: the triceratops will become what a blob evolves into when it leans
+  toward Power; both stay as species for practice until then. More things
+  to buy in the shop.
+- Ideas discussed but not built: a playtest feedback form, and more
   permutation stats shown in the art (like neck length).
