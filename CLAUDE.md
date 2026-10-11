@@ -55,6 +55,16 @@ those colors without loading the save.
   with each fruit's `stamina` exp handed out along the way), Play, Fly
   (practice), Race, Ring. Tapping a tree sends the selected dino to bash it
   (Power); bushes are foraged.
+- **Depth** (`DEPTH`): dinos have `d.x` (px from the middle) and `d.y` (0 front –
+  1 back); `placeAt(d, x, ms, y)` and `walkTo(d, x, { y })` move in both. Farther
+  dinos sit higher, shrink a little and draw behind. Anything where dinos meet
+  walks them to the same row. Bonks only happen within `DEPTH.ROW`.
+- **Pond** (`POND`): in the middle toward the back of each garden. 🌊 Paddle
+  (`paddle`) builds Swim + Stamina; dinos also take dips on their own (a little
+  Swim). Wandering avoids it (`inPond`). The swim race is a third race event
+  (`SWIM_RIVALS`: Marina, Puddles, Tadpole).
+- **Sounds** (`SFX`, `sfx(name)`): made with Web Audio, no files. Muted with
+  🔊 (localStorage).
 - **Idle life and scenarios:** `IDLE`, `SCENARIOS` (follow, chase, hopWatch, bump,
   race). Scenarios are async scripts using `ctx.walk` / `ctx.wait` / `ctx.say`
   so they can be cancelled cleanly. `startTrip` is an affinity-driven event.
@@ -79,6 +89,9 @@ those colors without loading the save.
   rivals to each level while keeping their styles (`rivalRaceStats`,
   `rivalRingStat`); picked on either screen, saved. Race stamina use scales
   with Run (`STAMINA_PER_RUN`), so races play the same at any stat level.
+  Running out eases down to 40% speed over `TIRED_FADE_SECONDS` (Juniper's Run
+  was raised to 19 to keep the rivals even with that). Play, Fly practice and
+  races all give Stamina exp so it keeps up with Run.
   Balance changes were checked with quick simulations of win rates.
 - **Bonk Ring** (🤼 Ring button, `RING`): a one-on-one pushing match against
   a sprint rival (their `power`, `whenTired`, `ringStyle` in `RIVALS`). Clashes
@@ -100,6 +113,21 @@ those colors without loading the save.
   grade from a parent, with a 1/6 chance (`MUTATION_CHANCE`) of a grade
   neither parent has, and some personality. Up to 4 dinos (eggs count). Anything that
   needs "the other dino" uses `otherPet(d, filter)` (the nearest one).
+- **Gardens** (`GARDENS`, `gardens`, `currentGarden`): three gardens (Meadow,
+  Orchard, Hilltop), each with its own dinos and eggs (4 max); `pets` and
+  `eggs` always point at the shown garden's. Leaving a garden stashes its
+  dinos (`stashDino`, `pausedAt`); coming back catches them up by the
+  time-away rules (`catchUp`, shared with loading). The selected dino can be
+  moved to another garden with room (`moveDino`). Coins, basket and shop are
+  shared. Old saves load into the first garden.
+- **Evolution** (`EVOLVE`): what a baby trains most in the last third of
+  childhood (`d.lateTraining`) decides what it grows into; mostly Power turns a
+  blob into a triceratops (`EVOLVE.INTO`). Stamina is a background stat
+  (`EVOLVE.BACKGROUND`): set aside when picking, unless the others are even.
+  Other evolutions go in `INTO` later.
+- **Dino tools** (row under the friendship meters): rename, move to another
+  garden, let go (two taps; never the last dino), and a 👪 family line
+  (parents, siblings, babies; `d.parentNames` remembers parents who left).
 - **Coins & shop** (`COINS`, `SHOP`): races and bouts pay coins by difficulty
   and placing. The 🛒 Shop (its own view, like races) always sells heart
   fruit (300) and 3 eggs (500) in random colors (1 in 3 a rare mix), restocked
@@ -131,8 +159,7 @@ those colors without loading the save.
   import_art.py skipped them. They were placed by hand (scaled 0.4925 and offset
   (33, 85) in the 777 × 764 asset space, fitted to his standing pose) with empty
   wing layers. New Bramble PSDs should use the 1808 × 1558 canvas.
-- Plans: the triceratops will become what a blob evolves into when it leans
-  toward Power; both stay as species for practice until then. More things
-  to buy in the shop.
+- Plans: more evolutions (one per stat, in `EVOLVE.INTO`); starters are still
+  one blob and one triceratops for practice. More things to buy in the shop.
 - Ideas discussed but not built: a playtest feedback form, and more
   permutation stats shown in the art (like neck length).

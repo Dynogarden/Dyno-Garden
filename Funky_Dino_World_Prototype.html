@@ -82,10 +82,33 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 72px;
+    height: 112px;               /* deep enough for dinos to walk front to back */
     background: #e1eee4;
     border-top: 3px solid rgba(24,35,33,.08);
   }
+
+  /* The pond: dinos paddle in it (see POND). */
+  .pond {
+    position: absolute;
+    width: calc(var(--pond-w) * var(--g));
+    height: calc(var(--pond-h) * var(--g));
+    transform: translateX(-50%);
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 40% 35%, #cfe7ef 0 25%, #a7d0de 60%, #8fc0d2);
+  }
+  .pond span {                       /* little ripple lines */
+    position: absolute;
+    height: 3px;
+    border-radius: 3px;
+    background: rgba(255,255,255,.75);
+  }
+  .pond span:first-child { left: 22%; top: 34%; width: 22%; }
+  .pond span:last-child { left: 55%; top: 60%; width: 16%; }
+  /* A paddling dino: its lower half is under water. */
+  /* (`translate`, not `transform`, so it works alongside the bobbing animation) */
+  .dino-walker.paddling .dino { clip-path: inset(0 0 30% 0); translate: 0 24%; }
+  .dino-walker.paddling .dino-shadow { opacity: 0; }
 
   .garden-item {
     position: absolute;
@@ -248,6 +271,7 @@
     pointer-events: none;      /* the dino's big box doesn't block taps… */
     will-change: transform;
     transition-property: transform;
+    transform-origin: 50% 100%;   /* farther dinos shrink toward their feet */
   }
 
   /* …only this smaller area around its body and head selects it, so trees
@@ -264,10 +288,6 @@
     pointer-events: auto;
     cursor: pointer;
   }
-  .dino-walker.selected { z-index: 2; }
-  /* During a backyard race, one dino stands a little further back so they don't overlap. */
-  .dino-walker.back-lane { z-index: 0 !important; bottom: 58px; }
-  .dino-walker { transition: bottom .4s ease; }
 
   .dino-shadow {
     position: absolute;
@@ -598,9 +618,9 @@
 
   .actions {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     gap: 12px;
-    max-width: 680px;
+    max-width: 760px;
     margin: 0 auto;
   }
 
@@ -690,6 +710,12 @@
     filter: saturate(0) brightness(1.25);
   }
   .track.sky .racer { transition: bottom .08s linear; }
+
+  /* Swim race: water, and swimmers half under it */
+  .track.water { background: linear-gradient(#cfe7ef, #a7d0de 55%, #8fc0d2); }
+  .track.water .lane { border-bottom-color: rgba(255,255,255,.6); }
+  .track.water .racer img { clip-path: inset(0 0 30% 0); transform: scaleX(var(--facing)) translateY(22%); }
+  .track.water .racer { transition: bottom .08s linear; }
 
   /* With more than two racers, everyone shrinks a little to fit. */
   .track.crowded { --racer-size: 100px; }
@@ -807,6 +833,25 @@
     font-weight: 800;
     color: #b0545a;
   }
+
+  /* ---------- Gardens ---------- */
+  .garden-switch { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 10px; }
+  .garden-switch button { padding: 6px 14px; border-radius: 999px; font-size: 14px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  .garden-switch button[aria-pressed="true"] { background: var(--cream); }
+  .garden-count { font-size: 12px; opacity: .6; font-variant-numeric: tabular-nums; }
+  .dino-stage { transition: background .4s ease; }
+  .move-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 6px;
+              margin: -8px 0 12px; font-size: 13px; opacity: .8; }
+  .move-row:empty { display: none; }
+  .move-row input { font: inherit; font-weight: 700; padding: 3px 8px; border: 2px solid var(--ink); border-radius: 8px; width: 9em; }
+  .move-row .sep { opacity: .4; }
+  .family-row { margin: -6px auto 12px; text-align: center; font-size: 13px; opacity: .75; }
+  .family-row:empty { display: none; }
+  #homeView.no-dinos .family-row { display: none; }
+  .dino-walker.leaving { transition: opacity .9s ease, transform .9s ease-in !important; opacity: 0; }
+  .empty-garden { display: none; margin: 0 auto 14px; max-width: 420px; text-align: center; font-weight: 700; opacity: .7; }
+  #homeView.no-dinos .empty-garden { display: block; }
+  #homeView.no-dinos :is(.pet-tabs, .bonds, .move-row, .panels, .personality, .basket, .actions) { display: none; }
 
   /* ---------- Coins & shop ---------- */
   .wallet {
@@ -942,7 +987,6 @@
     .ring-arena { --racer-size: 118px; }
     .game { padding: 14px; }
     .dino-stage { height: 250px; }
-    .dino-walker.back-lane { bottom: 44px; }
     .garden { --g: .62; }
     .traits-row { grid-template-columns: repeat(3, 1fr); gap: 10px 14px; }
     /* Names side by side, with the friendship meter on its own line below */
@@ -960,6 +1004,7 @@
 
   <!-- ===== Home ===== -->
   <div id="homeView">
+    <div class="garden-switch" id="gardenSwitch" role="group" aria-label="Choose a garden"></div>
     <!-- Dinos are added here by the script -->
     <section class="dino-stage" id="stage" aria-label="Play area"></section>
 
@@ -967,6 +1012,9 @@
 
     <div class="pet-tabs" id="petTabs" role="group" aria-label="Choose which dino to care for"></div>
     <div class="bonds" id="bonds" aria-label="Friendships"></div>
+    <div class="move-row" id="moveRow"></div>
+    <p class="family-row" id="familyRow"></p>
+    <p class="empty-garden">No dinos live in this garden yet. Move one over from another garden, or buy an egg in the 🛒 Shop.</p>
 
     <div class="panels">
       <section class="stats" id="needsPanel" aria-label="Dino needs">
@@ -1050,6 +1098,7 @@
     <div class="wallet">
       <span class="coins" id="coinCount" aria-live="polite">🪙 0</span>
       <button class="shop-btn" id="shopBtn">🛒 Shop</button>
+      <button class="shop-btn" id="muteBtn" aria-label="Sound on" aria-pressed="false">🔊</button>
     </div>
 
     <section class="basket" id="basket" aria-label="Fruit basket"></section>
@@ -1057,6 +1106,7 @@
     <section class="actions" aria-label="Dino interactions">
       <button id="feedBtn">🍎 Feed</button>
       <button id="playBtn">🎾 Play</button>
+      <button id="paddleBtn">🌊 Paddle</button>
       <button id="flyBtn">🪽 Fly</button>
       <button id="raceBtn">🏁 Race</button>
       <button id="ringBtn">🤼 Ring</button>
@@ -1647,7 +1697,7 @@
       stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
     { name: "Juniper", style: "steady",      species: "bramble", color: "purple",
       ringStyle: "patient: takes power naps to recover", whenTired: "nap",
-      stats: { swim: 20, fly: 20, run: 17, power: 19, stamina: 24 } },
+      stats: { swim: 20, fly: 20, run: 19, power: 19, stamina: 24 } },   // run 19 keeps her even with tiredness easing in
     { name: "Pip",     style: "sprinter",    species: "bramble", color: "yellow",
       ringStyle: "scrappy: bonks hard, pushes on when tired", whenTired: "push",
       stats: { swim: 20, fly: 20, run: 24, power: 21, stamina: 21 } }
@@ -1664,12 +1714,24 @@
       stats: { swim: 20, fly: 24, run: 20, power: 20, stamina: 21 } }
   ];
 
-  // The kinds of race. Each uses one stat for speed; Stamina works the same in both.
+  // Swim race rivals: Bramble's art again, in watery colors. Balanced like the others.
+  const SWIM_RIVALS = [
+    { name: "Marina",  style: "all-rounder", species: "bramble", color: "blue",
+      stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
+    { name: "Puddles", style: "steady",      species: "bramble", color: "lightGreen",
+      stats: { swim: 19, fly: 20, run: 20, power: 19, stamina: 24 } },
+    { name: "Tadpole", style: "sprinter",    species: "bramble", color: "pink",
+      stats: { swim: 24, fly: 20, run: 20, power: 21, stamina: 21 } }
+  ];
+
+  // The kinds of race. Each uses one stat for speed; Stamina works the same in all.
   const RACE_EVENTS = {
     sprint: { tab: "🏃 Sprint",    title: "🏁 1,000 m sprint",    stat: "run", statLabel: "Run", expIcon: "🏃",
               rivals: RIVALS,     tired: "is running out of steam!" },
     sky:    { tab: "☁️ Sky race",  title: "☁️ 1,000 m sky race",  stat: "fly", statLabel: "Fly", expIcon: "🦅",
-              rivals: SKY_RIVALS, tired: "has tired wings and is gliding low!", needsWings: true }
+              rivals: SKY_RIVALS, tired: "has tired wings and is gliding low!", needsWings: true },
+    swim:   { tab: "🌊 Swim race", title: "🌊 1,000 m swim",      stat: "swim", statLabel: "Swim", expIcon: "🌊",
+              rivals: SWIM_RIVALS, tired: "is getting waterlogged!" }
   };
   let raceEvent = "sprint";
 
@@ -1754,7 +1816,11 @@
   // Everything about one dino lives on one object: its needs and stats,
   // its look, and the timers that drive its animations on screen.
   // ===================================================================
-  const pets = [];
+  // Three gardens, each with its own dinos and eggs. `pets` (and `eggs`, in
+  // Breeding) always point at the garden being shown (see "Gardens").
+  const gardens = [0, 1, 2].map(() => ({ pets: [], eggs: [], selectedId: null }));
+  let currentGarden = 0;
+  let pets = gardens[0].pets;
   let selectedPet = null;
   let nextId = 1;
 
@@ -1828,6 +1894,79 @@
   const pickRandom = list => list[Math.floor(Math.random() * list.length)];
 
   // ===================================================================
+  // ---- Sounds ----
+  // Little sound effects made on the spot with the browser's audio, so no
+  // sound files are needed. The 🔊 button mutes them (remembered in this
+  // browser). Browsers only allow sound after a first tap, so anything before
+  // that just plays silently.
+  // ===================================================================
+  const SOUND = { VOLUME: 0.22 };
+  const MUTED_KEY = "funkyDinoWorld.muted";
+  let muted = false;
+  try { muted = localStorage.getItem(MUTED_KEY) === "1"; } catch { /* not remembered */ }
+  let audioCtx = null;
+
+  // A beep that slides from one pitch to another.
+  function tone(ac, { type = "sine", from, to = from, start = 0, length = .12, volume = 1 }) {
+    const t = ac.currentTime + start;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(to, t + length);
+    gain.gain.setValueAtTime(.0001, t);
+    gain.gain.exponentialRampToValueAtTime(SOUND.VOLUME * volume, t + .01);
+    gain.gain.exponentialRampToValueAtTime(.0001, t + length);
+    osc.connect(gain).connect(ac.destination);
+    osc.start(t);
+    osc.stop(t + length + .02);
+  }
+
+  // A burst of filtered noise: crunches, splashes, thumps.
+  function noise(ac, { start = 0, length = .15, filter = 1200, type = "lowpass", volume = 1 }) {
+    const t = ac.currentTime + start;
+    const buffer = ac.createBuffer(1, Math.ceil(ac.sampleRate * length), ac.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource();
+    src.buffer = buffer;
+    const f = ac.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = filter;
+    const gain = ac.createGain();
+    gain.gain.setValueAtTime(SOUND.VOLUME * volume, t);
+    gain.gain.exponentialRampToValueAtTime(.0001, t + length);
+    src.connect(f).connect(gain).connect(ac.destination);
+    src.start(t);
+  }
+
+  const SFX = {
+    chomp:   ac => noise(ac, { length: .07, filter: 900, type: "bandpass", volume: 1.4 }),
+    bonk:    ac => { tone(ac, { type: "triangle", from: 220, to: 70, length: .18 }); noise(ac, { length: .06, filter: 600, volume: .8 }); },
+    pet:     ac => { tone(ac, { from: 880, length: .12, volume: .6 }); tone(ac, { from: 1320, start: .09, length: .16, volume: .5 }); },
+    splash:  ac => noise(ac, { length: .35, filter: 1600, volume: .9 }),
+    hatch:   ac => { noise(ac, { length: .08, filter: 2500, type: "highpass", volume: .6 }); tone(ac, { from: 600, to: 1200, start: .08, length: .12 }); },
+    levelUp: ac => [523, 659, 784, 1047].forEach((f, i) => tone(ac, { type: "triangle", from: f, start: i * .08, length: .14, volume: .6 })),
+    coin:    ac => { tone(ac, { type: "square", from: 988, length: .08, volume: .3 }); tone(ac, { type: "square", from: 1319, start: .07, length: .18, volume: .3 }); },
+    heart:   ac => tone(ac, { from: 660, to: 990, length: .22, volume: .6 })
+  };
+
+  function sfx(name) {
+    if (muted || !SFX[name]) return;
+    try {
+      audioCtx ??= new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      SFX[name](audioCtx);
+    } catch { /* no audio here: play on silently */ }
+  }
+
+  // Wake the audio up on the first tap (browsers require it).
+  addEventListener("pointerdown", () => {
+    if (muted) return;
+    try { audioCtx ??= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch { /* no audio */ }
+  }, { once: true });
+
+  // ===================================================================
   // ---- Stat levels & grades ----
   // Training fills a stat's exp meter one section at a time. When all the
   // sections are full, the stat levels up and gains a chunk of points. How
@@ -1865,6 +2004,7 @@
   // Fills `sections` of a stat's exp meter, leveling it up each time the
   // meter is full. Returns how many points the stat gained.
   function trainStat(d, stat, sections = 1) {
+    noteChildTraining(d, stat, sections);                  // a baby's training shapes what it becomes
     if (d.levels[stat] >= LEVELING.MAX_LEVEL) return 0;   // maxed out: no more exp
     d.exp[stat] += sections;
     let gained = 0;
@@ -1897,6 +2037,7 @@
 
   // The level-up news goes after whatever the action itself says.
   function announceLevelUp(d, stat, gained) {
+    sfx("levelUp");
     if (d.walker) heartPop(d, "⬆️");
     const maxed = d.levels[stat] >= LEVELING.MAX_LEVEL;
     queueMicrotask(() => {
@@ -1955,7 +2096,9 @@
         `${STAT_LABELS[stat]} level ${d.levels[stat]} of ${LEVELING.MAX_LEVEL}, grade ${grade}: +${lo} to ${hi} each level up`;
     }
     document.getElementById("needsTitle").textContent = `${d.name}'s needs`;
-    document.getElementById("statsTitle").textContent = `${d.name}'s stats`;
+    document.getElementById("statsTitle").textContent = d.baby
+      ? `${d.name}'s stats · 🍼 grows up in ${Math.max(1, Math.ceil((1 - childhood(d)) * BREED.GROW_UP_MINUTES))} min`
+      : `${d.name}'s stats`;
     // A little 💤 next to the name of any dino that's napping.
     for (const p of pets) if (p.tab) p.tab.querySelector(".tab-zz").hidden = !isAsleep(p);
     renderBasket();
@@ -1975,6 +2118,7 @@
       tabsEl.appendChild(tab);
     });
     renderBonds();
+    renderGardens();
   }
 
   function selectPet(d) {
@@ -1983,6 +2127,7 @@
       p.walker.classList.toggle("selected", p === d);
       p.tab.setAttribute("aria-pressed", String(p === d));
     }
+    renderMoveRow();
     render();
   }
 
@@ -2032,13 +2177,10 @@
     // dinos spend less time standing around, so they're easier to reach.
     { type: "bush",   fruit: "blueberry", fruitCount: 5, x: 21, y: 46, size: 112 },
     { type: "bush",   fruit: "raspberry", fruitCount: 4, x: 79, y: 46, size: 100 },
-    { type: "flower", color: "#e8a4b8", x: 32, y: 52, size: 26 },
-    { type: "flower", color: "#fbf6ea", x: 35.5, y: 46, size: 22 },
-    { type: "flower", color: "#e8c547", x: 51, y: 54, size: 24 },
-    { type: "flower", color: "#b7a3d9", x: 64, y: 50, size: 24 },
-    { type: "flower", color: "#e8a4b8", x: 67.5, y: 56, size: 20 },
-    { type: "rock",   x: 45, y: 48, size: 44 },
-    { type: "rock",   x: 58, y: 54, size: 28 }
+    // A few flowers and a rock frame the pond in the middle (see POND).
+    { type: "flower", color: "#e8a4b8", x: 30.5, y: 50, size: 26 },
+    { type: "rock",   x: 68, y: 42, size: 32 },
+    { type: "flower", color: "#e8c547", x: 71, y: 54, size: 24 }
   ];
 
   // Overlapping blobs with one shared outline: draw every blob with a thick
@@ -2130,7 +2272,9 @@
       layer.className = "garden";
       stageEl.prepend(layer);
     }
-    layer.innerHTML = `<div class="garden-ground" aria-hidden="true"></div>`;
+    layer.innerHTML = `<div class="garden-ground" aria-hidden="true"></div>
+      <div class="pond" id="pond" aria-hidden="true"><span></span><span></span></div>`;
+    placePond();
     for (const item of garden) {
       const el = document.createElement("div");
       el.className = `garden-item garden-${item.type}`;
@@ -2292,6 +2436,7 @@
       for (let bite = 1; bite <= EATING.BITES; bite++) {
         animate(d, "chomp", 380);
         await ctx.wait(170);
+        sfx("chomp");
         fruit.style.transform = `scale(${1 - bite / EATING.BITES})`;
         changeStat(d, "fullness", share(f.fullness, bite));
         // Exp lands on the later bites (2 sections: bites 2 and 4; 1 section: bite 4).
@@ -2330,7 +2475,12 @@
   // ---- Trees: your selected dino bashes them ----
   function tapTree(item) {
     const d = selectedPet;
-    if (homeView.hidden) return;              // away at a race or the ring
+    if (homeView.hidden) return;
+    if (!d) {                                     // nobody lives here yet: shake it yourself
+      shakeItem(item);
+      if (item.fruitCount > 0) dropFruit(item).then(fruit => collectFruit(fruit, item.fruit));
+      return;
+    }              // away at a race or the ring
     if (item.fruitCount <= 0) {
       shakeItem(item);
       statusEl.textContent = `The ${itemName(item)} is bare. Its fruit will grow back soon.`;
@@ -2356,6 +2506,11 @@
     return (item.x / 100 - .5) * stageEl.clientWidth;
   }
 
+  // How far back (0 front – 1 back) a garden item stands, to walk up to it.
+  function itemDepth(item) {
+    return clampY((item.y - 20) / (stageEl.clientHeight * DEPTH.LIFT || 1));
+  }
+
   function startBash(d, tree, { hungry }) {
     return runScript([d], async ctx => {
       const treeX = itemStageX(tree);
@@ -2365,7 +2520,7 @@
       ctx.say(hungry
         ? `${d.name}'s tummy is rumbling… he's eyeing the ${itemName(tree)}. 👀`
         : `${d.name} is heading for the ${itemName(tree)}!`);
-      await ctx.walk(d, spot, { speed: hungry ? 110 : 130, running: !hungry });
+      await ctx.walk(d, spot, { speed: hungry ? 110 : 130, running: !hungry, y: itemDepth(tree) });
       face(d, treeX > d.x);
       await ctx.wait(250);
 
@@ -2382,6 +2537,7 @@
         await ctx.wait(90);
         setMood(d, "bonk", 500);
         animate(d, "bonk", 500);
+        sfx("bonk");
         shakeItem(tree);
         if (tree.fruitCount > 0) fallen.push(dropFruit(tree));
         await ctx.wait(520);
@@ -2470,7 +2626,7 @@
     face(friend, d.x > friend.x);
     await ctx.wait(500);
     const side = d.x > friend.x ? 1 : -1;
-    await ctx.walk(d, friend.x + side * petGap(d), { speed: SHARING.WALK_SPEED });
+    await ctx.walk(d, friend.x + side * petGap(d), { speed: SHARING.WALK_SPEED, y: friend.y });
     face(d, friend.x > d.x);
     face(friend, d.x > friend.x);
     await ctx.wait(350);
@@ -2652,10 +2808,69 @@
     SCENARIO_CHANCE: .08
   };
 
-  function placeAt(d, x, ms = 0) {
-    d.walker.style.transition = ms ? `transform ${ms}ms linear, bottom .4s ease` : "bottom .4s ease";
-    d.walker.style.transform = `translateX(${x}px)`;
+  // ---- Depth ----
+  // Dinos walk left and right (x, in px from the middle) and front to back
+  // (y: 0 at the front, 1 at the back). Farther dinos stand higher up the
+  // grass, look a little smaller, and are drawn behind nearer ones.
+  const DEPTH = {
+    LIFT: .2,         // the back row stands this share of the stage's height above the front row
+    SHRINK: .18,      // …and looks this much smaller
+    ROW: .16          // dinos closer than this front-to-back can bump into each other
+  };
+  const depthLift = y => y * stageEl.clientHeight * DEPTH.LIFT;
+  const clampY = y => Math.max(0, Math.min(1, y));
+
+  function placeAt(d, x, ms = 0, y = d.y ?? 0) {
+    y = clampY(y);
+    d.walker.style.transition = ms ? `transform ${ms}ms linear` : "";
+    d.walker.style.transform = `translate(${x}px, ${-depthLift(y)}px) scale(${1 - DEPTH.SHRINK * y})`;
+    d.walker.style.zIndex = 10 + Math.round((1 - y) * 80);   // nearer dinos in front
     d.x = x;
+    d.y = y;
+  }
+
+  // ---- The pond ----
+  // Each garden has a pond in the middle, toward the back. Paddling (the
+  // 🌊 button) builds Swim; dinos also wander over for a dip on their own,
+  // which builds a little.
+  const POND = {
+    X: 0,                    // left-right: share of the stage width from the middle
+    Y: .93,                  // how far back it is (0 front – 1 back)
+    WIDTH: 240,              // px (scenery shrinks on phones)
+    HEIGHT: 42,
+    LAPS: 3,                 // little laps back and forth per paddle
+    SWIM_EXP: 2,             // Swim exp sections for a paddle you ask for…
+    STAMINA_EXP: 1,          // …plus Stamina (swimming is hard work)
+    REST: 5,                 // what a paddle you ask for costs
+    FULLNESS: 5,
+    AFFECTION: 2,
+    DIP_CHANCE: .05,         // chance per idle moment a dino goes for a dip on its own (playful ones more)
+    DIP_SWIM_EXP: 1          // …which builds a little Swim
+  };
+
+  const pondX = () => POND.X * stageEl.clientWidth;
+  const pondHalfWidth = () => (document.getElementById("pond")?.offsetWidth ?? POND.WIDTH) / 2;
+
+  // Is this spot in the water?
+  function inPond(x, y) {
+    return Math.abs(x - pondX()) < pondHalfWidth() * 1.15 && y > POND.Y - .42;
+  }
+
+  // Lines the pond up with where paddling dinos stand.
+  function placePond() {
+    const pond = document.getElementById("pond");
+    if (!pond) return;
+    pond.style.setProperty("--pond-w", POND.WIDTH + "px");
+    pond.style.setProperty("--pond-h", POND.HEIGHT + "px");
+    pond.style.left = `calc(50% + ${pondX()}px)`;
+    pond.style.bottom = `${20 + depthLift(POND.Y) - pond.offsetHeight / 2 + 6}px`;
+  }
+  window.addEventListener("resize", placePond);
+
+  // Where a dino is right now, even mid-walk.
+  function currentY(d) {
+    const m42 = new DOMMatrix(getComputedStyle(d.walker).transform).m42;
+    return clampY(-m42 / (stageEl.clientHeight * DEPTH.LIFT || 1));
   }
 
   // How far a dino can wander from center without leaving the stage.
@@ -2676,15 +2891,16 @@
   }
 
   // Walk (or run) to a spot. Resolves when the dino arrives or is stopped.
-  function walkTo(d, x, { speed = IDLE.WALK_SPEED, running = false } = {}) {
+  function walkTo(d, x, { speed = IDLE.WALK_SPEED, running = false, y } = {}) {
     stopWalking(d);
     x = clampX(d, x);
-    const distance = Math.abs(x - d.x);
+    const ty = clampY(y ?? d.y ?? 0);
+    const distance = Math.hypot(x - d.x, depthLift(ty) - depthLift(d.y ?? 0));
     if (distance < 2) return Promise.resolve();
 
     const ms = (distance / speed) * 1000;
-    face(d, x > d.x);
-    placeAt(d, x, ms);
+    if (Math.abs(x - d.x) > 4) face(d, x > d.x);   // straight up or down: keep facing the same way
+    placeAt(d, x, ms, ty);
     animate(d, running ? "running" : "walking", ms);
     const gait = gaitFor(d, running);
     d.moving = true;
@@ -2714,7 +2930,7 @@
   function stopWalking(d) {
     if (!d.walkResolve) return;
     const x = new DOMMatrix(getComputedStyle(d.walker).transform).m41;
-    placeAt(d, x);
+    placeAt(d, x, 0, currentY(d));
     finishWalk(d);
   }
 
@@ -2766,6 +2982,13 @@
 
     if (tryCourtship(d)) return;
 
+    // Now and then, a dip in the pond (playful dinos more often).
+    if (!reduceMotion && !scenario && d.rest > SLEEPY_AT + 15 && d.fullness > 20 &&
+        Math.random() < POND.DIP_CHANCE * traitPull(d, "playful")) {
+      paddle(d, { onOwn: true });
+      return;
+    }
+
     if (!reduceMotion && !scenario && Math.random() < TRIP_CHANCE) {
       if (startTrip(d)) return;
     }
@@ -2807,9 +3030,11 @@
     if (Math.abs(target - d.x) < IDLE.MIN_WALK) {
       target = d.x > 0 ? -range * Math.random() : range * Math.random();
     }
-    const distance = Math.abs(clampX(d, target) - d.x);
+    let ty = Math.random();
+    if (inPond(target, ty)) ty = randBetween(0, POND.Y - .45);   // walk around the pond, not into it
+    const distance = Math.hypot(clampX(d, target) - d.x, depthLift(ty) - depthLift(d.y ?? 0));
     if (distance < IDLE.MIN_WALK) return 0;
-    walkTo(d, target);
+    walkTo(d, target, { y: ty });
     return (distance / IDLE.WALK_SPEED) * 1000;
   }
 
@@ -2931,6 +3156,7 @@
     if (!level) return;
     await ctx.wait(1400);
     if (before < 0 && after >= 0) {
+      sfx("heart");
       ctx.say(`🤝 ${a.name} and ${b.name} made up! Whatever it was, it's water under the bridge. 💞`);
       for (const d of [a, b]) {
         face(d, (d === a ? b : a).x > d.x);
@@ -2999,6 +3225,7 @@
       sharedFruit:  { social: 1.2 },
       gotFruit:     { social: 0.6 },
       snuggled:     { social: 0.8 },
+      paddled:      { playful: 0.5, brave: 0.3 },
       ringBout:     { brave: 0.8, playful: 0.4 },
       wonBout:      { brave: 0.5 },
       lostBout:     { shy: 0.3 },
@@ -3105,7 +3332,8 @@
     walkTo(d, target, opts).then(() => {
       if (Math.abs(d.x - target) < 3 && !d.inScenario && !isAsleep(d)) then();
     });
-    return (Math.abs(target - d.x) / (opts?.speed ?? IDLE.WALK_SPEED)) * 1000;
+    const dy = opts?.y === undefined ? 0 : depthLift(opts.y) - depthLift(d.y ?? 0);
+    return (Math.hypot(target - d.x, dy) / (opts?.speed ?? IDLE.WALK_SPEED)) * 1000;
   }
 
   const TRAIT_ACTIONS = {
@@ -3117,7 +3345,7 @@
         face(d, ix > d.x);
         animate(d, "nudge", 900);
         mumble(`${d.name} is sniffing ${describeItem(item)}. 🔍`);
-      }) + 1000;
+      }, { y: itemDepth(item) }) + 1000;
     },
     social(d) {
       const others = pets.filter(p => p !== d);
@@ -3128,7 +3356,7 @@
           animate(d, "hop", 700);
           wagTail(d);
           mumble(`${d.name} came over to see you! 💬`);
-        }) + 1400;
+        }, { y: 0 }) + 1400;
       }
       const side = d.x < other.x ? -1 : 1;
       return goThen(d, other.x + side * petGap(d), () => {
@@ -3137,7 +3365,7 @@
         mumble(isAsleep(other)
           ? `${d.name} is keeping sleepy ${other.name} company. 💬`
           : `${d.name} toddled over to hang out with ${other.name}. 💬`);
-      }) + 1400;
+      }, { y: other.y }) + 1400;
     },
     playful(d) {
       animate(d, "hop", 700);
@@ -3152,7 +3380,7 @@
       return goThen(d, away * walkRange(d) * 0.85, () => {
         if (other) face(d, other.x > d.x);
         mumble(`${d.name} is watching from a distance. 🙈`);
-      }) + 1200;
+      }, { y: .85 }) + 1200;
     },
     brave(d) {
       const trees = garden.filter(item => item.type === "tree");
@@ -3162,7 +3390,7 @@
         face(d, tx > d.x);
         animate(d, "hop", 700);
         mumble(`${d.name} marched right up to the ${itemName(tree)}. 🦁`);
-      }, { speed: 110 }) + 900;
+      }, { speed: 110, y: itemDepth(tree) }) + 900;
     }
   };
 
@@ -3243,7 +3471,7 @@
       .finally(() => {
         for (const d of ctx.cast) {
           d.inScenario = false;
-          d.walker.classList.remove("back-lane");
+          d.walker?.classList.remove("paddling");
           if (isAsleep(d)) showPose(d, "sleep");   // a nap that started during the script
           scheduleIdle(d);
         }
@@ -3274,7 +3502,7 @@
       stopWalking(d);
       clearSpriteEffects(d);
       d.el.classList.remove(...MOTION_CLASSES);
-      d.walker.classList.remove("back-lane");
+      d.walker.classList.remove("paddling");
       showPose(d, isAsleep(d) ? "sleep" : "normal");
     }
   }
@@ -3300,6 +3528,7 @@
 
   function bonk(a, b) {
     lastBonk = performance.now();
+    sfx("bonk");
     const [left, right] = currentX(a) < currentX(b) ? [a, b] : [b, a];
 
     for (const d of [left, right]) {
@@ -3336,7 +3565,8 @@
       const closing = lastGaps.has(key) && gap < lastGaps.get(key);
       lastGaps.set(key, gap);
 
-      const touching = gap < Math.min(a.walker.offsetWidth, b.walker.offsetWidth) * BONK.DISTANCE;
+      const sameRow = Math.abs(currentY(a) - currentY(b)) < DEPTH.ROW;
+      const touching = sameRow && gap < Math.min(a.walker.offsetWidth, b.walker.offsetWidth) * BONK.DISTANCE;
       if (touching && closing && performance.now() - lastBonk > BONK.COOLDOWN) {
         lastGaps.delete(key);
         bonk(a, b);
@@ -3364,9 +3594,10 @@
           if (Math.abs(target - leader.x) < 100) target = leader.x > 0 ? -r * .8 : r * .8;
           const dir = Math.sign(target - leader.x) || 1;
 
-          const leading = ctx.walk(leader, target, { speed: 110 });
+          const ty = Math.random() * .8;
+          const leading = ctx.walk(leader, target, { speed: 110, y: ty });
           await ctx.wait(400);                                   // a beat, then tag along
-          await Promise.all([leading, ctx.walk(follower, target - dir * petGap(follower), { speed: 120 })]);
+          await Promise.all([leading, ctx.walk(follower, target - dir * petGap(follower), { speed: 120, y: ty })]);
           await ctx.wait(450);
         }
         face(leader, follower.x > leader.x);                     // turns around…
@@ -3394,11 +3625,12 @@
           const target = (chaser.x < runner.x ? 1 : -1) * r * randBetween(.7, 1);
           const dir = Math.sign(target - runner.x) || 1;
 
-          const fleeing = ctx.walk(runner, target, { speed: 190, running: true });
+          const ty = Math.random() * .8;                         // zigzag front to back too
+          const fleeing = ctx.walk(runner, target, { speed: 190, running: true, y: ty });
           await ctx.wait(250);
           await Promise.all([
             fleeing,
-            ctx.walk(chaser, target - dir * petGap(chaser) * .8, { speed: 200, running: true })
+            ctx.walk(chaser, target - dir * petGap(chaser) * .8, { speed: 200, running: true, y: ty })
           ]);
           await ctx.wait(250);
           [runner, chaser] = [chaser, runner];                   // tag, you're it!
@@ -3457,10 +3689,10 @@
         }
 
         // …then walk toward the same spot at the same speed, so they meet head-on.
-        const mid = (left.x + right.x) / 2;
+        const mid = (left.x + right.x) / 2, row = ((left.y ?? 0) + (right.y ?? 0)) / 2;
         await Promise.all([
-          ctx.walk(left, mid - touch / 2, { speed: 80 }),
-          ctx.walk(right, mid + touch / 2, { speed: 80 })
+          ctx.walk(left, mid - touch / 2, { speed: 80, y: row }),
+          ctx.walk(right, mid + touch / 2, { speed: 80, y: row })
         ]);
         const annoyed = bonk(left, right);
         await ctx.wait(BONK.RECOVER);
@@ -3482,10 +3714,10 @@
       async run(a, b, ctx) {
         const [left, right] = a.x < b.x ? [a, b] : [b, a];
         const gap = left.walker.offsetWidth * .9;
-        const mid = (left.x + right.x) / 2;
+        const mid = (left.x + right.x) / 2, row = ((left.y ?? 0) + (right.y ?? 0)) / 2;
         await Promise.all([
-          ctx.walk(left, mid - gap / 2, { speed: 100 }),
-          ctx.walk(right, mid + gap / 2, { speed: 100 })
+          ctx.walk(left, mid - gap / 2, { speed: 100, y: row }),
+          ctx.walk(right, mid + gap / 2, { speed: 100, y: row })
         ]);
         face(left, true);
         face(right, false);
@@ -3529,13 +3761,13 @@
       canStart: (a, b) => peppy(a) && peppy(b),
       async run(a, b, ctx) {
         ctx.say(`${a.name} and ${b.name} are lining up for a race…`);
-        b.walker.classList.add("back-lane");                     // side by side, not on top of each other
 
         const r = Math.min(walkRange(a), walkRange(b));
         const side = Math.random() < .5 ? 1 : -1;                // race left→right or right→left
         const start = -r * side, finish = r * side;
 
-        await Promise.all([ctx.walk(a, start, { speed: 110 }), ctx.walk(b, start, { speed: 110 })]);
+        // Two lanes, one in front of the other.
+        await Promise.all([ctx.walk(a, start, { speed: 110, y: .1 }), ctx.walk(b, start, { speed: 110, y: .6 })]);
         face(a, finish > start);
         face(b, finish > start);
         await ctx.wait(600);
@@ -3625,7 +3857,7 @@
         // A close friend checks in and helps them up.
         const side = other.x < d.x ? -1 : 1;
         ctx.say(`${other.name} rushed over to check on ${d.name}…`);
-        await ctx.walk(other, d.x + side * other.walker.offsetWidth * .9, { speed: 170, running: true });
+        await ctx.walk(other, d.x + side * other.walker.offsetWidth * .9, { speed: 170, running: true, y: d.y });
         face(other, d.x > other.x);
         await ctx.wait(350);
         animate(other, "nudge", 900);
@@ -3780,7 +4012,7 @@
       if (clampX(mover, spot) !== spot) spot = sleeper.x - near * gap;
 
       ctx.say(`${mover.name} yawns and toddles over to ${sleeper.name}… 🥱`);
-      await ctx.walk(mover, spot, { speed: IDLE.WALK_SPEED * 0.8 });
+      await ctx.walk(mover, spot, { speed: IDLE.WALK_SPEED * 0.8, y: sleeper.y });
       face(mover, sleeper.x > mover.x);
       await ctx.wait(400);
       if (!isAsleep(sleeper)) return;              // they woke up in the meantime
@@ -3801,6 +4033,7 @@
   // ---- Care actions (always for the selected dino) ----
   // ===================================================================
   const PLAY_RUN = 1;               // Run exp sections per play
+  const PLAY_STAMINA = 1;           // …and Stamina, so it keeps up with Run
   const PLAY_MIN_FULLNESS = 10;     // too hungry to play below this
 
   const FULL_THRESHOLD = 90;        // at or above this, a dino refuses food
@@ -3828,6 +4061,7 @@
     changeStat(d, "rest", -5);
     changeStat(d, "fullness", -8);
     trainStat(d, "run", PLAY_RUN);
+    trainStat(d, "stamina", PLAY_STAMINA);
     experience(d, "play");
 
     statusEl.textContent = penalty
@@ -3838,11 +4072,71 @@
     render();
   });
 
+  // ---- Paddling in the pond ----
+  // On request (the 🌊 button) or now and then on their own. See POND.
+  function paddle(d, { onOwn = false, note = "" } = {}) {
+    return runScript([d], async ctx => {
+      const px = pondX();
+      const side = d.x < px ? -1 : 1;
+      ctx.say(onOwn ? `${d.name} waddled over to the pond for a little dip. 🌊`
+                    : `${d.name} is heading for the pond! 🌊${note}`);
+      await ctx.walk(d, px + side * 12, { y: POND.Y, speed: onOwn ? IDLE.WALK_SPEED : 120 });
+      d.walker.classList.add("paddling");
+      sfx("splash");
+      heartPop(d, "💦");
+      ctx.say(`${d.name} is paddling around the pond. 💦`);
+      for (let lap = 0; lap < POND.LAPS; lap++) {
+        await ctx.walk(d, px + (lap % 2 ? -1 : 1) * pondHalfWidth() * .35, { y: POND.Y, speed: 45 });
+      }
+      d.walker.classList.remove("paddling");
+      sfx("splash");
+      animate(d, "hop", 700);
+
+      const swimExp = onOwn ? POND.DIP_SWIM_EXP : POND.SWIM_EXP;
+      const expNote = ` ${expText(d, "swim", swimExp, "🌊")}` +
+        (onOwn ? "" : `, ${expText(d, "stamina", POND.STAMINA_EXP, "⏳")}`);
+      if (!onOwn) {
+        changeStat(d, "rest", -POND.REST);
+        changeStat(d, "fullness", -POND.FULLNESS);
+        changeStat(d, "affection", POND.AFFECTION);
+      }
+      experience(d, "paddled");
+      ctx.say(`${d.name} climbed out of the pond, dripping and happy. 💦` + expNote);
+      trainStat(d, "swim", swimExp);                       // after the message, so a level up is added to it
+      if (!onOwn) trainStat(d, "stamina", POND.STAMINA_EXP);
+      if (d === selectedPet) render();
+      // Step out onto the grass and shake off.
+      await ctx.walk(d, px + side * pondHalfWidth() * 1.4, { y: POND.Y - .5, speed: 90 });
+      wagTail(d);
+      await ctx.wait(800);
+    });
+  }
+
+  document.getElementById("paddleBtn").addEventListener("click", () => {
+    const d = selectedPet;
+    if (!d) return;
+    markInteraction(d);
+    if (d.rest <= SLEEPY_AT) {
+      statusEl.textContent = isAsleep(d)
+        ? `${d.name} is fast asleep and too sleepy to swim. Let him rest. 💤`
+        : `${d.name} is too sleepy to swim…`;
+      if (!isAsleep(d)) startNap(d, `${d.name} is too sleepy to swim, and dozed right off. 💤`);
+      return;
+    }
+    if (d.fullness < PLAY_MIN_FULLNESS) {
+      statusEl.textContent = `${d.name} is too hungry to swim. Try feeding him first. 🍎`;
+      return;
+    }
+    const penalty = isAsleep(d) ? wakeEarly(d) : 0;
+    paddle(d, { note: grumpyNote(penalty) });
+  });
+
   // ---- Flying practice ----
   // A short flap-and-hover that builds Fly. Blobs' wings grow a little with
   // every point (see "Blob: wings that grow with Fly").
   const FLY_PRACTICE = {
     FLY: 1,              // Fly exp sections per practice
+    STAMINA: 1,          // and Stamina exp sections (flapping is hard work)
     REST: 6,             // flapping is tiring…
     FULLNESS: 6,         // …and makes you hungry
     AFFECTION: 3,
@@ -3876,6 +4170,7 @@
     changeStat(d, "affection", FLY_PRACTICE.AFFECTION);
     const stageBefore = wingLook(d.fly).stage;
     trainStat(d, "fly", FLY_PRACTICE.FLY);    // wings grow at each level up (and may reach a new stage)
+    trainStat(d, "stamina", FLY_PRACTICE.STAMINA);
     experience(d, "flyPractice");
 
     animate(d, "flutter", 1600);
@@ -3924,6 +4219,7 @@
     selectPet(d);
     markInteraction(d);
     heartPop(d, "💕");
+    sfx("pet");
 
     if (isAsleep(d)) {
       // Gentle enough not to wake them.
@@ -3958,7 +4254,8 @@
     // pace uses about 1.15 × its Run in Stamina, so Run and Stamina stay equally
     // important whether stats are 20 or 2,000.
     STAMINA_PER_RUN: 0.00115,
-    EXHAUSTED_SPEED: 0.4,      // out of stamina → 40% speed (a permanent −60%)
+    EXHAUSTED_SPEED: 0.4,      // out of stamina → down to 40% speed for the rest of the race…
+    TIRED_FADE_SECONDS: 1.5,   // …easing down to it over this long (as watched), not all at once
     PACE_VARIANCE: 0.12,       // random pace swings of up to ±12%
     PACE_CHANGE_MIN: 0.8,      // seconds between pace changes (min) — longer swings
     PACE_CHANGE_MAX: 1.6,      // seconds between pace changes (max)    don't average out
@@ -3993,7 +4290,7 @@
     // What it earns: exp in the race's stat (Run for sprints, Fly for sky races)
     STAT_EXP: 2,               // sections for taking part…
     WIN_STAT_EXP: 1,           // …plus this for winning
-    STAMINA_EXP: 1
+    STAMINA_EXP: 2             // running a whole race builds Stamina too
   };
 
   const trackEl = document.getElementById("track");
@@ -4076,6 +4373,7 @@
       { id: "player", name: p.name, sprite: p.sprites.normal, isPlayer: true,
         // Sky race: wings flap between two frames. Sprint: legs, as before.
         runFrames: (sky ? [p.sprites.flapUp, p.sprites.flapDown]
+                        : raceEvent === "swim" ? [p.sprites.walk, p.sprites.normal]
                         : [p.run >= RUN_SPRITE_MIN_RUN ? p.sprites.run : p.sprites.walk, p.sprites.normal])
                    .map(f => f ?? p.sprites.normal),
         winFrames: [p.sprites.wag, p.sprites.happy].map(f => f ?? p.sprites.normal),
@@ -4088,6 +4386,7 @@
         return {
           id: `rival-${i}`, name: rv.name, sprite: sp.normal, isPlayer: false,
           runFrames: (sky ? [sp.flapUp, sp.flapDown]
+                          : raceEvent === "swim" ? [sp.walk, sp.normal]
                           : [speed >= RUN_SPRITE_MIN_RUN ? sp.run : sp.walk, sp.normal])
                      .map(f => f ?? sp.normal),
           winFrames: [sp.happyWag, sp.happy].map(f => f ?? sp.normal),
@@ -4114,6 +4413,7 @@
       pos: 0,
       stamina: r.stats.stamina * formStamina,
       exhausted: r.stats.stamina <= 0,
+      tiredTime: 0,             // seconds (as watched) since running out of stamina
       pace: 1,
       paceTarget: 1,
       paceTimer: 0,
@@ -4143,6 +4443,7 @@
   function buildRaceUI() {
     trackEl.classList.toggle("crowded", racers.length > 2);
     trackEl.classList.toggle("sky", raceEvent === "sky");
+    trackEl.classList.toggle("water", raceEvent === "swim");
     const longest = Math.max(1, ...racers.map(r => r.stats.stamina));
     const clouds = raceEvent !== "sky" ? "" :
       [[8, 12], [34, 58], [61, 20], [83, 66], [47, 84]].map(([x, y]) =>
@@ -4191,6 +4492,9 @@
         // Bob up and down in the air; tired wings fly lower.
         const lift = r.exhausted ? 8 : 24;
         r.el.style.bottom = `${6 + lift + Math.sin(r.bobPhase) * 7}px`;
+      } else if (raceEvent === "swim") {
+        // Bob gently on the water; a tired swimmer sits lower.
+        r.el.style.bottom = `${(r.exhausted ? 0 : 4) + Math.sin(r.bobPhase) * 3}px`;
       } else {
         r.el.style.bottom = "";
       }
@@ -4238,7 +4542,7 @@
     raceCardsEl.innerHTML = "";
 
     if (ev.needsWings && !SPECIES[d.species].wings) {
-      trackEl.classList.remove("sky", "crowded");
+      trackEl.classList.remove("sky", "water", "crowded");
       raceStatusEl.textContent = `${d.name} doesn't have wings, so he can't enter the sky race.`;
       return;
     }
@@ -4364,8 +4668,11 @@
           if (r.boostTime <= 0) r.el.classList.remove("boosting");
         }
 
-        const slowed = r.exhausted && r.boostTime <= 0;   // a boost lifts tiredness while it lasts
-        r.currentSpeed = r.speed * r.pace * boost * (slowed ? RACE.EXHAUSTED_SPEED : 1);
+        // Tiredness eases in after running out of stamina (a boost lifts it while it lasts).
+        if (r.exhausted) r.tiredTime += realDt;
+        const tiredness = r.exhausted && r.boostTime <= 0 ? Math.min(1, r.tiredTime / RACE.TIRED_FADE_SECONDS) : 0;
+        r.tiredness = tiredness;
+        r.currentSpeed = r.speed * r.pace * boost * (1 - (1 - RACE.EXHAUSTED_SPEED) * tiredness);
         const distance = r.currentSpeed * simDt;
         r.pos += distance;
 
@@ -4384,7 +4691,7 @@
       // Running animation: flip to the next frame once enough time has passed.
       // Pace wobble and tiredness change how quickly the legs move, too.
       for (const r of racers) {
-        const tired = r.exhausted && r.boostTime <= 0 ? RACE.STRIDE_TIRED : 1;
+        const tired = 1 + (RACE.STRIDE_TIRED - 1) * (r.tiredness ?? 0);
         const frameTime = (r.stride * tired) / (r.pace * (r.boostTime > 0 ? 1 + RACE.BOOST_SPEED : 1));
         r.bobPhase += realDt * (r.exhausted ? 3 : 5);
         r.frameClock += realDt * 1000;
@@ -4824,6 +5131,7 @@
       ringArena.classList.remove("shake");
       void ringArena.offsetWidth;
       ringArena.classList.add("shake");
+      sfx("bonk");
       placeFighters(0);
 
       const pusher = shift >= 0 ? left : right;
@@ -5044,9 +5352,10 @@
     const [left, right] = a.x < b.x ? [a, b] : [b, a];
     const mid = (left.x + right.x) / 2;
     const gap = Math.min(left.walker.offsetWidth, right.walker.offsetWidth) * .8;
+    const row = ((left.y ?? 0) + (right.y ?? 0)) / 2;
     await Promise.all([
-      ctx.walk(left, mid - gap / 2, { speed: 90 }),
-      ctx.walk(right, mid + gap / 2, { speed: 90 })
+      ctx.walk(left, mid - gap / 2, { speed: 90, y: row }),
+      ctx.walk(right, mid + gap / 2, { speed: 90, y: row })
     ]);
     face(left, true);
     face(right, false);
@@ -5054,12 +5363,13 @@
     for (let i = 0; i < 3; i++) {
       heartPop(left, "💗");
       heartPop(right, "💗");
+      sfx("heart");
       await ctx.wait(800);
     }
     wagTail(left, 1800);
     wagTail(right, 1800);
     a.mate = b.mate = 0;
-    layEgg(mid, a, b);
+    layEgg(mid, a, b, row);
     ctx.say(`🥚 An egg! ${a.name} and ${b.name} are going to be parents. Keep an eye on it.`);
     await ctx.wait(2000);
     await bond(ctx, a, b, BREED.COURTSHIP_AFFINITY);
@@ -5095,7 +5405,7 @@
     runScript([d, partner], async ctx => {
       ctx.say(`${d.name} took a bite of the heart fruit and is bringing the rest to ${partner.name}… 💗`);
       const side = d.x < partner.x ? -1 : 1;
-      await ctx.walk(d, partner.x + side * petGap(d), { speed: 110 });
+      await ctx.walk(d, partner.x + side * petGap(d), { speed: 110, y: partner.y });
       face(d, partner.x > d.x);
       face(partner, d.x > partner.x);
       await ctx.wait(400);
@@ -5110,13 +5420,15 @@
   }
 
   // ---- Eggs ----
-  const eggs = [];   // { x, colorId, parents: [id, id], hatchAt, el }
+  let eggs = gardens[0].eggs;   // this garden's eggs: { x, colorId, parents: [id, id], hatchAt, el }
 
-  function layEgg(x, a, b) {
-    const egg = { x, colorId: mixColors(a.color, b.color), parents: [a.id, b.id],
+  function layEgg(x, a, b, y = .3) {
+    if (inPond(x, y)) y = POND.Y - .5;                   // not in the water
+    const egg = { x, y, colorId: mixColors(a.color, b.color), parents: [a.id, b.id],
                   hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
     eggs.push(egg);
     drawEgg(egg);
+    renderGardens();
   }
 
   // A pale version of the baby's color, for the shell.
@@ -5129,6 +5441,8 @@
     const el = document.createElement("button");
     el.className = "egg";
     el.style.left = `calc(50% + ${egg.x}px)`;
+    el.style.bottom = `${24 + depthLift(egg.y ?? .3)}px`;
+    el.style.zIndex = 10 + Math.round((1 - (egg.y ?? .3)) * 80);
     el.style.setProperty("--egg", eggShellColor(egg.colorId));
     el.setAttribute("aria-label", "An egg");
     el.addEventListener("click", () => {
@@ -5162,13 +5476,15 @@
 
   function hatchEgg(egg) {
     eggs.splice(eggs.indexOf(egg), 1);
+    sfx("hatch");
     egg.el.classList.add("hatching");
     setTimeout(() => egg.el.remove(), 700);
 
     const [pa, pb] = (egg.parents ?? []).map(id => pets.find(p => p.id === id));   // shop eggs have none
     const d = createDino("blob", egg.colorId);
     Object.assign(d, {
-      name: babyName(), parents: egg.parents, bornAt: Date.now(), baby: true, size: BREED.BABY_SIZE,
+      name: babyName(), parents: egg.parents, parentNames: [pa, pb].filter(Boolean).map(p => p.name),
+      bornAt: Date.now(), baby: true, size: BREED.BABY_SIZE,
       affection: 70, rest: 90, fullness: 60
     });
     for (const stat of STATS) d[stat] = BREED.BABY_STAT;
@@ -5185,7 +5501,7 @@
     pets.push(d);
     createPetView(d);
     applySize(d);
-    placeAt(d, egg.x);
+    placeAt(d, egg.x, 0, egg.y ?? .3);
     applyAppearance(d);
     scheduleIdle(d, 3000);
     for (const parent of [pa, pb]) if (parent) affinities.set(pairKey(d, parent), BREED.FAMILY_AFFINITY);
@@ -5211,18 +5527,85 @@
     d.walker.style.setProperty("--size", d.size);
   }
 
+  // ---- Evolving ----
+  // What a baby trains most in the last part of its childhood decides what
+  // it grows up into. Lots of Power makes a blob into a triceratops, even if
+  // it trained something else (like Swim) earlier on. Other evolutions can
+  // be added to EVOLVE.INTO later.
+  const EVOLVE = {
+    WINDOW: 1 / 3,             // the last third of childhood is what counts…
+    MIN_SECTIONS: 3,           // …and the top stat needs at least this much exp in it
+    // Stats that come along with nearly everything (eating, playing, swimming…).
+    // They're set aside when picking, and only count if the others are even.
+    BACKGROUND: ["stamina"],
+    INTO: { power: "triceratops" }   // blob + mostly this stat → becomes this species
+  };
+
+  const childhood = d => (Date.now() - d.bornAt) / (BREED.GROW_UP_MINUTES * 60000);   // 0 → 1
+
+  // Called by trainStat: a baby near the end of childhood remembers its training.
+  function noteChildTraining(d, stat, sections) {
+    if (!d.baby || childhood(d) < 1 - EVOLVE.WINDOW) return;
+    d.lateTraining ??= {};
+    d.lateTraining[stat] = (d.lateTraining[stat] ?? 0) + sections;
+  }
+
+  // The stat a growing-up dino trained most at the end of childhood (or null
+  // if nothing stands out). Background stats like Stamina are set aside unless
+  // the other stats are even.
+  function evolutionStat(d) {
+    const clearTop = entries => {
+      const ranked = entries.sort((a, b) => b[1] - a[1]);
+      const [top, most] = ranked[0] ?? [];
+      return top && most >= EVOLVE.MIN_SECTIONS && most !== ranked[1]?.[1] ? top : null;
+    };
+    const all = Object.entries(d.lateTraining ?? {});
+    return clearTop(all.filter(([stat]) => !EVOLVE.BACKGROUND.includes(stat))) ?? clearTop(all);
+  }
+
+  // The species a growing-up dino evolves into, or null to stay as it is.
+  function evolutionFor(d) {
+    const stat = evolutionStat(d);
+    return stat && d.species === "blob" ? EVOLVE.INTO[stat] ?? null : null;
+  }
+
+  function evolve(d, species) {
+    d.species = species;
+    const description = `${d.name} the ${COLORS[d.color].label} ${SPECIES[species].label}`;
+    d.el.setAttribute("aria-label", description);
+    d.img.alt = description;
+    applyAppearance(d);
+    heartPop(d, "✨");
+    setTimeout(() => heartPop(d, "✨"), 500);
+    animate(d, "hop", 700);
+    sfx("levelUp");
+  }
+
   // Called every needs tick: babies grow, and grown dinos' Mate fills.
   function breedingTick(minutes) {
     for (const d of pets) {
       if (d.baby) {
-        const grown = (Date.now() - d.bornAt) / (BREED.GROW_UP_MINUTES * 60000);
+        const grown = childhood(d);
         d.size = BREED.BABY_SIZE + (1 - BREED.BABY_SIZE) * Math.min(1, grown);
         applySize(d);
+        if (grown >= 1 - EVOLVE.WINDOW && !d.nearlyGrown) {
+          d.nearlyGrown = true;
+          heartPop(d, "🌱");
+          statusEl.textContent = `🌱 ${d.name} is almost grown up! Whatever ${d.name} trains most from now on will shape what it becomes.`;
+        }
         if (grown >= 1) {
           d.baby = false;
           d.size = 1;
-          heartPop(d, "🎉");
-          statusEl.textContent = `🎉 ${d.name} is all grown up!`;
+          applySize(d);
+          const into = evolutionFor(d);
+          if (into) {
+            evolve(d, into);
+            statusEl.textContent = `✨ ${d.name} grew up and evolved into a ${SPECIES[into].label}! All that ${STAT_LABELS[evolutionStat(d)]} training paid off.`;
+          } else {
+            heartPop(d, "🎉");
+            statusEl.textContent = `🎉 ${d.name} is all grown up!`;
+          }
+          renderMoveRow();
         }
       } else {
         d.mate = Math.min(BREED.MATE_MAX, d.mate + BREED.MATE_PER_MIN * minutes);
@@ -5269,6 +5652,7 @@
   function earnPrize(share) {
     const amount = Math.round(COINS.PRIZE[RACE_DIFFICULTY.current] * share);
     coins += amount;
+    if (amount) sfx("coin");
     renderCoins();
     return amount ? ` 🪙 +${amount}` : "";
   }
@@ -5335,18 +5719,20 @@
       egg.sold = true;
       // Set it down somewhere in the garden; it hatches like any other egg.
       const x = randBetween(-.3, .3) * stageEl.clientWidth;
-      const laid = { x, colorId: egg.colorId, parents: null, hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
+      const laid = { x, y: randBetween(.05, .45), colorId: egg.colorId, parents: null, hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
       eggs.push(laid);
       drawEgg(laid);
+      renderGardens();
       shopStatusEl.textContent = `🥚 Bought a ${COLORS[egg.colorId].label} egg! It's waiting in the garden.`;
     }
+    sfx("coin");
     renderCoins();
     renderBasket();
     saveGame();
   }
 
   function openShop() {
-    markInteraction(selectedPet);
+    if (selectedPet) markInteraction(selectedPet);
     for (const p of pets) stopWalking(p);
     homeView.hidden = true;
     shopView.hidden = false;
@@ -5362,6 +5748,20 @@
   }
 
   document.getElementById("shopBtn").addEventListener("click", openShop);
+
+  const muteBtn = document.getElementById("muteBtn");
+  function renderMute() {
+    muteBtn.textContent = muted ? "🔇" : "🔊";
+    muteBtn.setAttribute("aria-label", muted ? "Sound off" : "Sound on");
+    muteBtn.setAttribute("aria-pressed", String(muted));
+  }
+  muteBtn.addEventListener("click", () => {
+    muted = !muted;
+    try { localStorage.setItem(MUTED_KEY, muted ? "1" : "0"); } catch { /* not remembered */ }
+    renderMute();
+    sfx("pet");
+  });
+  renderMute();
   document.getElementById("shopBackBtn").addEventListener("click", closeShop);
 
   // Restock on time, and keep the countdown ticking while the shop is open.
@@ -5371,6 +5771,230 @@
       if (!shopView.hidden) { renderShop(); shopStatusEl.textContent = "🥚 Fresh eggs just came in!"; }
     } else if (!shopView.hidden) renderRestock();
   }, 1000);
+
+  // ===================================================================
+  // ---- Gardens ----
+  // Three gardens, each holding up to BREED.MAX_DINOS dinos (eggs count).
+  // Only the garden you're looking at is on screen; dinos in the others
+  // carry on by "time away" rules (needs drain gently, Mate fills, babies
+  // grow, eggs hatch when you visit). Coins, the basket and the shop are
+  // shared. You can move the selected dino to another garden with room.
+  // ===================================================================
+  const GARDENS = [
+    { name: "Meadow",  emoji: "🌼", sky: "#edf5f0" },
+    { name: "Orchard", emoji: "🍑", sky: "#f7efe4" },
+    { name: "Hilltop", emoji: "⛰️", sky: "#e8eff7" }
+  ];
+
+  const gardenSwitchEl = document.getElementById("gardenSwitch");
+  const moveRowEl = document.getElementById("moveRow");
+  const gardenFull = i => gardens[i].pets.length + gardens[i].eggs.length >= BREED.MAX_DINOS;
+
+  // Catching up on time spent out of sight (the game closed, or another
+  // garden being shown): needs drain gently, and a napping dino finished its nap.
+  function catchUp(d, awayMin, asleep) {
+    if (!d.baby) d.mate = Math.min(BREED.MATE_MAX, d.mate + BREED.MATE_PER_MIN * BREED.MATE_AWAY_SPEED * awayMin);
+    const eat = DRAIN.FULLNESS_PER_MIN * DRAIN.AWAY_SPEED * awayMin * (asleep ? DRAIN.ASLEEP_HUNGER : 1);
+    d.fullness = Math.round(Math.max(Math.min(d.fullness, DRAIN.AWAY_FLOOR), d.fullness - eat));
+    // If they got sleepy while out of sight, they napped and woke up rested.
+    const tired = d.rest - DRAIN.REST_PER_MIN * DRAIN.AWAY_SPEED * awayMin;
+    d.rest = asleep
+      ? (awayMin > 1 ? NEED_MAX : d.rest)
+      : (tired <= SLEEPY_AT ? NEED_MAX : Math.round(tired));
+    d.wasAsleep = asleep && awayMin <= 1;
+  }
+
+  // Puts the shown garden's dinos on stage, spread out (two face each other).
+  function bringOutDinos() {
+    pets.forEach((d, i) => {
+      createPetView(d);
+      applySize(d);
+      const spread = pets.length < 2 ? 0 : -0.25 + 0.5 * i / (pets.length - 1);
+      placeAt(d, spread * stageEl.clientWidth * (pets.length > 2 ? 1.2 : 0.8), 0, [.15, .55, .3, .75][i % 4]);
+      face(d, spread < 0);
+      applyAppearance(d).then(() => { if (d.wasAsleep || d.rest <= SLEEPY_AT) startNap(d, null); });
+      scheduleIdle(d, randBetween(1500, 4000));
+    });
+    for (const e of eggs) drawEgg(e);
+  }
+
+  // Takes a dino off stage (its garden isn't being shown any more).
+  function stashDino(d) {
+    d.wasAsleep = isAsleep(d);
+    if (d.snuggleWith) d.snuggleWith.snuggleWith = null;
+    d.snuggleWith = null;
+    clearInterval(d.napInterval);
+    d.napInterval = null;
+    stopWalking(d);
+    clearSpriteEffects(d);
+    clearTimeout(d.idleTimer);
+    clearTimeout(d.animateTimer);
+    d.walker.remove();
+    d.walker = d.el = d.img = d.tab = null;
+    d.pausedAt = Date.now();
+  }
+
+  function switchGarden(i) {
+    if (i === currentGarden || homeView.hidden) return;
+    cancelScenario();
+    gardens[currentGarden].selectedId = selectedPet?.id ?? null;
+    for (const d of pets) stashDino(d);
+    for (const e of eggs) { e.el?.remove(); e.el = null; }
+
+    currentGarden = i;
+    pets = gardens[i].pets;
+    eggs = gardens[i].eggs;
+    for (const d of pets) catchUp(d, (Date.now() - (d.pausedAt ?? Date.now())) / 60000, d.wasAsleep);
+    bringOutDinos();
+    buildTabs();
+    selectPet(pets.find(d => d.id === gardens[i].selectedId) ?? pets[0] ?? null);
+    const g = GARDENS[i];
+    statusEl.textContent = pets.length
+      ? `${g.emoji} Over in the ${g.name}: ${namesList(pets)} ${pets.length === 1 ? "is" : "are"} here.`
+      : eggs.length ? `${g.emoji} The ${g.name} has an egg waiting… 🥚`
+      : `${g.emoji} Welcome to the ${g.name}.`;
+    saveGame();
+  }
+
+  function moveDino(d, to) {
+    if (!d || to === currentGarden || gardenFull(to)) return;
+    cancelScenario();
+    pets.splice(pets.indexOf(d), 1);
+    stashDino(d);
+    gardens[to].pets.push(d);
+    buildTabs();
+    selectPet(pets[0] ?? null);
+    statusEl.textContent = `${d.name} trotted off to the ${GARDENS[to].emoji} ${GARDENS[to].name}. 👋`;
+    saveGame();
+  }
+
+  // The garden switcher above the stage, and the stage's tint.
+  function renderGardens() {
+    gardenSwitchEl.innerHTML = GARDENS.map((g, i) => {
+      const n = gardens[i].pets.length + gardens[i].eggs.length;
+      return `<button data-garden="${i}" aria-pressed="${i === currentGarden}">
+        ${g.emoji} ${g.name} <span class="garden-count">${n}/${BREED.MAX_DINOS}</span></button>`;
+    }).join("");
+    for (const b of gardenSwitchEl.querySelectorAll("button")) {
+      b.addEventListener("click", () => switchGarden(Number(b.dataset.garden)));
+    }
+    stageEl.style.background = GARDENS[currentGarden].sky;
+    stageEl.setAttribute("aria-label", `${GARDENS[currentGarden].name} garden`);
+    homeView.classList.toggle("no-dinos", !pets.length);
+    renderMoveRow();
+  }
+
+  // ---- The selected dino's tools: rename, move, let go ----
+  // "✏️ Rename · Move to: 🍑 Orchard ⛰️ Hilltop · 🍃 Let go", and its family.
+  let letGoArmed = null;     // the dino you've tapped "Let go" on once (a second tap confirms)
+  let letGoTimer = null;
+
+  function renderMoveRow() {
+    const d = selectedPet;
+    renderFamily();
+    if (!d) { moveRowEl.innerHTML = ""; return; }
+    const armed = letGoArmed === d;
+    moveRowEl.innerHTML =
+      `<button class="text-btn" data-tool="rename">✏️ Rename</button><span class="sep">·</span>` +
+      `<span>Move to:</span>` + GARDENS.map((g, i) => i === currentGarden ? "" :
+        `<button class="text-btn" data-move="${i}" ${gardenFull(i) ? "disabled" : ""}>
+          ${g.emoji} ${g.name}${gardenFull(i) ? " (full)" : ""}</button>`).join("") +
+      `<span class="sep">·</span><button class="text-btn ${armed ? "confirming" : ""}" data-tool="letgo">
+        ${armed ? `Tap again to let ${d.name} go` : "🍃 Let go"}</button>`;
+    for (const b of moveRowEl.querySelectorAll("[data-move]")) {
+      b.addEventListener("click", () => moveDino(selectedPet, Number(b.dataset.move)));
+    }
+    moveRowEl.querySelector("[data-tool=rename]").addEventListener("click", () => startRename(d));
+    moveRowEl.querySelector("[data-tool=letgo]").addEventListener("click", () => {
+      if (letGoArmed !== d) {
+        letGoArmed = d;
+        clearTimeout(letGoTimer);
+        letGoTimer = setTimeout(() => { letGoArmed = null; renderMoveRow(); }, 4000);
+        renderMoveRow();
+        return;
+      }
+      letGo(d);
+    });
+  }
+
+  function startRename(d) {
+    moveRowEl.innerHTML = `<label for="renameInput">Name:</label>
+      <input id="renameInput" maxlength="14" value="${d.name.replace(/"/g, "&quot;")}">
+      <button class="text-btn" data-tool="save">Save</button><button class="text-btn" data-tool="cancel">Cancel</button>`;
+    const input = moveRowEl.querySelector("input");
+    input.focus();
+    input.select();
+    const save = () => {
+      const name = input.value.trim().replace(/\s+/g, " ");
+      if (name && name !== d.name) {
+        statusEl.textContent = `${d.name} is now called ${name}! ✏️`;
+        d.name = name;
+        const description = `${d.name} the ${COLORS[d.color].label} ${SPECIES[d.species].label}`;
+        d.el.setAttribute("aria-label", description);
+        d.img.alt = description;
+        d.walker.querySelector(".dino-hitbox").setAttribute("aria-label", `Pet ${d.name}`);
+        buildTabs();
+        selectPet(d);
+        saveGame();
+      } else renderMoveRow();
+    };
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter") save();
+      if (e.key === "Escape") renderMoveRow();
+    });
+    moveRowEl.querySelector("[data-tool=save]").addEventListener("click", save);
+    moveRowEl.querySelector("[data-tool=cancel]").addEventListener("click", () => renderMoveRow());
+  }
+
+  // Letting a dino go: it waddles off into the wild for good.
+  function letGo(d) {
+    letGoArmed = null;
+    clearTimeout(letGoTimer);
+    if (gardens.reduce((n, g) => n + g.pets.length, 0) <= 1) {
+      statusEl.textContent = `${d.name} is your only dino. Keep them company a while longer. 💚`;
+      renderMoveRow();
+      return;
+    }
+    cancelScenario();
+    clearInterval(d.napInterval);
+    d.napInterval = null;
+    if (d.snuggleWith) d.snuggleWith.snuggleWith = null;
+    stopWalking(d);
+    clearSpriteEffects(d);
+    clearTimeout(d.idleTimer);
+    clearTimeout(d.animateTimer);
+    // Fade away off the side of the garden.
+    const walker = d.walker;
+    face(d, d.x > 0);
+    walker.classList.add("leaving");
+    walker.style.transform += ` translateX(${d.x > 0 ? 160 : -160}px)`;
+    setTimeout(() => walker.remove(), 950);
+    pets.splice(pets.indexOf(d), 1);
+    for (const key of [...affinities.keys()]) if (key.split("-").includes(String(d.id))) affinities.delete(key);
+    buildTabs();
+    selectPet(pets[0] ?? null);
+    statusEl.textContent = `🍃 ${d.name} waddled off into the wild. Goodbye, ${d.name}! 👋`;
+    saveGame();
+  }
+
+  // "👪 Parents: Ember & Bluebell · Siblings: Bean · Babies: Mochi"
+  function renderFamily() {
+    const el = document.getElementById("familyRow");
+    const d = selectedPet;
+    if (!d) { el.textContent = ""; return; }
+    const everyone = gardens.flatMap(g => g.pets);
+    const byId = id => everyone.find(p => p.id === id);
+    const parentNames = d.parents ? d.parents.map((id, i) => byId(id)?.name ?? d.parentNames?.[i]).filter(Boolean) : [];
+    const siblings = d.parents ? everyone.filter(p => p !== d && p.parents?.some(id => d.parents.includes(id))) : [];
+    const babies = everyone.filter(p => p.parents?.includes(d.id));
+    const parts = [];
+    if (parentNames.length) parts.push(`Parents: ${parentNames.join(" & ")}`);
+    if (siblings.length) parts.push(`Siblings: ${namesList(siblings)}`);
+    if (babies.length) parts.push(`Babies: ${namesList(babies)}`);
+    el.textContent = parts.length ? `👪 ${parts.join(" · ")}`
+      : d.bornAt ? `🥚 ${d.name} hatched from a shop egg.`
+      : `🌱 ${d.name} is one of your first dinos.`;
+  }
 
   // ===================================================================
   // ---- Startup ----
@@ -5437,26 +6061,36 @@
   const SAVE_KEY = "funkyDinoWorld.save.v1";
   const SAVE_EVERY = 5000;
 
+  // One dino, for saving. Dinos in a garden that isn't shown are "paused":
+  // they remember when, and whether they were napping.
+  const saveDino = d => ({
+    id: d.id, species: d.species, color: d.color, name: d.name,
+    asleep: d.walker ? isAsleep(d) : !!d.wasAsleep, pausedAt: d.walker ? null : d.pausedAt,
+    traits: d.traits, lean: d.lean,
+    grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
+    mate: d.mate, parents: d.parents, parentNames: d.parentNames, bornAt: d.bornAt, baby: d.baby, size: d.size,
+    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown,
+    ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
+  });
+
   function saveGame() {
+    const allPets = gardens.flatMap(g => g.pets), allEggs = gardens.flatMap(g => g.eggs);
     const state = {
       version: 1,
       savedAt: Date.now(),
       nextId,
-      selectedId: selectedPet?.id,
-      pets: pets.map(d => ({
-        id: d.id, species: d.species, color: d.color, name: d.name, asleep: isAsleep(d),
-        traits: d.traits, lean: d.lean,
-        grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
-        mate: d.mate, parents: d.parents, bornAt: d.bornAt, baby: d.baby, size: d.size,
-        ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
+      currentGarden,
+      gardens: gardens.map((g, i) => ({
+        selectedId: i === currentGarden ? selectedPet?.id ?? null : g.selectedId,
+        pets: g.pets.map(saveDino),
+        eggs: g.eggs.map(({ x, y, colorId, parents, hatchAt }) => ({ x, y, colorId, parents, hatchAt }))
       })),
       affinities: [...affinities],
       difficulty: RACE_DIFFICULTY.current,
       coins,
       shop: { eggs: shop.eggs, restockAt: shop.restockAt },
-      eggs: eggs.map(({ x, colorId, parents, hatchAt }) => ({ x, colorId, parents, hatchAt })),
       // Mixed colors still in use (dinos, eggs, eggs for sale), so they keep their colors.
-      customColors: Object.fromEntries([...new Set([...pets, ...eggs, ...shop.eggs].map(x => x.color ?? x.colorId))]
+      customColors: Object.fromEntries([...new Set([...allPets, ...allEggs, ...shop.eggs].map(x => x.color ?? x.colorId))]
         .filter(id => COLORS[id]?.custom).map(id => [id, COLORS[id]])),
       basket: { ...basket },
       fruit: garden.filter(item => item.fruit).map(item => item.fruitCount)
@@ -5467,9 +6101,12 @@
   function loadSave() {
     try {
       const state = JSON.parse(localStorage.getItem(SAVE_KEY));
-      if (state?.version !== 1 || !state.pets?.length) return null;
+      if (state?.version !== 1) return null;
+      // Saves from before gardens had one set of dinos: they live in the first garden.
+      state.gardens ??= [{ pets: state.pets ?? [], eggs: state.eggs ?? [], selectedId: state.selectedId }];
+      if (!state.gardens.some(g => g.pets?.length)) return null;
       for (const [id, c] of Object.entries(state.customColors ?? {})) COLORS[id] ??= c;
-      if (!state.pets.every(p => SPECIES[p.species] && COLORS[p.color])) return null;
+      if (!state.gardens.every(g => (g.pets ?? []).every(p => SPECIES[p.species] && COLORS[p.color]))) return null;
       return state;
     } catch { return null; }
   }
@@ -5533,7 +6170,11 @@
   if (save) {
     const awayMs = Math.max(0, Date.now() - save.savedAt);
     const awayMin = awayMs / 60000;
-    for (const p of save.pets) {
+    currentGarden = Math.min(gardens.length - 1, Math.max(0, save.currentGarden ?? 0));
+    save.gardens.slice(0, gardens.length).forEach((g, gi) => {
+    gardens[gi].selectedId = g.selectedId ?? null;
+    for (const e of g.eggs ?? []) if (COLORS[e.colorId]) gardens[gi].eggs.push(e);
+    for (const p of g.pets ?? []) {
       const d = createDino(p.species, p.color);
       d.id = p.id;
       d.name = p.name;
@@ -5548,25 +6189,20 @@
       d.levels = { ...d.levels, ...(p.levels ?? {}) };
       if (FRUITS[p.favorite]) d.favorite = p.favorite;
       // Breeding (saves from before breeding start with an empty Mate).
-      Object.assign(d, { mate: p.mate ?? 0, parents: p.parents ?? null, bornAt: p.bornAt ?? null,
-                         baby: !!p.baby, size: p.size ?? 1 });
-      if (!d.baby) d.mate = Math.min(BREED.MATE_MAX, d.mate + BREED.MATE_PER_MIN * BREED.MATE_AWAY_SPEED * awayMin);
-      // Catch up on time away: needs drain slowly, and a napping dino finished its nap.
-      const eat = DRAIN.FULLNESS_PER_MIN * DRAIN.AWAY_SPEED * awayMin * (p.asleep ? DRAIN.ASLEEP_HUNGER : 1);
-      d.fullness = Math.round(Math.max(Math.min(d.fullness, DRAIN.AWAY_FLOOR), d.fullness - eat));
-      // If they got sleepy while you were away, they napped and woke up rested.
-      const tired = d.rest - DRAIN.REST_PER_MIN * DRAIN.AWAY_SPEED * awayMin;
-      d.rest = p.asleep
-        ? (awayMin > 1 ? NEED_MAX : d.rest)
-        : (tired <= SLEEPY_AT ? NEED_MAX : Math.round(tired));
-      d.wasAsleep = p.asleep && awayMin <= 1;
-      pets.push(d);
-      createPetView(d);
+      Object.assign(d, { mate: p.mate ?? 0, parents: p.parents ?? null, parentNames: p.parentNames ?? null,
+                         bornAt: p.bornAt ?? null, baby: !!p.baby, size: p.size ?? 1,
+                         lateTraining: p.lateTraining ?? null, nearlyGrown: !!p.nearlyGrown });
+      // The shown garden catches up on time away now; the others when you visit them.
+      if (gi === currentGarden) catchUp(d, awayMin, p.asleep);
+      else { d.pausedAt = p.pausedAt ?? save.savedAt; d.wasAsleep = p.asleep; }
+      gardens[gi].pets.push(d);
     }
-    nextId = Math.max(save.nextId ?? 1, ...pets.map(d => d.id + 1));
+    });
+    pets = gardens[currentGarden].pets;
+    eggs = gardens[currentGarden].eggs;
+    nextId = Math.max(save.nextId ?? 1, ...gardens.flatMap(g => g.pets).map(d => d.id + 1));
     for (const [key, value] of save.affinities ?? []) affinities.set(key, value);
     if (RACE_DIFFICULTY.levels[save.difficulty]) RACE_DIFFICULTY.current = save.difficulty;
-    for (const e of save.eggs ?? []) if (COLORS[e.colorId]) { eggs.push(e); drawEgg(e); }
     coins = save.coins ?? 0;
     if (save.shop?.eggs?.every(e => COLORS[e.colorId])) Object.assign(shop, save.shop);
     Object.assign(basket, save.basket ?? {});
@@ -5578,37 +6214,28 @@
       drawItem(item);
     });
     const away = describeAway(awayMs);
-    welcome = away
-      ? `Welcome back! You were away ${away}. ${namesList(pets)} missed you. 💚`
-      : `${namesList(pets)} are waiting for you. 💚`;
+    welcome = !pets.length ? `Welcome back! The ${GARDENS[currentGarden].name} is empty right now.`
+      : away ? `Welcome back! You were away ${away}. ${namesList(pets)} missed you. 💚`
+      : `${namesList(pets)} ${pets.length === 1 ? "is" : "are"} waiting for you. 💚`;
   } else {
     for (const [i, color] of pickStarterColors().entries()) {
       const d = createDino(STARTER_SPECIES[i % STARTER_SPECIES.length], color);
       Object.assign(d, hatchPersonality());
       pets.push(d);
-      createPetView(d);
     }
     welcome = `${namesList(pets)} hatched and are waiting for you. 🥚💚`;
   }
 
-  // Start them spread out across the garden (two face each other).
-  pets.forEach((d, i) => {
-    applySize(d);
-    const spread = pets.length < 2 ? 0 : -0.25 + 0.5 * i / (pets.length - 1);
-    placeAt(d, spread * stageEl.clientWidth * (pets.length > 2 ? 1.2 : 0.8));
-    face(d, spread < 0);
-    applyAppearance(d).then(() => { if (d.wasAsleep || d.rest <= SLEEPY_AT) startNap(d, null); });
-    scheduleIdle(d, randBetween(1500, 4000));
-  });
+  bringOutDinos();
 
   // Recolor the rivals in the background so the race screen opens instantly.
-  setTimeout(() => [...RIVALS, ...SKY_RIVALS].forEach(rv => rivalLook(rv, rv.color)), 1500);
+  setTimeout(() => [...RIVALS, ...SKY_RIVALS, ...SWIM_RIVALS].forEach(rv => rivalLook(rv, rv.color)), 1500);
 
   buildTabs();
   buildDifficultyPickers();
   if (!shop.eggs.length) restockShop();
   renderCoins();
-  selectPet(pets.find(d => d.id === save?.selectedId) ?? pets[0]);
+  selectPet(pets.find(d => d.id === gardens[currentGarden].selectedId) ?? pets[0] ?? null);
   statusEl.textContent = welcome;
   saveGame();
 </script>
