@@ -10,7 +10,10 @@ the art in Procreate and send it as layered PSDs.
   Sections in the script are marked with `// ---- Name ----` banners.
 - `assets/<species>/<pose>/<wing size>/{back_wing,body,front_wing}.png`: all dino art.
   Species: `blob`, `triceratops`, `flyno`, `bramble` (rival). Wing sizes: nub, small, medium, big
-  (Flyno and Bramble only have nub: Flyno's wings are drawn full size, `fixedWings`).
+  (Flyno and Bramble only have nub: Flyno's wings are drawn full size, `fixedWings`,
+  and grow gently with Fly instead, 85% → 100% by Fly 300: `wingGrowth`).
+  A species can be shown bigger or smaller in the garden with `displayScale`
+  (Flyno: 1.2).
 - `assets/manifest.js`: lists every pose and wing size present. The game reads
   poses from here, so new art needs no code change.
 - `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
@@ -88,17 +91,27 @@ those colors without loading the save.
   a small lean; experiences nudge traits (`PERSONALITY.NUDGES`, `experience()`);
   traits drive idle actions (`TRAIT_ACTIONS`), scenario choice and roles, and
   shy hesitation.
-- **Races:** `RACE` (sprint uses Run, sky race uses Fly), rivals in `RIVALS` /
-  `SKY_RIVALS`, per-race form tilted by care, boosts (including second winds
-  when out of stamina). Races give exp in their stat (Run or Fly) plus Stamina.
-  `RACE_DIFFICULTY` (Easy ~15, Normal ~60, Hard ~250, Champion ~1,000) moves
-  rivals to each level while keeping their styles (`rivalRaceStats`,
-  `rivalRingStat`); picked on either screen, saved. Race stamina use scales
-  with Run (`STAMINA_PER_RUN`), so races play the same at any stat level.
-  Running out eases down to 40% speed over `TIRED_FADE_SECONDS` (Juniper's Run
-  was raised to 19 to keep the rivals even with that). Play, Fly practice and
-  races all give Stamina exp so it keeps up with Run.
-  Balance changes were checked with quick simulations of win rates.
+- **Races:** `RACE` (sprint uses Run, sky race Fly, swim race Swim), rivals in
+  `RIVALS` / `SKY_RIVALS` / `SWIM_RIVALS`, per-race form tilted by care. The
+  🏅 triathlon (`RACE_EVENTS.tri`, `mixed`) has four equal legs: run, swim,
+  fly, run (`TRIATHLON.COURSE`, `triCourse`, `LEGS`, `legAt`); its length grows
+  with difficulty (`TRIATHLON.LENGTH`: 1,000–2,500 m; `raceLength`).
+  Each racer switches speed, look and stride per leg (`enterLeg`). Rivals
+  `TRI_RIVALS`. It gives Run, Swim and Fly exp. The race loop never steps
+  backward in time and ends the race (re-enabling Back) if anything throws.
+  Boosting is hold-to-boost: hold Space or the 💨 button; the
+  stamina bar (seconds of boost, from Stamina vs Run: `HOLD_SECONDS`) drains
+  while held and refills otherwise (`REFILL_SECONDS`); emptying it leaves the
+  dino winded (`WINDED_SPEED`) until it's full again. No passive tiredness.
+  Rivals boost by style (`RACE.AI`, `rivalWantsBoost`). Races give exp in
+  their stat plus Stamina; Play and Fly practice give Stamina exp too, so it
+  keeps up with Run. `RACE_DIFFICULTY` (Easy ~15, Normal ~60, Hard ~250,
+  Champion ~1,000) moves rivals to each level while keeping their styles
+  (`rivalRaceStats`, `rivalRingStat`); picked from the "🙂 Normal ▾" chip in
+  the race and ring menus, saved.
+  Balance changes were checked with quick simulations of win rates (rivals
+  about a third each against each other; equal stats boosting sensibly ~25%;
+  holding the button the whole race or never boosting loses).
 - **Bonk Ring** (🤼 Ring button, `RING`): a one-on-one pushing match against
   a sprint rival (their `power`, `whenTired`, `ringStyle` in `RIVALS`). Clashes
   push the meeting point toward an edge (capped per clash, with momentum for

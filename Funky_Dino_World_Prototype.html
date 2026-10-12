@@ -688,8 +688,30 @@
   .race-events { display: flex; justify-content: center; gap: 10px; margin: 0 0 10px; }
   .race-events button { padding: 8px 16px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
   .race-events button[aria-pressed="true"] { background: var(--cream); }
-  .difficulty-picker { flex-wrap: wrap; gap: 6px; }
-  .difficulty-picker button { padding: 5px 11px; font-size: 13px; border-width: 2px; }
+  /* The race (or opponent) tabs and the difficulty chip share one row. */
+  .race-menu { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin: 0 0 10px; }
+  .race-menu .race-events, .race-menu .ring-opponents { margin: 0; }
+  /* Difficulty: one chip that opens the four levels */
+  .difficulty-picker { position: relative; }
+  .diff-toggle { padding: 8px 14px; border-radius: 999px; font-size: 14px; background: #fbf6ea;
+                 box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  .diff-options {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 50;
+    display: grid;
+    gap: 6px;
+    min-width: 150px;
+    padding: 8px;
+    border: 3px solid var(--ink);
+    border-radius: 16px;
+    background: white;
+    box-shadow: 0 8px 0 rgba(24,35,33,.12);
+  }
+  .diff-options[hidden] { display: none; }
+  .diff-options button { padding: 6px 12px; border-radius: 999px; font-size: 14px; border-width: 2px; text-align: left; }
+  .diff-options button[aria-pressed="true"] { background: var(--cream); }
 
   /* Sky race: a blue sky with clouds, and taller lanes so fliers can bob */
   .track.sky {
@@ -710,6 +732,33 @@
     filter: saturate(0) brightness(1.25);
   }
   .track.sky .racer { transition: bottom .08s linear; }
+
+  /* Hold-to-boost button: its fill is your stamina bar */
+  .boost-btn {
+    display: block;
+    width: 100%;
+    max-width: 440px;
+    margin: 14px auto 0;
+    padding: 16px 12px;
+    font-size: 18px;
+    background: linear-gradient(90deg, #bfe3c9 var(--bar, 100%), white var(--bar, 100%));
+    touch-action: none;          /* holding it on a phone shouldn't scroll or zoom */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .boost-btn[hidden] { display: none; }
+  .boost-btn.held { transform: translateY(4px); box-shadow: 0 1px 0 rgba(24,35,33,.14);
+                    background: linear-gradient(90deg, #8fd0a6 var(--bar, 100%), white var(--bar, 100%)); }
+  .boost-btn.winded { background: linear-gradient(90deg, #e9c9c9 var(--bar, 100%), white var(--bar, 100%)); }
+  .boost-key { font-size: 13px; opacity: .6; }
+  .stamina-fill.winded { background: #d79a9a; }
+
+  /* Triathlon: legs colored by terrain (set by the script), with an icon on each */
+  .track.tri .lane { border-bottom-color: rgba(24,35,33,.12); }
+  .leg-mark { position: absolute; top: 2px; z-index: 0; transform: translateX(-50%); font-size: 18px; opacity: .55; pointer-events: none; }
+  .racer[data-leg="swim"] img { clip-path: inset(0 0 30% 0); transform: scaleX(var(--facing)) translateY(22%); }
+  .track.tri .racer { transition: bottom .12s linear; }
 
   /* Swim race: water, and swimmers half under it */
   .track.water { background: linear-gradient(#cfe7ef, #a7d0de 55%, #8fc0d2); }
@@ -1111,10 +1160,14 @@
 
   <!-- ===== Race ===== -->
   <section id="raceView" aria-label="Race" hidden>
-    <div class="race-events" id="raceEvents" role="group" aria-label="Choose a race"></div>
-    <div class="race-events difficulty-picker" role="group" aria-label="Difficulty"></div>
+    <div class="race-menu">
+      <div class="race-events" id="raceEvents" role="group" aria-label="Choose a race"></div>
+      <div class="difficulty-picker"></div>
+    </div>
     <h2 class="race-title" id="raceTitle">🏁 1,000 m sprint</h2>
     <div class="track" id="track"></div>
+    <!-- During a race: hold to boost (the fill shows your stamina bar) -->
+    <button class="boost-btn" id="boostBtn" hidden>💨 Hold to boost <span class="boost-key">(or Space)</span></button>
     <div class="race-cards" id="raceCards"></div>
     <div class="status" id="raceStatus" aria-live="polite"></div>
     <div class="race-actions">
@@ -1135,8 +1188,10 @@
 
   <!-- ===== Bonk Ring ===== -->
   <section id="ringView" aria-label="Bonk Ring" hidden>
-    <div class="ring-opponents" id="ringOpponents" role="group" aria-label="Choose an opponent"></div>
-    <div class="race-events difficulty-picker" role="group" aria-label="Difficulty"></div>
+    <div class="race-menu">
+      <div class="ring-opponents" id="ringOpponents" role="group" aria-label="Choose an opponent"></div>
+      <div class="difficulty-picker"></div>
+    </div>
     <h2 class="race-title">🤼 Bonk Ring</h2>
     <div class="ring-arena" id="ringArena">
       <div class="ring-mat" aria-hidden="true"></div>
@@ -1201,14 +1256,17 @@
       sprites: {}
     },
     // Flyno: what a blob grows into when it trains mostly Fly (see EVOLVE).
-    // Its big wings are drawn full size, so they don't grow with Fly (fixedWings),
-    // but they flap. Poses not drawn yet borrow its standing pose.
+    // Its big wings are drawn once, full size (fixedWings: no wing stages), and
+    // grow gently with Fly instead (wingGrowth). They flap like any wings.
+    // Poses not drawn yet borrow its standing pose.
     flyno: {
       label: "flyno",
       baseColor: "teal",
       layered: true,
       wings: true,
       fixedWings: true,
+      wingGrowth: { from: .85, fullAt: 300 },   // wings at 85% size, full size by Fly 300
+      displayScale: 1.2,     // shown 20% bigger than other dinos in the garden
       poses: ["normal", "happy", "wag"],
       sprites: {}
     },
@@ -1656,7 +1714,11 @@
 
   // Rebuilds a pet's look from its current Fly.
   async function refreshLook(d) {
-    const { stage, scale } = SPECIES[d.species].fixedWings ? { stage: 0, scale: 1 } : wingLook(d.fly);
+    const species = SPECIES[d.species];
+    const growth = species.wingGrowth;
+    const { stage, scale } = species.fixedWings
+      ? { stage: 0, scale: growth ? growth.from + (1 - growth.from) * Math.min(1, d.fly / growth.fullAt) : 1 }
+      : wingLook(d.fly);
     const token = d.lookToken = (d.lookToken ?? 0) + 1;
     let look;
     try {
@@ -1692,10 +1754,10 @@
       stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
     { name: "Juniper", style: "steady",      species: "bramble", color: "purple",
       ringStyle: "patient: takes power naps to recover", whenTired: "nap",
-      stats: { swim: 20, fly: 20, run: 19, power: 19, stamina: 24 } },   // run 19 keeps her even with tiredness easing in
+      stats: { swim: 20, fly: 20, run: 19.5, power: 19, stamina: 24 } },
     { name: "Pip",     style: "sprinter",    species: "bramble", color: "yellow",
       ringStyle: "scrappy: bonks hard, pushes on when tired", whenTired: "push",
-      stats: { swim: 20, fly: 20, run: 24, power: 21, stamina: 21 } }
+      stats: { swim: 20, fly: 20, run: 21, power: 21, stamina: 21 } }
   ];
 
   // Sky race rivals: blobs with medium wings (a fixed look for now, whatever
@@ -1704,9 +1766,9 @@
     { name: "Wren",   style: "all-rounder", species: "blob", color: "blue",   wingStage: 2,
       stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
     { name: "Puffin", style: "steady",      species: "blob", color: "white",  wingStage: 2,
-      stats: { swim: 20, fly: 17, run: 20, power: 20, stamina: 24 } },
+      stats: { swim: 20, fly: 19.5, run: 20, power: 20, stamina: 24 } },
     { name: "Zephyr", style: "sprinter",    species: "blob", color: "orange", wingStage: 2,
-      stats: { swim: 20, fly: 24, run: 20, power: 20, stamina: 21 } }
+      stats: { swim: 20, fly: 21, run: 20, power: 20, stamina: 21 } }
   ];
 
   // Swim race rivals: Bramble's art again, in watery colors. Balanced like the others.
@@ -1714,20 +1776,57 @@
     { name: "Marina",  style: "all-rounder", species: "bramble", color: "blue",
       stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
     { name: "Puddles", style: "steady",      species: "bramble", color: "lightGreen",
-      stats: { swim: 19, fly: 20, run: 20, power: 19, stamina: 24 } },
+      stats: { swim: 19.5, fly: 20, run: 20, power: 19, stamina: 24 } },
     { name: "Tadpole", style: "sprinter",    species: "bramble", color: "pink",
-      stats: { swim: 24, fly: 20, run: 20, power: 21, stamina: 21 } }
+      stats: { swim: 21, fly: 20, run: 20, power: 21, stamina: 21 } }
   ];
 
-  // The kinds of race. Each uses one stat for speed; Stamina works the same in all.
+  // Triathlon rivals: winged blobs (they run, swim and fly). Balanced like the others.
+  const TRI_RIVALS = [
+    { name: "Sprig", style: "all-rounder", species: "blob", color: "lightGreen",  wingStage: 2,
+      stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
+    { name: "Mossy", style: "steady",      species: "blob", color: "forestGreen", wingStage: 2,
+      stats: { swim: 19.5, fly: 19.5, run: 19.5, power: 20, stamina: 24 } },
+    { name: "Zip",   style: "sprinter",    species: "blob", color: "orange",      wingStage: 2,
+      stats: { swim: 21, fly: 21, run: 21, power: 20, stamina: 21 } }
+  ];
+
+  // The kinds of race. Each uses one stat for speed (the triathlon mixes all
+  // three, leg by leg); Stamina works the same in all.
   const RACE_EVENTS = {
     sprint: { tab: "🏃 Sprint",    title: "🏁 1,000 m sprint",    stat: "run", statLabel: "Run", expIcon: "🏃",
               rivals: RIVALS,     tired: "is running out of steam!" },
     sky:    { tab: "☁️ Sky race",  title: "☁️ 1,000 m sky race",  stat: "fly", statLabel: "Fly", expIcon: "🦅",
               rivals: SKY_RIVALS, tired: "has tired wings and is gliding low!", needsWings: true },
     swim:   { tab: "🌊 Swim race", title: "🌊 1,000 m swim",      stat: "swim", statLabel: "Swim", expIcon: "🌊",
-              rivals: SWIM_RIVALS, tired: "is getting waterlogged!" }
+              rivals: SWIM_RIVALS, tired: "is getting waterlogged!" },
+    tri:    { tab: "🏅 Triathlon", title: "🏅 1,000 m triathlon", stat: "run", statLabel: "All-round", expIcon: "🏅",
+              rivals: TRI_RIVALS, tired: "is all worn out!", mixed: true, needsWings: true }
   };
+
+  // ---- The triathlon course ----
+  // Four equal legs: run, swim, fly, then a final run to the finish. Harder
+  // difficulties make the course (and so each leg) longer.
+  const TRIATHLON = {
+    LENGTH: { easy: 1000, normal: 1500, hard: 2000, champion: 2500 },   // meters
+    COURSE: ["run", "swim", "fly", "run"]
+  };
+  const LEGS = {
+    run:  { stat: "run",  icon: "🏃", color: "#efe2c4" },
+    swim: { stat: "swim", icon: "🌊", color: "#a7d0de" },
+    fly:  { stat: "fly",  icon: "☁️", color: "#d6e8f3" }
+  };
+  let triCourse = [];
+  let raceLength = 1000;   // meters: 1,000 for most races; the triathlon's grows with difficulty
+
+  // Sets up the course (the same four legs each time; kept as a function in
+  // case courses vary again later).
+  function rollTriCourse() {
+    triCourse = [...TRIATHLON.COURSE];
+  }
+
+  // Which leg of the course a dino is on at a distance (before the start counts as the first leg).
+  const legAt = pos => triCourse[Math.max(0, Math.min(triCourse.length - 1, Math.floor(pos / (raceLength / triCourse.length))))];
   let raceEvent = "sprint";
 
   // A rival's sprites in a given color. Layered rivals use a fixed wing stage.
@@ -1772,28 +1871,55 @@
   }
 
   // The difficulty buttons, on both the race and the ring screen.
+  // Each screen has one chip ("🙂 Normal ▾") that opens the four levels.
   function buildDifficultyPickers() {
     for (const picker of document.querySelectorAll(".difficulty-picker")) {
-      picker.innerHTML = "";
+      picker.innerHTML = `<button class="diff-toggle" aria-expanded="false" aria-haspopup="true"></button>
+        <div class="diff-options" role="group" aria-label="Difficulty" hidden></div>`;
+      const toggle = picker.querySelector(".diff-toggle");
+      const options = picker.querySelector(".diff-options");
       for (const [id, level] of Object.entries(RACE_DIFFICULTY.levels)) {
         const b = document.createElement("button");
         b.dataset.level = id;
         b.textContent = level.label;
-        b.addEventListener("click", () => setDifficulty(id));
-        picker.appendChild(b);
+        b.addEventListener("click", () => { closeDifficultyMenus(); setDifficulty(id); });
+        options.appendChild(b);
       }
+      toggle.addEventListener("click", e => {
+        e.stopPropagation();
+        const open = options.hidden;
+        closeDifficultyMenus();
+        options.hidden = !open;
+        toggle.setAttribute("aria-expanded", String(open));
+        if (open) options.querySelector('[aria-pressed="true"]')?.focus();
+      });
     }
     renderDifficultyPickers();
   }
 
+  function closeDifficultyMenus() {
+    for (const picker of document.querySelectorAll(".difficulty-picker")) {
+      picker.querySelector(".diff-options").hidden = true;
+      picker.querySelector(".diff-toggle").setAttribute("aria-expanded", "false");
+    }
+  }
+  addEventListener("click", e => { if (!e.target.closest?.(".difficulty-picker")) closeDifficultyMenus(); });
+  addEventListener("keydown", e => { if (e.key === "Escape") closeDifficultyMenus(); });
+
   function renderDifficultyPickers() {
-    for (const b of document.querySelectorAll(".difficulty-picker button")) {
+    const level = RACE_DIFFICULTY.levels[RACE_DIFFICULTY.current];
+    for (const t of document.querySelectorAll(".diff-toggle")) {
+      t.textContent = `${level.label} ▾`;
+      t.setAttribute("aria-label", `Difficulty: ${level.label.replace(/^\S+\s/, "")}. Change`);
+    }
+    for (const b of document.querySelectorAll(".diff-options button")) {
       b.setAttribute("aria-pressed", String(b.dataset.level === RACE_DIFFICULTY.current));
     }
   }
 
   // Locked while a race or bout is on.
   function setDifficultyEnabled(enabled) {
+    if (!enabled) closeDifficultyMenus();
     for (const b of document.querySelectorAll(".difficulty-picker button")) b.disabled = !enabled;
   }
 
@@ -1881,7 +2007,7 @@
     const before = d[stat];
     d[stat] = Math.max(0, Math.min(maxFor(stat), d[stat] + amount));
     // A blob's wings grow a little with every point of Fly.
-    if (stat === "fly" && d[stat] !== before && SPECIES[d.species].wings && !SPECIES[d.species].fixedWings && d.img) refreshLook(d);
+    if (stat === "fly" && d[stat] !== before && SPECIES[d.species].wings && d.img) refreshLook(d);
   }
 
   const randBetween = (a, b) => a + Math.random() * (b - a);
@@ -4246,13 +4372,26 @@
     COURSE: 1000,              // meters
     BASE_SPEED: 20,            // m/s at Run 0
     RUN_SPEED: 0.5,            // extra m/s per point of Run
-    // Stamina burned per meter = STAMINA_PER_RUN × the dino's Run (or Fly),
-    // more while it's going faster than its usual pace. A full race at a steady
-    // pace uses about 1.15 × its Run in Stamina, so Run and Stamina stay equally
-    // important whether stats are 20 or 2,000.
-    STAMINA_PER_RUN: 0.00115,
-    EXHAUSTED_SPEED: 0.4,      // out of stamina → down to 40% speed for the rest of the race…
-    TIRED_FADE_SECONDS: 1.5,   // …easing down to it over this long (as watched), not all at once
+    // Boosting: hold Space (or the 💨 button) to boost. The stamina
+    // bar drains while you hold and refills when you let go. Empty it completely
+    // and your dino is winded: slower, and no boosting until the bar is full again.
+    // The bar's length comes from Stamina compared with Run (or Fly), so both
+    // stats matter at any level. Rivals boost too, each in their own style (AI).
+    HOLD_BOOST: 0.5,           // +50% speed while boosting
+    HOLD_SECONDS: 2.5,         // seconds of boost in a full bar when Stamina = Run…
+    MIN_HOLD: 0.6,             // …but never shorter than this…
+    MAX_HOLD: 6,               // …or longer than this (seconds, as watched)
+    REFILL_SECONDS: 12,        // an empty bar refills in this long while you're not boosting
+    WINDED_SPEED: 0.8,         // emptied it: 80% speed until the bar is full again
+    FINAL_DASH: 0.85,          // rivals spend whatever's left after this share of the course
+    // How each rival style boosts: starts once the race is `from` along and its
+    // bar is at least `start` full, and lets go at `stop`. (Checked with race
+    // simulations: the three come out about even, so stats decide.)
+    AI: {
+      "all-rounder": { from: .1, start: .6, stop: .2 },    // steady bursts
+      steady:        { from: .2, start: .4, stop: .05 },   // starts a little later, long pushes
+      sprinter:      { from: 0,  start: .7, stop: .3 }     // short, frequent bursts from the start
+    },
     PACE_VARIANCE: 0.12,       // random pace swings of up to ±12%
     PACE_CHANGE_MIN: 0.8,      // seconds between pace changes (min) — longer swings
     PACE_CHANGE_MAX: 1.6,      // seconds between pace changes (max)    don't average out
@@ -4263,23 +4402,15 @@
     // be on top form, and a tired or hungry one more likely to have an off day.
     CARE_SHIFT: 0.8,           // how far care can tilt the roll (0 = not at all)
     FORM_NOTICE: 0.3,          // how good (or bad) a form roll must be to get a notice
-    // Boosts: short bursts of speed that can swing a close race.
-    BOOST_CHANCE: 0.2,         // chance per second of starting a boost
-    BOOST_MAX: 3,              // boosts per dino per race
-    // Out of stamina? A boost is a "second wind": full speed again while it lasts.
-    BOOST_SECONDS: 1.0,        // how long a boost lasts (as watched)
-    BOOST_SPEED: 0.4,          // +40% speed while boosting (costs no extra stamina)
-    BEHIND_GAP: 0.02,          // a dino more than 2% of the course behind…
-    BEHIND_MULT: 2,            // …is this many times likelier to boost (comebacks!)
     PACE_SMOOTHING: 3,         // how quickly pace eases toward its new target
-    TARGET_SECONDS: 8,         // how long a race takes to watch, whatever the stats
+    TARGET_SECONDS: 9,         // how long a race takes to watch (without boosting), whatever the stats
     // Running animation: ms per frame. Higher Run = quicker legs.
     // Uses a log curve so early points of Run make a visible difference
     // without a 4,000-Run dino turning into a blur.
     STRIDE_SLOWEST: 200,       // ms per frame at Run 0
     STRIDE_FASTEST: 80,        // ms per frame, never quicker than this
     STRIDE_RUN_EFFECT: 16,     // how strongly Run shortens each frame
-    STRIDE_TIRED: 1.6,         // out of stamina → legs move this much slower
+    STRIDE_TIRED: 1.6,         // winded → legs move this much slower
     // What racing costs your dino (and the Fullness it needs to race)
     MIN_FULLNESS: 15,
     REST_COST: 5,
@@ -4363,6 +4494,12 @@
     const p = racePet;
     const ev = RACE_EVENTS[raceEvent];
     const sky = raceEvent === "sky";
+    // Flip-books for each kind of leg.
+    const framesFor = (sp, speed) => ({
+      run:  [speed >= RUN_SPRITE_MIN_RUN ? sp.run : sp.walk, sp.normal],
+      swim: [sp.walk, sp.normal],
+      fly:  [sp.flapUp, sp.flapDown]
+    });
     const entrants = [
       // runFrames: sprites the racer flips between while running.
       // winFrames: sprites shown when this dino wins. One frame = a still pose;
@@ -4376,10 +4513,14 @@
         winFrames: [p.sprites.wag, p.sprites.happy].map(f => f ?? p.sprites.normal),
         filter: p.filter,
         care: playerCare,
-        stats: { speed: p[ev.stat], stamina: p.stamina } },
+        // Triathlon: a stat for each kind of leg (the bar uses their average).
+        legStats: ev.mixed ? { run: p.run, swim: p.swim, fly: p.fly } : null,
+        legFrames: ev.mixed ? framesFor(p.sprites, p.run) : null,
+        stats: { speed: ev.mixed ? Math.round((p.run + p.swim + p.fly) / 3) : p[ev.stat], stamina: p.stamina } },
       ...raceLineup.map((rv, i) => {
         const sp = rv.look.sprites;
         const { speed, stamina } = rivalRaceStats(rv, ev.stat);
+        const legStats = ev.mixed ? Object.fromEntries(Object.keys(LEGS).map(leg => [leg, rivalRaceStats(rv, leg).speed])) : null;
         return {
           id: `rival-${i}`, name: rv.name, sprite: sp.normal, isPlayer: false,
           runFrames: (sky ? [sp.flapUp, sp.flapDown]
@@ -4389,7 +4530,10 @@
           winFrames: [sp.happyWag, sp.happy].map(f => f ?? sp.normal),
           filter: rv.look.filter,
           care: 0,   // rivals always race in average shape
-          stats: { speed, stamina }
+          ai: RACE.AI[rv.style] ?? RACE.AI["all-rounder"],   // how it boosts
+          legStats,
+          legFrames: ev.mixed ? framesFor(sp, legStats.run) : null,
+          stats: { speed: ev.mixed ? Math.round((legStats.run + legStats.swim + legStats.fly) / 3) : speed, stamina }
         };
       })
     ];
@@ -4397,20 +4541,29 @@
     return entrants.map(r => {
       const formSpeed = roll(RACE.FORM_SPEED, r.care);
       const formStamina = roll(RACE.FORM_STAMINA, r.care);
+      // The boost bar: seconds of boosting in a full bar.
+      const bar = Math.max(RACE.MIN_HOLD, Math.min(RACE.MAX_HOLD,
+        RACE.HOLD_SECONDS * r.stats.stamina / Math.max(1, r.stats.speed) * formStamina));
+      // Triathlon: a speed, flip-book and stride for each kind of leg.
+      const legs = r.legStats && Object.fromEntries(Object.entries(r.legStats).map(([leg, stat]) => [leg, {
+        speed: baseSpeed(stat) * formSpeed,
+        frames: r.legFrames[leg].map(f => f ?? r.sprite),
+        stride: strideTime(stat)
+      }]));
       return {
       ...r,
+      legs,
+      leg: null,
       formRolled: rollForm,
       formSpeed,
       formStamina,
       speed: baseSpeed(r.stats.speed) * formSpeed,
       currentSpeed: baseSpeed(r.stats.speed) * formSpeed,
-      staminaMax: r.stats.stamina * formStamina,
-      boostTime: 0,
-      boosts: 0,
+      staminaMax: bar,
+      stamina: bar,
+      boosting: false,
+      winded: false,            // emptied the bar: slower, and no boosting until it's full again
       pos: 0,
-      stamina: r.stats.stamina * formStamina,
-      exhausted: r.stats.stamina <= 0,
-      tiredTime: 0,             // seconds (as watched) since running out of stamina
       pace: 1,
       paceTarget: 1,
       paceTimer: 0,
@@ -4441,12 +4594,28 @@
     trackEl.classList.toggle("crowded", racers.length > 2);
     trackEl.classList.toggle("sky", raceEvent === "sky");
     trackEl.classList.toggle("water", raceEvent === "swim");
-    const longest = Math.max(1, ...racers.map(r => r.stats.stamina));
+    trackEl.classList.toggle("tri", !!RACE_EVENTS[raceEvent].mixed);
+    const longest = Math.max(...racers.map(r => r.staminaMax));
     const clouds = raceEvent !== "sky" ? "" :
       [[8, 12], [34, 58], [61, 20], [83, 66], [47, 84]].map(([x, y]) =>
         `<div class="cloud" style="left:${x}%;top:${y}%" aria-hidden="true">☁️</div>`).join("");
 
-    trackEl.innerHTML = clouds + racers.map(r => `
+    // Triathlon: color each leg of the track (sand, water, sky) and mark it.
+    let legMarks = "";
+    trackEl.style.background = "";
+    if (RACE_EVENTS[raceEvent].mixed) {
+      const w = trackEl.clientWidth;
+      const size = parseFloat(getComputedStyle(trackEl).getPropertyValue("--racer-size")) || 100;
+      // Where a racer's middle is when it's at a share of the course.
+      const at = share => (w - size - 12) * share + size / 2;
+      const n = triCourse.length;
+      trackEl.style.background = "linear-gradient(90deg, " + triCourse.map((leg, i) =>
+        `${LEGS[leg].color} ${i ? at(i / n) : 0}px ${i < n - 1 ? at((i + 1) / n) : w}px`).join(", ") + ")";
+      legMarks = triCourse.map((leg, i) =>
+        `<span class="leg-mark" style="left:${at((i + .5) / n)}px" aria-hidden="true">${LEGS[leg].icon}</span>`).join("");
+    }
+
+    trackEl.innerHTML = clouds + legMarks + racers.map(r => `
       <div class="lane">
         <span class="lane-name">${r.name}</span>
         <div class="racer" id="racer-${r.id}">
@@ -4459,16 +4628,18 @@
         <div class="race-card-head">
           <strong>${r.name}</strong>
           <span class="race-card-stats">
-            ${RACE_EVENTS[raceEvent].statLabel} ${r.stats.speed.toLocaleString()}, Stamina ${r.stats.stamina.toLocaleString()}
+            ${r.legStats
+              ? `Run ${Math.round(r.legStats.run)} · Swim ${Math.round(r.legStats.swim)} · Fly ${Math.round(r.legStats.fly)}`
+              : `${RACE_EVENTS[raceEvent].statLabel} ${r.stats.speed.toLocaleString()}`}, Stamina ${r.stats.stamina.toLocaleString()}
           </span>
         </div>
-        <div class="stamina-track ${r.stats.stamina <= 0 ? "empty" : ""}"
-             style="width: ${(r.stats.stamina / longest) * 100}%"
+        <div class="stamina-track"
+             style="width: ${(r.staminaMax / longest) * 100}%"
              role="img" aria-label="${r.name}'s stamina">
           <div class="stamina-fill" id="stamina-${r.id}"></div>
         </div>
         <div class="race-card-form">${r.formRolled ? formLabel(r) : r.isPlayer ? conditionLabel(r) : ""}</div>
-        <div class="exhausted-tag" id="tired-${r.id}" hidden>💨 Out of stamina!</div>
+        <div class="exhausted-tag" id="tired-${r.id}" hidden>😮‍💨 Winded! Waiting for the bar to refill</div>
       </div>`).join("");
 
     for (const r of racers) {
@@ -4476,28 +4647,50 @@
       r.imgEl = r.el.querySelector("img");
       r.fillEl = document.getElementById("stamina-" + r.id);
       r.tiredEl = document.getElementById("tired-" + r.id);
+      if (r.legs) enterLeg(r, legAt(r.pos));
     }
 
     drawRacers();
   }
 
+  // Triathlon: a racer moves onto a new kind of leg (speed, look and stride change).
+  function enterLeg(r, leg) {
+    if (r.leg === leg) return;
+    r.leg = leg;
+    r.speed = r.legs[leg].speed;
+    r.runFrames = r.legs[leg].frames;
+    r.stride = r.legs[leg].stride;
+    r.frameIndex = 0;
+    r.el.dataset.leg = leg;
+  }
+
   function drawRacers() {
     for (const r of racers) {
-      const progress = Math.min(1, r.pos / RACE.COURSE);
+      const progress = Math.max(0, Math.min(1, r.pos / raceLength));
       r.el.style.left = `calc((100% - var(--racer-size) - 12px) * ${progress})`;
-      if (raceEvent === "sky" && r.flying) {
-        // Bob up and down in the air; tired wings fly lower.
-        const lift = r.exhausted ? 8 : 24;
+      if (r.legs && r.flying) {
+        // Triathlon: up in the air on flying legs, low in the water on swimming legs.
+        r.el.style.bottom = r.leg === "fly" ? `${6 + (r.winded ? 8 : 20) + Math.sin(r.bobPhase) * 6}px`
+          : r.leg === "swim" ? `${(r.winded ? 0 : 4) + Math.sin(r.bobPhase) * 3}px` : "";
+      } else if (raceEvent === "sky" && r.flying) {
+        // Bob up and down in the air; winded wings fly lower.
+        const lift = r.winded ? 8 : 24;
         r.el.style.bottom = `${6 + lift + Math.sin(r.bobPhase) * 7}px`;
       } else if (raceEvent === "swim") {
-        // Bob gently on the water; a tired swimmer sits lower.
-        r.el.style.bottom = `${(r.exhausted ? 0 : 4) + Math.sin(r.bobPhase) * 3}px`;
+        // Bob gently on the water; a winded swimmer sits lower.
+        r.el.style.bottom = `${(r.winded ? 0 : 4) + Math.sin(r.bobPhase) * 3}px`;
       } else {
         r.el.style.bottom = "";
       }
       const staminaPct = r.staminaMax > 0 ? (r.stamina / r.staminaMax) * 100 : 0;
       r.fillEl.style.width = staminaPct + "%";
-      r.tiredEl.hidden = !r.exhausted;
+      r.fillEl.classList.toggle("winded", r.winded);
+      r.tiredEl.hidden = !r.winded;
+      if (r.isPlayer) {
+        boostBtn.style.setProperty("--bar", staminaPct + "%");
+        boostBtn.classList.toggle("winded", r.winded);
+        boostBtn.classList.toggle("held", r.boosting);
+      }
     }
   }
 
@@ -4524,6 +4717,7 @@
   // only the newest one is used. (Before, a slow, outdated load could land
   // in the middle of a race and swap in fresh racers.)
   let raceLoad = 0;
+  let triCourseRaced = false;
   async function loadRaceEvent(eventId, note = "") {
     if (raceFrame) return;                        // never while a race is running
     const load = ++raceLoad;
@@ -4556,6 +4750,12 @@
     if (load !== raceLoad || raceFrame || raceView.hidden || racePet !== d) return;   // outdated, or moved on
     raceLineup = lineup;
 
+    raceLength = ev.mixed ? TRIATHLON.LENGTH[RACE_DIFFICULTY.current] ?? RACE.COURSE : RACE.COURSE;
+    if (ev.mixed) {
+      rollTriCourse();
+      triCourseRaced = false;
+      raceTitleEl.textContent = `🏅 ${raceLength.toLocaleString()} m triathlon`;
+    }
     racers = makeRacers();
     buildRaceUI();
     startRaceBtn.disabled = false;
@@ -4577,6 +4777,8 @@
 
   function closeRace() {
     raceLoad++;                                   // forget any lineup still loading
+    boostHeld = false;
+    boostBtn.hidden = true;
     stopCelebration();
     cancelAnimationFrame(raceFrame);
     raceFrame = null;
@@ -4589,6 +4791,30 @@
     homeView.hidden = false;
     for (const d of pets) d.lastInteraction = performance.now();
     render();
+  }
+
+  // ---- Boosting: hold the 💨 button (or Space) ----
+  const boostBtn = document.getElementById("boostBtn");
+  let boostHeld = false;
+  const holdBoost = on => { boostHeld = on && !!raceFrame; };
+  boostBtn.addEventListener("pointerdown", e => { e.preventDefault(); boostBtn.setPointerCapture?.(e.pointerId); holdBoost(true); });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) boostBtn.addEventListener(type, () => holdBoost(false));
+  boostBtn.addEventListener("contextmenu", e => e.preventDefault());     // long-press on phones
+  addEventListener("keydown", e => {
+    if ((e.code === "Space" || e.key === " ") && raceFrame) { e.preventDefault(); if (!e.repeat) holdBoost(true); }
+  });
+  addEventListener("keyup", e => { if (e.code === "Space" || e.key === " ") holdBoost(false); });
+  addEventListener("blur", () => holdBoost(false));
+
+  // A rival decides whether to boost right now (see RACE.AI). It starts once
+  // its bar is full enough, lets go before it's empty, and spends whatever is
+  // left on the final stretch.
+  function rivalWantsBoost(r) {
+    const progress = r.pos / raceLength;
+    const full = r.stamina / r.staminaMax;
+    if (progress >= RACE.FINAL_DASH) return true;
+    if (r.boosting) return full > r.ai.stop;
+    return progress >= r.ai.from && full >= r.ai.start;
   }
 
   function startRace() {
@@ -4609,20 +4835,28 @@
     render();
 
     stopCelebration();
+    if (RACE_EVENTS[raceEvent].mixed && triCourseRaced) rollTriCourse();   // a fresh course each race
+    triCourseRaced = true;
     racers = makeRacers(true, care);
     buildRaceUI();
 
     // Stats can range from 0 to 4,000, so real speeds vary hugely. Instead of
     // making high-level races flash by, we speed up or slow down the clock so
     // the fastest dino's no-surprises finish takes about TARGET_SECONDS to watch.
-    const fastest = Math.max(...racers.map(r => r.speed));
-    const timeScale = (RACE.COURSE / fastest) / RACE.TARGET_SECONDS;
+    const finishTime = r => r.legs
+      ? triCourse.reduce((t, leg) => t + (raceLength / triCourse.length) / r.legs[leg].speed, 0)
+      : raceLength / r.speed;
+    // Longer courses take longer to watch (TARGET_SECONDS is per 1,000 m).
+    const timeScale = Math.min(...racers.map(finishTime)) / (RACE.TARGET_SECONDS * raceLength / RACE.COURSE);
 
     startRaceBtn.disabled = true;
     backBtn.disabled = true;
     for (const b of raceEventsEl.children) b.disabled = true;
     setDifficultyEnabled(false);
-    raceStatusEl.textContent = raceEvent === "sky" ? "And they're up! 🪽" : "And they're off! 💨";
+    raceStatusEl.textContent = (raceEvent === "sky" ? "And they're up! 🪽" : "And they're off! 💨") +
+      " Hold Space or the 💨 button to boost!";
+    boostHeld = false;
+    boostBtn.hidden = false;
     for (const r of racers) {
       r.imgEl.src = r.runFrames[0]; // first stride right away
       r.flying = true;
@@ -4630,13 +4864,35 @@
 
     let last = performance.now();
 
+    // If anything ever goes wrong mid-race, end it instead of freezing (and
+    // locking the Back button).
     function frame(now) {
-      const realDt = Math.min(0.05, (now - last) / 1000); // cap so a lagging tab can't teleport racers
+      try {
+        step(now);
+      } catch (err) {
+        console.error(err);
+        cancelAnimationFrame(raceFrame);
+        raceFrame = null;
+        boostHeld = false;
+        boostBtn.hidden = true;
+        for (const r of racers) r.el?.classList.remove("boosting");
+        raceStatusEl.textContent = "Oops, that race got tangled up. Give it another go!";
+        startRaceBtn.disabled = false;
+        backBtn.disabled = false;
+        for (const b of raceEventsEl.children) b.disabled = false;
+        setDifficultyEnabled(true);
+      }
+    }
+
+    function step(now) {
+      // Never step backwards (a browser's first frame can be stamped a hair
+      // before the race started), and cap so a lagging tab can't teleport racers.
+      const realDt = Math.max(0, Math.min(0.05, (now - last) / 1000));
       last = now;
       const simDt = realDt * timeScale;
 
-      const leader = Math.max(...racers.map(r => r.pos));
       for (const r of racers) {
+        if (r.legs) enterLeg(r, legAt(r.pos));     // triathlon: on to the next leg?
         // Random pace wobble: every so often pick a new target pace, then ease toward it.
         r.paceTimer -= realDt;
         if (r.paceTimer <= 0) {
@@ -4646,51 +4902,41 @@
         }
         r.pace += (r.paceTarget - r.pace) * Math.min(1, realDt * RACE.PACE_SMOOTHING);
 
-        // Boosts: a small random chance each moment, higher for whoever's behind.
-        if (r.boostTime <= 0 && r.boosts < RACE.BOOST_MAX) {
-          let chance = RACE.BOOST_CHANCE * realDt;
-          if (leader - r.pos > RACE.COURSE * RACE.BEHIND_GAP) chance *= RACE.BEHIND_MULT;
-          if (Math.random() < chance) {
-            r.boostTime = RACE.BOOST_SECONDS;
-            r.boosts++;
-            r.el.classList.add("boosting");
-            raceStatusEl.textContent = r.exhausted
-              ? `💨 ${r.name} got a second wind!`
-              : `💨 ${r.name} found a burst of speed!`;
-          }
-        }
-        const boost = r.boostTime > 0 ? 1 + RACE.BOOST_SPEED : 1;
-        if (r.boostTime > 0) {
-          r.boostTime -= realDt;
-          if (r.boostTime <= 0) r.el.classList.remove("boosting");
-        }
+        // Boosting: you hold the button; rivals boost in their own style.
+        const wasBoosting = r.boosting;
+        r.boosting = !r.winded && (r.isPlayer ? boostHeld : rivalWantsBoost(r));
+        if (r.boosting !== wasBoosting) r.el.classList.toggle("boosting", r.boosting);
 
-        // Tiredness eases in after running out of stamina (a boost lifts it while it lasts).
-        if (r.exhausted) r.tiredTime += realDt;
-        const tiredness = r.exhausted && r.boostTime <= 0 ? Math.min(1, r.tiredTime / RACE.TIRED_FADE_SECONDS) : 0;
-        r.tiredness = tiredness;
-        r.currentSpeed = r.speed * r.pace * boost * (1 - (1 - RACE.EXHAUSTED_SPEED) * tiredness);
-        const distance = r.currentSpeed * simDt;
-        r.pos += distance;
-
-        if (!r.exhausted) {
-          // Stamina burns at the un-boosted speed, so boosts are "free".
-          const unboosted = r.currentSpeed / boost;
-          r.stamina -= RACE.STAMINA_PER_RUN * r.stats.speed * (unboosted / r.speed) * unboosted * simDt;
+        // The bar drains while boosting and refills otherwise. Empty means winded.
+        if (r.boosting) {
+          r.stamina -= realDt;
           if (r.stamina <= 0) {
             r.stamina = 0;
-            r.exhausted = true;
-            raceStatusEl.textContent = `${r.name} ${RACE_EVENTS[raceEvent].tired}`;
+            r.winded = true;
+            r.boosting = false;
+            r.el.classList.remove("boosting");
+            raceStatusEl.textContent = r.isPlayer
+              ? `😮‍💨 ${r.name} is winded! Let go and wait for the bar to refill.`
+              : `😮‍💨 ${r.name} ${RACE_EVENTS[raceEvent].tired}`;
+          }
+        } else {
+          r.stamina = Math.min(r.staminaMax, r.stamina + r.staminaMax / RACE.REFILL_SECONDS * realDt);
+          if (r.winded && r.stamina >= r.staminaMax) {
+            r.winded = false;
+            if (r.isPlayer) raceStatusEl.textContent = `${r.name} got their breath back. Boost away! 💨`;
           }
         }
+
+        r.currentSpeed = r.speed * r.pace * (r.boosting ? 1 + RACE.HOLD_BOOST : 1) * (r.winded ? RACE.WINDED_SPEED : 1);
+        r.pos += r.currentSpeed * simDt;
       }
 
       // Running animation: flip to the next frame once enough time has passed.
-      // Pace wobble and tiredness change how quickly the legs move, too.
+      // Pace, boosting and being winded change how quickly the legs move, too.
       for (const r of racers) {
-        const tired = 1 + (RACE.STRIDE_TIRED - 1) * (r.tiredness ?? 0);
-        const frameTime = (r.stride * tired) / (r.pace * (r.boostTime > 0 ? 1 + RACE.BOOST_SPEED : 1));
-        r.bobPhase += realDt * (r.exhausted ? 3 : 5);
+        const frameTime = (r.stride * (r.winded ? RACE.STRIDE_TIRED : 1)) /
+                          (r.pace * (r.boosting ? 1 + RACE.HOLD_BOOST : 1));
+        r.bobPhase += realDt * (r.winded ? 3 : 5);
         r.frameClock += realDt * 1000;
         if (r.frameClock >= frameTime) {
           r.frameClock -= frameTime;
@@ -4701,7 +4947,7 @@
 
       drawRacers();
 
-      const finished = racers.filter(r => r.pos >= RACE.COURSE);
+      const finished = racers.filter(r => r.pos >= raceLength);
       if (finished.length) {
         endRace(finished);
         return;
@@ -4714,20 +4960,22 @@
 
   function endRace(finished) {
     raceFrame = null;
+    boostHeld = false;
+    boostBtn.hidden = true;
 
     // If more than one dino crossed the line this frame, whoever overshot
     // the most crossed first.
     for (const r of finished) {
-      r.overshoot = (r.pos - RACE.COURSE) / r.currentSpeed; // sim-seconds since crossing
+      r.overshoot = (r.pos - raceLength) / r.currentSpeed; // sim-seconds since crossing
     }
     const winner = finished.reduce((a, b) => (b.overshoot > a.overshoot ? b : a));
 
     // Rewind everyone to the moment the winner crossed, to measure the gap
     // and work out where everyone placed.
     const others = racers.filter(r => r !== winner);
-    for (const r of racers) r.finishPos = r === winner ? RACE.COURSE : r.pos - r.currentSpeed * winner.overshoot;
+    for (const r of racers) r.finishPos = r === winner ? raceLength : r.pos - r.currentSpeed * winner.overshoot;
     const order = [...racers].sort((a, b) => b.finishPos - a.finishPos);
-    const margin = RACE.COURSE - order[1].finishPos;
+    const margin = raceLength - order[1].finishPos;
     const marginText = margin < 3 ? "by a nose" : `by ${Math.round(margin)} m`;
     const place = order.findIndex(r => r.isPlayer) + 1;
     experience(racePet, "raced");
@@ -4747,13 +4995,15 @@
         : `${winner.name} wins ${marginText}. ${racePet.name} came in ${ordinal(place)}.`;
     }
 
-    // Exp for racing, in the race's own stat.
+    // Exp for racing, in the race's own stat (the triathlon: a bit of each).
     const ev = RACE_EVENTS[raceEvent];
-    const statExp = RACE.STAT_EXP + (place === 1 ? RACE.WIN_STAT_EXP : 0);
-    const expNote = ` ${expText(racePet, ev.stat, statExp, ev.expIcon)}, ${expText(racePet, "stamina", RACE.STAMINA_EXP, "⏳")}`;
-    const statGain = trainStat(racePet, ev.stat, statExp);
-    const staminaGain = trainStat(racePet, "stamina", RACE.STAMINA_EXP);
-    raceStatusEl.textContent += expNote + levelUpNote({ [ev.statLabel]: statGain, Stamina: staminaGain }) +
+    const trained = ev.mixed
+      ? [["run", 1, "🏃"], ["swim", 1, "🌊"], ["fly", 1, "🦅"]].map(([stat, n, icon]) => [stat, n + (place === 1 ? 1 : 0), icon])
+      : [[ev.stat, RACE.STAT_EXP + (place === 1 ? RACE.WIN_STAT_EXP : 0), ev.expIcon]];
+    trained.push(["stamina", RACE.STAMINA_EXP, "⏳"]);
+    const expNote = " " + trained.map(([stat, n, icon]) => expText(racePet, stat, n, icon)).join(", ");
+    const gains = Object.fromEntries(trained.map(([stat, n]) => [STAT_LABELS[stat], trainStat(racePet, stat, n)]));
+    raceStatusEl.textContent += expNote + levelUpNote(gains) +
       earnPrize(COINS.PLACE_SHARE[place - 1] ?? 0);
 
     startRaceBtn.textContent = "🏁 Race again";
@@ -5527,8 +5777,10 @@
   }, 1000);
 
   // ---- Growing up ----
+  // A dino's size on stage: babies are smaller, and some species are drawn
+  // bigger or smaller than others (SPECIES.<id>.displayScale).
   function applySize(d) {
-    d.walker.style.setProperty("--size", d.size);
+    d.walker.style.setProperty("--size", d.size * (SPECIES[d.species].displayScale ?? 1));
   }
 
   // ---- Evolving ----
@@ -5586,6 +5838,7 @@
 
   function evolve(d, species) {
     d.species = species;
+    applySize(d);
     const description = `${d.name} the ${COLORS[d.color].label} ${SPECIES[species].label}`;
     d.el.setAttribute("aria-label", description);
     d.img.alt = description;
@@ -6246,7 +6499,7 @@
   bringOutDinos();
 
   // Recolor the rivals in the background so the race screen opens instantly.
-  setTimeout(() => [...RIVALS, ...SKY_RIVALS, ...SWIM_RIVALS].forEach(rv => rivalLook(rv, rv.color)), 1500);
+  setTimeout(() => [...RIVALS, ...SKY_RIVALS, ...SWIM_RIVALS, ...TRI_RIVALS].forEach(rv => rivalLook(rv, rv.color)), 1500);
 
   buildTabs();
   buildDifficultyPickers();
