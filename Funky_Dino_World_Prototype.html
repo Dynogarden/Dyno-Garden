@@ -955,21 +955,10 @@
   /* At the very edge: wobbling, one more push and they're out */
   .ring-dino.teetering { transform-origin: 50% 100%; animation: teeter .45s ease-in-out infinite alternate; }
   @keyframes teeter { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
-  /* Push on or power nap? */
-  .ring-choice {
-    max-width: 440px;
-    margin: 14px auto 0;
-    padding: 10px 12px 12px;
-    border: 3px solid var(--ink);
-    border-radius: 18px;
-    background: #fff4d9;
-    text-align: center;
-    animation: chip-pulse .35s ease;
-  }
-  .ring-choice[hidden] { display: none; }
-  .ring-choice-prompt { margin: 0 0 8px; font-weight: 800; }
-  .ring-choice-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .ring-choice button.leaning { background: var(--cream); }
+  /* The nap button during a bout */
+  .ring-nap { display: block; width: 100%; max-width: 420px; margin: 0 auto 12px; background: #eef1fb; }
+  .ring-nap[hidden] { display: none; }
+  .ring-nap.napping { background: #dfe5f8; }
 
   .race-actions {
     display: grid;
@@ -1154,16 +1143,10 @@
       <div class="ring-dino left" id="ringLeft"><img alt=""></div>
       <div class="ring-dino right" id="ringRight"><img alt=""></div>
     </div>
-    <!-- Shown when your dino runs out of stamina mid-bout -->
-    <div class="ring-choice" id="ringChoice" role="group" aria-labelledby="ringChoicePrompt" hidden>
-      <p class="ring-choice-prompt" id="ringChoicePrompt" aria-live="assertive"></p>
-      <div class="ring-choice-buttons">
-        <button data-choice="push">💪 Push on</button>
-        <button data-choice="nap">💤 Power nap</button>
-      </div>
-    </div>
     <div class="race-cards" id="ringCards"></div>
     <div class="status" id="ringStatus" aria-live="polite"></div>
+    <!-- During a bout: tap to have your dino nap a clash and refill stamina -->
+    <button class="ring-nap" id="ringNapBtn" hidden>💤 Power nap</button>
     <div class="race-actions">
       <button id="startBoutBtn">🤼 Start bout</button>
       <button id="ringBackBtn">🏠 Back home</button>
@@ -1215,6 +1198,18 @@
       layered: true,
       wings: true,
       poses: ["normal", "walk", "run", "wag", "sleep", "happy"],
+      sprites: {}
+    },
+    // Flyno: what a blob grows into when it trains mostly Fly (see EVOLVE).
+    // Its big wings are drawn full size, so they don't grow with Fly (fixedWings),
+    // but they flap. Poses not drawn yet borrow its standing pose.
+    flyno: {
+      label: "flyno",
+      baseColor: "teal",
+      layered: true,
+      wings: true,
+      fixedWings: true,
+      poses: ["normal", "happy", "wag"],
       sprites: {}
     },
     // Bramble: the rival triceratops, drawn in brown with a bandana. Recolored
@@ -1661,7 +1656,7 @@
 
   // Rebuilds a pet's look from its current Fly.
   async function refreshLook(d) {
-    const { stage, scale } = wingLook(d.fly);
+    const { stage, scale } = SPECIES[d.species].fixedWings ? { stage: 0, scale: 1 } : wingLook(d.fly);
     const token = d.lookToken = (d.lookToken ?? 0) + 1;
     let look;
     try {
@@ -1886,7 +1881,7 @@
     const before = d[stat];
     d[stat] = Math.max(0, Math.min(maxFor(stat), d[stat] + amount));
     // A blob's wings grow a little with every point of Fly.
-    if (stat === "fly" && d[stat] !== before && SPECIES[d.species].wings && d.img) refreshLook(d);
+    if (stat === "fly" && d[stat] !== before && SPECIES[d.species].wings && !SPECIES[d.species].fixedWings && d.img) refreshLook(d);
   }
 
   const randBetween = (a, b) => a + Math.random() * (b - a);
@@ -2309,8 +2304,9 @@
   // ===================================================================
   const FORAGE = {
     BASH_REST: 3,           // Rest one bash costs (head-bonking is tiring!)
-    BASH_POWER: 1,          // Power exp sections per bash
-    BASH_HITS: 2,           // head-bonks per bash; each can knock down a fruit
+    BASH_POWER: 1,          // Power exp sections per fruit knocked down
+    BASH_HITS: 2,           // head-bonks per bash, each knocking down a fruit
+                            // (just one bonk if only one fruit is left)
     HUNGRY_AT: 25,          // below this Fullness a dino may go bash a tree itself
     HUNGRY_BASH_CHANCE: .5, // chance per idle moment when that hungry
     REGROW_EVERY: 15000     // ms between one tree or bush regrowing one fruit
@@ -2530,7 +2526,8 @@
       // already fell still goes into the basket.
       ctx.onCancel = () => Promise.all(fallen)
         .then(fs => fs.filter(Boolean).forEach(f => collectFruit(f, tree.fruit)));
-      for (let hit = 0; hit < FORAGE.BASH_HITS; hit++) {
+      const hits = Math.max(1, Math.min(FORAGE.BASH_HITS, tree.fruitCount));
+      for (let hit = 0; hit < hits; hit++) {
         placeAt(d, d.x - dir * 16, 200);                   // wind up…
         await ctx.wait(220);
         placeAt(d, d.x + dir * 16, 90);                    // …and BONK
@@ -2550,6 +2547,7 @@
       const fruits = (await Promise.all(fallen)).filter(Boolean);
       const fruitId = tree.fruit;
       const label = FRUITS[fruitId].label;
+      const powerExp = FORAGE.BASH_POWER * fruits.length;   // one per fruit knocked down
 
       // A close friend who's hungry may get one (after this dino eats, if it's hungry too).
       const friend = fruits.length > (hungry ? 1 : 0) ? friendToShareWith(d) : null;
@@ -2569,16 +2567,16 @@
       } else if (shared) {
         fruits.forEach(f => collectFruit(f, fruitId));
         ctx.say(`${d.name} bashed the ${itemName(tree)} and picked up ${FRUITS[fruitId].serving} for ${friend.name}` +
-          (fruits.length ? `, plus ${fruits.length} for the basket.` : ".") + ` 💪 Power exp +${FORAGE.BASH_POWER}`);
+          (fruits.length ? `, plus ${fruits.length} for the basket.` : ".") + ` 💪 Power exp +${powerExp}`);
       } else {
         fruits.forEach(f => collectFruit(f, fruitId));
         wagTail(d);
         ctx.say(fruits.length
-          ? `${d.name} bashed the ${itemName(tree)}! ${fruits.length} ${fruits.length === 1 ? label : FRUITS[fruitId].plural} for the basket. 💪 Power exp +${FORAGE.BASH_POWER}`
-          : `${d.name} bashed the ${itemName(tree)}, but nothing fell. 💪 Power exp +${FORAGE.BASH_POWER}`);
+          ? `${d.name} bashed the ${itemName(tree)}! ${fruits.length} ${fruits.length === 1 ? label : FRUITS[fruitId].plural} for the basket. 💪 Power exp +${powerExp}`
+          : `${d.name} bashed the ${itemName(tree)}, but nothing fell. 💪 Power exp +${powerExp}`);
       }
       if (shared) await shareFruit(ctx, d, friend, shared, fruitId);
-      trainStat(d, "power", FORAGE.BASH_POWER);   // after the message, so a level up is added to it
+      trainStat(d, "power", powerExp);   // after the message, so a level up is added to it
       await ctx.wait(MOOD_DURATION);
     });
   }
@@ -3229,7 +3227,6 @@
       ringBout:     { brave: 0.8, playful: 0.4 },
       wonBout:      { brave: 0.5 },
       lostBout:     { shy: 0.3 },
-      chosePush:    { brave: 0.3 },
       choseNap:     { shy: 0.3 },
       laughedAt:    { shy: 0.6 },
       sulked:       { shy: 0.3 },
@@ -4779,6 +4776,8 @@
   // either pushes on at half strength or curls up for a quick power nap to
   // get some back, and can be nudged along while it dozes. Brave dinos tend
   // to push on; shy ones tend to nap.
+  // Your dino pushes on when out of stamina; the 💤 Power nap button lets it
+  // rest one clash per tap to refill (rivals nap or push on by habit).
   // Balanced with simulated bouts against Bramble (20/20): at equal Power and
   // Stamina it's about 50/50 over ~10 clashes, 2 points ahead ~65%, 5 ahead ~83%,
   // 5 behind ~11%. Even a much stronger dino needs at least 4 clashes.
@@ -4803,16 +4802,15 @@
     BEHIND_MULT: 2,           // …a dino is this many times likelier to big-bonk
     STAMINA_PER_BONK: 0.2,    // stamina each bonk uses, × the dino's Power
     TIRED_FORCE: 0.55,        // out of stamina and pushing on: bonks this hard
-    NAP_CLASHES: 2,           // clashes a power nap lasts
-    NAP_REFILL: 0.7,          // share of stamina a power nap gives back
+    NAP_CLASHES: 2,           // clashes a rival's power nap lasts…
+    NAP_REFILL: 0.35,         // …each clash of napping gives back this share of stamina
+                              //   (your dino naps one clash per tap of 💤 Power nap)
     NAP_NUDGE: 0.5,           // a nudge on a napping dino pushes this share of PUSH…
     TIRED_NUDGE: 0.75,        // …× this if the nudger is worn out itself
                               // (with these, napping and pushing on come out about even)
     MAX_CLASHES: 18,          // then time's up: whoever holds more of the ring wins
     // A dino pushed to the edge teeters there; it's only out if it loses the next clash too.
-    // Out of stamina: you get CHOICE_SECONDS to pick push on or nap; otherwise your dino
-    // does what its personality says.
-    CHOICE_SECONDS: 4,
+    // Out of stamina, your dino pushes on (softly) unless you tap 💤 Power nap.
     // Timing, in ms, as watched
     WIND_UP: 380,
     CHARGE: 200,
@@ -4869,7 +4867,8 @@
       staminaMax: f.stats.stamina * formStamina,
       stamina: f.stats.stamina * formStamina,
       tired: false,
-      napping: 0,
+      napping: 0,               // clashes of napping left
+      napRequests: 0,           // taps on 💤 Power nap not started yet (your dino)
       streak: 0,                // clashes won in a row (momentum)
       el: ringSides[side],
       img: ringSides[side].querySelector("img")
@@ -4889,42 +4888,28 @@
   }
 
   // Out of stamina: rivals have their habit; your dino's personality decides.
-  function choiceWhenTired(f) {
-    if (f.whenTired) return f.whenTired;
-    const napChance = Math.max(.15, Math.min(.85, .5 + (trait(ringPet, "shy") - trait(ringPet, "brave")) / 80));
-    return Math.random() < napChance ? "nap" : "push";
-  }
+  // Out of stamina: rivals nap or push on by habit (your dino pushes on; see the nap button).
+  const choiceWhenTired = f => f.whenTired ?? "push";
 
-  // Your dino just ran out of stamina: pause and let you pick. If you don't
-  // pick within CHOICE_SECONDS, it does what its personality says.
-  const ringChoiceEl = document.getElementById("ringChoice");
-  const ringChoicePromptEl = document.getElementById("ringChoicePrompt");
+  // 💤 Power nap: each tap means one more clash of napping for your dino.
+  const ringNapBtn = document.getElementById("ringNapBtn");
+  ringNapBtn.addEventListener("click", () => {
+    const f = ringFighters.find(r => r.isPlayer);
+    if (!f || ringNapBtn.hidden) return;
+    if (!f.napping && !f.napRequests) experience(ringPet, "choseNap");   // resting is a little shy
+    f.napRequests = (f.napRequests ?? 0) + 1;
+    renderNapButton();
+  });
 
-  async function askTiredChoice(f, wait) {
-    const leaning = choiceWhenTired(f);
-    let picked = null;
-    const buttons = [...ringChoiceEl.querySelectorAll("button")];
-    const onPick = e => { picked = e.currentTarget.dataset.choice; };
-    for (const b of buttons) {
-      b.addEventListener("click", onPick);
-      b.classList.toggle("leaning", b.dataset.choice === leaning);
-    }
-    ringChoiceEl.hidden = false;
-    ringStatusEl.textContent = `${f.name} is out of stamina! Push on, or take a power nap?`;
-    try {
-      for (let t = RING.CHOICE_SECONDS; t > 0 && !picked; t--) {
-        ringChoicePromptEl.textContent = (leaning === "nap"
-          ? `${f.name} is yawning… napping in ${t}`
-          : `${f.name} wants to keep going… pushing on in ${t}`);
-        for (let i = 0; i < 10 && !picked; i++) await wait(100);
-      }
-    } finally {
-      for (const b of buttons) b.removeEventListener("click", onPick);
-      ringChoiceEl.hidden = true;
-    }
-    // Choosing for them shapes them a little: pushing through is brave, resting is shy.
-    if (picked) experience(ringPet, picked === "nap" ? "choseNap" : "chosePush");
-    return picked ?? leaning;
+  function renderNapButton() {
+    const f = ringFighters.find(r => r.isPlayer);
+    if (!f) return;
+    const queued = (f.napping || 0) + (f.napRequests || 0);
+    ringNapBtn.classList.toggle("napping", queued > 0);
+    ringNapBtn.textContent = queued
+      ? `💤 Napping for ${queued} clash${queued === 1 ? "" : "es"} · tap to rest longer`
+      : f.tired ? `💤 Power nap (out of stamina!)` : `💤 Power nap`;
+    ringNapBtn.disabled = !queued && f.stamina >= f.staminaMax;     // nothing to refill yet
   }
 
   function ringFormLabel(f) {
@@ -5033,6 +5018,7 @@
 
   function closeRing() {
     ringToken++;                                  // stops a bout in progress
+    ringNapBtn.hidden = true;
     stopCelebration();
     setRingButtons(true);
     ringView.hidden = true;
@@ -5061,12 +5047,15 @@
     ringFighters = makeFighters(true, care);
     buildRingUI();
     setRingButtons(false);
+    ringNapBtn.hidden = false;
+    renderNapButton();
     const token = ++ringToken;
     try {
       await runBout(token);
     } catch (err) {
       if (err !== RING_STOPPED) throw err;
     } finally {
+      ringNapBtn.hidden = true;
       if (token === ringToken) setRingButtons(true);
     }
   }
@@ -5095,6 +5084,18 @@
     await wait(700);
 
     for (let clash = 0; clash < RING.MAX_CLASHES; clash++) {
+      // Taps on 💤 Power nap: your dino naps for that many clashes.
+      for (const f of ringFighters) {
+        if (!f.napRequests) continue;
+        if (!f.napping) {
+          f.el.classList.add("napping");
+          showRingSprite(f, "sleep");
+          say(`${f.name} curls up for a power nap… 💤`);
+        }
+        f.napping += f.napRequests;
+        f.napRequests = 0;
+        renderNapButton();
+      }
       const awake = ringFighters.filter(f => !f.napping);
       // Wind up (step back), then charge in.
       for (const f of awake) showRingSprite(f, "normal");
@@ -5157,8 +5158,10 @@
       // Stamina: each bonk uses some. Out of it? Push on softly, or power nap.
       for (const f of ringFighters) {
         if (f.napping) {
-          if (--f.napping === 0) {
-            f.stamina = f.staminaMax * RING.NAP_REFILL;
+          // Each clash of napping refills some stamina (and a rested dino isn't worn out).
+          f.stamina = Math.min(f.staminaMax, f.stamina + f.staminaMax * RING.NAP_REFILL);
+          f.tired = false;
+          if (--f.napping === 0 && !f.napRequests) {
             f.el.classList.remove("napping");
             showRingSprite(f, "normal");
             say(`☀️ ${f.name} wakes up from the power nap, refreshed!`);
@@ -5167,20 +5170,21 @@
           f.stamina -= RING.STAMINA_PER_BONK * f.power;
           if (f.stamina <= 0) {
             f.stamina = 0;
-            drawRingCards();
-            const choice = f.isPlayer ? await askTiredChoice(f, wait) : choiceWhenTired(f);
-            if (choice === "nap") {
+            if (choiceWhenTired(f) === "nap") {
               f.napping = RING.NAP_CLASHES;
               f.el.classList.add("napping");
               showRingSprite(f, "sleep");
               say(`${f.name} is out of stamina and curls up for a quick power nap… 💤`);
             } else {
               f.tired = true;
-              say(`${f.name} is out of stamina, but pushes on! 😮‍💨`);
+              say(f.isPlayer
+                ? `${f.name} is out of stamina, but pushes on! 😮‍💨 (Tap 💤 Power nap to rest.)`
+                : `${f.name} is out of stamina, but pushes on! 😮‍💨`);
             }
           }
         }
       }
+      renderNapButton();
       drawRingCards();
       for (const f of ringFighters) if (!f.napping) showRingSprite(f, "normal");
       await wait(RING.SETTLE);
@@ -5538,8 +5542,19 @@
     // Stats that come along with nearly everything (eating, playing, swimming…).
     // They're set aside when picking, and only count if the others are even.
     BACKGROUND: ["stamina"],
-    INTO: { power: "triceratops" }   // blob + mostly this stat → becomes this species
+    INTO: { power: "triceratops", fly: "flyno" },  // blob + mostly this stat → becomes this species
+    // Growing up as each species raises one stat's grade a step (its specialty)
+    GRADE_BONUS: { blob: "stamina", triceratops: "power", flyno: "fly" }
   };
+
+  // Raises a stat's grade one step (S is the top). Returns a line to show, or "".
+  function raiseGrade(d, stat) {
+    const i = GRADE_KEYS.indexOf(d.grades[stat]);
+    if (!stat || i < 0 || i >= GRADE_KEYS.length - 1) return "";
+    const from = d.grades[stat];
+    d.grades[stat] = GRADE_KEYS[i + 1];
+    return ` 📈 ${STAT_LABELS[stat]} grade ${from} → ${d.grades[stat]}!`;
+  }
 
   const childhood = d => (Date.now() - d.bornAt) / (BREED.GROW_UP_MINUTES * 60000);   // 0 → 1
 
@@ -5605,6 +5620,8 @@
             heartPop(d, "🎉");
             statusEl.textContent = `🎉 ${d.name} is all grown up!`;
           }
+          // A bonus for growing into its kind: its specialty stat's grade goes up a step.
+          statusEl.textContent += raiseGrade(d, EVOLVE.GRADE_BONUS[d.species]);
           renderMoveRow();
         }
       } else {

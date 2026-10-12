@@ -7,7 +7,9 @@
        triceratops_teal_run_big_wings.psd
        bramble_happy.psd                (rivals have one wing size)
    Only the layers that are switched on are used. Stack them back wing,
-   body (any number of layers), front wing, from bottom to top.
+   body (any number of layers), front wing, from bottom to top. If you put
+   the wings in groups named "Back Wing" and "Front Wing", those are used as
+   the wings and everything else is the body, whatever the stacking.
 2. Run:   python import_art.py
    (the first time, install its helpers with: pip install psd-tools pillow)
 
@@ -26,6 +28,9 @@ assets = root / "assets"
 # and shrunk by half, so all layers from all files line up.
 CROP = (183, 26, 1737, 1554)
 SIZE = (777, 764)
+# Paint fainter than this (out of 255; 8 is about 3%) is dropped. You can't see
+# it, but leftovers from a soft eraser can add up to a ghostly shape in the game.
+MIN_ALPHA = 8
 STAGES = ["nub", "small", "medium", "big"]
 
 
@@ -45,47 +50,56 @@ def parse_name(stem):
 
 def import_psd(path):
     from psd_tools import PSDImage
-    from PIL import Image
+    from PIL import Image, ImageChops
 
     psd = PSDImage.open(path)
     if psd.size != (1808, 1558):
         print(f"  ! {path.name}: canvas is {psd.size[0]} x {psd.size[1]}, expected 1808 x 1558. Skipped.")
         return False
 
-    layers = []
-    def walk(group):
+    WING_GROUPS = {"back wing": "back_wing", "front wing": "front_wing"}
+    layers = []   # (name, image, which wing group it's in, or None)
+    def walk(group, wing=None):
+        # Clipping masks (like Procreate's "Clipping Mask"): a clipped layer only
+        # shows where the layer it's clipped to (the nearest unclipped one below) has paint.
+        base = None            # that layer's see-through-ness (alpha)
+        base_hidden = False
         for layer in group:
+            if not layer.clipping:
+                base, base_hidden = None, not layer.is_visible()
             if not layer.is_visible():
                 continue
             if layer.is_group():
-                walk(layer)
+                walk(layer, WING_GROUPS.get(layer.name.strip().lower(), wing))
                 continue
+            if layer.clipping and base_hidden:
+                continue           # clipped to a hidden layer: hidden too
             img = layer.topil()
             if img is None or img.getbbox() is None:
+                if not layer.clipping:
+                    base = Image.new("L", psd.size, 0)
                 continue
             full = Image.new("RGBA", psd.size, (0, 0, 0, 0))
             full.paste(img.convert("RGBA"), (layer.left, layer.top))
+            full.putalpha(full.getchannel("A").point(lambda a: 0 if a < MIN_ALPHA else a))
+            if layer.clipping and base is not None:
+                full.putalpha(ImageChops.multiply(full.getchannel("A"), base))
+            elif not layer.clipping:
+                base = full.getchannel("A")
             if layer.opacity < 255:
                 alpha = full.getchannel("A").point(lambda a: a * layer.opacity // 255)
                 full.putalpha(alpha)
-            layers.append((layer.name, full))
+            layers.append((layer.name, full, wing))
     walk(psd)
     if len(layers) < 3:
         print(f"  ! {path.name}: needs at least 3 visible layers (back wing, body, front wing). Skipped.")
         return False
 
-    top_groups = [l.name for l in psd if l.is_visible() and l.is_group()]
+    top_groups = [l.name for l in psd if l.is_visible() and l.is_group()
+                  and l.name.strip().lower() not in WING_GROUPS]
     if len(top_groups) > 1:
         print(f"  ! {path.name}: more than one group is switched on ({', '.join(top_groups)}). "
               "Imported anyway; check it looks right.")
-
-    # The body is the biggest layer; everything below it is the back wing and
-    # everything above it the front wing (plus body details like blush, merged in).
-    sizes = [sum(im.getchannel("A").histogram()[41:]) for _, im in layers]
-    body_i = sizes.index(max(sizes))
-    if body_i == 0 or body_i == len(layers) - 1:
-        print(f"  ! {path.name}: couldn't find wings on both sides of the body. Skipped.")
-        return False
 
     def merge(images):
         out = images[0].copy()
@@ -93,11 +107,27 @@ def import_psd(path):
             out.alpha_composite(im)
         return out
 
-    parts = {
-        "back_wing": merge([im for _, im in layers[:body_i]]),
-        "body": merge([im for _, im in layers[body_i:-1]]),
-        "front_wing": layers[-1][1],
-    }
+    in_group = {part: [im for _, im, wing in layers if wing == part] for part in WING_GROUPS.values()}
+    if all(in_group.values()):
+        # Wings in "Back Wing" / "Front Wing" groups: those are the wings, the rest is the body.
+        parts = {
+            "back_wing": merge(in_group["back_wing"]),
+            "body": merge([im for _, im, wing in layers if wing is None]),
+            "front_wing": merge(in_group["front_wing"]),
+        }
+    else:
+        # The body is the biggest layer; everything below it is the back wing and
+        # everything above it the front wing (plus body details like blush, merged in).
+        sizes = [sum(im.getchannel("A").histogram()[41:]) for _, im, _ in layers]
+        body_i = sizes.index(max(sizes))
+        if body_i == 0 or body_i == len(layers) - 1:
+            print(f"  ! {path.name}: couldn't find wings on both sides of the body. Skipped.")
+            return False
+        parts = {
+            "back_wing": merge([im for _, im, _ in layers[:body_i]]),
+            "body": merge([im for _, im, _ in layers[body_i:-1]]),
+            "front_wing": layers[-1][1],
+        }
     species, pose, stage = parse_name(path.stem)
     out_dir = assets / species / pose / stage
     out_dir.mkdir(parents=True, exist_ok=True)

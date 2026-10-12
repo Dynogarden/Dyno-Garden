@@ -9,15 +9,21 @@ the art in Procreate and send it as layered PSDs.
 - `Funky_Dino_World_Prototype.html`: the whole game (HTML, CSS, and one script).
   Sections in the script are marked with `// ---- Name ----` banners.
 - `assets/<species>/<pose>/<wing size>/{back_wing,body,front_wing}.png`: all dino art.
-  Species: `blob`, `triceratops`, `bramble` (rival). Wing sizes: nub, small, medium, big.
+  Species: `blob`, `triceratops`, `flyno`, `bramble` (rival). Wing sizes: nub, small, medium, big
+  (Flyno and Bramble only have nub: Flyno's wings are drawn full size, `fixedWings`).
 - `assets/manifest.js`: lists every pose and wing size present. The game reads
   poses from here, so new art needs no code change.
 - `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
   is opened from disk (`file://`), because browsers won't let canvas read pixels
   from disk images, and recoloring needs that.
 - `import_art.py`: PSDs dropped in `psd_inbox/` become asset PNGs, and it
-  rewrites `manifest.js` and `offline_art.js`. The body is the largest visible
-  layer; layers below are the back wing and layers above the front wing. It crops
+  rewrites `manifest.js` and `offline_art.js`. Clipping masks are applied
+  (a clipped layer only shows over the layer below it), and paint under ~3%
+  opacity is dropped (`MIN_ALPHA`; soft-eraser leftovers showed up as ghosts). Groups named "Back Wing" and
+  "Front Wing" are used as the wings when present (everything else is body);
+  otherwise the body is the largest visible layer, layers below are the back
+  wing and layers above the front wing. Files are named
+  `<species>_teal_<pose>_<size>_wings.psd` (e.g. `flyno_teal_happy.psd`). It crops
   the 1808x1558 canvas to (183, 26, 1737, 1554) and halves it to 777x764 so every
   layer lines up. After changing art, always run it.
 
@@ -97,8 +103,9 @@ those colors without loading the save.
   a sprint rival (their `power`, `whenTired`, `ringStyle` in `RIVALS`). Clashes
   push the meeting point toward an edge (capped per clash, with momentum for
   clash streaks); a dino at the edge teeters and is out only if pushed again.
-  Out of stamina a dino pushes on softly or power-naps: you get a few seconds
-  to choose, else its personality decides (shy vs brave). Earns Power and
+  Out of stamina your dino pushes on softly; the 💤 Power nap button (shown
+  during bouts) naps it one clash per tap, refilling `NAP_REFILL` each clash.
+  Rivals nap or push on by habit (`whenTired`). Earns Power and
   Stamina exp. Tuned with bout simulations (napping and pushing on come out
   about even; close bouts last ~10 clashes). Home
   life pauses whenever `homeView` is hidden (race or ring).
@@ -122,8 +129,10 @@ those colors without loading the save.
   shared. Old saves load into the first garden.
 - **Evolution** (`EVOLVE`): what a baby trains most in the last third of
   childhood (`d.lateTraining`) decides what it grows into; mostly Power turns a
-  blob into a triceratops (`EVOLVE.INTO`). Stamina is a background stat
+  blob into a triceratops, mostly Fly into a flyno (`EVOLVE.INTO`). Stamina is a background stat
   (`EVOLVE.BACKGROUND`): set aside when picking, unless the others are even.
+  Growing up raises the species' specialty grade a step (`EVOLVE.GRADE_BONUS`:
+  blob → Stamina, triceratops → Power, flyno → Fly).
   Other evolutions go in `INTO` later.
 - **Dino tools** (row under the friendship meters): rename, move to another
   garden, let go (two taps; never the last dino), and a 👪 family line
@@ -151,6 +160,8 @@ those colors without loading the save.
 
 ## Open threads
 
+- Missing art: Flyno has only normal, happy and wag so far (walk, run, sleep
+  and bonk borrow its standing pose until drawn).
 - Pose folders must be lowercase. macOS treats `Normal` and `normal` as the same
   name, so a hand-made `Normal` folder catches imports and the game can't find it.
 - Small art notes: in `triceratops_teal_run.psd` (nub) there are two copies of

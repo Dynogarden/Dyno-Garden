@@ -58,6 +58,17 @@ window.ART_MANIFEST = {
    "nub"
   ]
  },
+ "flyno": {
+  "happy": [
+   "nub"
+  ],
+  "normal": [
+   "nub"
+  ],
+  "wag": [
+   "nub"
+  ]
+ },
  "triceratops": {
   "bonk": [
    "nub",
