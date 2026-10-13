@@ -1266,7 +1266,9 @@
       wings: true,
       fixedWings: true,
       wingGrowth: { from: .85, fullAt: 300 },   // wings at 85% size, full size by Fly 300
-      displayScale: 1.2,     // shown 20% bigger than other dinos in the garden
+      // Flynos wear slightly lighter versions of the dino colors.
+      colorShift: { saturation: 0, lightness: .06 },
+      displayScale: 1.16,    // a little bigger than other dinos (its art is imported ~7% smaller, see CROPS in import_art.py)
       poses: ["normal", "happy", "wag"],
       sprites: {}
     },
@@ -1366,6 +1368,17 @@
 
   const clamp01 = x => Math.max(0, Math.min(1, x));
   const hueDiff = (a, b) => ((a - b + 540) % 360) - 180; // signed, -180..180
+
+  // A dino color as a species wears it. Some species wear softer or lighter
+  // versions (SPECIES.<id>.colorShift: saturation as a share, lightness added).
+  function speciesColor(speciesId, colorId) {
+    const color = COLORS[colorId];
+    const shift = SPECIES[speciesId]?.colorShift;
+    if (!shift) return color;
+    const [h, sat, l] = hexToHsl(color.hex);
+    const rgb = hslToRgb(h, clamp01(sat * (1 + shift.saturation)), clamp01(l + shift.lightness));
+    return { ...color, hex: "#" + rgb.map(v => Math.round(v).toString(16).padStart(2, "0")).join("") };
+  }
 
   // ---- recoloring ----
   const imageCache = new Map();
@@ -1602,7 +1615,7 @@
         if (colorId === SPECIES[speciesId].baseColor) return img;
         const base = await speciesBase(speciesId);
         const { canvas, ctx, pixels } = readPixels(img);
-        ctx.putImageData(recolorPixels(pixels, base, COLORS[colorId], SPECIES[speciesId].tint), 0, 0);
+        ctx.putImageData(recolorPixels(pixels, base, speciesColor(speciesId, colorId), SPECIES[speciesId].tint), 0, 0);
         return canvas;
       })());
     }
@@ -1708,7 +1721,10 @@
       wag: f.wag ?? f.flapUp,
       happyWag: f.wag ?? f.flapUp,
       flapUp: f.flapUp,
-      flapDown: f.flapDown
+      flapDown: f.flapDown,
+      // Sprinting while boosting in a race (only species drawn with it; others keep their run)
+      boostRun: f.stamina_run,
+      boostStep: f.stamina ?? n
     };
   }
 
@@ -1757,7 +1773,7 @@
       stats: { swim: 20, fly: 20, run: 19.5, power: 19, stamina: 24 } },
     { name: "Pip",     style: "sprinter",    species: "bramble", color: "yellow",
       ringStyle: "scrappy: bonks hard, pushes on when tired", whenTired: "push",
-      stats: { swim: 20, fly: 20, run: 21, power: 21, stamina: 21 } }
+      stats: { swim: 20, fly: 20, run: 20.5, power: 21, stamina: 21 } }
   ];
 
   // Sky race rivals: blobs with medium wings (a fixed look for now, whatever
@@ -1768,7 +1784,7 @@
     { name: "Puffin", style: "steady",      species: "blob", color: "white",  wingStage: 2,
       stats: { swim: 20, fly: 19.5, run: 20, power: 20, stamina: 24 } },
     { name: "Zephyr", style: "sprinter",    species: "blob", color: "orange", wingStage: 2,
-      stats: { swim: 20, fly: 21, run: 20, power: 20, stamina: 21 } }
+      stats: { swim: 20, fly: 20.5, run: 20, power: 20, stamina: 21 } }
   ];
 
   // Swim race rivals: Bramble's art again, in watery colors. Balanced like the others.
@@ -1778,7 +1794,7 @@
     { name: "Puddles", style: "steady",      species: "bramble", color: "lightGreen",
       stats: { swim: 19.5, fly: 20, run: 20, power: 19, stamina: 24 } },
     { name: "Tadpole", style: "sprinter",    species: "bramble", color: "pink",
-      stats: { swim: 21, fly: 20, run: 20, power: 21, stamina: 21 } }
+      stats: { swim: 20.5, fly: 20, run: 20, power: 21, stamina: 21 } }
   ];
 
   // Triathlon rivals: winged blobs (they run, swim and fly). Balanced like the others.
@@ -1788,7 +1804,7 @@
     { name: "Mossy", style: "steady",      species: "blob", color: "forestGreen", wingStage: 2,
       stats: { swim: 19.5, fly: 19.5, run: 19.5, power: 20, stamina: 24 } },
     { name: "Zip",   style: "sprinter",    species: "blob", color: "orange",      wingStage: 2,
-      stats: { swim: 21, fly: 21, run: 21, power: 20, stamina: 21 } }
+      stats: { swim: 20.5, fly: 20.5, run: 20.5, power: 20, stamina: 21 } }
   ];
 
   // The kinds of race. Each uses one stat for speed (the triathlon mixes all
@@ -4381,7 +4397,7 @@
     HOLD_SECONDS: 2.5,         // seconds of boost in a full bar when Stamina = Run…
     MIN_HOLD: 0.6,             // …but never shorter than this…
     MAX_HOLD: 6,               // …or longer than this (seconds, as watched)
-    REFILL_SECONDS: 12,        // an empty bar refills in this long while you're not boosting
+    REFILL_SECONDS: 12 / 1.1,  // an empty bar refills in this long (~10.9 s) while you're not boosting
     WINDED_SPEED: 0.8,         // emptied it: 80% speed until the bar is full again
     FINAL_DASH: 0.85,          // rivals spend whatever's left after this share of the course
     // How each rival style boosts: starts once the race is `from` along and its
@@ -4511,6 +4527,8 @@
                         : [p.run >= RUN_SPRITE_MIN_RUN ? p.sprites.run : p.sprites.walk, p.sprites.normal])
                    .map(f => f ?? p.sprites.normal),
         winFrames: [p.sprites.wag, p.sprites.happy].map(f => f ?? p.sprites.normal),
+        // Sprinting while boosting, if this dino has art for it (sprint and run legs only)
+        boostFrames: p.sprites.boostRun ? [p.sprites.boostRun, p.sprites.boostStep] : null,
         filter: p.filter,
         care: playerCare,
         // Triathlon: a stat for each kind of leg (the bar uses their average).
@@ -4528,6 +4546,7 @@
                           : [speed >= RUN_SPRITE_MIN_RUN ? sp.run : sp.walk, sp.normal])
                      .map(f => f ?? sp.normal),
           winFrames: [sp.happyWag, sp.happy].map(f => f ?? sp.normal),
+          boostFrames: sp.boostRun ? [sp.boostRun, sp.boostStep] : null,
           filter: rv.look.filter,
           care: 0,   // rivals always race in average shape
           ai: RACE.AI[rv.style] ?? RACE.AI["all-rounder"],   // how it boosts
@@ -4552,6 +4571,7 @@
       }]));
       return {
       ...r,
+      baseFrames: r.runFrames,
       legs,
       leg: null,
       formRolled: rollForm,
@@ -4658,7 +4678,7 @@
     if (r.leg === leg) return;
     r.leg = leg;
     r.speed = r.legs[leg].speed;
-    r.runFrames = r.legs[leg].frames;
+    r.runFrames = r.baseFrames = r.legs[leg].frames;
     r.stride = r.legs[leg].stride;
     r.frameIndex = 0;
     r.el.dataset.leg = leg;
@@ -4906,6 +4926,15 @@
         const wasBoosting = r.boosting;
         r.boosting = !r.winded && (r.isPlayer ? boostHeld : rivalWantsBoost(r));
         if (r.boosting !== wasBoosting) r.el.classList.toggle("boosting", r.boosting);
+        // Dinos drawn with a sprint pose use it while boosting on foot (sprints, run legs).
+        const sprinting = r.boosting && r.boostFrames && (raceEvent === "sprint" || r.leg === "run");
+        const frames = sprinting ? r.boostFrames : r.baseFrames;
+        if (frames && r.runFrames !== frames) {
+          r.runFrames = frames;
+          r.frameIndex = 0;
+          r.frameClock = 0;
+          r.imgEl.src = frames[0];
+        }
 
         // The bar drains while boosting and refills otherwise. Empty means winded.
         if (r.boosting) {
@@ -5795,7 +5824,9 @@
     // They're set aside when picking, and only count if the others are even.
     BACKGROUND: ["stamina"],
     INTO: { power: "triceratops", fly: "flyno" },  // blob + mostly this stat → becomes this species
-    // Growing up as each species raises one stat's grade a step (its specialty)
+    // Growing up raises the grade of the stat a baby trained most at the end of
+    // childhood, even without an evolution for it yet (Run, Swim). If nothing
+    // stood out, it's the species' own specialty instead:
     GRADE_BONUS: { blob: "stamina", triceratops: "power", flyno: "fly" }
   };
 
@@ -5871,10 +5902,12 @@
             statusEl.textContent = `✨ ${d.name} grew up and evolved into a ${SPECIES[into].label}! All that ${STAT_LABELS[evolutionStat(d)]} training paid off.`;
           } else {
             heartPop(d, "🎉");
-            statusEl.textContent = `🎉 ${d.name} is all grown up!`;
+            const trained = evolutionStat(d);
+            statusEl.textContent = `🎉 ${d.name} is all grown up!` +
+              (trained && trained !== "stamina" ? ` All that ${STAT_LABELS[trained]} training paid off.` : "");
           }
-          // A bonus for growing into its kind: its specialty stat's grade goes up a step.
-          statusEl.textContent += raiseGrade(d, EVOLVE.GRADE_BONUS[d.species]);
+          // A bonus for what it trained most (or its species' specialty): that grade goes up a step.
+          statusEl.textContent += raiseGrade(d, evolutionStat(d) ?? EVOLVE.GRADE_BONUS[d.species]);
           renderMoveRow();
         }
       } else {
@@ -6045,9 +6078,9 @@
   // ===================================================================
   // ---- Gardens ----
   // Three gardens, each holding up to BREED.MAX_DINOS dinos (eggs count).
-  // Only the garden you're looking at is on screen; dinos in the others
-  // carry on by "time away" rules (needs drain gently, Mate fills, babies
-  // grow, eggs hatch when you visit). Coins, the basket and the shop are
+  // Only the garden you're looking at is on screen, and time only passes
+  // there: the others are paused exactly as you left them (needs, Mate, egg
+  // timers and growing up all pick up where they stopped when you visit). Coins, the basket and the shop are
   // shared. You can move the selected dino to another garden with room.
   // ===================================================================
   const GARDENS = [
@@ -6088,6 +6121,18 @@
     for (const e of eggs) drawEgg(e);
   }
 
+  // A paused garden's clocks (growing up, egg hatching) pick up where they
+  // stopped: shift them by however long it was paused.
+  function resumeDino(d) {
+    const paused = Math.max(0, Date.now() - (d.pausedAt ?? Date.now()));
+    if (d.bornAt) d.bornAt += paused;
+    d.pausedAt = null;
+  }
+  function resumeEgg(e) {
+    if (e.pausedAt) e.hatchAt += Math.max(0, Date.now() - e.pausedAt);
+    e.pausedAt = null;
+  }
+
   // Takes a dino off stage (its garden isn't being shown any more).
   function stashDino(d) {
     d.wasAsleep = isAsleep(d);
@@ -6109,12 +6154,14 @@
     cancelScenario();
     gardens[currentGarden].selectedId = selectedPet?.id ?? null;
     for (const d of pets) stashDino(d);
-    for (const e of eggs) { e.el?.remove(); e.el = null; }
+    for (const e of eggs) { e.el?.remove(); e.el = null; e.pausedAt = Date.now(); }
 
     currentGarden = i;
     pets = gardens[i].pets;
     eggs = gardens[i].eggs;
-    for (const d of pets) catchUp(d, (Date.now() - (d.pausedAt ?? Date.now())) / 60000, d.wasAsleep);
+    // Time was paused here: pick up exactly where things stopped.
+    for (const d of pets) resumeDino(d);
+    for (const e of eggs) resumeEgg(e);
     bringOutDinos();
     buildTabs();
     selectPet(pets.find(d => d.id === gardens[i].selectedId) ?? pets[0] ?? null);
@@ -6353,7 +6400,7 @@
       gardens: gardens.map((g, i) => ({
         selectedId: i === currentGarden ? selectedPet?.id ?? null : g.selectedId,
         pets: g.pets.map(saveDino),
-        eggs: g.eggs.map(({ x, y, colorId, parents, hatchAt }) => ({ x, y, colorId, parents, hatchAt }))
+        eggs: g.eggs.map(({ x, y, colorId, parents, hatchAt, pausedAt }) => ({ x, y, colorId, parents, hatchAt, pausedAt }))
       })),
       affinities: [...affinities],
       difficulty: RACE_DIFFICULTY.current,
@@ -6443,7 +6490,12 @@
     currentGarden = Math.min(gardens.length - 1, Math.max(0, save.currentGarden ?? 0));
     save.gardens.slice(0, gardens.length).forEach((g, gi) => {
     gardens[gi].selectedId = g.selectedId ?? null;
-    for (const e of g.eggs ?? []) if (COLORS[e.colorId]) gardens[gi].eggs.push(e);
+    for (const e of g.eggs ?? []) {
+      if (!COLORS[e.colorId]) continue;
+      // Eggs in the shown garden keep their real timers; the others stay paused.
+      e.pausedAt = gi === currentGarden ? null : e.pausedAt ?? save.savedAt;
+      gardens[gi].eggs.push(e);
+    }
     for (const p of g.pets ?? []) {
       const d = createDino(p.species, p.color);
       d.id = p.id;
@@ -6462,7 +6514,7 @@
       Object.assign(d, { mate: p.mate ?? 0, parents: p.parents ?? null, parentNames: p.parentNames ?? null,
                          bornAt: p.bornAt ?? null, baby: !!p.baby, size: p.size ?? 1,
                          lateTraining: p.lateTraining ?? null, nearlyGrown: !!p.nearlyGrown });
-      // The shown garden catches up on time away now; the others when you visit them.
+      // The shown garden catches up on time away; the others stay paused until you visit.
       if (gi === currentGarden) catchUp(d, awayMin, p.asleep);
       else { d.pausedAt = p.pausedAt ?? save.savedAt; d.wasAsleep = p.asleep; }
       gardens[gi].pets.push(d);

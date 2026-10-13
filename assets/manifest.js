@@ -59,10 +59,25 @@ window.ART_MANIFEST = {
   ]
  },
  "flyno": {
+  "bonk": [
+   "nub"
+  ],
   "happy": [
    "nub"
   ],
   "normal": [
+   "nub"
+  ],
+  "run": [
+   "nub"
+  ],
+  "sleep": [
+   "nub"
+  ],
+  "stamina": [
+   "nub"
+  ],
+  "stamina_run": [
    "nub"
   ],
   "wag": [

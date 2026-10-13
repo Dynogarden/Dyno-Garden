@@ -13,7 +13,11 @@ the art in Procreate and send it as layered PSDs.
   (Flyno and Bramble only have nub: Flyno's wings are drawn full size, `fixedWings`,
   and grow gently with Fly instead, 85% → 100% by Fly 300: `wingGrowth`).
   A species can be shown bigger or smaller in the garden with `displayScale`
-  (Flyno: 1.2).
+  (Flyno: 1.16, since its art is imported ~7% smaller), and can wear softer or
+  lighter versions of the dino colors with `colorShift` (Flyno: a bit lighter;
+  `speciesColor`). In import_art.py, a species' art can be nudged before
+  trimming (`SHIFT`) or, if too wide, given its own wider window (`CROPS`;
+  Flyno, whose poses span the bonk mark to the tail).
 - `assets/manifest.js`: lists every pose and wing size present. The game reads
   poses from here, so new art needs no code change.
 - `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
@@ -135,17 +139,20 @@ those colors without loading the save.
   needs "the other dino" uses `otherPet(d, filter)` (the nearest one).
 - **Gardens** (`GARDENS`, `gardens`, `currentGarden`): three gardens (Meadow,
   Orchard, Hilltop), each with its own dinos and eggs (4 max); `pets` and
-  `eggs` always point at the shown garden's. Leaving a garden stashes its
-  dinos (`stashDino`, `pausedAt`); coming back catches them up by the
-  time-away rules (`catchUp`, shared with loading). The selected dino can be
+  `eggs` always point at the shown garden's. Time only passes in the shown
+  garden: leaving one stashes its dinos and eggs (`stashDino`, `pausedAt`), and
+  coming back resumes them exactly as they were, shifting growing-up and egg
+  timers by the pause (`resumeDino`, `resumeEgg`). Only the shown garden
+  catches up on time away when the game is reopened (`catchUp`). The selected dino can be
   moved to another garden with room (`moveDino`). Coins, basket and shop are
   shared. Old saves load into the first garden.
 - **Evolution** (`EVOLVE`): what a baby trains most in the last third of
   childhood (`d.lateTraining`) decides what it grows into; mostly Power turns a
   blob into a triceratops, mostly Fly into a flyno (`EVOLVE.INTO`). Stamina is a background stat
   (`EVOLVE.BACKGROUND`): set aside when picking, unless the others are even.
-  Growing up raises the species' specialty grade a step (`EVOLVE.GRADE_BONUS`:
-  blob → Stamina, triceratops → Power, flyno → Fly).
+  Growing up raises the grade of the stat trained most a step, even with no
+  evolution for it yet (Run, Swim stay blobs for now); if nothing stood out,
+  the species' specialty (`EVOLVE.GRADE_BONUS`: blob → Stamina).
   Other evolutions go in `INTO` later.
 - **Dino tools** (row under the friendship meters): rename, move to another
   garden, let go (two taps; never the last dino), and a 👪 family line
@@ -173,8 +180,11 @@ those colors without loading the save.
 
 ## Open threads
 
-- Missing art: Flyno has only normal, happy and wag so far (walk, run, sleep
-  and bonk borrow its standing pose until drawn).
+- Missing art: Flyno has normal, happy, wag, bonk, run, sleep, stamina and
+  stamina_run (walk borrows another pose until drawn). Its wings are
+  its bottom and top layers (not groups), set in `WINGS_ARE_FIRST_AND_LAST`.
+- Boost sprint poses: a species drawn with `stamina_run` (+ `stamina`) uses them
+  while boosting on foot in races (`boostRun`/`boostStep`, `boostFrames`).
 - Pose folders must be lowercase. macOS treats `Normal` and `normal` as the same
   name, so a hand-made `Normal` folder catches imports and the game can't find it.
 - Small art notes: in `triceratops_teal_run.psd` (nub) there are two copies of

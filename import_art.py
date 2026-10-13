@@ -31,6 +31,19 @@ SIZE = (777, 764)
 # Paint fainter than this (out of 255; 8 is about 3%) is dropped. You can't see
 # it, but leftovers from a soft eraser can add up to a ghostly shape in the game.
 MIN_ALPHA = 8
+# Per-species nudge (x, y in canvas pixels) before trimming, for art drawn a
+# little off-center. (Every pose of a species gets the same nudge, so they
+# still line up.)
+SHIFT = {}
+# Per-species window, for art too wide for CROP: (left, top, right, bottom) on
+# the canvas, keeping the same shape as CROP (it's shrunk to SIZE). Flyno spans
+# x 154–1794 across its poses (the bonk mark on the left, the tail on the
+# right), so its window is wider; the feet stay on the same ground line. Its
+# art comes out ~7% smaller, which the game makes up with its displayScale.
+CROPS = {"flyno": (140, -86, 1808, 1554)}
+# Species whose wings aren't in "Back Wing"/"Front Wing" groups but are the
+# bottom (back) and top (front) layers.
+WINGS_ARE_FIRST_AND_LAST = {"flyno"}
 STAGES = ["nub", "small", "medium", "big"]
 
 
@@ -107,8 +120,16 @@ def import_psd(path):
             out.alpha_composite(im)
         return out
 
+    species = parse_name(path.stem)[0]
     in_group = {part: [im for _, im, wing in layers if wing == part] for part in WING_GROUPS.values()}
-    if all(in_group.values()):
+    if not all(in_group.values()) and species in WINGS_ARE_FIRST_AND_LAST:
+        # Bottom layer is the back wing, top layer the front wing, the rest the body.
+        parts = {
+            "back_wing": layers[0][1],
+            "body": merge([im for _, im, _ in layers[1:-1]]),
+            "front_wing": layers[-1][1],
+        }
+    elif all(in_group.values()):
         # Wings in "Back Wing" / "Front Wing" groups: those are the wings, the rest is the body.
         parts = {
             "back_wing": merge(in_group["back_wing"]),
@@ -129,10 +150,17 @@ def import_psd(path):
             "front_wing": layers[-1][1],
         }
     species, pose, stage = parse_name(path.stem)
+    dx, dy = SHIFT.get(species, (0, 0))
+    if dx or dy:
+        for name in parts:
+            moved = Image.new("RGBA", psd.size, (0, 0, 0, 0))
+            moved.paste(parts[name], (dx, dy))
+            parts[name] = moved
     out_dir = assets / species / pose / stage
     out_dir.mkdir(parents=True, exist_ok=True)
+    window = CROPS.get(species, CROP)
     for name, im in parts.items():
-        im.crop(CROP).resize(SIZE, Image.LANCZOS).save(out_dir / f"{name}.png", optimize=True)
+        im.crop(window).resize(SIZE, Image.LANCZOS).save(out_dir / f"{name}.png", optimize=True)
     print(f"  + {path.name} -> assets/{species}/{pose}/{stage}/")
     return True
 
