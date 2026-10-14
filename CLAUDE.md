@@ -60,6 +60,30 @@ those colors without loading the save.
   hatch and saved along with exp and levels. Wings therefore grow in level-up jumps.
 - **Favorite fruit:** each dino hatches with one (`d.favorite`). Eating it gives
   `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
+- **Home screen layout:** fits the window with no scrolling on desktop. The
+  garden fills most of it (`.home-main` grid: garden | 350px `.dino-side`
+  column with name buttons, Play/Paddle/Fly, friendships, tools, Needs,
+  Stats, Personality; the column scrolls on its own if needed). Under 900px
+  wide the column goes below the garden. The grass grows with the garden's
+  height (`.garden-ground`), and `DEPTH.LIFT` (.3) lets dinos roam deep into it.
+  Four menu buttons sit along the bottom of the garden (`.stage-menu`,
+  `.art-btn`), drawn by the owner in `UI Draft.psd` and cut out by hand into
+  `assets/ui/btn_{settings,food,race,ring}.png` plus `btn_open.png` (the white
+  outline shown around the open one; all five share one 300 x 192 canvas so
+  it lines up). Everything on the ground (dinos, eggs, trees, bushes, the
+  pond, fallen fruit) stands on a raised floor so the buttons don't cover it:
+  `updateFloor` sets `--floor` / `floorLift` (garden px) from the buttons'
+  size and `DEPTH.MENU_COVERS`; bottom-based positions add `var(--floor)`.
+  Scenery items stand on the dinos' rows too: `depth` (0 front – 1 back) in
+  `garden`, so trees and bushes sit near the horizon and shrink with distance. Each opens a short tray across the garden just above the
+  buttons (`togglePop`, `positionPop`, `closePops`, `renderSideMenus`; on
+  phones, along the bottom of the screen), and the garden slides up while it's
+  open so the dinos stand above it (`setPopLift`, `camera.lift`,
+  `CAMERA.POP_GAP` / `MAX_POP_LIFT`; the grass continues below the garden for
+  this):
+  ⚙️ Settings (volume, how-to-play hint, start over), 🍎 Food (fruit basket
+  + Quick feed), 🏁 Race (the four races + difficulty; picking one opens the
+  race screen), 🤼 Ring (opponents + difficulty). Coins and Shop sit top right.
 - The personality panel has a Show/Hide toggle, remembered in localStorage.
 - **Napping is automatic** at Rest <= `SLEEPY_AT` (20). There is no Sleep button;
   waking a dino early costs Affection.
@@ -72,12 +96,21 @@ those colors without loading the save.
   1 back); `placeAt(d, x, ms, y)` and `walkTo(d, x, { y })` move in both. Farther
   dinos sit higher, shrink a little and draw behind. Anything where dinos meet
   walks them to the same row. Bonks only happen within `DEPTH.ROW`.
+- **Camera** (`CAMERA`, `camera`): everything in the garden lives in
+  `#world` (`stageEl`) inside the bordered `#stage` (`stageFrameEl`). The
+  world is 1 / `ZOOM_OUT` bigger than the stage and drawn at `ZOOM_OUT`, so
+  the garden looks roomier. Tapping a dino (`petDino`) zooms in to `ZOOM_IN`
+  and follows it (`zoomInOn`); the 🔍 button or tapping empty grass zooms
+  back out (`zoomOut`), and switching gardens resets it. The selected dino is always drawn
+  on top of the others (`setDepthOrder`, `DEPTH.SELECTED_ON_TOP`). Garden positions are
+  all in world px; anything measured with getBoundingClientRect must be
+  divided by `camera.zoom` (see `fruitSpotOnStage`).
 - **Pond** (`POND`): in the middle toward the back of each garden. 🌊 Paddle
   (`paddle`) builds Swim + Stamina; dinos also take dips on their own (a little
   Swim). Wandering avoids it (`inPond`). The swim race is a third race event
   (`SWIM_RIVALS`: Marina, Puddles, Tadpole).
-- **Sounds** (`SFX`, `sfx(name)`): made with Web Audio, no files. Muted with
-  🔊 (localStorage).
+- **Sounds** (`SFX`, `sfx(name)`): made with Web Audio, no files. Muted from
+  ⚙️ Settings (localStorage).
 - **Idle life and scenarios:** `IDLE`, `SCENARIOS` (follow, chase, hopWatch, bump,
   race). Scenarios are async scripts using `ctx.walk` / `ctx.wait` / `ctx.say`
   so they can be cancelled cleanly. `startTrip` is an affinity-driven event.
@@ -135,10 +168,11 @@ those colors without loading the save.
   from both parents (`mixColors`, OKLab hue/chroma blend, registered in
   `COLORS` as `mix-<hex>` and saved under `customColors`). Babies take each
   grade from a parent, with a 1/6 chance (`MUTATION_CHANCE`) of a grade
-  neither parent has, and some personality. Up to 4 dinos (eggs count). Anything that
+  neither parent has, and some personality. Up to 6 dinos per garden
+  (`BREED.MAX_DINOS`; eggs count). Anything that
   needs "the other dino" uses `otherPet(d, filter)` (the nearest one).
 - **Gardens** (`GARDENS`, `gardens`, `currentGarden`): three gardens (Meadow,
-  Orchard, Hilltop), each with its own dinos and eggs (4 max); `pets` and
+  Orchard, Hilltop), each with its own dinos and eggs (6 max); `pets` and
   `eggs` always point at the shown garden's. Time only passes in the shown
   garden: leaving one stashes its dinos and eggs (`stashDino`, `pausedAt`), and
   coming back resumes them exactly as they were, shifting growing-up and egg
