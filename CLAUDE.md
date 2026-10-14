@@ -180,8 +180,12 @@ those colors without loading the save.
   catches up on time away when the game is reopened (`catchUp`). The selected dino can be
   moved to another garden with room (`moveDino`). Coins, basket and shop are
   shared. Old saves load into the first garden.
-- **Evolution** (`EVOLVE`): what a baby trains most in the last third of
-  childhood (`d.lateTraining`) decides what it grows into; mostly Power turns a
+- **Evolution** (`EVOLVE`): what a baby trains most over its whole
+  childhood (`d.lateTraining`, named from when only the end counted) decides
+  what it grows into. The last third of childhood (`EVOLVE.WINDOW`) only
+  passes while you're watching: time away (game closed or tab hidden) stops
+  a baby at its start (`holdGrowingUp`, from `catchUp` and on
+  visibilitychange; `breedingTick` skips babies while hidden); mostly Power turns a
   blob into a triceratops, mostly Fly into a flyno (`EVOLVE.INTO`). Stamina is a background stat
   (`EVOLVE.BACKGROUND`): set aside when picking, unless the others are even.
   Growing up raises the grade of the stat trained most a step, even with no

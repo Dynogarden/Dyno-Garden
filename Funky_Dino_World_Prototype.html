@@ -6093,8 +6093,11 @@
   // it trained something else (like Swim) earlier on. Other evolutions can
   // be added to EVOLVE.INTO later.
   const EVOLVE = {
-    WINDOW: 1 / 3,             // the last third of childhood is what counts…
+    // Everything trained during childhood counts toward what a baby becomes…
     MIN_SECTIONS: 3,           // …and the top stat needs at least this much exp in it
+    // The last stretch of childhood only passes while you're watching: time
+    // away (game closed, or its tab hidden) stops a baby at the start of it.
+    WINDOW: 1 / 3,
     // Stats that come along with nearly everything (eating, playing, swimming…).
     // They're set aside when picking, and only count if the others are even.
     BACKGROUND: ["stamina"],
@@ -6116,14 +6119,15 @@
 
   const childhood = d => (Date.now() - d.bornAt) / (BREED.GROW_UP_MINUTES * 60000);   // 0 → 1
 
-  // Called by trainStat: a baby near the end of childhood remembers its training.
+  // Called by trainStat: a baby remembers all its training.
+  // (Saved as lateTraining: it used to count only the end of childhood.)
   function noteChildTraining(d, stat, sections) {
-    if (!d.baby || childhood(d) < 1 - EVOLVE.WINDOW) return;
+    if (!d.baby) return;
     d.lateTraining ??= {};
     d.lateTraining[stat] = (d.lateTraining[stat] ?? 0) + sections;
   }
 
-  // The stat a growing-up dino trained most at the end of childhood (or null
+  // The stat a growing-up dino trained most as a baby (or null
   // if nothing stands out). Background stats like Stamina are set aside unless
   // the other stats are even.
   function evolutionStat(d) {
@@ -6155,9 +6159,29 @@
     sfx("levelUp");
   }
 
+  // Babies only finish growing up while you're watching. Time away (from
+  // awayFrom until now) can carry a baby up to the last stretch of childhood
+  // (EVOLVE.WINDOW), but no further; if it was already in it, it waits.
+  function holdGrowingUp(d, awayFrom) {
+    if (!d.baby || !d.bornAt) return;
+    const span = BREED.GROW_UP_MINUTES * 60000;
+    const before = (awayFrom - d.bornAt) / span;
+    const now = childhood(d);
+    const allowed = Math.max(before, Math.min(now, 1 - EVOLVE.WINDOW));
+    if (now > allowed) d.bornAt += (now - allowed) * span;
+  }
+
+  let hiddenAt = null;   // when the game's tab was hidden (it counts as time away)
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt) for (const d of pets) holdGrowingUp(d, hiddenAt);
+    hiddenAt = null;
+  });
+
   // Called every needs tick: babies grow, and grown dinos' Mate fills.
   function breedingTick(minutes) {
     for (const d of pets) {
+      if (d.baby && document.hidden) continue;   // not while you're away (see holdGrowingUp)
       if (d.baby) {
         const grown = childhood(d);
         d.size = BREED.BABY_SIZE + (1 - BREED.BABY_SIZE) * Math.min(1, grown);
@@ -6165,7 +6189,7 @@
         if (grown >= 1 - EVOLVE.WINDOW && !d.nearlyGrown) {
           d.nearlyGrown = true;
           heartPop(d, "🌱");
-          statusEl.textContent = `🌱 ${d.name} is almost grown up! Whatever ${d.name} trains most from now on will shape what it becomes.`;
+          statusEl.textContent = `🌱 ${d.name} is almost grown up! Whatever ${d.name} has trained most will shape what it becomes.`;
         }
         if (grown >= 1) {
           d.baby = false;
@@ -6462,6 +6486,7 @@
   // Catching up on time spent out of sight (the game closed, or another
   // garden being shown): needs drain gently, and a napping dino finished its nap.
   function catchUp(d, awayMin, asleep) {
+    holdGrowingUp(d, Date.now() - awayMin * 60000);
     if (!d.baby) d.mate = Math.min(BREED.MATE_MAX, d.mate + BREED.MATE_PER_MIN * BREED.MATE_AWAY_SPEED * awayMin);
     const eat = DRAIN.FULLNESS_PER_MIN * DRAIN.AWAY_SPEED * awayMin * (asleep ? DRAIN.ASLEEP_HUNGER : 1);
     d.fullness = Math.round(Math.max(Math.min(d.fullness, DRAIN.AWAY_FLOOR), d.fullness - eat));
