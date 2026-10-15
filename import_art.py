@@ -194,7 +194,8 @@ def write_offline_art():
 
 if __name__ == "__main__":
     inbox.mkdir(exist_ok=True)
-    psds = sorted(inbox.glob("*.psd"))
+    # Garden drawings are for import_garden.py, not dino art.
+    psds = sorted(p for p in inbox.glob("*.psd") if not p.name.lower().startswith("garden"))
     if psds:
         print(f"Importing {len(psds)} file(s):")
         done = inbox / "done"

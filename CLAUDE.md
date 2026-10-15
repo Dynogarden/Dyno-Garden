@@ -18,6 +18,19 @@ the art in Procreate and send it as layered PSDs.
   `speciesColor`). In import_art.py, a species' art can be nudged before
   trimming (`SHIFT`) or, if too wide, given its own wider window (`CROPS`;
   Flyno, whose poses span the bonk mark to the tail).
+- `assets/garden/`: the owner's garden drawing, cut into pieces by
+  `import_garden.py` from `psd_inbox/Garden*.psd` (sky, hill with horizon
+  line, pond, stepping stones, grass tuft, a bare tree + each fruit, each bush
+  + each berry cluster) plus `garden.js` (`window.GARDEN_ART`: sizes and fruit
+  positions). Which layers make which piece is listed at the top of the
+  script (some trees/fruit come from hidden layers). The game draws items
+  from it (`itemArt`, `drawItem`, `fruitLayout`, `paintFruit`) and falls back
+  to the old SVG drawings without it. The `garden` list follows the drawing's
+  layout; trees and bushes hold 3 fruit (what's drawn). Scenery sorts by depth
+  with the dinos (`.garden` has no z-index; items get the dino z formula,
+  `flat` ones stay under). `.garden` vars `--ground-h` / `--hill-h` set the
+  grass depth and the hill curve. The importer thins the horizon line
+  (`HORIZON_THIN`, px per side). import_art.py skips Garden PSDs.
 - `assets/manifest.js`: lists every pose and wing size present. The game reads
   poses from here, so new art needs no code change.
 - `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
@@ -60,11 +73,21 @@ those colors without loading the save.
   hatch and saved along with exp and levels. Wings therefore grow in level-up jumps.
 - **Favorite fruit:** each dino hatches with one (`d.favorite`). Eating it gives
   `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
-- **Home screen layout:** fits the window with no scrolling on desktop. The
-  garden fills most of it (`.home-main` grid: garden | 350px `.dino-side`
-  column with name buttons, Play/Paddle/Fly, friendships, tools, Needs,
-  Stats, Personality; the column scrolls on its own if needed). Under 900px
-  wide the column goes below the garden. The grass grows with the garden's
+- **Home screen layout:** fits the window with no scrolling on desktop; the
+  garden (`.home-main > .dino-stage`) fills it, full width. Everything about
+  the dinos lives inside the game: at the top (`.stage-hud`) the name tabs
+  (`#petTabs`; tapping a tab selects it, tapping the selected one opens its
+  card), then the selected dino's needs at a glance (`#miniNeeds`,
+  `renderMiniNeeds`, red below `MINI_LOW`) and Play / Paddle / Fly. The dino
+  card (`#dinoCard`, `toggleCard`; ✕ or Escape closes) holds needs, a
+  "📊 Show stats" button, personality, a fold-out Friends & family (bonds + family line) and the
+  rename / move / let go tools; it stops above the menu buttons (`--menu-h`,
+  set by `updateFloor`), and is a bottom sheet on phones.
+  Stats have their own card (`#statsCard`), bottom left above the menu
+  buttons: `trainStat` pops it up for whichever dino trained, with that stat
+  lit up, for `STATS_CARD.SHOW_FOR` (6 s); "📊 Show stats" pins it open for the
+  selected dino until ✕ (`showStatsCard`, `hideStatsCard`, `renderStats`).
+  The grass grows with the garden's
   height (`.garden-ground`), and `DEPTH.LIFT` (.3) lets dinos roam deep into it.
   Four menu buttons sit along the bottom of the garden (`.stage-menu`,
   `.art-btn`), drawn by the owner in `UI Draft.psd` and cut out by hand into
@@ -91,7 +114,10 @@ those colors without loading the save.
   Feed (from the fruit basket: the dino eats it in 4 bites, `eatSlowly`/`EATING`,
   with each fruit's `stamina` exp handed out along the way), Play, Fly
   (practice), Race, Ring. Tapping a tree sends the selected dino to bash it
-  (Power); bushes are foraged.
+  (Power); bushes are foraged. Hungry dinos raid on their own: bash a tree
+  (`startBash`, hungry) or, about 40% of the time (playful dinos more),
+  ransack a berry bush (`startRansack`, `FORAGE.RANSACK_*`), eating berries
+  until Fullness 50 and sending the rest to the basket.
 - **Depth** (`DEPTH`): dinos have `d.x` (px from the middle) and `d.y` (0 front –
   1 back); `placeAt(d, x, ms, y)` and `walkTo(d, x, { y })` move in both. Farther
   dinos sit higher, shrink a little and draw behind. Anything where dinos meet
