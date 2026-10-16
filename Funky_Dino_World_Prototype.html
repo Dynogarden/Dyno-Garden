@@ -1084,6 +1084,23 @@
   .stats-card .group-title { padding-right: 24px; }
   .stats-card .stat { grid-template-columns: 96px 26px 40px 1fr 42px; gap: 7px; }
   .stat.training { animation: leveled 1.4s ease; }   /* the stat that was just trained lights up */
+  .wear { display: grid; gap: 6px; }
+  .wear-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wear-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; font-size: 13px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  .wear-chip[aria-pressed="true"] { background: var(--cream); }
+  .wear-note { margin: 0; font-size: 13px; opacity: .65; }
+  /* The accessory menu: the bandana drawn big (in the worn color) over a grid
+     of 12 hand-drawn boxes that fill in with each color you own */
+  .wear-menu { display: grid; gap: 6px; }
+  .wear-big { display: block; width: 36%; margin: 0 auto; }
+  .wear-big.none { opacity: .3; filter: grayscale(1); }
+  .wear-grid { position: relative; width: 70%; margin: 0 auto; }
+  .wear-grid-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .wear-cell { position: absolute; padding: 0; border: 0; border-radius: 6px; background: transparent; box-shadow: none; }
+  .wear-cell:hover { background-color: rgba(24,35,33,.06); }
+  .wear-cell:active { transform: none; box-shadow: none; }
+  .wear-cell[aria-pressed="true"] { box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 6px rgba(24,35,33,.2); }
+  .shop-acc { max-width: 84px; max-height: 60px; }
   .card-friends summary { cursor: pointer; font-weight: 800; font-size: 14px; }
   .card-friends[open] summary { margin-bottom: 8px; }
   .dino-card :is(.bonds, .family-row, .move-row) { justify-content: flex-start; margin: 0; text-align: left; }
@@ -1369,6 +1386,11 @@
               </div>
             </section>
           </div>
+          <section class="wear" aria-labelledby="wearTitle">
+            <h2 class="group-title" id="wearTitle">🧣 Wearing</h2>
+            <div class="wear-menu" id="wearMenu"></div>
+            <p class="wear-note" id="wearNote"></p>
+          </section>
           <details class="card-friends">
             <summary>💞 Friends &amp; family</summary>
             <div class="bonds" id="bonds" aria-label="Friendships"></div>
@@ -1827,7 +1849,8 @@
   const ART = {
     FOLDER: "assets",
     LAYERS: ["back_wing", "body", "front_wing"],   // bottom → top
-    WING_LAYERS: ["back_wing", "front_wing"]
+    WING_LAYERS: ["back_wing", "front_wing"],
+    WIDTH: 777                                     // px wide, as import_art.py saves every layer
   };
   const WING_STAGES = [
     { name: "nub",    from: 0 },
@@ -1941,7 +1964,7 @@
   }
 
   // Stacks one pose's layers with the wings at a given size and tilt.
-  async function drawPose(speciesId, colorId, pose, stage, scale, tilt = 0) {
+  async function drawPose(speciesId, colorId, pose, stage, scale, tilt = 0, accessory = null) {
     const imgs = await Promise.all(ART.LAYERS.map(l => artLayer(speciesId, artPath(speciesId, pose, stage, l), colorId)));
     const anchors = await Promise.all(ART.LAYERS.map(l =>
       ART.WING_LAYERS.includes(l) ? wingAnchor(speciesId, pose, stage, l) : null));
@@ -1960,27 +1983,34 @@
       ctx.drawImage(img, 0, 0, w, h);
       ctx.restore();
     });
+    // Something it's wearing goes on top, moved to fit this pose (see Accessories).
+    const fit = accessory && accessoryFit(accessory, speciesId, pose);
+    if (fit) {
+      const item = await accessoryLayer(accessory, speciesId);
+      const k = w / ART.WIDTH;
+      ctx.drawImage(item, fit[0] * k, fit[1] * k, w, h);
+    }
     return c.toDataURL("image/png");
   }
 
   // Every drawn pose (plus two flap frames) for one species, color, stage and wing size.
   const lookCache = new Map();
-  function layeredLook(speciesId, colorId, stage, scale) {
-    const key = [speciesId, colorId, stage, scale.toFixed(2)].join("|");
+  function layeredLook(speciesId, colorId, stage, scale, accessory = null) {
+    const key = [speciesId, colorId, stage, scale.toFixed(2), accessory].join("|");
     if (!lookCache.has(key)) {
       lookCache.set(key, (async () => {
         const frames = {};
         const stand = basePose(speciesId);
         for (const pose of speciesPoses(speciesId)) {
-          try { frames[pose] = await drawPose(speciesId, colorId, pose, stage, scale); }
+          try { frames[pose] = await drawPose(speciesId, colorId, pose, stage, scale, 0, accessory); }
           catch (err) {
             if (pose === stand) throw err;             // can't show this dino at all
             console.info(`No ${pose} art for ${speciesId} (${WING_STAGES[stage].name} wings); using another pose.`);
           }
         }
         frames.normal ??= frames[stand];
-        frames.flapUp = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_UP);
-        frames.flapDown = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_DOWN);
+        frames.flapUp = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_UP, accessory);
+        frames.flapDown = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_DOWN, accessory);
         return { sprites: spritesFromPoses(frames), filter: "" };
       })());
     }
@@ -2019,7 +2049,7 @@
     const token = d.lookToken = (d.lookToken ?? 0) + 1;
     let look;
     try {
-      look = await layeredLook(d.species, d.color, stage, scale);
+      look = await layeredLook(d.species, d.color, stage, scale, wornAccessory(d));
     } catch (err) {
       console.warn(err);
       statusEl.textContent = "Couldn't load the dino art. Keep the assets folder next to the game file.";
@@ -2508,6 +2538,7 @@
     renderBonds();
     renderSideMenus();
     renderMiniNeeds(d);
+    renderWear(d);
     document.getElementById("cardTitle").textContent = `${d.name} the ${COLORS[d.color].label} ${SPECIES[d.species].label}` +
       (d.baby ? ` · 🍼 grows up in ${Math.max(1, Math.ceil((1 - childhood(d)) * BREED.GROW_UP_MINUTES))} min` : "");
   }
@@ -2885,6 +2916,17 @@
     } else el.style.background = FRUITS[fruitId].color;
   }
 
+  // How big a fruit is drawn on its tree or bush (garden px), or null if it isn't drawn.
+  function fruitArtSize(fruitId) {
+    const art = window.GARDEN_ART?.[fruitId];
+    const piece = art?.fruit?.[0];
+    const item = garden.find(i => i.fruit === fruitId);
+    if (!piece || !item?.el) return null;
+    const g = parseFloat(getComputedStyle(item.el).getPropertyValue("--g")) || 1;   // scenery is smaller on phones
+    const w = piece.w / art.w * item.size * g;
+    return { w, h: w * piece.h / piece.w };
+  }
+
   // Where one of an item's fruit sits on screen, in stage pixels.
   function fruitSpotOnStage(item, index) {
     const layout = fruitLayout(item);
@@ -2969,6 +3011,9 @@
       const fruit = document.createElement("span");
       fruit.className = "eating-fruit";
       paintFruit(fruit, fruitId);
+      // Starts as big as it's drawn on its tree or bush, then shrinks bite by bite.
+      const size = fruitArtSize(fruitId);
+      if (size) Object.assign(fruit.style, { width: size.w + "px", height: size.h + "px", margin: `${-size.h / 2}px 0 0 ${-size.w / 2}px` });
       fruit.setAttribute("aria-hidden", "true");
       d.el.appendChild(fruit);
       ctx.onCancel = () => fruit.remove();
@@ -3459,7 +3504,10 @@
     DINO_AT: .55,      // where the dino sits when zoomed in (share of the stage height, from the top)
     // While a menu panel is open, the garden slides up so the dinos stand above it
     POP_GAP: 12,       // px between the panel's top and the front row's feet
-    MAX_POP_LIFT: .45  // the most it slides (share of the garden's height)
+    MAX_POP_LIFT: .45, // the most it slides (share of the garden's height)
+    // While zoomed in on a dino, the others fade the nearer they are to the middle of the view
+    FADE_MIN: .2,      // how see-through a dino right in the middle gets (0 = invisible, 1 = not faded)
+    FADE_REACH: .35    // beyond this far from the middle (share of the garden's width) they don't fade at all
   };
   // lift: how far the garden is slid up for an open panel (px on screen; setPopLift)
   const camera = { zoom: CAMERA.ZOOM_OUT, x: 0, y: 0, lift: 0, focus: null, running: false, last: 0 };
@@ -3487,7 +3535,7 @@
   function cameraStep(now) {
     const dt = Math.min(.1, (now - camera.last) / 1000 || 0);
     camera.last = now;
-    if (homeView.hidden) { requestAnimationFrame(cameraStep); return; }   // racing or in the ring
+    if (homeView.hidden) { camera.running = false; return; }   // racing, in the ring or shopping: resumes on the way back
     if (camera.focus && !pets.includes(camera.focus)) {                   // it left the garden
       camera.focus = null;
       zoomOutBtn.hidden = true;
@@ -3499,8 +3547,26 @@
       && Math.abs(camera.x - t.x) < .5 && Math.abs(camera.y - t.y) < .5;
     if (settled) Object.assign(camera, t);
     stageEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
+    fadeAroundFocus();
     camera.running = !settled;
     if (camera.running) requestAnimationFrame(cameraStep);
+  }
+
+  // While zoomed in on a dino, the other dinos and eggs fade the closer they
+  // are to the middle of the view, so they don't block it. Zoomed out, they're clear.
+  function fadeAroundFocus() {
+    const frame = stageFrameEl.getBoundingClientRect();
+    const cx = frame.left + frame.width / 2, cy = frame.top + frame.height / 2;
+    const reach = frame.width * CAMERA.FADE_REACH;
+    const others = [...pets.filter(p => p !== camera.focus).map(p => p.walker), ...eggs.map(e => e.el)];
+    for (const el of others) {
+      if (!el) continue;
+      if (!camera.focus) { el.style.opacity = ""; continue; }
+      const r = el.getBoundingClientRect();
+      const near = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy) / reach;
+      el.style.opacity = (CAMERA.FADE_MIN + (1 - CAMERA.FADE_MIN) * Math.min(1, near)).toFixed(2);
+    }
+    if (camera.focus?.walker) camera.focus.walker.style.opacity = "";
   }
 
   function startCamera() {
@@ -4967,7 +5033,8 @@
     HOLD_SECONDS: 2.5,         // seconds of boost in a full bar when Stamina = Run…
     MIN_HOLD: 0.6,             // …but never shorter than this…
     MAX_HOLD: 6,               // …or longer than this (seconds, as watched)
-    REFILL_SECONDS: 12 / 1.1,  // an empty bar refills in this long (~10.9 s) while you're not boosting
+    DRAIN_SPEED: 1 / 1.05,     // how fast the bar empties while boosting (1 = a second of bar per second; 5% slower now)
+    REFILL_SECONDS: 12 / 1.1 / 1.1,  // an empty bar refills in this long (~9.9 s) while you're not boosting
     WINDED_SPEED: 0.8,         // emptied it: 80% speed until the bar is full again
     FINAL_DASH: 0.85,          // rivals spend whatever's left after this share of the course
     // How each rival style boosts: starts once the race is `from` along and its
@@ -5379,6 +5446,7 @@
 
     raceView.hidden = true;
     homeView.hidden = false;
+    startCamera();
     for (const d of pets) d.lastInteraction = performance.now();
     render();
   }
@@ -5508,7 +5576,7 @@
 
         // The bar drains while boosting and refills otherwise. Empty means winded.
         if (r.boosting) {
-          r.stamina -= realDt;
+          r.stamina -= realDt * RACE.DRAIN_SPEED;
           if (r.stamina <= 0) {
             r.stamina = 0;
             r.winded = true;
@@ -5603,7 +5671,8 @@
     const expNote = " " + trained.map(([stat, n, icon]) => expText(racePet, stat, n, icon)).join(", ");
     const gains = Object.fromEntries(trained.map(([stat, n]) => [STAT_LABELS[stat], trainStat(racePet, stat, n)]));
     raceStatusEl.textContent += expNote + levelUpNote(gains) +
-      earnPrize(COINS.PLACE_SHARE[place - 1] ?? 0);
+      earnPrize(COINS.PLACE_SHARE[place - 1] ?? 0) +
+      bandanaPrize(racePet, place === 1 && racers.some(r => r.name === ACCESSORIES.bandana.earnedFrom));
 
     startRaceBtn.textContent = "🏁 Race again";
     startRaceBtn.disabled = false;
@@ -5871,6 +5940,7 @@
     setRingButtons(true);
     ringView.hidden = true;
     homeView.hidden = false;
+    startCamera();
     for (const d of pets) d.lastInteraction = performance.now();
     render();
   }
@@ -6072,7 +6142,8 @@
     experience(p, "ringBout");
     experience(p, won ? "wonBout" : "lostBout");
     ringStatusEl.textContent += (won ? "" : ` ${p.name} gave it a good go!`) + expNote +
-      levelUpNote({ Power: powerGain, Stamina: staminaGain }) + earnPrize(won ? 1 : COINS.BOUT_LOSS_SHARE);
+      levelUpNote({ Power: powerGain, Stamina: staminaGain }) + earnPrize(won ? 1 : COINS.BOUT_LOSS_SHARE) +
+      bandanaPrize(p, won && ringOpponent.name === ACCESSORIES.bandana.earnedFrom);
     startBoutBtn.textContent = "🤼 Bonk again";
     await wait(0);
   }
@@ -6600,6 +6671,186 @@
   }
 
   // ===================================================================
+  // ---- Accessories ----
+  // Things a dino can wear, drawn by the owner for each species and fitted to
+  // each pose by import_art.py (window.ACCESSORY_ART in assets/manifest.js;
+  // a pose it doesn't fit, like curled-up sleeping, goes without). An item is
+  // "bandana" (as drawn: Bramble's gold one, won by beating Bramble) or
+  // "bandana:<color>" (recolored, sold in the shop). You own each item once
+  // (`wardrobe`), and any dino it fits can wear it.
+  // ===================================================================
+  const ACCESSORIES = {
+    bandana: {
+      name: "Bramble's Bandana",
+      swatch: "#c9a441",          // the drawn bandana's gold, for its little color dot
+      earnedFrom: "Bramble",      // won by beating this rival: winning a race he's in, or a bout against him
+      shopColors: ["red", "orange", "pink", "lightGreen", "forestGreen", "blue", "purple", "teal", "black", "white", "brown"],
+      price: 200,                 // coins for each shop color
+      shopSlots: 3                // colors on sale at a time (a new pick at each restock)
+    }
+  };
+  const wardrobe = new Set();     // items you own
+
+  const accessoryKind = id => id.split(":")[0];
+  const accessoryColor = id => id.split(":")[1] ?? null;
+  function accessoryLabel(id) {
+    const c = accessoryColor(id);
+    return c ? `${COLORS[c].label[0].toUpperCase()}${COLORS[c].label.slice(1)} bandana` : ACCESSORIES[accessoryKind(id)].name;
+  }
+  // For sentences: "Bramble's bandana", "the red bandana".
+  const accessoryPhrase = id => (accessoryColor(id) ? `the ${COLORS[accessoryColor(id)].label} bandana` : "Bramble's bandana");
+  const accessorySwatch = id => accessoryColor(id) ? COLORS[accessoryColor(id)].hex : ACCESSORIES[accessoryKind(id)].swatch;
+  const accessoryArt = (id, speciesId) => window.ACCESSORY_ART?.[accessoryKind(id)]?.[speciesId];
+  const accessoryFit = (id, speciesId, pose) => accessoryArt(id, speciesId)?.poses?.[pose] ?? null;
+  const canWear = (d, id) => !!accessoryArt(id, d.species);
+  const wornAccessory = d => (d.accessory && canWear(d, d.accessory) ? d.accessory : null);
+
+  // The drawing for one species, recolored for shop colors (once, then reused).
+  const accessoryCache = new Map();
+  function accessoryLayer(id, speciesId) {
+    const key = id + "|" + speciesId;
+    if (!accessoryCache.has(key)) {
+      accessoryCache.set(key, (async () => {
+        const img = await loadImage(artURL(accessoryArt(id, speciesId).src));
+        const colorId = accessoryColor(id);
+        if (!colorId) return img;
+        const { canvas, ctx, pixels } = readPixels(img);
+        ctx.putImageData(recolorPixels(pixels, findBodyColor(pixels), COLORS[colorId]), 0, 0);
+        return canvas;
+      })());
+    }
+    return accessoryCache.get(key);
+  }
+
+  // A small picture of an item on its own (for the shop): cropped to the drawing.
+  const thumbCache = new Map();
+  function accessoryThumb(id) {
+    if (!thumbCache.has(id)) {
+      thumbCache.set(id, (async () => {
+        const speciesId = Object.keys(window.ACCESSORY_ART?.[accessoryKind(id)] ?? {})[0];
+        const item = await accessoryLayer(id, speciesId);
+        const w = item.naturalWidth || item.width, h = item.naturalHeight || item.height;
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const ctx = c.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(item, 0, 0);
+        try {
+          const a = ctx.getImageData(0, 0, w, h).data;
+          let x0 = w, y0 = h, x1 = 0, y1 = 0;
+          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+            if (a[(y * w + x) * 4 + 3] < 40) continue;
+            x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+          }
+          const crop = document.createElement("canvas");
+          crop.width = x1 - x0 + 1; crop.height = y1 - y0 + 1;
+          crop.getContext("2d").drawImage(c, x0, y0, crop.width, crop.height, 0, 0, crop.width, crop.height);
+          return crop.toDataURL("image/png");
+        } catch { return c.toDataURL("image/png"); }   // opened from disk without the packed art: uncropped
+      })());
+    }
+    return thumbCache.get(id);
+  }
+
+  function wearAccessory(d, id) {
+    const was = d.accessory;
+    if (id === was) return;
+    d.accessory = id;
+    refreshLook(d);
+    statusEl.textContent = id ? `${d.name} put on ${accessoryPhrase(id)}. 🧣 Looking sharp!`
+                              : `${d.name} took off ${accessoryPhrase(was)}.`;
+    render();
+    saveGame();
+  }
+
+  // Beating Bramble wins his bandana (once). Returns a line for the results, or "".
+  function bandanaPrize(d, beatHim) {
+    if (!beatHim || wardrobe.has("bandana")) return "";
+    wardrobe.add("bandana");
+    const rival = ACCESSORIES.bandana.earnedFrom;
+    let note = ` 🎁 ${rival} tossed ${d.name} his bandana. "Fair's fair," he grumbled.`;
+    if (!d.accessory && canWear(d, "bandana")) {
+      d.accessory = "bandana";
+      refreshLook(d);
+      note += ` ${d.name} is wearing it! 🧣`;
+    } else {
+      note += " 🧣 Put it on from a dino's card.";
+    }
+    saveGame();
+    return note;
+  }
+
+  // The "🧣 Wearing" menu in the dino card: the bandana drawn big in the color
+  // the dino wears, over the owner's grid of boxes (assets/accessories/menu,
+  // window.ACCESSORY_MENU), one per bandana in this order. A box fills in with
+  // its color once you own it; tap it to wear it, tap again to take it off.
+  const BANDANA_GRID = ["bandana", ...ACCESSORIES.bandana.shopColors.map(c => `bandana:${c}`)];
+
+  // The big bandana, recolored like the worn one (once per color).
+  const menuArtCache = new Map();
+  function menuArt(id) {
+    if (!menuArtCache.has(id)) {
+      menuArtCache.set(id, (async () => {
+        const src = artURL(window.ACCESSORY_MENU[accessoryKind(id)].src);
+        const colorId = accessoryColor(id);
+        if (!colorId) return src;
+        const img = await loadImage(src);
+        const { canvas, ctx, pixels } = readPixels(img);
+        ctx.putImageData(recolorPixels(pixels, findBodyColor(pixels), COLORS[colorId]), 0, 0);
+        return canvas.toDataURL("image/png");
+      })());
+    }
+    return menuArtCache.get(id);
+  }
+
+  function wearHint(d, id) {
+    const worn = wornAccessory(d);
+    const noteEl = document.getElementById("wearNote");
+    if (!canWear(d, "bandana")) noteEl.textContent = `No bandana fits a ${SPECIES[d.species].label} yet.`;
+    else if (id && !wardrobe.has(id)) noteEl.textContent = accessoryColor(id)
+      ? `Look for the ${COLORS[accessoryColor(id)].label} bandana in the 🛒 Shop (🪙 ${ACCESSORIES.bandana.price}).`
+      : `Beat ${ACCESSORIES.bandana.earnedFrom} in a race or the Ring to win his bandana.`;
+    else if (worn) noteEl.textContent = `${d.name} is wearing ${accessoryPhrase(worn)}. Tap it again to take it off.`;
+    else noteEl.textContent = wardrobe.size ? "Tap a color to put it on." : `Beat ${ACCESSORIES.bandana.earnedFrom} in a race or the Ring to win his bandana!`;
+  }
+
+  function renderWear(d) {
+    const el = document.getElementById("wearMenu");
+    const grid = window.ACCESSORY_MENU?.grid;
+    const worn = wornAccessory(d);
+    const key = [d.id, worn, [...wardrobe].sort().join(), canWear(d, "bandana")].join("|");
+    if (el.dataset.key === key) return;            // nothing changed (render runs every few seconds)
+    el.dataset.key = key;
+    wearHint(d);
+    if (!grid || !window.ACCESSORY_MENU.bandana) {    // no menu art: a plain row of buttons
+      el.innerHTML = [null, ...[...wardrobe].sort()].map(id => `
+        <button class="wear-chip" data-wear="${id ?? ""}" aria-pressed="${id === worn}">${id ? accessoryLabel(id) : "None"}</button>`).join("");
+    } else {
+      const pct = (v, of) => `${(v / of) * 100}%`;
+      el.innerHTML = `
+        <img class="wear-big${worn ? "" : " none"}" id="wearBig" alt="">
+        <div class="wear-grid" style="aspect-ratio: ${grid.w} / ${grid.h}">
+          ${BANDANA_GRID.slice(0, grid.cells.length).map((id, i) => {
+            const [x, y, w, h] = grid.cells[i];
+            const owned = wardrobe.has(id);
+            return `<button class="wear-cell" data-wear="${id}" aria-pressed="${id === worn}"
+                      aria-label="${accessoryLabel(id)}${owned ? "" : " (not yours yet)"}" title="${accessoryLabel(id)}"
+                      style="left:${pct(x, grid.w)}; top:${pct(y, grid.h)}; width:${pct(w, grid.w)}; height:${pct(h, grid.h)};
+                             ${owned ? `background-color:${accessorySwatch(id)}` : ""}"></button>`;
+          }).join("")}
+          <img class="wear-grid-lines" src="${artURL(grid.src)}" alt="">
+        </div>`;
+      menuArt(worn ?? "bandana").then(src => { const big = document.getElementById("wearBig"); if (big) big.src = src; });
+    }
+    for (const b of el.querySelectorAll("[data-wear]")) {
+      b.addEventListener("click", () => {
+        const id = b.dataset.wear || null;
+        if (id && (!wardrobe.has(id) || !canWear(d, id))) return wearHint(d, id);
+        wearAccessory(d, id && id === wornAccessory(d) ? null : id);
+      });
+    }
+  }
+
+  // ===================================================================
   // ---- Coins & the shop ----
   // Races and ring bouts pay out coins (more at harder difficulties). The
   // shop always sells heart fruit, plus a few eggs in random colors that
@@ -6623,7 +6874,7 @@
   };
 
   let coins = 0;
-  const shop = { eggs: [], restockAt: 0 };   // eggs: [{ colorId, sold }]
+  const shop = { eggs: [], bandanas: [], restockAt: 0 };   // eggs: [{ colorId, sold }]; bandanas: [{ colorId, sold }]
 
   const shopView = document.getElementById("shopView");
   const shopStatusEl = document.getElementById("shopStatus");
@@ -6652,8 +6903,19 @@
     return pickRandom(STARTER_COLORS);
   }
 
+  // A few bandana colors you don't own yet, picked at random.
+  function shopBandanas() {
+    const left = ACCESSORIES.bandana.shopColors.filter(c => !wardrobe.has(`bandana:${c}`));
+    const picks = [];
+    while (picks.length < ACCESSORIES.bandana.shopSlots && left.length) {
+      picks.push(left.splice(Math.floor(Math.random() * left.length), 1)[0]);
+    }
+    return picks.map(colorId => ({ colorId, sold: false }));
+  }
+
   function restockShop() {
     shop.eggs = Array.from({ length: SHOP.EGG_SLOTS }, () => ({ colorId: shopEggColor(), sold: false }));
+    shop.bandanas = shopBandanas();
     shop.restockAt = Date.now() + randBetween(SHOP.RESTOCK_MIN, SHOP.RESTOCK_MAX) * 60000;
   }
 
@@ -6679,7 +6941,16 @@
           note: egg.sold ? "" : full ? "The garden is full" : c.custom ? "✨ A rare mix" : "",
           price: SHOP.EGG_PRICE, sold: egg.sold, noRoom: full, action: `egg-${i}`
         });
-      }).join("");
+      }).join("") +
+      (shop.bandanas ?? []).map((b, i) => item({
+        art: `<img class="shop-acc" data-acc="bandana:${b.colorId}" alt="">`,
+        name: accessoryLabel(`bandana:${b.colorId}`),
+        note: b.sold ? "" : "🧣 Any dino can wear it",
+        price: ACCESSORIES.bandana.price, sold: b.sold, action: `bandana-${i}`
+      })).join("");
+    for (const img of document.querySelectorAll("#shopItems [data-acc]")) {
+      accessoryThumb(img.dataset.acc).then(src => { img.src = src; }).catch(() => {});
+    }
     for (const b of document.querySelectorAll("#shopItems [data-buy]")) {
       b.addEventListener("click", () => buy(b.dataset.buy));
     }
@@ -6689,7 +6960,7 @@
   function renderRestock() {
     const secs = Math.max(0, Math.round((shop.restockAt - Date.now()) / 1000));
     document.getElementById("shopRestock").textContent =
-      `New eggs in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+      `New stock in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
   }
 
   function buy(what) {
@@ -6698,6 +6969,13 @@
       coins -= SHOP.HEART_PRICE;
       basket.heart++;
       shopStatusEl.textContent = "💗 Bought a heart fruit! It's waiting in your basket.";
+    } else if (what.startsWith("bandana-")) {
+      const b = shop.bandanas[Number(what.split("-")[1])];
+      if (!b || b.sold || coins < ACCESSORIES.bandana.price) return;
+      coins -= ACCESSORIES.bandana.price;
+      b.sold = true;
+      wardrobe.add(`bandana:${b.colorId}`);
+      shopStatusEl.textContent = `🧣 Bought a ${COLORS[b.colorId].label} bandana! Put it on a dino from its card.`;
     } else {
       const egg = shop.eggs[Number(what.split("-")[1])];
       if (!egg || egg.sold || coins < SHOP.EGG_PRICE || !roomForAnother()) return;
@@ -6729,6 +7007,7 @@
   function closeShop() {
     shopView.hidden = true;
     homeView.hidden = false;
+    startCamera();
     for (const d of pets) d.lastInteraction = performance.now();
     render();
   }
@@ -6968,6 +7247,7 @@
     // Fade away off the side of the garden.
     const walker = d.walker;
     face(d, d.x > 0);
+    walker.style.opacity = "";                  // (in case it was faded by the camera)
     walker.classList.add("leaving");
     walker.style.transform += ` translateX(${d.x > 0 ? 160 : -160}px)`;
     setTimeout(() => walker.remove(), 950);
@@ -7071,7 +7351,7 @@
     traits: d.traits, lean: d.lean,
     grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
     mate: d.mate, parents: d.parents, parentNames: d.parentNames, bornAt: d.bornAt, baby: d.baby, size: d.size,
-    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown,
+    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown, accessory: d.accessory ?? null,
     ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
   });
 
@@ -7090,7 +7370,8 @@
       affinities: [...affinities],
       difficulty: RACE_DIFFICULTY.current,
       coins,
-      shop: { eggs: shop.eggs, restockAt: shop.restockAt },
+      shop: { eggs: shop.eggs, bandanas: shop.bandanas, restockAt: shop.restockAt },
+      wardrobe: [...wardrobe],
       // Mixed colors still in use (dinos, eggs, eggs for sale), so they keep their colors.
       customColors: Object.fromEntries([...new Set([...allPets, ...allEggs, ...shop.eggs].map(x => x.color ?? x.colorId))]
         .filter(id => COLORS[id]?.custom).map(id => [id, COLORS[id]])),
@@ -7198,7 +7479,8 @@
       // Breeding (saves from before breeding start with an empty Mate).
       Object.assign(d, { mate: p.mate ?? 0, parents: p.parents ?? null, parentNames: p.parentNames ?? null,
                          bornAt: p.bornAt ?? null, baby: !!p.baby, size: p.size ?? 1,
-                         lateTraining: p.lateTraining ?? null, nearlyGrown: !!p.nearlyGrown });
+                         lateTraining: p.lateTraining ?? null, nearlyGrown: !!p.nearlyGrown,
+                         accessory: p.accessory ?? null });
       // The shown garden catches up on time away; the others stay paused until you visit.
       if (gi === currentGarden) catchUp(d, awayMin, p.asleep);
       else { d.pausedAt = p.pausedAt ?? save.savedAt; d.wasAsleep = p.asleep; }
@@ -7211,7 +7493,9 @@
     for (const [key, value] of save.affinities ?? []) affinities.set(key, value);
     if (RACE_DIFFICULTY.levels[save.difficulty]) RACE_DIFFICULTY.current = save.difficulty;
     coins = save.coins ?? 0;
+    for (const id of save.wardrobe ?? []) if (ACCESSORIES[accessoryKind(id)]) wardrobe.add(id);
     if (save.shop?.eggs?.every(e => COLORS[e.colorId])) Object.assign(shop, save.shop);
+    if (!save.shop?.bandanas) shop.bandanas = shopBandanas();   // saves from before bandanas were sold
     Object.assign(basket, save.basket ?? {});
     // Fruit kept growing while you were away.
     const regrown = Math.floor(awayMs / FORAGE.REGROW_EVERY);

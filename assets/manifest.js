@@ -1,4 +1,6 @@
-// Made by import_art.py: every pose and wing size in the assets folder.
+// Made by import_art.py: every pose and wing size in the assets folder,
+// where each accessory sits on each pose (null: not worn in that pose),
+// and the accessory menu's art (the grid's boxes: x, y, width, height in px).
 window.ART_MANIFEST = {
  "blob": {
   "bonk": [
@@ -127,5 +129,185 @@ window.ART_MANIFEST = {
    "medium",
    "big"
   ]
+ }
+};
+window.ACCESSORY_ART = {
+ "bandana": {
+  "blob": {
+   "src": "assets/accessories/bandana/blob.png",
+   "poses": {
+    "bonk": [
+     0,
+     0
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     -8,
+     -2
+    ],
+    "sleep": null,
+    "wag": [
+     0,
+     0
+    ]
+   }
+  },
+  "flyno": {
+   "src": "assets/accessories/bandana/flyno.png",
+   "poses": {
+    "bonk": [
+     0,
+     0
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     -8,
+     -8
+    ],
+    "sleep": null,
+    "stamina": [
+     0,
+     0
+    ],
+    "stamina_run": [
+     -8,
+     -8
+    ],
+    "wag": [
+     0,
+     0
+    ]
+   }
+  },
+  "triceratops": {
+   "src": "assets/accessories/bandana/triceratops.png",
+   "poses": {
+    "bonk": [
+     -6,
+     3
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     -24,
+     5
+    ],
+    "sleep": null,
+    "wag": [
+     -6,
+     -2
+    ],
+    "walk": [
+     -21,
+     -5
+    ]
+   }
+  }
+ }
+};
+window.ACCESSORY_MENU = {
+ "grid": {
+  "src": "assets/accessories/menu/grid.png",
+  "w": 575,
+  "h": 186,
+  "cells": [
+   [
+    15,
+    38,
+    78,
+    57
+   ],
+   [
+    107,
+    34,
+    79,
+    57
+   ],
+   [
+    203,
+    31,
+    79,
+    57
+   ],
+   [
+    296,
+    26,
+    78,
+    57
+   ],
+   [
+    388,
+    23,
+    79,
+    57
+   ],
+   [
+    481,
+    19,
+    79,
+    56
+   ],
+   [
+    14,
+    115,
+    79,
+    56
+   ],
+   [
+    107,
+    110,
+    79,
+    57
+   ],
+   [
+    203,
+    107,
+    78,
+    57
+   ],
+   [
+    295,
+    103,
+    79,
+    57
+   ],
+   [
+    388,
+    99,
+    78,
+    57
+   ],
+   [
+    481,
+    95,
+    78,
+    57
+   ]
+  ]
+ },
+ "bandana": {
+  "src": "assets/accessories/menu/bandana.png",
+  "w": 298,
+  "h": 205
  }
 };

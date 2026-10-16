@@ -31,6 +31,16 @@ the art in Procreate and send it as layered PSDs.
   `flat` ones stay under). `.garden` vars `--ground-h` / `--hill-h` set the
   grass depth and the hill curve. The importer thins the horizon line
   (`HORIZON_THIN`, px per side). import_art.py skips Garden PSDs.
+- `assets/accessories/<accessory>/<species>.png`: things dinos can wear,
+  imported by import_art.py from `<species>_<accessory>.psd` (e.g.
+  `trike_bandana.psd`; "trike" = triceratops). The owner draws the accessory
+  on the standing pose next to a reference dino; the importer first lines
+  the reference up with the game's standing sprite and moves the accessory
+  with it (`line_up`, `REFERENCE_MIN_MATCH`; the trike reference sits 60 px
+  off), then fits it to every
+  other pose by matching the dino's shape around it (`fit_accessory`,
+  `ACCESSORY_MIN_MATCH`; curled-up sleep poses don't wear it) and writes
+  `window.ACCESSORY_ART` into manifest.js. bronto.png waits for the bronto.
 - `assets/manifest.js`: lists every pose and wing size present. The game reads
   poses from here, so new art needs no code change.
 - `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
@@ -127,7 +137,9 @@ those colors without loading the save.
   world is 1 / `ZOOM_OUT` bigger than the stage and drawn at `ZOOM_OUT`, so
   the garden looks roomier. Tapping a dino (`petDino`) zooms in to `ZOOM_IN`
   and follows it (`zoomInOn`); the 🔍 button or tapping empty grass zooms
-  back out (`zoomOut`), and switching gardens resets it. The selected dino is always drawn
+  back out (`zoomOut`), and switching gardens resets it. While zoomed in, other
+  dinos and eggs fade the nearer they are to the middle of the view
+  (`fadeAroundFocus`, `CAMERA.FADE_MIN` / `FADE_REACH`). The selected dino is always drawn
   on top of the others (`setDepthOrder`, `DEPTH.SELECTED_ON_TOP`). Garden positions are
   all in world px; anything measured with getBoundingClientRect must be
   divided by `camera.zoom` (see `fruitSpotOnStage`).
@@ -164,7 +176,8 @@ those colors without loading the save.
   backward in time and ends the race (re-enabling Back) if anything throws.
   Boosting is hold-to-boost: hold Space or the 💨 button; the
   stamina bar (seconds of boost, from Stamina vs Run: `HOLD_SECONDS`) drains
-  while held and refills otherwise (`REFILL_SECONDS`); emptying it leaves the
+  while held (`DRAIN_SPEED`, 5% slower than real time) and refills otherwise
+  (`REFILL_SECONDS`, ~9.9 s); emptying it leaves the
   dino winded (`WINDED_SPEED`) until it's full again. No passive tiredness.
   Rivals boost by style (`RACE.AI`, `rivalWantsBoost`). Races give exp in
   their stat plus Stamina; Play and Fly practice give Stamina exp too, so it
@@ -221,6 +234,19 @@ those colors without loading the save.
 - **Dino tools** (row under the friendship meters): rename, move to another
   garden, let go (two taps; never the last dino), and a 👪 family line
   (parents, siblings, babies; `d.parentNames` remembers parents who left).
+- **Accessories** (`ACCESSORIES`, `wardrobe`, `d.accessory`): drawn on top
+  of each pose in `drawPose` (cached per accessory in `layeredLook`).
+  "bandana" is Bramble's gold one, won once by winning a race Bramble runs in
+  or a Ring bout against him (`bandanaPrize`; it goes on the winner if it
+  wears nothing). "bandana:<color>" are recolors (`accessoryLayer`, the dino
+  recolor) sold in the shop, 3 unowned colors per restock at 200 coins. Any
+  dino it fits can wear anything owned: "🧣 Wearing" in the dino card shows
+  the owner's menu art (`accessory_color_grid*.psd` → assets/accessories/menu,
+  `window.ACCESSORY_MENU`): the bandana drawn big in the worn color
+  (`menuArt`) over a hand-drawn grid of 12 boxes (found by the importer,
+  read row by row) that fill with each owned color in `BANDANA_GRID` order;
+  tap to wear, tap again to take off, locked boxes give a hint (`renderWear`,
+  `wearHint`, `wearAccessory`). Saved as `wardrobe` and per dino.
 - **Coins & shop** (`COINS`, `SHOP`): races and bouts pay coins by difficulty
   and placing. The 🛒 Shop (its own view, like races) always sells heart
   fruit (300) and 3 eggs (500) in random colors (1 in 3 a rare mix), restocked

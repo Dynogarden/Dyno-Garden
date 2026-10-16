@@ -17,6 +17,19 @@ It writes the layers into assets/<species>/<pose>/<wing size>/, lists every
 pose it finds in assets/manifest.js (so the game uses new poses on its own),
 and refreshes assets/offline_art.js for opening the game from disk.
 Imported PSDs move to psd_inbox/done so they aren't imported twice.
+
+Accessories: a PSD named <species>_<accessory>.psd (e.g. blob_bandana.psd,
+trike_bandana.psd) is an accessory drawn on that species' standing pose. The
+switched-on group's layer with the accessory's name in it is used (the
+reference dino next to it is ignored). It's saved as
+assets/accessories/<accessory>/<species>.png, and every run works out where it
+sits on each pose by matching the dino's shape around it (see ACCESSORY_*).
+
+The accessory menu: a PSD named accessory_color_grid*.psd with a switched-on
+"Color Grid" group holding "Grid" (the hand-drawn boxes) and the accessory
+drawn big (e.g. "Bandana"). They're saved to assets/accessories/menu/, and the
+boxes are found automatically (the enclosed spaces in the grid, read left to
+right, top to bottom) and listed in manifest.js (window.ACCESSORY_MENU).
 """
 import base64, json, pathlib, re, shutil, sys
 
@@ -45,6 +58,21 @@ CROPS = {"flyno": (140, -86, 1808, 1554)}
 # bottom (back) and top (front) layers.
 WINGS_ARE_FIRST_AND_LAST = {"flyno"}
 STAGES = ["nub", "small", "medium", "big"]
+# Accessories (see the top of this file). Names used in file names for species.
+ACCESSORIES = {"bandana"}
+SPECIES_NAMES = {"trike": "triceratops"}
+# Fitting an accessory to each pose: the area around it (px) that has to
+# match, how far (px) it may move, and how well it must match (1 = perfectly)
+# to be worn in that pose. Curled-up sleeping poses come out ~0.7 and don't
+# wear it; standing poses come out 0.9+.
+ACCESSORY_AREA = 70
+ACCESSORY_SEARCH = 90
+ACCESSORY_MIN_MATCH = 0.85
+# The reference dino drawn next to an accessory may sit a little off from the
+# game's own sprite (the triceratops reference is 60 px to the right), so the
+# accessory moves by however far the reference has to move to line up with the
+# game's standing pose, when they match at least this well.
+REFERENCE_MIN_MATCH = 0.9
 
 
 def parse_name(stem):
@@ -165,6 +193,167 @@ def import_psd(path):
     return True
 
 
+def accessory_name(path):
+    """("blob", "bandana") for blob_bandana.psd, or None if it isn't an accessory."""
+    words = path.stem.lower().split("_")
+    if len(words) == 2 and words[1] in ACCESSORIES:
+        return SPECIES_NAMES.get(words[0], words[0]), words[1]
+    return None
+
+
+def import_accessory(path, species, accessory):
+    from psd_tools import PSDImage
+    from PIL import Image
+
+    psd = PSDImage.open(path)
+    if psd.size != (1808, 1558):
+        print(f"  ! {path.name}: canvas is {psd.size[0]} x {psd.size[1]}, expected 1808 x 1558. Skipped.")
+        return False
+    group = next((l for l in psd if l.is_group() and l.is_visible()), psd)
+    layer = next((l for l in group if not l.is_group() and accessory in l.name.lower()), None)
+    if layer is None:
+        print(f"  ! {path.name}: no layer with \"{accessory}\" in its name in the switched-on group. Skipped.")
+        return False
+    def on_canvas(l):
+        c = Image.new("RGBA", psd.size, (0, 0, 0, 0))
+        c.alpha_composite(l.topil().convert("RGBA"), (l.left, l.top))
+        return c.crop(CROPS.get(species, CROP)).resize(SIZE, Image.LANCZOS)
+    item = on_canvas(layer)
+    # Line the reference dino up with the game's standing pose, and move the accessory with it.
+    reference = next((l for l in group if not l.is_group() and l is not layer), None)
+    note = ""
+    if reference is not None and (assets / species / "normal").exists():
+        dx, dy, match = line_up(on_canvas(reference), pose_picture(species, "normal"))
+        if match >= REFERENCE_MIN_MATCH and (dx or dy):
+            moved = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+            moved.alpha_composite(item, (max(0, dx), max(0, dy)), (max(0, -dx), max(0, -dy)))
+            item = moved
+            note = f" (moved {dx:+d}, {dy:+d} px to match the game's {species})"
+        elif match < REFERENCE_MIN_MATCH:
+            note = f" (! the reference {species} doesn't look like the game's standing pose; placed as drawn)"
+    out_dir = assets / "accessories" / accessory
+    out_dir.mkdir(parents=True, exist_ok=True)
+    item.save(out_dir / f"{species}.png", optimize=True)
+    print(f"  + {path.name} -> assets/accessories/{accessory}/{species}.png{note}")
+    return True
+
+
+def line_up(reference, sprite, reach=80):
+    """How far (dx, dy) the reference dino has to move to sit on the game's sprite, and how well it then matches."""
+    import numpy as np
+    from scipy import signal
+    a = np.where(np.array(reference.getchannel("A")) > 64, 1.0, -1.0)
+    b = np.pad(np.where(np.array(sprite.getchannel("A")) > 64, 1.0, -1.0), reach, constant_values=-1.0)
+    match = signal.fftconvolve(b, a[::-1, ::-1], mode="valid")
+    iy, ix = np.unravel_index(np.argmax(match), match.shape)
+    return int(ix - reach), int(iy - reach), float(match[iy, ix] / a.size)
+
+
+def pose_picture(species, pose):
+    from PIL import Image
+    stage = next(s for s in STAGES if (assets / species / pose / s / "body.png").exists())
+    pic = None
+    for name in ("back_wing", "body", "front_wing"):
+        im = Image.open(assets / species / pose / stage / f"{name}.png").convert("RGBA")
+        pic = im if pic is None else Image.alpha_composite(pic, im)
+    return pic
+
+
+def fit_accessory(stand, pose, item):
+    """How far (dx, dy) to move the accessory from the standing pose onto
+    another pose, and how well the dino's shape around it matches there."""
+    import numpy as np
+    from scipy import signal
+    a = np.array(stand.getchannel("A")) > 64
+    b = np.array(pose.getchannel("A")) > 64
+    ys, xs = np.nonzero(np.array(item.getchannel("A")) > 64)
+    pad, reach = ACCESSORY_AREA, ACCESSORY_SEARCH
+    x0, x1 = max(0, xs.min() - pad), min(a.shape[1], xs.max() + pad)
+    y0, y1 = max(0, ys.min() - pad), min(a.shape[0], ys.max() + pad)
+    window = np.where(a[y0:y1, x0:x1], 1.0, -1.0)
+    around = np.pad(np.where(b, 1.0, -1.0), reach, constant_values=-1.0)[y0:y1 + 2 * reach, x0:x1 + 2 * reach]
+    match = signal.fftconvolve(around, window[::-1, ::-1], mode="valid")
+    iy, ix = np.unravel_index(np.argmax(match), match.shape)
+    return int(ix - reach), int(iy - reach), float(match[iy, ix] / window.size)
+
+
+def import_accessory_menu(path):
+    from psd_tools import PSDImage
+    from PIL import Image
+    import numpy as np
+    from scipy import ndimage
+
+    psd = PSDImage.open(path)
+    group = next((l for l in psd if l.is_group() and l.name == "Color Grid"), None)
+    if group is None:
+        print(f'  ! {path.name}: no "Color Grid" group. Skipped.')
+        return False
+    out_dir = assets / "accessories" / "menu"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    menu = {}
+    for layer in group:
+        canvas = Image.new("RGBA", psd.size, (0, 0, 0, 0))
+        canvas.alpha_composite(layer.topil().convert("RGBA"), (layer.left, layer.top))
+        box = canvas.getchannel("A").point(lambda v: 255 if v >= MIN_ALPHA else 0).getbbox()
+        piece = canvas.crop(box)
+        piece = piece.resize((piece.width // 2, piece.height // 2), Image.LANCZOS)
+        name = "grid" if layer.name.lower() == "grid" else layer.name.lower()
+        piece.save(out_dir / f"{name}.png", optimize=True)
+        entry = {"src": f"assets/accessories/menu/{name}.png", "w": piece.width, "h": piece.height}
+        if name == "grid":
+            # The boxes: spaces enclosed by the ink (the open space around the grid touches the edge).
+            ink = np.array(piece.getchannel("A")) >= 128
+            labels, n = ndimage.label(~ink)
+            edge = set(labels[0]) | set(labels[-1]) | set(labels[:, 0]) | set(labels[:, -1])
+            cells = []
+            for i, sl in enumerate(ndimage.find_objects(labels), 1):
+                if i in edge or (labels[sl] == i).sum() < 200:
+                    continue
+                x0, x1, y0, y1 = sl[1].start, sl[1].stop, sl[0].start, sl[0].stop
+                cells.append([x0, y0, x1 - x0, y1 - y0])
+            # Read by row (a box half a box-height lower starts a new row; hand-drawn
+            # rows can slope a little), then left to right.
+            height = sum(c[3] for c in cells) / max(1, len(cells))
+            rows = []
+            for c in sorted(cells, key=lambda c: c[1] + c[3] / 2):
+                if rows and (c[1] + c[3] / 2) - (rows[-1][0][1] + rows[-1][0][3] / 2) < height / 2 + 20:
+                    rows[-1].append(c)
+                else:
+                    rows.append([c])
+            cells = [c for row in rows for c in sorted(row, key=lambda c: c[0])]
+            entry["cells"] = cells
+            print(f"  accessory menu grid: {len(cells)} boxes")
+        menu[name] = entry
+    (out_dir / "menu.json").write_text(json.dumps(menu, indent=1))
+    print(f"  + {path.name} -> assets/accessories/menu/")
+    return True
+
+
+def write_accessories(manifest):
+    """Where each accessory sits on each pose of each species (null: not worn in that pose)."""
+    from PIL import Image
+    found = {}
+    folder = assets / "accessories"
+    for png in sorted(folder.glob("*/*.png")) if folder.exists() else []:
+        accessory, species = png.parent.name, png.stem
+        if accessory == "menu":
+            continue                                  # the accessory menu's art, not something to wear
+        poses = manifest.get(species)
+        if not poses:
+            continue                                  # a species not in the game yet (e.g. bronto)
+        item = Image.open(png).convert("RGBA")
+        stand = pose_picture(species, "normal" if "normal" in poses else next(iter(poses)))
+        fits = {}
+        for pose in poses:
+            dx, dy, match = fit_accessory(stand, pose_picture(species, pose), item)
+            fits[pose] = [dx, dy] if match >= ACCESSORY_MIN_MATCH else None
+        found.setdefault(accessory, {})[species] = {"src": png.relative_to(root).as_posix(), "poses": fits}
+        worn = [p for p, f in fits.items() if f]
+        print(f"  {accessory} on {species}: worn in {', '.join(worn)}" +
+              (f" (not in {', '.join(p for p, f in fits.items() if not f)})" if len(worn) < len(fits) else ""))
+    return found
+
+
 def write_manifest():
     manifest = {}
     for species_dir in sorted(p for p in assets.iterdir() if p.is_dir()):
@@ -176,11 +365,18 @@ def write_manifest():
                 poses[pose_dir.name] = stages
         if poses:
             manifest[species_dir.name] = poses
-    (assets / "manifest.js").write_text(
-        "// Made by import_art.py: every pose and wing size in the assets folder.\n"
-        "window.ART_MANIFEST = " + json.dumps(manifest, indent=1) + ";\n")
     for species, poses in manifest.items():
         print(f"  {species}: " + ", ".join(f"{p} ({len(s)} wing size{'s' if len(s) > 1 else ''})" for p, s in poses.items()))
+    accessories = write_accessories(manifest)
+    menu_file = assets / "accessories" / "menu" / "menu.json"
+    menu = json.loads(menu_file.read_text()) if menu_file.exists() else None
+    (assets / "manifest.js").write_text(
+        "// Made by import_art.py: every pose and wing size in the assets folder,\n"
+        "// where each accessory sits on each pose (null: not worn in that pose),\n"
+        "// and the accessory menu's art (the grid's boxes: x, y, width, height in px).\n"
+        "window.ART_MANIFEST = " + json.dumps(manifest, indent=1) + ";\n"
+        "window.ACCESSORY_ART = " + json.dumps(accessories, indent=1) + ";\n"
+        "window.ACCESSORY_MENU = " + json.dumps(menu, indent=1) + ";\n")
 
 
 def write_offline_art():
@@ -201,7 +397,12 @@ if __name__ == "__main__":
         done = inbox / "done"
         done.mkdir(exist_ok=True)
         for psd in psds:
-            if import_psd(psd):
+            extra = accessory_name(psd)
+            if psd.name.lower().startswith("accessory_color_grid"):
+                imported = import_accessory_menu(psd)
+            else:
+                imported = import_accessory(psd, *extra) if extra else import_psd(psd)
+            if imported:
                 shutil.move(str(psd), done / psd.name)
     else:
         print("No PSDs in psd_inbox; refreshing the art lists only.")
