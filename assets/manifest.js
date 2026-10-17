@@ -3,6 +3,12 @@
 // and the accessory menu's art (the grid's boxes: x, y, width, height in px).
 window.ART_MANIFEST = {
  "blob": {
+  "blink": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
   "bonk": [
    "nub",
    "small",
@@ -61,6 +67,9 @@ window.ART_MANIFEST = {
   ]
  },
  "flyno": {
+  "blink": [
+   "nub"
+  ],
   "bonk": [
    "nub"
   ],
@@ -87,6 +96,12 @@ window.ART_MANIFEST = {
   ]
  },
  "triceratops": {
+  "blink": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
   "bonk": [
    "nub",
    "small",
@@ -132,10 +147,118 @@ window.ART_MANIFEST = {
  }
 };
 window.ACCESSORY_ART = {
+ "antennae": {
+  "blob": {
+   "src": "assets/accessories/antennae/blob.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     -2,
+     1
+    ],
+    "happy": [
+     -2,
+     1
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     -10,
+     0
+    ],
+    "sleep": null,
+    "wag": [
+     -2,
+     1
+    ]
+   }
+  },
+  "flyno": {
+   "src": "assets/accessories/antennae/flyno.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     0,
+     0
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     0,
+     0
+    ],
+    "sleep": null,
+    "stamina": [
+     0,
+     0
+    ],
+    "stamina_run": [
+     0,
+     0
+    ],
+    "wag": [
+     0,
+     0
+    ]
+   }
+  },
+  "triceratops": {
+   "src": "assets/accessories/antennae/triceratops.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     -4,
+     3
+    ],
+    "happy": [
+     -5,
+     -2
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     -28,
+     25
+    ],
+    "sleep": null,
+    "wag": [
+     -6,
+     -1
+    ],
+    "walk": [
+     -17,
+     2
+    ]
+   }
+  }
+ },
  "bandana": {
   "blob": {
    "src": "assets/accessories/bandana/blob.png",
    "poses": {
+    "blink": [
+     0,
+     0
+    ],
     "bonk": [
      0,
      0
@@ -162,6 +285,10 @@ window.ACCESSORY_ART = {
   "flyno": {
    "src": "assets/accessories/bandana/flyno.png",
    "poses": {
+    "blink": [
+     0,
+     0
+    ],
     "bonk": [
      0,
      0
@@ -196,6 +323,10 @@ window.ACCESSORY_ART = {
   "triceratops": {
    "src": "assets/accessories/bandana/triceratops.png",
    "poses": {
+    "blink": [
+     0,
+     0
+    ],
     "bonk": [
      -6,
      3
@@ -220,6 +351,110 @@ window.ACCESSORY_ART = {
     "walk": [
      -21,
      -5
+    ]
+   }
+  }
+ },
+ "party_hat": {
+  "blob": {
+   "src": "assets/accessories/party_hat/blob.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     0,
+     0
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     -8,
+     -1
+    ],
+    "sleep": null,
+    "wag": [
+     0,
+     0
+    ]
+   }
+  },
+  "flyno": {
+   "src": "assets/accessories/party_hat/flyno.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     0,
+     0
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     0,
+     0
+    ],
+    "sleep": null,
+    "stamina": [
+     0,
+     0
+    ],
+    "stamina_run": [
+     0,
+     0
+    ],
+    "wag": [
+     0,
+     0
+    ]
+   }
+  },
+  "triceratops": {
+   "src": "assets/accessories/party_hat/triceratops.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     -4,
+     3
+    ],
+    "happy": [
+     -5,
+     -2
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     -28,
+     25
+    ],
+    "sleep": null,
+    "wag": [
+     -6,
+     -1
+    ],
+    "walk": [
+     -17,
+     2
     ]
    }
   }

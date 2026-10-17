@@ -66,7 +66,7 @@
   }
 
   /* One per dino. Carries it left and right (translateX) when it wanders.
-     Kept separate from .dino so moving doesn't fight the bob / mood animations. */
+     Kept separate from .dino so moving doesn't fight the mood animations. */
   /* ---------- The dino garden (scenery behind the dinos) ---------- */
   .garden {
     position: absolute;
@@ -77,26 +77,33 @@
     --ground-h: calc(max(112px, calc(40% + 40px)) + var(--floor, 0px));
     --hill-h: 90px;        /* height of the drawn hill's top edge (its curve dips this much at the sides) */
   }
-  /* The drawn sky, hill and pond (assets/garden, from import_garden.py) */
-  .garden-sky { display: none; }
-  .garden.drawn .garden-sky {
-    display: block;
+  /* The owner's garden drawing (assets/garden, from import_garden.py), laid
+     out exactly as drawn at one scale (--sk: garden px per drawing px, set by
+     updateFloor), sitting on the bottom of the garden. */
+  .garden.drawn { background: var(--sky-top); }       /* above the drawing, on tall windows */
+  .garden-backdrop {
     position: absolute;
     left: 0;
-    right: 0;
-    top: 0;
-    bottom: calc(var(--ground-h) - var(--hill-h));   /* down behind the hill's curve */
-    background: var(--sky-img) center bottom / cover no-repeat;
+    bottom: 0;
+    width: 100%;
+    background-size: 100% 100%;
   }
-  .garden.drawn .garden-ground {
-    border-top: 0;
-    background:
-      var(--hill-img) center top / 100% var(--hill-h) no-repeat,
-      linear-gradient(var(--ground-color), var(--ground-color)) center bottom / 100% calc(100% - var(--hill-h) + 2px) no-repeat;
-    box-shadow: 0 150px 0 var(--ground-color), 0 300px 0 var(--ground-color);
-  }
-  .pond.drawn { border: 0; border-radius: 0; background: var(--pond-img) center / 100% 100% no-repeat; }
+  .garden-land { box-shadow: 0 300px 0 var(--grass); }  /* more grass below, for when the garden slides up */
+  .garden-clouds { overflow: hidden; }
+  .cloud { position: absolute; left: var(--from); animation: drift linear infinite; }
+  @keyframes drift { from { left: var(--from); } to { left: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .cloud { animation: none; } }
+  .scene-piece { position: absolute; display: block; }
+  .garden-pond-art { z-index: 1; }                     /* on the ground: under every dino */
+  .garden-planks { z-index: 2; }                       /* …and the path over the pond's edge */
+  .pond.drawn { border: 0; border-radius: 0; background: none; }   /* just where the water is (paddling) */
   .item-art { display: block; width: 100%; height: auto; }
+  /* A garden's tint (GARDENS[].tint), until it has its own art. Each piece of
+     scenery is filtered on its own: a filter on the whole garden would stop
+     dinos from walking behind trees. The dinos keep their own colors. */
+  #stage[data-tint="frost"] .garden-backdrop { filter: hue-rotate(12deg) saturate(.45) brightness(1.2); }
+  #stage[data-tint="frost"] .scene-piece     { filter: hue-rotate(10deg) saturate(.55) brightness(1.15); }
+  #stage[data-tint="frost"] .garden-item     { filter: hue-rotate(22deg) saturate(.5) brightness(1.14); }
   .item-fruit { position: absolute; height: auto; }
 
   /* A soft patch of grass the dinos walk on */
@@ -346,7 +353,7 @@
     position: relative;
     width: 100%;
     height: 100%;
-    animation: bob 2.2s ease-in-out infinite;
+    /* (No idle bob: it lifted their feet off the ground, so they looked like they were floating.) */
     transform-origin: 50% 85%;
   }
 
@@ -367,11 +374,6 @@
   .dino.hop { animation: hop .7s ease-out 1; }
   .dino.flutter { animation: flutter 1.6s ease-in-out 1; }
   .dino.bonk { animation: bonk .5s ease-out 1; }
-
-  @keyframes bob {
-    0%,100% { transform: translateY(0) rotate(0deg); }
-    50% { transform: translateY(-5px) rotate(-1deg); }
-  }
 
   @keyframes happy {
     0% { transform: scale(1); }
@@ -1001,7 +1003,8 @@
   .status { margin: 10px auto 2px; }
   @media (max-width: 900px) {
     .home-main { height: auto; min-height: 0; }
-    .home-main > .dino-stage { flex: none; height: max(340px, 64vh); }
+    /* as tall as the garden drawing at this width (--scene-aspect), plus room for the name tabs */
+    .home-main > .dino-stage { flex: none; height: max(300px, calc((100vw - 40px) / var(--scene-aspect, 1.6) + 110px)); }
   }
 
   /* Top of the game: name tabs, then the selected dino's needs and actions */
@@ -1063,27 +1066,42 @@
   .card-title { margin: 0; font-size: 17px; }
   .card-close { padding: 2px 8px; font-size: 16px; text-decoration: none; }
   .panels { grid-template-columns: 1fr; gap: 14px; margin: 0; }   /* needs, stats, personality stacked */
-  .stats-open { justify-self: start; padding: 2px 4px; }
-  /* The stats card, bottom left of the garden, above the menu buttons */
-  .stats-card {
+  .card-stats summary, .card-friends summary { cursor: pointer; font-weight: 800; font-size: 14px; }
+  .card-stats[open] summary { margin-bottom: 8px; }
+  .card-stats .group-title { display: none; }        /* the summary says "Stats" already */
+  .card-stats .stat { grid-template-columns: 88px 24px 36px 1fr 36px; gap: 6px; }
+  /* The training note: bottom left, above the menu buttons */
+  .exp-toast {
     position: absolute;
     left: 12px;
     bottom: calc(var(--menu-h, 120px) + 8px);
     z-index: 240;
-    width: 390px;
-    max-width: calc(100% - 24px);
-    padding: 12px 14px;
-    border: 3px solid var(--ink);
-    border-radius: 18px;
-    background: var(--paper);
-    box-shadow: 0 6px 0 rgba(24,35,33,.12), 0 14px 30px rgba(24,35,33,.16);
+    display: grid;
+    gap: 4px;
+    padding: 7px 11px;
+    border: 2px solid var(--ink);
+    border-radius: 14px;
+    background: rgba(255,253,248,.94);
+    font-size: 12px;
+    font-weight: 700;
+    pointer-events: none;
     animation: stats-pop .25s ease-out;
   }
-  @keyframes stats-pop { from { opacity: 0; transform: translateY(12px); } }
-  .stats-card .card-close { position: absolute; top: 6px; right: 6px; }
-  .stats-card .group-title { padding-right: 24px; }
-  .stats-card .stat { grid-template-columns: 96px 26px 40px 1fr 42px; gap: 7px; }
+  @keyframes stats-pop { from { opacity: 0; transform: translateY(10px); } }
+  .toast-name { font-size: 11px; opacity: .6; }
+  .toast-row { display: grid; grid-template-columns: 74px 34px 96px; gap: 6px; align-items: center; border-radius: 6px; }
+  .toast-row .exp { gap: 2px; }
+  .toast-row .exp span { height: 8px; border-width: 1.5px; border-radius: 3px; }
+  .toast-row.training { animation: leveled 1.4s ease; }
   .stat.training { animation: leveled 1.4s ease; }   /* the stat that was just trained lights up */
+  .save-tools { flex-wrap: wrap; }
+  .backups { flex: 1 1 100%; font-size: 13px; }
+  .backups summary { cursor: pointer; font-weight: 800; }
+  .backup-list { display: grid; gap: 6px; margin-top: 6px; }
+  .backup-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .backup-row small { display: block; opacity: .65; }
+  .backup-row button { padding: 3px 10px; font-size: 12px; border-radius: 999px; box-shadow: 0 2px 0 rgba(24,35,33,.14); }
+  .backup-row button.confirming { color: #b0545a; }
   .wear { display: grid; gap: 6px; }
   .wear-row { display: flex; flex-wrap: wrap; gap: 6px; }
   .wear-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; font-size: 13px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
@@ -1092,7 +1110,11 @@
   /* The accessory menu: the bandana drawn big (in the worn color) over a grid
      of 12 hand-drawn boxes that fill in with each color you own */
   .wear-menu { display: grid; gap: 6px; }
-  .wear-big { display: block; width: 36%; margin: 0 auto; }
+  .wear-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
+  .wear-tab { padding: 3px 10px; font-size: 12px; border-radius: 999px; box-shadow: 0 2px 0 rgba(24,35,33,.14); }
+  .wear-tab[aria-pressed="true"] { background: var(--cream); }
+  .wear-single { justify-self: center; }
+  .wear-big { display: block; width: auto; max-width: 36%; max-height: 72px; margin: 0 auto; }
   .wear-big.none { opacity: .3; filter: grayscale(1); }
   .wear-grid { position: relative; width: 70%; margin: 0 auto; }
   .wear-grid-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -1298,6 +1320,16 @@
         Tap a tree to send them to bash it for fruit, or a bush to forage berries. Your dinos are saved in
         this browser as you play.
       </p>
+      <div class="pop-row save-tools">
+        <span>💾 Your save</span>
+        <button class="shop-btn" id="downloadSaveBtn">Save to a file</button>
+        <button class="shop-btn" id="loadSaveBtn">Load from a file</button>
+        <input type="file" id="loadSaveFile" accept=".json,application/json" hidden>
+      </div>
+      <details class="backups" id="backups">
+        <summary>🕘 Backups</summary>
+        <div class="backup-list" id="backupList"></div>
+      </details>
       <p class="hint"><button class="text-btn" id="startOverBtn">Start over with new dinos</button></p>
     </section>
 
@@ -1373,7 +1405,52 @@
               </div>
             </section>
 
-            <button class="text-btn stats-open" id="showStatsBtn">📊 Show stats</button>
+            <details class="card-stats">
+              <summary>📊 Stats</summary>
+            <section class="stats traits" id="statsPanel" aria-label="Dino stats">
+              <h2 class="group-title" id="statsTitle">Stats</h2>
+
+              <div class="stat" id="swimRow">
+                <span>🌊 Swim</span>
+                <span class="grade" id="swimGrade"></span>
+                <span class="level" id="swimLevel"></span>
+                <div class="exp" id="swimExp" role="img"></div>
+                <span id="swimValue">0</span>
+              </div>
+
+              <div class="stat" id="flyRow">
+                <span>🦅 Fly</span>
+                <span class="grade" id="flyGrade"></span>
+                <span class="level" id="flyLevel"></span>
+                <div class="exp" id="flyExp" role="img"></div>
+                <span id="flyValue">0</span>
+              </div>
+
+              <div class="stat" id="runRow">
+                <span>🏃 Run</span>
+                <span class="grade" id="runGrade"></span>
+                <span class="level" id="runLevel"></span>
+                <div class="exp" id="runExp" role="img"></div>
+                <span id="runValue">0</span>
+              </div>
+
+              <div class="stat" id="powerRow">
+                <span>💪 Power</span>
+                <span class="grade" id="powerGrade"></span>
+                <span class="level" id="powerLevel"></span>
+                <div class="exp" id="powerExp" role="img"></div>
+                <span id="powerValue">0</span>
+              </div>
+
+              <div class="stat" id="staminaRow">
+                <span>⏳ Stamina</span>
+                <span class="grade" id="staminaGrade"></span>
+                <span class="level" id="staminaLevel"></span>
+                <div class="exp" id="staminaExp" role="img"></div>
+                <span id="staminaValue">0</span>
+              </div>
+            </section>
+            </details>
 
             <section class="personality stats" aria-labelledby="personalityTitle">
               <div class="section-head">
@@ -1398,53 +1475,8 @@
           </details>
           <div class="move-row" id="moveRow"></div>
         </aside>
-        <!-- The stats card: pops up in the corner when a dino trains (showStatsCard) -->
-        <aside class="stats-card" id="statsCard" hidden>
-          <button class="text-btn card-close" id="statsClose" aria-label="Close stats">✕</button>
-          <section class="stats traits" id="statsPanel" aria-label="Dino stats">
-            <h2 class="group-title" id="statsTitle">Stats</h2>
-
-            <div class="stat" id="swimRow">
-              <span>🌊 Swim</span>
-              <span class="grade" id="swimGrade"></span>
-              <span class="level" id="swimLevel"></span>
-              <div class="exp" id="swimExp" role="img"></div>
-              <span id="swimValue">0</span>
-            </div>
-
-            <div class="stat" id="flyRow">
-              <span>🦅 Fly</span>
-              <span class="grade" id="flyGrade"></span>
-              <span class="level" id="flyLevel"></span>
-              <div class="exp" id="flyExp" role="img"></div>
-              <span id="flyValue">0</span>
-            </div>
-
-            <div class="stat" id="runRow">
-              <span>🏃 Run</span>
-              <span class="grade" id="runGrade"></span>
-              <span class="level" id="runLevel"></span>
-              <div class="exp" id="runExp" role="img"></div>
-              <span id="runValue">0</span>
-            </div>
-
-            <div class="stat" id="powerRow">
-              <span>💪 Power</span>
-              <span class="grade" id="powerGrade"></span>
-              <span class="level" id="powerLevel"></span>
-              <div class="exp" id="powerExp" role="img"></div>
-              <span id="powerValue">0</span>
-            </div>
-
-            <div class="stat" id="staminaRow">
-              <span>⏳ Stamina</span>
-              <span class="grade" id="staminaGrade"></span>
-              <span class="level" id="staminaLevel"></span>
-              <div class="exp" id="staminaExp" role="img"></div>
-              <span id="staminaValue">0</span>
-            </div>
-          </section>
-        </aside>
+        <!-- A small note in the corner when a dino trains: just the stats it trained (showExpToast) -->
+        <div class="exp-toast" id="expToast" aria-live="polite" hidden></div>
         <!-- The four menu buttons (your art from UI Draft.psd); each pops out a panel -->
         <nav class="stage-menu" aria-label="Menu">
           <button class="art-btn" data-pop="settingsPop" aria-expanded="false" aria-controls="settingsPop"><img src="assets/ui/btn_settings.png" alt="Settings"></button>
@@ -1964,7 +1996,7 @@
   }
 
   // Stacks one pose's layers with the wings at a given size and tilt.
-  async function drawPose(speciesId, colorId, pose, stage, scale, tilt = 0, accessory = null) {
+  async function drawPose(speciesId, colorId, pose, stage, scale, tilt = 0, accessories = []) {
     const imgs = await Promise.all(ART.LAYERS.map(l => artLayer(speciesId, artPath(speciesId, pose, stage, l), colorId)));
     const anchors = await Promise.all(ART.LAYERS.map(l =>
       ART.WING_LAYERS.includes(l) ? wingAnchor(speciesId, pose, stage, l) : null));
@@ -1983,10 +2015,11 @@
       ctx.drawImage(img, 0, 0, w, h);
       ctx.restore();
     });
-    // Something it's wearing goes on top, moved to fit this pose (see Accessories).
-    const fit = accessory && accessoryFit(accessory, speciesId, pose);
-    if (fit) {
-      const item = await accessoryLayer(accessory, speciesId);
+    // What it's wearing goes on top, each moved to fit this pose (see Accessories).
+    for (const id of accessories) {
+      const fit = accessoryFit(id, speciesId, pose);
+      if (!fit) continue;
+      const item = await accessoryLayer(id, speciesId);
       const k = w / ART.WIDTH;
       ctx.drawImage(item, fit[0] * k, fit[1] * k, w, h);
     }
@@ -1995,22 +2028,22 @@
 
   // Every drawn pose (plus two flap frames) for one species, color, stage and wing size.
   const lookCache = new Map();
-  function layeredLook(speciesId, colorId, stage, scale, accessory = null) {
-    const key = [speciesId, colorId, stage, scale.toFixed(2), accessory].join("|");
+  function layeredLook(speciesId, colorId, stage, scale, accessories = []) {
+    const key = [speciesId, colorId, stage, scale.toFixed(2), accessories.join("+")].join("|");
     if (!lookCache.has(key)) {
       lookCache.set(key, (async () => {
         const frames = {};
         const stand = basePose(speciesId);
         for (const pose of speciesPoses(speciesId)) {
-          try { frames[pose] = await drawPose(speciesId, colorId, pose, stage, scale, 0, accessory); }
+          try { frames[pose] = await drawPose(speciesId, colorId, pose, stage, scale, 0, accessories); }
           catch (err) {
             if (pose === stand) throw err;             // can't show this dino at all
             console.info(`No ${pose} art for ${speciesId} (${WING_STAGES[stage].name} wings); using another pose.`);
           }
         }
         frames.normal ??= frames[stand];
-        frames.flapUp = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_UP, accessory);
-        frames.flapDown = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_DOWN, accessory);
+        frames.flapUp = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_UP, accessories);
+        frames.flapDown = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_DOWN, accessories);
         return { sprites: spritesFromPoses(frames), filter: "" };
       })());
     }
@@ -2023,6 +2056,7 @@
     const n = f.normal;
     return {
       normal: n,
+      blink: f.blink,                  // eyes shut (made by import_art.py from the happy pose)
       sleep: f.sleep ?? n,
       run: f.run ?? n,
       walk: f.walk ?? f.run ?? n,      // stepping between the run pose and standing
@@ -2049,7 +2083,7 @@
     const token = d.lookToken = (d.lookToken ?? 0) + 1;
     let look;
     try {
-      look = await layeredLook(d.species, d.color, stage, scale, wornAccessory(d));
+      look = await layeredLook(d.species, d.color, stage, scale, wornAccessories(d));
     } catch (err) {
       console.warn(err);
       statusEl.textContent = "Couldn't load the dino art. Keep the assets folder next to the game file.";
@@ -2264,9 +2298,16 @@
   // Everything about one dino lives on one object: its needs and stats,
   // its look, and the timers that drive its animations on screen.
   // ===================================================================
-  // Three gardens, each with its own dinos and eggs. `pets` (and `eggs`, in
+  // The gardens, each with its own dinos and eggs. `pets` (and `eggs`, in
   // Breeding) always point at the garden being shown (see "Gardens").
-  const gardens = [0, 1, 2].map(() => ({ pets: [], eggs: [], selectedId: null }));
+  // Add a garden by adding a line here (sky: the frame's color behind the drawn sky).
+  const GARDENS = [
+    { name: "Meadow",     emoji: "🌼", sky: "#edf5f0" },
+    { name: "Orchard",    emoji: "🍑", sky: "#f7efe4" },
+    { name: "Hilltop",    emoji: "⛰️", sky: "#e8eff7" },
+    { name: "Frostfield", emoji: "❄️", sky: "#eef4fb", tint: "frost" }   // tint: a color filter on the scenery (see .garden styles)
+  ];
+  const gardens = GARDENS.map(() => ({ pets: [], eggs: [], selectedId: null }));
   let currentGarden = 0;
   let pets = gardens[0].pets;
   let selectedPet = null;
@@ -2466,7 +2507,7 @@
     }
     if (d.levels[stat] >= LEVELING.MAX_LEVEL) d.exp[stat] = 0;
     if (gained) announceLevelUp(d, stat, gained);
-    showStatsCard(d, { stat });
+    showExpToast(d, stat);
     if (d === selectedPet) render();
     return gained;
   }
@@ -2529,8 +2570,8 @@
       values[need].textContent = d[need].toLocaleString();
     }
     document.getElementById("needsTitle").textContent = `${d.name}'s needs`;
-    if (statsCardPet && !pets.includes(statsCardPet)) hideStatsCard();
-    renderStats(statsCardPet ?? d);
+    if (toastPet && !pets.includes(toastPet)) expToastEl.hidden = true;
+    renderStats(d);
     // A little 💤 next to the name of any dino that's napping.
     for (const p of pets) if (p.tab) p.tab.querySelector(".tab-zz").hidden = !isAsleep(p);
     renderBasket();
@@ -2573,7 +2614,7 @@
     render();
   }
 
-  // Fills the stats card with a dino's stats (whoever it's showing).
+  // Fills the dino card's "📊 Stats" with a dino's stats.
   function renderStats(d) {
     for (const stat of STATS) {
       const grade = d.grades[stat];
@@ -2609,40 +2650,34 @@
   document.getElementById("cardClose").addEventListener("click", () => toggleCard(false));
   addEventListener("keydown", e => { if (e.key === "Escape") toggleCard(false); });
 
-  // ---- The stats card ----
-  // Pops up in the bottom-left corner of the garden whenever a dino trains
-  // (any exp, from playing to eating), showing that dino's stats with the
-  // trained one lit up, then tucks away. "📊 Show stats" in the dino card
-  // opens it for the selected dino until you close it.
-  const STATS_CARD = { SHOW_FOR: 6000 };   // ms it stays up after a dino trains
-  const statsCardEl = document.getElementById("statsCard");
-  let statsCardPet = null;
-  let statsCardTimer = null;
-  let statsCardPinned = false;              // opened by hand: stays until closed
-  function showStatsCard(d, { stat = null, pin = false } = {}) {
+  // ---- The training note ----
+  // When a dino trains (any exp, from playing to eating), a small note pops
+  // up in the bottom-left corner with just the stats it trained (level and
+  // exp meter, the latest one glowing), then tucks away. The full stats are
+  // in the dino card, under "📊 Stats".
+  const EXP_TOAST = { SHOW_FOR: 4000 };   // ms it stays up after the last bit of training
+  const STAT_ICONS = { swim: "🌊", fly: "🦅", run: "🏃", power: "💪", stamina: "⏳" };
+  const expToastEl = document.getElementById("expToast");
+  let toastPet = null;
+  let toastStats = [];
+  let toastTimer = null;
+  function showExpToast(d, stat) {
     if (!d || homeView.hidden || !pets.includes(d)) return;
-    if (statsCardPinned && statsCardPet === d && !statsCardEl.hidden) pin = true;
-    statsCardPet = d;
-    statsCardPinned = pin;
-    statsCardEl.hidden = false;
-    renderStats(d);
-    const row = stat && document.getElementById(stat + "Row");
-    if (row) {
-      row.classList.remove("training");
-      void row.offsetWidth;                  // restart the glow
-      row.classList.add("training");
-    }
-    clearTimeout(statsCardTimer);
-    if (!pin) statsCardTimer = setTimeout(hideStatsCard, STATS_CARD.SHOW_FOR);
+    if (toastPet !== d || expToastEl.hidden) toastStats = [];
+    toastPet = d;
+    toastStats = [...toastStats.filter(s => s !== stat), stat].slice(-3);
+    expToastEl.innerHTML = `<div class="toast-name">${d.name}</div>` + toastStats.map(st => {
+      const maxed = d.levels[st] >= LEVELING.MAX_LEVEL;
+      const boxes = Array.from({ length: LEVELING.SECTIONS }, (_, i) =>
+        `<span class="${maxed || i < d.exp[st] ? "on" : ""}"></span>`).join("");
+      return `<div class="toast-row${st === stat ? " training" : ""}">
+        <span>${STAT_ICONS[st]} ${STAT_LABELS[st]}</span><span class="level">Lv ${d.levels[st]}</span>
+        <span class="exp${maxed ? " maxed" : ""}">${boxes}</span></div>`;
+    }).join("");
+    expToastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { expToastEl.hidden = true; }, EXP_TOAST.SHOW_FOR);
   }
-  function hideStatsCard() {
-    clearTimeout(statsCardTimer);
-    statsCardEl.hidden = true;
-    statsCardPet = null;
-    statsCardPinned = false;
-  }
-  document.getElementById("statsClose").addEventListener("click", hideStatsCard);
-  document.getElementById("showStatsBtn").addEventListener("click", () => showStatsCard(selectedPet, { pin: true }));
 
   // The selected dino's needs at a glance, next to the actions at the top of the game.
   const miniNeedsEl = document.getElementById("miniNeeds");
@@ -2710,10 +2745,7 @@
     { type: "tree",   fruit: "apple",     fruitCount: 3, x: 12, depth: .62, size: 180 },
     { type: "tree",   fruit: "peach",     fruitCount: 3, x: 88, depth: .58, size: 180 },
     { type: "bush",   fruit: "blueberry", fruitCount: 3, x: 25, depth: .3,  size: 140 },
-    { type: "bush",   fruit: "raspberry", fruitCount: 3, x: 75, depth: .26, size: 140 },
-    { type: "stones", x: 52, depth: .22, size: 130, flat: true },
-    { type: "tuft",   x: 5,  depth: .12, size: 48 },
-    { type: "tuft",   x: 94, depth: .06, size: 48 }
+    { type: "bush",   fruit: "raspberry", fruitCount: 3, x: 75, depth: .26, size: 140 }
   ];
 
   // Overlapping blobs with one shared outline: draw every blob with a thick
@@ -2781,7 +2813,11 @@
     }
   };
 
-  for (const item of garden) item.maxFruit = item.fruitCount ?? 0;
+  // As much fruit as is drawn on it (or fruitCount, without the drawing).
+  for (const item of garden) {
+    item.maxFruit = window.GARDEN_ART?.[item.fruit]?.fruit?.length ?? item.fruitCount ?? 0;
+    item.fruitCount = item.maxFruit;
+  }
 
   const itemName = item => `${FRUITS[item.fruit].label} ${item.type}`;
 
@@ -2814,27 +2850,44 @@
       layer.className = "garden";
       stageEl.prepend(layer);
     }
-    const art = window.GARDEN_ART;
+    const art = sceneArt();
     layer.classList.toggle("drawn", !!art);
     if (art) {
-      layer.style.setProperty("--sky-img", `url("${art.sky.src}")`);
-      layer.style.setProperty("--hill-img", `url("${art.hill.src}")`);
-      layer.style.setProperty("--pond-img", `url("${art.pond.src}")`);
-      layer.style.setProperty("--ground-color", art.groundColor);
+      layer.style.setProperty("--sky-top", art.scene.skyTop);
+      layer.style.setProperty("--grass", art.scene.grassColor);
+      const backdrop = (piece, cls) => !piece ? "" : `<div class="garden-backdrop ${cls}" aria-hidden="true"
+             style="background-image: url('${artURL(piece.src)}'); aspect-ratio: ${art.scene.w} / ${art.scene.h}"></div>`;
+      layer.innerHTML = `
+        ${backdrop(art.sky ?? art.backdrop, "garden-sky-art")}
+        <div class="garden-backdrop garden-clouds" aria-hidden="true" style="aspect-ratio: ${art.scene.w} / ${art.scene.h}">
+          ${(art.clouds ?? []).map(drifting).join("")}
+        </div>
+        ${backdrop(art.land, "garden-land")}
+        ${scenePiece(art.pond, "garden-pond-art")}
+        ${scenePiece(art.planks, "garden-planks")}
+        <div class="pond drawn" id="pond" aria-hidden="true"></div>`;
+    } else {
+      layer.innerHTML = `<div class="garden-ground" aria-hidden="true"></div>
+        <div class="pond" id="pond" aria-hidden="true"><span></span><span></span></div>`;
+      placePond();
     }
-    layer.innerHTML = `<div class="garden-sky" aria-hidden="true"></div>
-      <div class="garden-ground" aria-hidden="true"></div>
-      <div class="pond${art ? " drawn" : ""}" id="pond" aria-hidden="true">${art ? "" : "<span></span><span></span>"}</div>`;
-    placePond();
     for (const item of garden) {
       const el = document.createElement("div");
       el.className = `garden-item garden-${item.type}`;
-      el.style.left = item.x + "%";
-      // Stands on the same rows as the dinos (see depthLift), shrinking with distance the same way.
-      el.style.bottom = `calc(20px + var(--floor, 0px) + ${item.depth * DEPTH.LIFT * 100}%)`;
-      el.style.scale = String(1 - DEPTH.SHRINK * item.depth);
-      el.style.zIndex = item.flat ? 2 : 10 + Math.round((1 - item.depth) * 80);   // same as dinos (setDepthOrder)
-      el.style.width = `calc(${item.size}px * var(--g))`;
+      const piece = art?.[item.fruit];
+      if (piece) {
+        // Where it's drawn (its depth and stacking are worked out in layoutGarden).
+        el.style.left = `calc(${piece.x + piece.w / 2}px * var(--sk))`;
+        el.style.bottom = `calc(${art.scene.h - piece.y - piece.h}px * var(--sk))`;
+        el.style.width = `calc(${piece.w}px * var(--sk))`;
+      } else {
+        el.style.left = item.x + "%";
+        // Stands on the same rows as the dinos (see depthLift), shrinking with distance the same way.
+        el.style.bottom = `calc(20px + var(--floor, 0px) + ${item.depth * DEPTH.LIFT * 100}%)`;
+        el.style.scale = String(1 - DEPTH.SHRINK * item.depth);
+        el.style.zIndex = item.flat ? 2 : 10 + Math.round((1 - item.depth) * 80);   // same as dinos (setDepthOrder)
+        el.style.width = `calc(${item.size}px * var(--g))`;
+      }
       item.el = el;
       if (item.fruit) {
         el.tabIndex = 0;
@@ -2850,6 +2903,61 @@
       drawItem(item);
       layer.appendChild(el);
     }
+    layoutGarden();
+  }
+
+  // The owner's garden drawing (assets/garden/garden.js), if it's there.
+  const sceneArt = () => (window.GARDEN_ART?.scene ? window.GARDEN_ART : null);
+
+  // Clouds drift slowly left to right across the sky (behind the hills); one
+  // that drifts off the right comes back in on the left. Each starts where
+  // it's drawn (a negative delay puts it partway along its trip).
+  const CLOUDS = {
+    ACROSS: 240      // seconds for a cloud to cross the whole sky
+  };
+  function drifting(cloud) {
+    const W = window.GARDEN_ART.scene.w, H = window.GARDEN_ART.scene.h;
+    const trip = W + cloud.w;                              // from just off the left to just off the right
+    const seconds = CLOUDS.ACROSS * trip / W;
+    const along = (cloud.x + cloud.w) / trip;              // how far along it is where it's drawn
+    return `<img class="cloud" src="${artURL(cloud.src)}" alt=""
+                 style="--from: ${-cloud.w / W * 100}%; top: ${cloud.y / H * 100}%; width: ${cloud.w / W * 100}%;
+                        animation-duration: ${seconds.toFixed(1)}s; animation-delay: ${(-along * seconds).toFixed(1)}s">`;
+  }
+
+  // A flat piece of the drawing (the pond, the path), where it's drawn.
+  function scenePiece(piece, cls) {
+    if (!piece) return "";
+    const h = window.GARDEN_ART.scene.h;
+    return `<img class="scene-piece ${cls}" src="${artURL(piece.src)}" alt="" aria-hidden="true"
+                 style="left: calc(${piece.x}px * var(--sk)); bottom: calc(${h - piece.y - piece.h}px * var(--sk));
+                        width: calc(${piece.w}px * var(--sk))">`;
+  }
+
+  // With the drawing: each tree's and bush's row (from where its base is
+  // drawn) and stacking among the dinos, and where the pond's water is.
+  // Runs again when the window changes size.
+  function layoutGarden() {
+    const art = sceneArt();
+    if (!art || !garden.some(item => item.el)) return;   // (not drawn yet)
+    const { w: W, h: H } = art.scene;
+    const sk = stageEl.clientWidth / W;
+    const rowAt = y => clampY(((H - y) * sk - 20 - floorLift) / liftPx());   // a y in the drawing → depth (0 front – 1 back)
+    for (const item of garden) {
+      const piece = art[item.fruit];
+      if (!piece || !item.el) continue;
+      item.x = (piece.x + piece.w / 2) / W * 100;
+      item.depth = rowAt(piece.y + piece.h * .96);
+      item.el.style.zIndex = 10 + Math.round((1 - item.depth) * 80);       // same as dinos (setDepthOrder)
+    }
+    const water = art.pond.water;
+    POND.X = (water.x + water.w / 2) / W - .5;
+    POND.Y = rowAt(water.y + water.h / 2);
+    const pond = document.getElementById("pond");
+    if (pond) Object.assign(pond.style, {
+      left: (water.x + water.w / 2) * sk + "px", bottom: (H - water.y - water.h) * sk + "px",
+      width: water.w * sk + "px", height: water.h * sk + "px"
+    });
   }
 
   // ===================================================================
@@ -2922,6 +3030,11 @@
     const piece = art?.fruit?.[0];
     const item = garden.find(i => i.fruit === fruitId);
     if (!piece || !item?.el) return null;
+    const scene = window.GARDEN_ART.scene;
+    if (scene) {                                   // the drawing: one scale for everything
+      const sk = stageEl.clientWidth / scene.w;
+      return { w: piece.w * sk, h: piece.h * sk };
+    }
     const g = parseFloat(getComputedStyle(item.el).getPropertyValue("--g")) || 1;   // scenery is smaller on phones
     const w = piece.w / art.w * item.size * g;
     return { w, h: w * piece.h / piece.w };
@@ -2957,7 +3070,8 @@
 
     // Trees drop fruit to the grass; bushes pop a berry up and out.
     const landTop = fall
-      ? stageEl.clientHeight - floorLift - randBetween(22, 40)
+      ? (sceneArt() ? item.el.offsetTop + item.el.offsetHeight - randBetween(4, 26)   // at the foot of the tree
+                    : stageEl.clientHeight - floorLift - randBetween(22, 40))
       : start.top - 26;
     const landLeft = start.left + randBetween(-22, 22);
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -3410,6 +3524,33 @@
     }, duration);
   }
 
+  // Blinking: a dino standing around in its usual pose shuts its eyes for a
+  // moment every few seconds (sometimes twice in a row).
+  const BLINK = {
+    EVERY_MIN: 2500,     // ms between blinks (picked at random between these)
+    EVERY_MAX: 6500,
+    LENGTH: 130,         // ms the eyes stay shut
+    DOUBLE_CHANCE: .2    // chance of a quick second blink
+  };
+  setInterval(() => {
+    const now = performance.now();
+    for (const d of pets) {
+      if (!d.sprites?.blink || !d.img) continue;
+      d.nextBlink ??= now + randBetween(BLINK.EVERY_MIN, BLINK.EVERY_MAX);
+      if (now < d.nextBlink) continue;
+      d.nextBlink = now + randBetween(BLINK.EVERY_MIN, BLINK.EVERY_MAX);
+      if (homeView.hidden || d.pose !== "normal" || d.wagInterval || isAsleep(d)) continue;
+      const shut = () => { if (d.pose === "normal" && !d.wagInterval) d.img.src = d.sprites.blink; };
+      const open = () => { if (d.img.src === d.sprites.blink) d.img.src = d.sprites.normal; };
+      shut();
+      setTimeout(open, BLINK.LENGTH);
+      if (Math.random() < BLINK.DOUBLE_CHANCE) {
+        setTimeout(shut, BLINK.LENGTH * 2.2);
+        setTimeout(open, BLINK.LENGTH * 3.2);
+      }
+    }
+  }, 100);
+
   const MOTION_CLASSES = ["happy", "sleepy", "playing", "walking", "running", "hop", "bonk", "flutter",
                           "fallen", "getup", "nudge", "chomp"];
 
@@ -3462,7 +3603,15 @@
     MENU_COVERS: .9,  // share of a menu button's height its blob covers; the ground starts just above that
     SELECTED_ON_TOP: 100   // the selected dino is drawn above the others (0 to turn off)
   };
-  const depthLift = y => y * stageEl.clientHeight * DEPTH.LIFT;
+  // How far above the front row the back row stands (garden px). With the
+  // owner's garden drawing: from the floor back to where its grass covers the
+  // whole width (scene.backRowY). Without it: a share of the garden's height.
+  function liftPx() {
+    const scene = window.GARDEN_ART?.scene;
+    if (!scene) return stageEl.clientHeight * DEPTH.LIFT;
+    return Math.max(40, (scene.h - scene.backRowY) * (stageEl.clientWidth / scene.w) - 20 - floorLift);
+  }
+  const depthLift = y => y * liftPx();
 
   // The floor: everything on the ground (dinos, eggs, trees, the pond) is
   // lifted this far (garden px) so the menu buttons along the bottom don't
@@ -3473,6 +3622,10 @@
     const covered = btn ? btn.offsetWidth * (192 / 300) * DEPTH.MENU_COVERS : 0;   // button art is 300 x 192
     floorLift = Math.round(covered / CAMERA.ZOOM_OUT);
     stageEl.style.setProperty("--floor", floorLift + "px");
+    stageEl.style.setProperty("--sk", (stageEl.clientWidth / (window.GARDEN_ART?.scene?.w || 1)).toFixed(5));   // garden drawing scale
+    const scene = window.GARDEN_ART?.scene;
+    if (scene) document.documentElement.style.setProperty("--scene-aspect", (scene.w / scene.h).toFixed(3));
+    layoutGarden();
     stageFrameEl.style.setProperty("--menu-h", Math.round(btn ? btn.offsetWidth * 192 / 300 : 0) + "px");   // the dino card stops above the buttons
   }
   window.addEventListener("resize", updateFloor);
@@ -3507,7 +3660,10 @@
     MAX_POP_LIFT: .45, // the most it slides (share of the garden's height)
     // While zoomed in on a dino, the others fade the nearer they are to the middle of the view
     FADE_MIN: .2,      // how see-through a dino right in the middle gets (0 = invisible, 1 = not faded)
-    FADE_REACH: .35    // beyond this far from the middle (share of the garden's width) they don't fade at all
+    FADE_REACH: .35,   // beyond this far from the middle (share of the garden's width) they don't fade at all
+    // A dino in front of the one you're zoomed in on that overlaps it fades out completely:
+    OVERLAP_FADE: 20,  // …once their drawings overlap by this many px on screen (it fades in gradually up to that)
+    FRONT_FADE: .08    // …and once it's this far in front (depth, 0–1); at the same depth it isn't "in front" yet
   };
   // lift: how far the garden is slid up for an open panel (px on screen; setPopLift)
   const camera = { zoom: CAMERA.ZOOM_OUT, x: 0, y: 0, lift: 0, focus: null, running: false, last: 0 };
@@ -3554,19 +3710,70 @@
 
   // While zoomed in on a dino, the other dinos and eggs fade the closer they
   // are to the middle of the view, so they don't block it. Zoomed out, they're clear.
+  // A dino standing in front of it and overlapping it fades out completely; both
+  // are gradual and multiply together, so a dino walking past never pops.
   function fadeAroundFocus() {
+    const focus = camera.focus;
     const frame = stageFrameEl.getBoundingClientRect();
     const cx = frame.left + frame.width / 2, cy = frame.top + frame.height / 2;
     const reach = frame.width * CAMERA.FADE_REACH;
-    const others = [...pets.filter(p => p !== camera.focus).map(p => p.walker), ...eggs.map(e => e.el)];
-    for (const el of others) {
+    const focusBox = focus?.walker && spriteRect(focus);
+    const others = [...pets.filter(p => p !== focus), ...eggs];
+    for (const thing of others) {
+      const el = thing.walker ?? thing.el;
       if (!el) continue;
-      if (!camera.focus) { el.style.opacity = ""; continue; }
+      if (!focus) { el.style.opacity = ""; continue; }
       const r = el.getBoundingClientRect();
       const near = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy) / reach;
-      el.style.opacity = (CAMERA.FADE_MIN + (1 - CAMERA.FADE_MIN) * Math.min(1, near)).toFixed(2);
+      let opacity = CAMERA.FADE_MIN + (1 - CAMERA.FADE_MIN) * Math.min(1, near);
+      if (thing.walker && focusBox) {
+        const b = spriteRect(thing);
+        const overlapX = Math.max(0, Math.min(b.right, focusBox.right) - Math.max(b.left, focusBox.left));
+        const overlapY = Math.max(0, Math.min(b.bottom, focusBox.bottom) - Math.max(b.top, focusBox.top));
+        const covering = Math.min(1, Math.min(overlapX, overlapY) / CAMERA.OVERLAP_FADE);
+        const inFront = clamp01((currentY(focus) - currentY(thing)) / CAMERA.FRONT_FADE);
+        opacity *= 1 - covering * inFront;
+      }
+      el.style.opacity = opacity.toFixed(2);
     }
-    if (camera.focus?.walker) camera.focus.walker.style.opacity = "";
+    if (focus?.walker) focus.walker.style.opacity = "";
+  }
+
+  // Where a dino's drawing actually is on screen (not its whole picture box,
+  // which has empty space around the dino).
+  const spriteBoundsCache = new Map();    // picture → its drawn part, as fractions [left, top, right, bottom]
+  function spriteBounds(img) {
+    const src = img.src;
+    if (spriteBoundsCache.has(src)) return spriteBoundsCache.get(src);
+    if (!img.complete || !img.naturalWidth) return [0, 0, 1, 1];
+    let bounds = [0, 0, 1, 1];
+    try {
+      const W = 64, H = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
+      const c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, W, H);
+      const a = ctx.getImageData(0, 0, W, H).data;
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (a[(y * W + x) * 4 + 3] < 60) continue;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      if (x1 >= 0) bounds = [x0 / W, y0 / H, (x1 + 1) / W, (y1 + 1) / H];
+    } catch { /* can't read it: use the whole picture */ }
+    spriteBoundsCache.set(src, bounds);
+    return bounds;
+  }
+  function spriteRect(d) {
+    const img = d.img, r = img.getBoundingClientRect();
+    if (!img.naturalWidth) return r;
+    // The picture is fitted into its box and sits on the bottom (object-fit: contain).
+    const s = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+    const w = img.naturalWidth * s, h = img.naturalHeight * s;
+    const left = r.left + (r.width - w) / 2, top = r.bottom - h;
+    let [x0, y0, x1, y1] = spriteBounds(img);
+    if (d.facingRight) [x0, x1] = [1 - x1, 1 - x0];   // flipped to face right
+    return { left: left + x0 * w, right: left + x1 * w, top: top + y0 * h, bottom: top + y1 * h };
   }
 
   function startCamera() {
@@ -3628,7 +3835,7 @@
   // Lines the pond up with where paddling dinos stand.
   function placePond() {
     const pond = document.getElementById("pond");
-    if (!pond) return;
+    if (!pond || sceneArt()) return;              // with the drawing, layoutGarden places it
     pond.style.setProperty("--pond-w", POND.WIDTH + "px");
     const art = window.GARDEN_ART?.pond;   // the drawn pond keeps its own shape
     pond.style.setProperty("--pond-h", (art ? POND.WIDTH * art.h / art.w : POND.HEIGHT) + "px");
@@ -3640,7 +3847,7 @@
   // Where a dino is right now, even mid-walk.
   function currentY(d) {
     const m42 = new DOMMatrix(getComputedStyle(d.walker).transform).m42;
-    return clampY(-m42 / (stageEl.clientHeight * DEPTH.LIFT || 1));
+    return clampY(-m42 / (liftPx() || 1));
   }
 
   // How far a dino can wander from center without leaving the stage.
@@ -6674,38 +6881,67 @@
   // ---- Accessories ----
   // Things a dino can wear, drawn by the owner for each species and fitted to
   // each pose by import_art.py (window.ACCESSORY_ART in assets/manifest.js;
-  // a pose it doesn't fit, like curled-up sleeping, goes without). An item is
-  // "bandana" (as drawn: Bramble's gold one, won by beating Bramble) or
-  // "bandana:<color>" (recolored, sold in the shop). You own each item once
-  // (`wardrobe`), and any dino it fits can wear it.
+  // poses they don't fit, like curled-up sleeping, go without). An item is a
+  // kind as drawn ("bandana": Bramble's gold one; "party_hat": red stripes;
+  // "antennae") or a kind recolored ("bandana:blue", "party_hat:teal"). You
+  // own each item once (`wardrobe`), and any dino it fits can wear it: one
+  // per slot (`d.accessories.neck`, `d.accessories.head`).
   // ===================================================================
+  const DINO_COLORS = ["teal", "red", "orange", "yellow", "lightGreen", "forestGreen", "blue", "purple", "pink", "black", "white", "brown"];
   const ACCESSORIES = {
     bandana: {
-      name: "Bramble's Bandana",
-      swatch: "#c9a441",          // the drawn bandana's gold, for its little color dot
-      earnedFrom: "Bramble",      // won by beating this rival: winning a race he's in, or a bout against him
-      shopColors: ["red", "orange", "pink", "lightGreen", "forestGreen", "blue", "purple", "teal", "black", "white", "brown"],
-      price: 200,                 // coins for each shop color
-      shopSlots: 3                // colors on sale at a time (a new pick at each restock)
+      name: "Bramble's Bandana", noun: "bandana", icon: "🧣", slot: "neck",
+      drawnAs: "#c9a441",         // the drawn bandana's gold, for its box and color dot
+      drawnName: "Bramble's bandana",
+      earnedFrom: "Bramble",      // as drawn: won by beating this rival (a race he's in, or a bout against him)
+      colors: DINO_COLORS.filter(c => c !== "yellow"),   // recolors in the shop (yellow is too close to the gold)
+      price: 200                  // coins for each recolor
+    },
+    party_hat: {
+      name: "Party hat", noun: "party hat", icon: "🎉", slot: "head",
+      drawnAs: "red",             // as drawn it's the red one (a dino color, so it fills the red box)
+      colors: DINO_COLORS.filter(c => c !== "red"),
+      price: 150                  // as drawn and every recolor
+    },
+    antennae: {
+      name: "Antennae", noun: "antennae", icon: "🐜", slot: "head", plural: true,   // "put them on"
+      drawnAs: "#2d2a2a",
+      colors: [],                 // only as drawn
+      price: 250
     }
   };
+  const ACCESSORY_SHOP_SLOTS = 3;  // accessories on sale at a time (a new pick at each restock)
   const wardrobe = new Set();     // items you own
 
   const accessoryKind = id => id.split(":")[0];
   const accessoryColor = id => id.split(":")[1] ?? null;
-  function accessoryLabel(id) {
-    const c = accessoryColor(id);
-    return c ? `${COLORS[c].label[0].toUpperCase()}${COLORS[c].label.slice(1)} bandana` : ACCESSORIES[accessoryKind(id)].name;
+  const accessoryDef = id => ACCESSORIES[accessoryKind(id)];
+  // Its color name, if it has one ("blue"; the drawn party hat is "red").
+  function accessoryColorName(id) {
+    const c = accessoryColor(id) ?? (COLORS[accessoryDef(id).drawnAs] ? accessoryDef(id).drawnAs : null);
+    return c ? COLORS[c].label : null;
   }
-  // For sentences: "Bramble's bandana", "the red bandana".
-  const accessoryPhrase = id => (accessoryColor(id) ? `the ${COLORS[accessoryColor(id)].label} bandana` : "Bramble's bandana");
-  const accessorySwatch = id => accessoryColor(id) ? COLORS[accessoryColor(id)].hex : ACCESSORIES[accessoryKind(id)].swatch;
+  function accessoryLabel(id) {          // "Bramble's Bandana", "Blue bandana", "Red party hat", "Antennae"
+    const def = accessoryDef(id), c = accessoryColorName(id);
+    if (!accessoryColor(id) && !c) return def.name;
+    return `${c[0].toUpperCase()}${c.slice(1)} ${def.noun}`;
+  }
+  function accessoryPhrase(id) {         // for sentences: "Bramble's bandana", "the blue party hat", "the antennae"
+    const def = accessoryDef(id), c = accessoryColorName(id);
+    if (!accessoryColor(id) && def.drawnName) return def.drawnName;
+    return c ? `the ${c} ${def.noun}` : `the ${def.noun}`;
+  }
+  const accessorySwatch = id => COLORS[accessoryColor(id) ?? accessoryDef(id).drawnAs]?.hex ?? accessoryDef(id).drawnAs;
+  // Every version of a kind, as drawn first: the order of the boxes in its grid.
+  const accessoryItems = kind => [kind, ...ACCESSORIES[kind].colors.map(c => `${kind}:${c}`)];
   const accessoryArt = (id, speciesId) => window.ACCESSORY_ART?.[accessoryKind(id)]?.[speciesId];
   const accessoryFit = (id, speciesId, pose) => accessoryArt(id, speciesId)?.poses?.[pose] ?? null;
   const canWear = (d, id) => !!accessoryArt(id, d.species);
-  const wornAccessory = d => (d.accessory && canWear(d, d.accessory) ? d.accessory : null);
+  // What it's wearing that fits it, neck first (drawn in this order).
+  const wornAccessories = d => ["neck", "head"].map(slot => d.accessories?.[slot]).filter(id => id && canWear(d, id));
+  const wornOfKind = (d, kind) => wornAccessories(d).find(id => accessoryKind(id) === kind) ?? null;
 
-  // The drawing for one species, recolored for shop colors (once, then reused).
+  // The drawing for one species, recolored for its color (once, then reused).
   const accessoryCache = new Map();
   function accessoryLayer(id, speciesId) {
     const key = id + "|" + speciesId;
@@ -6722,7 +6958,7 @@
     return accessoryCache.get(key);
   }
 
-  // A small picture of an item on its own (for the shop): cropped to the drawing.
+  // A small picture of an item on its own (for the shop and the menu): cropped to the drawing.
   const thumbCache = new Map();
   function accessoryThumb(id) {
     if (!thumbCache.has(id)) {
@@ -6751,12 +6987,14 @@
     return thumbCache.get(id);
   }
 
-  function wearAccessory(d, id) {
-    const was = d.accessory;
+  // Puts an item on (in its slot, replacing what was there), or takes it off (id null, with the slot).
+  function wearAccessory(d, id, slot = id && accessoryDef(id).slot) {
+    d.accessories ??= {};
+    const was = d.accessories[slot] ?? null;
     if (id === was) return;
-    d.accessory = id;
+    d.accessories[slot] = id;
     refreshLook(d);
-    statusEl.textContent = id ? `${d.name} put on ${accessoryPhrase(id)}. 🧣 Looking sharp!`
+    statusEl.textContent = id ? `${d.name} put on ${accessoryPhrase(id)}. ${accessoryDef(id).icon} Looking sharp!`
                               : `${d.name} took off ${accessoryPhrase(was)}.`;
     render();
     saveGame();
@@ -6768,8 +7006,8 @@
     wardrobe.add("bandana");
     const rival = ACCESSORIES.bandana.earnedFrom;
     let note = ` 🎁 ${rival} tossed ${d.name} his bandana. "Fair's fair," he grumbled.`;
-    if (!d.accessory && canWear(d, "bandana")) {
-      d.accessory = "bandana";
+    if (!d.accessories?.neck && canWear(d, "bandana")) {
+      (d.accessories ??= {}).neck = "bandana";
       refreshLook(d);
       note += ` ${d.name} is wearing it! 🧣`;
     } else {
@@ -6779,18 +7017,21 @@
     return note;
   }
 
-  // The "🧣 Wearing" menu in the dino card: the bandana drawn big in the color
-  // the dino wears, over the owner's grid of boxes (assets/accessories/menu,
-  // window.ACCESSORY_MENU), one per bandana in this order. A box fills in with
-  // its color once you own it; tap it to wear it, tap again to take it off.
-  const BANDANA_GRID = ["bandana", ...ACCESSORIES.bandana.shopColors.map(c => `bandana:${c}`)];
+  // The "🧣 Wearing" menu in the dino card: a tab per kind, the item drawn big
+  // (in the color the dino wears), and for kinds with colors the owner's grid
+  // of boxes (assets/accessories/menu, window.ACCESSORY_MENU), one per version
+  // in `accessoryItems` order. A box fills in once you own it; tap it to wear
+  // it, tap again to take it off.
+  let wearTab = "bandana";
 
-  // The big bandana, recolored like the worn one (once per color).
+  // The big picture: the bandana's own menu drawing, or the item cropped from a dino's.
   const menuArtCache = new Map();
   function menuArt(id) {
+    const menuDrawing = window.ACCESSORY_MENU?.[accessoryKind(id)];
+    if (!menuDrawing) return accessoryThumb(id);
     if (!menuArtCache.has(id)) {
       menuArtCache.set(id, (async () => {
-        const src = artURL(window.ACCESSORY_MENU[accessoryKind(id)].src);
+        const src = artURL(menuDrawing.src);
         const colorId = accessoryColor(id);
         if (!colorId) return src;
         const img = await loadImage(src);
@@ -6803,33 +7044,39 @@
   }
 
   function wearHint(d, id) {
-    const worn = wornAccessory(d);
+    const def = ACCESSORIES[wearTab];
+    const worn = wornOfKind(d, wearTab);
     const noteEl = document.getElementById("wearNote");
-    if (!canWear(d, "bandana")) noteEl.textContent = `No bandana fits a ${SPECIES[d.species].label} yet.`;
-    else if (id && !wardrobe.has(id)) noteEl.textContent = accessoryColor(id)
-      ? `Look for the ${COLORS[accessoryColor(id)].label} bandana in the 🛒 Shop (🪙 ${ACCESSORIES.bandana.price}).`
-      : `Beat ${ACCESSORIES.bandana.earnedFrom} in a race or the Ring to win his bandana.`;
+    const howToGet = item => accessoryKind(item) === "bandana" && !accessoryColor(item)
+      ? `Beat ${def.earnedFrom} in a race or the Ring to win his bandana.`
+      : `Look for ${accessoryPhrase(item)} in the 🛒 Shop (🪙 ${accessoryDef(item).price}).`;
+    if (!canWear(d, wearTab)) noteEl.textContent = `No ${def.noun} fits a ${SPECIES[d.species].label} yet.`;
+    else if (id && !wardrobe.has(id)) noteEl.textContent = howToGet(id);
     else if (worn) noteEl.textContent = `${d.name} is wearing ${accessoryPhrase(worn)}. Tap it again to take it off.`;
-    else noteEl.textContent = wardrobe.size ? "Tap a color to put it on." : `Beat ${ACCESSORIES.bandana.earnedFrom} in a race or the Ring to win his bandana!`;
+    else if (accessoryItems(wearTab).some(item => wardrobe.has(item))) noteEl.textContent = def.colors.length ? "Tap a color to put it on." : "Tap to put them on.";
+    else noteEl.textContent = howToGet(wearTab);
   }
 
   function renderWear(d) {
     const el = document.getElementById("wearMenu");
-    const grid = window.ACCESSORY_MENU?.grid;
-    const worn = wornAccessory(d);
-    const key = [d.id, worn, [...wardrobe].sort().join(), canWear(d, "bandana")].join("|");
+    const items = accessoryItems(wearTab);
+    const worn = wornOfKind(d, wearTab);
+    const key = [d.id, wearTab, wornAccessories(d).join(), [...wardrobe].sort().join(), d.species].join("|");
     if (el.dataset.key === key) return;            // nothing changed (render runs every few seconds)
     el.dataset.key = key;
     wearHint(d);
-    if (!grid || !window.ACCESSORY_MENU.bandana) {    // no menu art: a plain row of buttons
-      el.innerHTML = [null, ...[...wardrobe].sort()].map(id => `
-        <button class="wear-chip" data-wear="${id ?? ""}" aria-pressed="${id === worn}">${id ? accessoryLabel(id) : "None"}</button>`).join("");
-    } else {
-      const pct = (v, of) => `${(v / of) * 100}%`;
-      el.innerHTML = `
-        <img class="wear-big${worn ? "" : " none"}" id="wearBig" alt="">
-        <div class="wear-grid" style="aspect-ratio: ${grid.w} / ${grid.h}">
-          ${BANDANA_GRID.slice(0, grid.cells.length).map((id, i) => {
+    const tabs = `<div class="wear-tabs" role="group" aria-label="Accessories">${Object.entries(ACCESSORIES).map(([kind, def]) =>
+      `<button class="wear-tab" data-tab="${kind}" aria-pressed="${kind === wearTab}">${def.icon} ${def.noun[0].toUpperCase() + def.noun.slice(1)}</button>`).join("")}</div>`;
+    const grid = window.ACCESSORY_MENU?.grid;
+    const pct = (v, of) => `${(v / of) * 100}%`;
+    let body;
+    if (items.length === 1) {                      // one version: a single button
+      const owned = wardrobe.has(items[0]);
+      body = `<button class="wear-chip wear-single" data-wear="${items[0]}" aria-pressed="${items[0] === worn}">
+                ${!owned ? "🔒 Not yours yet" : items[0] === worn ? "Take them off" : "Put them on"}</button>`;
+    } else if (grid) {
+      body = `<div class="wear-grid" style="aspect-ratio: ${grid.w} / ${grid.h}">
+          ${items.slice(0, grid.cells.length).map((id, i) => {
             const [x, y, w, h] = grid.cells[i];
             const owned = wardrobe.has(id);
             return `<button class="wear-cell" data-wear="${id}" aria-pressed="${id === worn}"
@@ -6839,13 +7086,21 @@
           }).join("")}
           <img class="wear-grid-lines" src="${artURL(grid.src)}" alt="">
         </div>`;
-      menuArt(worn ?? "bandana").then(src => { const big = document.getElementById("wearBig"); if (big) big.src = src; });
+    } else {                                       // no menu art: a plain row of buttons
+      body = items.filter(id => wardrobe.has(id)).map(id =>
+        `<button class="wear-chip" data-wear="${id}" aria-pressed="${id === worn}">${accessoryLabel(id)}</button>`).join("");
+    }
+    el.innerHTML = `${tabs}<img class="wear-big${worn ? "" : " none"}" id="wearBig" alt="">${body}`;
+    menuArt(worn ?? items[0]).then(src => { const big = document.getElementById("wearBig"); if (big) big.src = src; });
+    for (const b of el.querySelectorAll("[data-tab]")) {
+      b.addEventListener("click", () => { wearTab = b.dataset.tab; renderWear(d); });
     }
     for (const b of el.querySelectorAll("[data-wear]")) {
       b.addEventListener("click", () => {
-        const id = b.dataset.wear || null;
-        if (id && (!wardrobe.has(id) || !canWear(d, id))) return wearHint(d, id);
-        wearAccessory(d, id && id === wornAccessory(d) ? null : id);
+        const id = b.dataset.wear;
+        if (!wardrobe.has(id) || !canWear(d, id)) return wearHint(d, id);
+        if (id === wornOfKind(d, accessoryKind(id))) wearAccessory(d, null, accessoryDef(id).slot);
+        else wearAccessory(d, id);
       });
     }
   }
@@ -6874,7 +7129,7 @@
   };
 
   let coins = 0;
-  const shop = { eggs: [], bandanas: [], restockAt: 0 };   // eggs: [{ colorId, sold }]; bandanas: [{ colorId, sold }]
+  const shop = { eggs: [], accessories: [], restockAt: 0 };   // eggs: [{ colorId, sold }]; accessories: [{ id, sold }]
 
   const shopView = document.getElementById("shopView");
   const shopStatusEl = document.getElementById("shopStatus");
@@ -6903,19 +7158,21 @@
     return pickRandom(STARTER_COLORS);
   }
 
-  // A few bandana colors you don't own yet, picked at random.
-  function shopBandanas() {
-    const left = ACCESSORIES.bandana.shopColors.filter(c => !wardrobe.has(`bandana:${c}`));
+  // A few accessories you don't own yet, picked at random (Bramble's own
+  // bandana isn't sold: it's won).
+  function shopAccessories() {
+    const left = Object.keys(ACCESSORIES).flatMap(accessoryItems)
+      .filter(id => id !== "bandana" && !wardrobe.has(id));
     const picks = [];
-    while (picks.length < ACCESSORIES.bandana.shopSlots && left.length) {
+    while (picks.length < ACCESSORY_SHOP_SLOTS && left.length) {
       picks.push(left.splice(Math.floor(Math.random() * left.length), 1)[0]);
     }
-    return picks.map(colorId => ({ colorId, sold: false }));
+    return picks.map(id => ({ id, sold: false }));
   }
 
   function restockShop() {
     shop.eggs = Array.from({ length: SHOP.EGG_SLOTS }, () => ({ colorId: shopEggColor(), sold: false }));
-    shop.bandanas = shopBandanas();
+    shop.accessories = shopAccessories();
     shop.restockAt = Date.now() + randBetween(SHOP.RESTOCK_MIN, SHOP.RESTOCK_MAX) * 60000;
   }
 
@@ -6942,11 +7199,11 @@
           price: SHOP.EGG_PRICE, sold: egg.sold, noRoom: full, action: `egg-${i}`
         });
       }).join("") +
-      (shop.bandanas ?? []).map((b, i) => item({
-        art: `<img class="shop-acc" data-acc="bandana:${b.colorId}" alt="">`,
-        name: accessoryLabel(`bandana:${b.colorId}`),
-        note: b.sold ? "" : "🧣 Any dino can wear it",
-        price: ACCESSORIES.bandana.price, sold: b.sold, action: `bandana-${i}`
+      (shop.accessories ?? []).map((a, i) => item({
+        art: `<img class="shop-acc" data-acc="${a.id}" alt="">`,
+        name: accessoryLabel(a.id),
+        note: a.sold ? "" : `${accessoryDef(a.id).icon} Any dino can wear it`,
+        price: accessoryDef(a.id).price, sold: a.sold, action: `accessory-${i}`
       })).join("");
     for (const img of document.querySelectorAll("#shopItems [data-acc]")) {
       accessoryThumb(img.dataset.acc).then(src => { img.src = src; }).catch(() => {});
@@ -6969,13 +7226,13 @@
       coins -= SHOP.HEART_PRICE;
       basket.heart++;
       shopStatusEl.textContent = "💗 Bought a heart fruit! It's waiting in your basket.";
-    } else if (what.startsWith("bandana-")) {
-      const b = shop.bandanas[Number(what.split("-")[1])];
-      if (!b || b.sold || coins < ACCESSORIES.bandana.price) return;
-      coins -= ACCESSORIES.bandana.price;
-      b.sold = true;
-      wardrobe.add(`bandana:${b.colorId}`);
-      shopStatusEl.textContent = `🧣 Bought a ${COLORS[b.colorId].label} bandana! Put it on a dino from its card.`;
+    } else if (what.startsWith("accessory-")) {
+      const a = shop.accessories[Number(what.split("-")[1])];
+      if (!a || a.sold || coins < accessoryDef(a.id).price) return;
+      coins -= accessoryDef(a.id).price;
+      a.sold = true;
+      wardrobe.add(a.id);
+      shopStatusEl.textContent = `${accessoryDef(a.id).icon} Bought ${accessoryPhrase(a.id)}! Put ${accessoryDef(a.id).plural ? "them" : "it"} on a dino from its card.`;
     } else {
       const egg = shop.eggs[Number(what.split("-")[1])];
       if (!egg || egg.sold || coins < SHOP.EGG_PRICE || !roomForAnother()) return;
@@ -7039,17 +7296,13 @@
 
   // ===================================================================
   // ---- Gardens ----
-  // Three gardens, each holding up to BREED.MAX_DINOS dinos (eggs count).
+  // Four gardens, each holding up to BREED.MAX_DINOS dinos (eggs count).
   // Only the garden you're looking at is on screen, and time only passes
   // there: the others are paused exactly as you left them (needs, Mate, egg
   // timers and growing up all pick up where they stopped when you visit). Coins, the basket and the shop are
   // shared. You can move the selected dino to another garden with room.
   // ===================================================================
-  const GARDENS = [
-    { name: "Meadow",  emoji: "🌼", sky: "#edf5f0" },
-    { name: "Orchard", emoji: "🍑", sky: "#f7efe4" },
-    { name: "Hilltop", emoji: "⛰️", sky: "#e8eff7" }
-  ];
+  // (The list of gardens, GARDENS, is with the dinos, where each gets its storage.)
 
   const gardenSwitchEl = document.getElementById("gardenSwitch");
   const moveRowEl = document.getElementById("moveRow");
@@ -7160,6 +7413,7 @@
       b.addEventListener("click", () => switchGarden(Number(b.dataset.garden)));
     }
     stageFrameEl.style.background = GARDENS[currentGarden].sky;
+    stageFrameEl.dataset.tint = GARDENS[currentGarden].tint ?? "";
     stageFrameEl.setAttribute("aria-label", `${GARDENS[currentGarden].name} garden`);
     homeView.classList.toggle("no-dinos", !pets.length);
     renderMoveRow();
@@ -7341,6 +7595,10 @@
   // leave. Saves live only in this browser on this device.
   // ===================================================================
   const SAVE_KEY = "funkyDinoWorld.save.v1";
+  // Opened with ?colors=… (for testing): starts fresh with its own save, so it
+  // never writes over your real one.
+  const TESTING = new URLSearchParams(location.search).has("colors");
+  const saveKey = TESTING ? SAVE_KEY + ".test" : SAVE_KEY;
   const SAVE_EVERY = 5000;
 
   // One dino, for saving. Dinos in a garden that isn't shown are "paused":
@@ -7351,7 +7609,7 @@
     traits: d.traits, lean: d.lean,
     grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
     mate: d.mate, parents: d.parents, parentNames: d.parentNames, bornAt: d.bornAt, baby: d.baby, size: d.size,
-    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown, accessory: d.accessory ?? null,
+    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown, accessories: d.accessories ?? {},
     ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
   });
 
@@ -7370,7 +7628,7 @@
       affinities: [...affinities],
       difficulty: RACE_DIFFICULTY.current,
       coins,
-      shop: { eggs: shop.eggs, bandanas: shop.bandanas, restockAt: shop.restockAt },
+      shop: { eggs: shop.eggs, accessories: shop.accessories, restockAt: shop.restockAt },
       wardrobe: [...wardrobe],
       // Mixed colors still in use (dinos, eggs, eggs for sale), so they keep their colors.
       customColors: Object.fromEntries([...new Set([...allPets, ...allEggs, ...shop.eggs].map(x => x.color ?? x.colorId))]
@@ -7378,7 +7636,7 @@
       basket: { ...basket },
       fruit: garden.filter(item => item.fruit).map(item => item.fruitCount)
     };
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* storage unavailable: play on unsaved */ }
+    try { localStorage.setItem(saveKey, JSON.stringify(state)); } catch { /* storage unavailable: play on unsaved */ }
   }
 
   function loadSave() {
@@ -7395,8 +7653,117 @@
   }
 
   function forgetSave() {
-    try { localStorage.removeItem(SAVE_KEY); } catch { /* nothing to forget */ }
+    try { localStorage.removeItem(saveKey); } catch { /* nothing to forget */ }
   }
+
+  // ---- Keeping your save safe ----
+  // The save lives in this browser (localStorage), separately for each web
+  // address. To keep it from getting lost:
+  //  • a test address (?colors=…) uses its own save (TESTING, saveKey);
+  //  • a save that can't be opened is kept as a backup instead of being saved over;
+  //  • backups are made when you open the game, every so often while you play,
+  //    and before starting over or restoring, and ⚙️ Settings can restore one;
+  //  • ⚙️ Settings can save the game to a file and load one back.
+  const BACKUPS = {
+    KEY: "funkyDinoWorld.backups.v1",
+    KEEP: 6,                 // backups kept (the oldest goes first; ones that couldn't be opened are kept)
+    EVERY: 10 * 60000        // ms of play between automatic backups
+  };
+  const savedText = () => { try { return localStorage.getItem(saveKey); } catch { return null; } };
+  function readBackups() {
+    try { return JSON.parse(localStorage.getItem(BACKUPS.KEY)) ?? []; } catch { return []; }
+  }
+  // "4 dinos (Ember, Bluebell, Mochi…) · 🪙 7,280"
+  function describeSave(text) {
+    try {
+      const s = JSON.parse(text);
+      const dinos = (s.gardens ?? [{ pets: s.pets ?? [] }]).flatMap(g => g.pets ?? []);
+      const names = dinos.slice(0, 3).map(p => p.name).join(", ") + (dinos.length > 3 ? "…" : "");
+      return `${dinos.length} dino${dinos.length === 1 ? "" : "s"}${names ? ` (${names})` : ""} · 🪙 ${(s.coins ?? 0).toLocaleString()}`;
+    } catch { return "can't be read"; }
+  }
+  function backUp(text, why, keep = false) {
+    if (!text || TESTING) return;
+    const list = readBackups();
+    if (list.some(b => b.data === text)) return;     // already have this one
+    list.unshift({ at: Date.now(), why, data: text, keep });
+    const kept = list.filter(b => b.keep);
+    let rest = list.filter(b => !b.keep).slice(0, BACKUPS.KEEP);
+    for (;;) {                                        // if storage is full, drop the oldest until it fits
+      try { localStorage.setItem(BACKUPS.KEY, JSON.stringify([...kept, ...rest].sort((a, b) => b.at - a.at))); break; }
+      catch { if (!rest.length) break; rest = rest.slice(0, -1); }
+    }
+    renderBackups();
+  }
+
+  function renderBackups() {
+    const el = document.getElementById("backupList");
+    const list = readBackups();
+    const when = t => new Date(t).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    el.innerHTML = list.length ? list.map((b, i) => `
+      <div class="backup-row">
+        <span>${when(b.at)} · ${b.why}<small>${describeSave(b.data)}</small></span>
+        <button data-restore="${i}">Restore</button>
+      </div>`).join("") : `<span class="wear-note">None yet: one is made each time you open the game.</span>`;
+    for (const b of el.querySelectorAll("[data-restore]")) {
+      b.addEventListener("click", () => {
+        if (!b.classList.contains("confirming")) {     // a second tap, like "Start over"
+          b.classList.add("confirming");
+          b.textContent = "Tap again";
+          setTimeout(() => { b.classList.remove("confirming"); b.textContent = "Restore"; }, 4000);
+          return;
+        }
+        switchToSave(list[Number(b.dataset.restore)].data, "before restoring a backup");
+      });
+    }
+  }
+
+  // Replaces the save (backing up the current one first) and reopens the game with it.
+  function switchToSave(text, why) {
+    saveGame();
+    backUp(savedText(), why);
+    starting = true;                               // don't let the leave-page save write the old one back
+    try { localStorage.setItem(saveKey, text); } catch { starting = false; return; }
+    location.reload();
+  }
+
+  // Save to a file: downloads the save (it's small) to keep or move to another browser.
+  document.getElementById("downloadSaveBtn").addEventListener("click", () => {
+    saveGame();
+    const text = savedText();
+    if (!text) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    a.download = `funky-dino-world-save-${day}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    statusEl.textContent = "💾 Saved your game to a file. Load it back from ⚙️ Settings any time.";
+  });
+
+  // Load from a file: a save made with "Save to a file" (the current one is backed up first).
+  const loadSaveFile = document.getElementById("loadSaveFile");
+  document.getElementById("loadSaveBtn").addEventListener("click", () => loadSaveFile.click());
+  loadSaveFile.addEventListener("change", async () => {
+    const file = loadSaveFile.files[0];
+    loadSaveFile.value = "";
+    if (!file) return;
+    const text = await file.text();
+    let ok = false;
+    try { const s = JSON.parse(text); ok = s?.version === 1 && Array.isArray(s.gardens ?? s.pets); } catch { /* not a save */ }
+    if (!ok) {
+      statusEl.textContent = "That file isn't a Funky Dino World save. 🤔";
+      return;
+    }
+    switchToSave(text, "before loading a file");
+  });
+  document.getElementById("backups").addEventListener("toggle", () => {
+    const pop = document.getElementById("settingsPop");
+    const btn = document.querySelector('[data-pop="settingsPop"]');
+    if (!pop.hidden) { positionPop(pop, btn); setPopLift(pop); }
+  });
 
   // "Start over" asks for a second tap instead of a pop-up.
   const startOverBtn = document.getElementById("startOverBtn");
@@ -7412,6 +7779,8 @@
       return;
     }
     clearTimeout(startOverTimer);
+    saveGame();
+    backUp(savedText(), "before starting over");   // so starting over can be undone from Backups
     starting = true;         // don't let the leave-page save bring them back
     forgetSave();
     location.reload();
@@ -7446,8 +7815,14 @@
   // ===================================================================
   renderGarden();
 
-  const forcingColors = new URLSearchParams(location.search).has("colors");
-  const save = forcingColors ? null : loadSave();
+  const savedBefore = TESTING ? null : savedText();
+  const save = TESTING ? null : loadSave();
+  // A save that's there but can't be opened is kept (as a backup that isn't
+  // dropped) before the new game saves over it.
+  if (savedBefore && !save) backUp(savedBefore, "couldn't be opened", true);
+  else if (save) backUp(savedBefore, "opened the game");
+  setInterval(() => { if (!starting) backUp(savedText(), "while playing"); }, BACKUPS.EVERY);
+  renderBackups();
   let welcome;
 
   if (save) {
@@ -7480,7 +7855,8 @@
       Object.assign(d, { mate: p.mate ?? 0, parents: p.parents ?? null, parentNames: p.parentNames ?? null,
                          bornAt: p.bornAt ?? null, baby: !!p.baby, size: p.size ?? 1,
                          lateTraining: p.lateTraining ?? null, nearlyGrown: !!p.nearlyGrown,
-                         accessory: p.accessory ?? null });
+                         // what it's wearing, per slot (saves from before slots had one bandana)
+                         accessories: p.accessories ?? (p.accessory ? { neck: p.accessory } : {}) });
       // The shown garden catches up on time away; the others stay paused until you visit.
       if (gi === currentGarden) catchUp(d, awayMin, p.asleep);
       else { d.pausedAt = p.pausedAt ?? save.savedAt; d.wasAsleep = p.asleep; }
@@ -7495,7 +7871,8 @@
     coins = save.coins ?? 0;
     for (const id of save.wardrobe ?? []) if (ACCESSORIES[accessoryKind(id)]) wardrobe.add(id);
     if (save.shop?.eggs?.every(e => COLORS[e.colorId])) Object.assign(shop, save.shop);
-    if (!save.shop?.bandanas) shop.bandanas = shopBandanas();   // saves from before bandanas were sold
+    delete shop.bandanas;                          // (saves from before every accessory was sold)
+    if (!save.shop?.accessories) shop.accessories = shopAccessories();
     Object.assign(basket, save.basket ?? {});
     // Fruit kept growing while you were away.
     const regrown = Math.floor(awayMs / FORAGE.REGROW_EVERY);

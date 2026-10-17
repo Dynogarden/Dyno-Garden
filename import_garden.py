@@ -1,18 +1,22 @@
 """Turns your garden drawing into the game's scenery.
 
-1. Save the garden as a PSD named "Garden ....psd" (e.g. "Garden draft.psd")
-   in psd_inbox. Only the layers that are switched on are used, except the
-   bare trees and loose fruit (see TREES below), which can stay hidden.
+1. Save the garden as a PSD in psd_inbox named "Garden ....psd" (or pass its
+   path: python3 import_garden.py "psd_inbox/UI_Draft.psd").
+   Only switched-on layers are used.
 2. Run:   python3 import_garden.py
 
-It cuts the drawing into pieces the game places on its own (assets/garden/):
-the sky with its clouds, the hill (with the horizon line), the pond, the
-stepping stones, a grass tuft, each tree with its fruit as separate pieces,
-and each bush with its berry clusters as separate pieces (so fruit can
-disappear as it's picked). It also writes assets/garden/garden.js, which
-tells the game how big each piece is and where the fruit sits.
-The PSD stays in psd_inbox (move it to psd_inbox/done yourself, or leave it
-for the next run).
+The game lays the garden out exactly as drawn (one scale for everything), so
+pieces that overlap in the drawing (the raspberry bush framing the pond) stay
+lined up. It cuts the drawing into (assets/garden/):
+  sky        the SKY group, as one picture (the back)
+  clouds     the CLOUDS group, each cloud on its own (the game drifts them across the sky)
+  land       the groups in LAND (hills, grass, fence) as one picture, in front of the clouds
+  pond       the "Pond" group; its water is the WATER layer (where dinos paddle)
+  planks     the "Planks" group (the path; dinos walk over it)
+  each tree  its group without its fruit layer, plus each fruit on its own
+  each bush  its group without its berries, plus each berry cluster on its own
+and writes assets/garden/garden.js: where each piece sits in the drawing and
+where its fruit hang (in the drawing's pixels; the pictures are saved at half size).
 """
 import json, pathlib, sys
 
@@ -24,100 +28,99 @@ from scipy import ndimage
 root = pathlib.Path(__file__).parent
 out = root / "assets" / "garden"
 
-SCALE = 0.5        # pieces are saved at half the drawing's size
+SCALE = 0.5        # pictures are saved at half the drawing's size
 MIN_ALPHA = 8      # paint fainter than this (out of 255) is dropped, like import_art.py
 
-# Which layers make which piece. Top-level layer names, or "Group/Layer".
-SKY = ["Layer 56", "Layer 72", "Layer 73"]            # sky, its bands, the clouds
-HILL = ["Grass/Layer 47", "Grass/Layer 71"]           # the grass and the horizon line
-HORIZON_THIN = 9   # px shaved off each side of the horizon line (it's ~60 px thick in the drawing); 0 keeps it as drawn
-TUFT = "Grass/From selection"
-POND = "Pond"                                         # the switched-on Pond group
-STONES = "Stepping Stones"
-# Each tree: its bare tree layer and its loose fruit layer (these can be hidden).
-# Layers with the same name are told apart by order: the first "Tree" is the apple tree.
-TREES = {"apple": ("Tree#1", "Apples"), "peach": ("Tree#2", "Peaches")}
-# Each bush group: the leaves ("Layer 62", with "Layer 63" shading clipped to it),
-# the berries' color, and the outline (whose small rings are the berry outlines).
+# Which groups make which piece (top-level, switched-on groups and layers).
+SKY = "Sky"
+CLOUDS = "Clouds"
+LAND = ["Hills", "Grass", "Fence"]
+POND = "Pond"
+WATER = "Layer 93"                 # the pond's water layer
+FLAT = {"planks": "Planks"}        # lie on the ground: dinos always walk over them
+TREES = {"apple": ("Apple Tree", "Apples"), "peach": ("Peach Tree", "Peaches")}   # group, fruit layer
 BUSHES = {"blueberry": "Blueberry Bush", "raspberry": "Raspberry Bush"}
-RING = 36          # how far (px) a berry cluster's outline reaches beyond its color
+BERRY_LAYERS = ["Berry Color", "Berry Lines"]   # a bush's berries (the rest is the bush)
+GRASS = "Grass"                    # dinos walk no further back than where this covers the whole width
+GRASS_FULL = 0.97                  # …(this share of it)
 
 
 def find_psd():
-    psds = sorted((root / "psd_inbox").glob("Garden*.psd"))
+    if len(sys.argv) > 1:
+        return pathlib.Path(sys.argv[1])
+    psds = sorted((root / "psd_inbox").glob("Garden*.psd"), key=lambda p: p.stat().st_mtime)
     if not psds:
-        sys.exit('No "Garden ....psd" in psd_inbox.')
+        sys.exit("No Garden*.psd in psd_inbox (or pass the PSD's path).")
     return psds[-1]
 
 
-def layers_by_path(psd):
-    """Every layer by "Group/Name"; repeated names get #1, #2… (in stacking order)."""
-    found, seen = {}, {}
-    def walk(group, prefix):
-        for layer in group:
-            path = prefix + layer.name
-            seen[path] = seen.get(path, 0) + 1
-            found.setdefault(path, layer)                 # first one wins plain lookups
-            found[f"{path}#{seen[path]}"] = layer
-            if layer.is_group():
-                walk(layer, path + "/")
-    walk(psd, "")
-    return found
-
-
 def pixels(layer, size):
-    """A layer as a full-canvas RGBA image (clipping not applied)."""
+    """A layer as a full-canvas RGBA image, with its opacity."""
     canvas = Image.new("RGBA", size, (0, 0, 0, 0))
     im = layer.topil()
-    if im is None:
-        return canvas
-    canvas.alpha_composite(im.convert("RGBA"), (layer.left, layer.top))
+    if im is not None:
+        canvas.alpha_composite(im.convert("RGBA"), (layer.left, layer.top))
+    if layer.opacity < 255:
+        canvas.putalpha(canvas.getchannel("A").point(lambda v: v * layer.opacity // 255))
     return canvas
 
 
+def render(layers, size, skip=()):
+    """Stacks layers (bottom to top) the way the PSD does: opacity, clipping
+    masks (a clipped layer only shows over the layer below it), nested groups."""
+    out_im = Image.new("RGBA", size, (0, 0, 0, 0))
+    base = None
+    for layer in layers:
+        if not layer.is_visible() or layer.name in skip:
+            continue
+        if layer.blend_mode.name not in ("NORMAL", "PASS_THROUGH"):
+            print(f"  ! {layer.name}: blend mode {layer.blend_mode.name} is drawn as normal")
+        im = render(list(layer), size) if layer.is_group() else pixels(layer, size)
+        if layer.clipping and base is not None:
+            im.putalpha(ImageChops.multiply(im.getchannel("A"), base))
+        else:
+            base = im.getchannel("A")
+        out_im.alpha_composite(im)
+    return out_im
+
+
 def clean(im):
-    a = im.getchannel("A").point(lambda v: v if v >= MIN_ALPHA else 0)
-    im.putalpha(a)
+    im.putalpha(im.getchannel("A").point(lambda v: v if v >= MIN_ALPHA else 0))
     return im
 
 
-def stack(images):
-    base = images[0].copy()
-    for im in images[1:]:
-        base.alpha_composite(im)
-    return base
+def box_of(im):
+    return clean(im.copy()).getbbox()
 
 
-def clip_to(im, base):
-    """Clipping mask: im only shows where base is painted."""
-    im = im.copy()
-    im.putalpha(ImageChops.multiply(im.getchannel("A"), base.getchannel("A")))
-    return im
-
-
-def save(im, name, box=None):
-    """Crops to box (or the painted area), halves it, saves it. Returns its box."""
-    box = box or clean(im.copy()).getbbox()
+def save(im, name, box):
+    """Saves the box of a full-canvas image at half size. Returns its place in the drawing."""
     piece = clean(im.crop(box))
-    w, h = round(piece.width * SCALE), round(piece.height * SCALE)
-    piece.resize((w, h), Image.LANCZOS).save(out / f"{name}.png")
-    return box, (w, h)
+    piece.resize((max(1, round(piece.width * SCALE)), max(1, round(piece.height * SCALE))),
+                 Image.LANCZOS).save(out / f"{name}.png", optimize=True)
+    return {"src": f"assets/garden/{name}.png", "x": box[0], "y": box[1], "w": box[2] - box[0], "h": box[3] - box[1]}
 
 
-def blobs(im):
-    """The separate painted shapes in a layer, biggest first: [(mask, box)]."""
-    alpha = np.array(im.getchannel("A")) >= MIN_ALPHA
+def union(boxes):
+    return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def shapes(im, min_size=150):
+    """The separate painted shapes in an image: [(mask, box)], biggest first."""
+    alpha = np.array(im.getchannel("A")) >= 40
     labels, n = ndimage.label(alpha, structure=np.ones((3, 3)))
-    shapes = []
+    found = []
     for i, sl in enumerate(ndimage.find_objects(labels), 1):
-        mask = labels == i
-        shapes.append((mask, (sl[1].start, sl[0].start, sl[1].stop, sl[0].stop), mask.sum()))
-    shapes.sort(key=lambda s: -s[2])
-    return [(m, b) for m, b, _ in shapes]
+        mask = labels[sl] == i
+        if mask.sum() >= min_size:
+            full = np.zeros(alpha.shape, bool)
+            full[sl] = mask
+            found.append((full, (sl[1].start, sl[0].start, sl[1].stop, sl[0].stop), mask.sum()))
+    found.sort(key=lambda s: -s[2])
+    return [(m, b) for m, b, _ in found]
 
 
 def only(im, mask):
-    """im with everything outside mask cleared."""
     im = im.copy()
     a = np.array(im.getchannel("A"))
     a[~mask] = 0
@@ -125,124 +128,131 @@ def only(im, mask):
     return im
 
 
-def union(boxes):
-    return (min(b[0] for b in boxes), min(b[1] for b in boxes),
-            max(b[2] for b in boxes), max(b[3] for b in boxes))
+def near(a, b, pad):
+    return not (a[2] + pad < b[0] or b[2] + pad < a[0] or a[3] + pad < b[1] or b[3] + pad < a[1])
 
 
-def inside(box, outer, pad=0):
-    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-    return outer[0] - pad <= cx <= outer[2] + pad and outer[1] - pad <= cy <= outer[3] + pad
+def clusters(im, pad=4):
+    """Groups shapes that touch (a fruit and its outline, berries drawn overlapping)."""
+    groups = [{"mask": m, "box": b} for m, b in shapes(im)]
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(groups)):
+            for j in range(i + 1, len(groups)):
+                if near(groups[i]["box"], groups[j]["box"], pad):
+                    groups[i]["mask"] = groups[i]["mask"] | groups[j]["mask"]
+                    groups[i]["box"] = union([groups[i]["box"], groups[j]["box"]])
+                    del groups[j]
+                    merged = True
+                    break
+            if merged:
+                break
+    # Two fruit drawn touching (a leaf overlapping the next peach) come out as
+    # one shape twice the usual size: split it where it's thinnest.
+    sizes = sorted(g["mask"].sum() for g in groups)
+    usual = sizes[len(sizes) // 2] if sizes else 0
+    for g in list(groups):
+        if usual and g["mask"].sum() > 1.6 * usual:
+            parts = split(g["mask"])
+            if len(parts) > 1:
+                groups.remove(g)
+                groups += [{"mask": m, "box": bbox(m)} for m in parts]
+    groups.sort(key=lambda g: (g["box"][1], g["box"][0]))   # top to bottom
+    return groups
 
 
-def piece_with_parts(name, body, parts):
-    """Saves body + each part as separate images sharing body's frame, and
-    returns where each part sits (in the saved, halved pixels)."""
-    frame = union([clean(body.copy()).getbbox()] + [b for _, b in parts])
-    _, (w, h) = save(body, name, frame)
-    placed = []
-    for i, (im, box) in enumerate(parts, 1):
-        _, (pw, ph) = save(im, f"{name}_{i}", box)
-        placed.append({"src": f"assets/garden/{name}_{i}.png",
-                       "x": round((box[0] - frame[0]) * SCALE), "y": round((box[1] - frame[1]) * SCALE),
-                       "w": pw, "h": ph})
-    return {"src": f"assets/garden/{name}.png", "w": w, "h": h, "fruit": placed}
+def bbox(mask):
+    ys, xs = np.nonzero(mask)
+    return (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+
+
+def split(mask, most=25):
+    """Shrinks a shape until it falls apart into big pieces, then gives every
+    pixel back to the nearest piece."""
+    for n in range(1, most):
+        core = ndimage.binary_erosion(mask, iterations=n)
+        labels, count = ndimage.label(core)
+        big = [i for i in range(1, count + 1) if (labels == i).sum() > 0.2 * core.sum()]
+        if len(big) > 1:
+            seeds = np.isin(labels, big) * labels
+            _, (iy, ix) = ndimage.distance_transform_edt(seeds == 0, return_indices=True)
+            owner = seeds[iy, ix]
+            return [mask & (owner == i) for i in big]
+    return [mask]
+
+
+def with_fruit(name, body, fruit_im):
+    """Saves a tree or bush and each of its fruit (positions relative to it)."""
+    groups = clusters(fruit_im)
+    frame = union([box_of(body)] + [g["box"] for g in groups])
+    piece = save(body, name, frame)
+    piece["fruit"] = []
+    for i, g in enumerate(groups, 1):
+        f = save(only(fruit_im, g["mask"]), f"{name}_{i}", g["box"])
+        f["x"] -= frame[0]
+        f["y"] -= frame[1]
+        piece["fruit"].append(f)
+    return piece
 
 
 def main():
     path = find_psd()
     psd = PSDImage.open(path)
     size = psd.size
-    layer = layers_by_path(psd)
+    top = {l.name: l for l in psd if l.is_visible()}     # the switched-on top-level layers and groups
     out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.png"):
+        old.unlink()
     art = {}
 
-    # Sky: everything down to the lowest point of the horizon line.
-    horizon = pixels(layer["Grass/Layer 71"], size)
-    hb = clean(horizon.copy()).getbbox()
-    sky = stack([pixels(layer[n], size) for n in SKY])
-    _, (w, h) = save(sky, "sky", (0, 0, size[0], hb[3]))
-    art["sky"] = {"src": "assets/garden/sky.png", "w": w, "h": h}
+    sky = render([top[SKY]], size)
+    art["sky"] = save(sky, "sky", (0, 0) + size)
+    sky_top = sky.getpixel((size[0] // 2, 2))
+    clouds = render([top[CLOUDS]], size) if CLOUDS in top else None
+    art["clouds"] = [save(only(clouds, g["mask"]), f"cloud_{i}", g["box"])
+                     for i, g in enumerate(clusters(clouds), 1)] if clouds else []
+    land = render([top[n] for n in LAND if n in top], size)
+    art["land"] = save(land, "land", (0, 0) + size)
+    grass = render([top[GRASS]], size)
+    grass_bottom = grass.getpixel((size[0] // 2, size[1] - 3))
+    # How far back dinos may walk: the first row where the grass spans (nearly) the whole width.
+    covered = (np.array(grass.getchannel("A")) >= 128).mean(axis=1)
+    back_row = int(np.argmax(covered >= GRASS_FULL))
+    art["scene"] = {"w": size[0], "h": size[1], "backRowY": back_row,
+                    "skyTop": "#%02x%02x%02x" % sky_top[:3], "grassColor": "#%02x%02x%02x" % grass_bottom[:3]}
 
-    # Hill: from just above the horizon (leaves poking up) down to a bit below
-    # its lowest point. Below that, the game fills in the grass color.
-    line = pixels(layer[HILL[1]], size)
-    if HORIZON_THIN:
-        r = HORIZON_THIN
-        disk = np.hypot(*np.mgrid[-r:r + 1, -r:r + 1]) <= r
-        line.putalpha(Image.fromarray(ndimage.grey_erosion(np.array(line.getchannel("A")), footprint=disk)))
-    hill = stack([pixels(layer[HILL[0]], size), line])
-    top = clean(hill.copy()).getbbox()[1]
-    _, (w, h) = save(hill, "hill", (0, top, size[0], hb[3] + 40))
-    art["hill"] = {"src": "assets/garden/hill.png", "w": w, "h": h,
-                   "dip": round((hb[3] - hb[1]) / (hb[3] + 40 - top), 3)}   # how far the edges drop, as a share of its height
-    grass = pixels(layer["Grass/Layer 47"], size).getpixel((size[0] // 2, size[1] - 5))
-    art["groundColor"] = "#%02x%02x%02x" % grass[:3]
+    pond_layers = list(top[POND])
+    pond = render(pond_layers, size)
+    art["pond"] = save(pond, "pond", box_of(pond))
+    water = next(l for l in pond_layers if l.name == WATER)
+    wb = box_of(pixels(water, size))
+    art["pond"]["water"] = {"x": wb[0], "y": wb[1], "w": wb[2] - wb[0], "h": wb[3] - wb[1]}
 
-    # Pond: the switched-on Pond group (water, swirl clipped to it, outline).
-    pond_group = next(l for l in psd if l.name == POND and l.is_visible())
-    parts = list(pond_group)
-    water = pixels(parts[0], size)
-    pond = stack([water, clip_to(pixels(parts[1], size), water), pixels(parts[2], size)])
-    _, (w, h) = save(pond, "pond")
-    art["pond"] = {"src": "assets/garden/pond.png", "w": w, "h": h}
+    for key, group in FLAT.items():
+        im = render([top[group]], size)
+        art[key] = save(im, key, box_of(im))
 
-    for name, source in (("stones", STONES), ("tuft", TUFT)):
-        _, (w, h) = save(pixels(layer[source], size), name)
-        art[name] = {"src": f"assets/garden/{name}.png", "w": w, "h": h}
+    for key, (group, fruit_layer) in TREES.items():
+        layers = list(top[group])
+        body = render(layers, size, skip={fruit_layer})
+        fruit = render([l for l in layers if l.name == fruit_layer], size)
+        art[key] = with_fruit(f"{key}_tree", body, fruit)
 
-    # Trees: a bare tree, plus each fruit (a separate painted shape) on its own.
-    for fruit, (tree_name, fruit_name) in TREES.items():
-        tree = pixels(layer[tree_name], size)
-        loose = pixels(layer[fruit_name], size)
-        parts = [(only(loose, m), b) for m, b in blobs(loose) if m.sum() > 500]
-        parts.sort(key=lambda p: (p[1][1], p[1][0]))      # top to bottom
-        art[fruit] = piece_with_parts(f"{fruit}_tree", tree, parts)
-
-    # Bushes: leaves + outline, plus each berry cluster (its color and its
-    # ring of outline) on its own.
-    for fruit, group_name in BUSHES.items():
-        g = {l.name: l for l in layer[group_name]}
-        leaves = pixels(g["Layer 62"], size)
-        shade = clip_to(pixels(g["Layer 63"], size), leaves)
-        outline = pixels(g["Bush"], size)
-        color = pixels(g["Berry Color"], size)
-        # Berries close together (two berries per cluster) form one cluster.
-        clusters = []
-        for mask, box in blobs(color):
-            if mask.sum() < 200:
-                continue
-            for c in clusters:
-                if inside(box, c["box"], pad=60):
-                    c["mask"] |= mask
-                    c["box"] = union([c["box"], box])
-                    break
-            else:
-                clusters.append({"mask": mask.copy(), "box": box})
-        # Each cluster takes the outline right around it (its ring, even where
-        # the ring touches the bush's edge); the bush keeps the rest.
-        ink = np.array(outline.getchannel("A")) >= MIN_ALPHA
-        rings = []
-        for c in clusters:
-            ring = ink & ndimage.binary_dilation(c["mask"], iterations=RING)
-            rings.append(ring)
-            c["mask"] = c["mask"] | ring
-        taken = np.logical_or.reduce(rings) if rings else np.zeros_like(ink)
-        bush = stack([leaves, shade, only(outline, ink & ~taken)])
-        parts = []
-        for c, ring in zip(clusters, rings):
-            im = stack([only(color, c["mask"]), only(outline, ring)])
-            ys, xs = np.nonzero(c["mask"])
-            parts.append((im, (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)))
-        parts.sort(key=lambda p: (p[1][1], p[1][0]))
-        art[fruit] = piece_with_parts(f"{fruit}_bush", bush, parts)
+    for key, group in BUSHES.items():
+        layers = list(top[group])
+        body = render(layers, size, skip=set(BERRY_LAYERS))
+        berries = render([l for l in layers if l.name in BERRY_LAYERS], size)
+        art[key] = with_fruit(f"{key}_bush", body, berries)
 
     (out / "garden.js").write_text(
-        "// Written by import_garden.py from " + path.name + ". Sizes are in the saved pictures' pixels.\n"
-        "window.GARDEN_ART = " + json.dumps(art, indent=2) + ";\n")
-    for key, value in art.items():
-        if isinstance(value, dict) and "fruit" in value:
-            print(f"  {key}: {len(value['fruit'])} pieces of fruit")
+        "// Written by import_garden.py from " + path.name + ". Positions and sizes are in the\n"
+        "// drawing's pixels (scene.w x scene.h); the pictures are saved at half size.\n"
+        "window.GARDEN_ART = " + json.dumps(art, indent=1) + ";\n")
+    for key in list(TREES) + list(BUSHES):
+        print(f"  {key}: {len(art[key]['fruit'])} pieces of fruit")
+    print(f"  {len(art['clouds'])} clouds")
+    print(f"  dinos walk back to y {back_row} of {size[1]}")
     print(f"Garden art written to {out.relative_to(root)}/ from {path.name}.")
 
 

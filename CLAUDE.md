@@ -18,29 +18,45 @@ the art in Procreate and send it as layered PSDs.
   `speciesColor`). In import_art.py, a species' art can be nudged before
   trimming (`SHIFT`) or, if too wide, given its own wider window (`CROPS`;
   Flyno, whose poses span the bonk mark to the tail).
-- `assets/garden/`: the owner's garden drawing, cut into pieces by
-  `import_garden.py` from `psd_inbox/Garden*.psd` (sky, hill with horizon
-  line, pond, stepping stones, grass tuft, a bare tree + each fruit, each bush
-  + each berry cluster) plus `garden.js` (`window.GARDEN_ART`: sizes and fruit
-  positions). Which layers make which piece is listed at the top of the
-  script (some trees/fruit come from hidden layers). The game draws items
-  from it (`itemArt`, `drawItem`, `fruitLayout`, `paintFruit`) and falls back
-  to the old SVG drawings without it. The `garden` list follows the drawing's
-  layout; trees and bushes hold 3 fruit (what's drawn). Scenery sorts by depth
-  with the dinos (`.garden` has no z-index; items get the dino z formula,
-  `flat` ones stay under). `.garden` vars `--ground-h` / `--hill-h` set the
-  grass depth and the hill curve. The importer thins the horizon line
-  (`HORIZON_THIN`, px per side). import_art.py skips Garden PSDs.
+- `assets/garden/`: the owner's garden drawing, cut up by `import_garden.py`
+  (`python3 import_garden.py "psd_inbox/UI_Draft.psd"`, or the newest
+  `Garden*.psd`): the sky, each cloud on its own, the land (hills, grass,
+  fence), the pond (its
+  water layer marks where dinos paddle), the plank path, each tree and bush
+  without its fruit plus each fruit/berry cluster on its own (touching fruit
+  are split), and `garden.js` (`window.GARDEN_ART`: every piece's place in the
+  drawing, in drawing px; pictures saved at half size). Group/layer names it
+  reads are listed at the top of the script. The game lays the garden out
+  exactly as drawn at one scale (`--sk` = garden width / drawing width, set by
+  `updateFloor`), anchored to the bottom, so overlapping pieces stay lined up
+  (the raspberry bush framing the pond). `layoutGarden` gives each tree/bush a
+  row from where its base is drawn (its z among the dinos), and sets
+  `POND.X`/`POND.Y` from the water; dinos walk from the floor back to
+  `scene.backRowY` (where the grass spans the full width; `liftPx`,
+  `depthLift`). Trees/bushes hold as many fruit as are drawn. On narrow
+  screens the garden is as tall as the drawing (`--scene-aspect`). Without
+  garden.js the old SVG scenery is used. Clouds drift left to right behind
+  the hills and wrap around (`CLOUDS.ACROSS` seconds to cross; `drifting`,
+  the `drift` animation; off with reduced motion). import_art.py skips Garden*/UI_Draft* PSDs.
 - `assets/accessories/<accessory>/<species>.png`: things dinos can wear,
   imported by import_art.py from `<species>_<accessory>.psd` (e.g.
-  `trike_bandana.psd`; "trike" = triceratops). The owner draws the accessory
+  `trike_bandana.psd`, `blob_party_hat.psd`; "trike" = triceratops; `_` in
+  the accessory's name matches a space in its layer name). The owner draws the accessory
   on the standing pose next to a reference dino; the importer first lines
   the reference up with the game's standing sprite and moves the accessory
   with it (`line_up`, `REFERENCE_MIN_MATCH`; the trike reference sits 60 px
   off), then fits it to every
   other pose by matching the dino's shape around it (`fit_accessory`,
-  `ACCESSORY_MIN_MATCH`; curled-up sleep poses don't wear it) and writes
+  `ACCESSORY_MIN_MATCH`, scored on the dino's shape only; sleep poses never
+  wear accessories, `ACCESSORY_SKIP_POSES`) and writes
   `window.ACCESSORY_ART` into manifest.js. bronto.png waits for the bronto.
+- Blinking: import_art.py also makes a `blink` pose for each species with
+  `normal` and `happy` (not rivals, `BLINK_SKIP`): the standing body with the
+  happy pose's closed eye patched over the open one (`find_eye`: the highest
+  small solid dark shape in the body; `make_blink`; soft patch `BLINK_PATCH`
+  px around it). Don't hand-edit assets/<species>/blink; it's rebuilt every
+  run. The game flashes it every few seconds while a dino stands in its
+  normal pose, awake and not looping frames (`BLINK`, `sprites.blink`).
 - `assets/manifest.js`: lists every pose and wing size present. The game reads
   poses from here, so new art needs no code change.
 - `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
@@ -61,8 +77,18 @@ the art in Procreate and send it as layered PSDs.
 
 Serve the folder (`python3 -m http.server`) and open the HTML; double-clicking
 it also works thanks to `offline_art.js`. Saves go to localStorage key
-`funkyDinoWorld.save.v1`. Add `?colors=blue,pink` to start a fresh pair in
-those colors without loading the save.
+`funkyDinoWorld.save.v1` (separately per web address). Add `?colors=blue,pink`
+to start a fresh pair in those colors; that test game saves to its own key
+(`….save.v1.test`, `TESTING`, `saveKey`) and never touches the real save.
+
+Keeping saves safe ("Keeping your save safe" in the script): backups in
+`funkyDinoWorld.backups.v1` (`BACKUPS`: made on opening the game, every 10 min
+of play, and before starting over, restoring or loading a file; the newest 6
+are kept). A save that exists but can't be opened is kept as a backup that's
+never dropped, before the new game saves over it. ⚙️ Settings: "Save to a
+file" / "Load from a file" (`switchToSave`) and 🕘 Backups with Restore
+(two taps). Anything that replaces the save sets `starting` so the leave-page
+save can't write the old one back.
 
 ## How the game fits together
 
@@ -90,13 +116,13 @@ those colors without loading the save.
   card), then the selected dino's needs at a glance (`#miniNeeds`,
   `renderMiniNeeds`, red below `MINI_LOW`) and Play / Paddle / Fly. The dino
   card (`#dinoCard`, `toggleCard`; ✕ or Escape closes) holds needs, a
-  "📊 Show stats" button, personality, a fold-out Friends & family (bonds + family line) and the
+  fold-out of stats, personality, a fold-out Friends & family (bonds + family line) and the
   rename / move / let go tools; it stops above the menu buttons (`--menu-h`,
   set by `updateFloor`), and is a bottom sheet on phones.
-  Stats have their own card (`#statsCard`), bottom left above the menu
-  buttons: `trainStat` pops it up for whichever dino trained, with that stat
-  lit up, for `STATS_CARD.SHOW_FOR` (6 s); "📊 Show stats" pins it open for the
-  selected dino until ✕ (`showStatsCard`, `hideStatsCard`, `renderStats`).
+  Stats fold out inside the dino card ("📊 Stats", `.card-stats`,
+  `renderStats`). When a dino trains, a small note pops up bottom left above
+  the menu buttons with just the stats it trained (level + exp meter, latest
+  glowing) for `EXP_TOAST.SHOW_FOR` (4 s): `trainStat` → `showExpToast`.
   The grass grows with the garden's
   height (`.garden-ground`), and `DEPTH.LIFT` (.3) lets dinos roam deep into it.
   Four menu buttons sit along the bottom of the garden (`.stage-menu`,
@@ -106,9 +132,9 @@ those colors without loading the save.
   it lines up). Everything on the ground (dinos, eggs, trees, bushes, the
   pond, fallen fruit) stands on a raised floor so the buttons don't cover it:
   `updateFloor` sets `--floor` / `floorLift` (garden px) from the buttons'
-  size and `DEPTH.MENU_COVERS`; bottom-based positions add `var(--floor)`.
-  Scenery items stand on the dinos' rows too: `depth` (0 front – 1 back) in
-  `garden`, so trees and bushes sit near the horizon and shrink with distance. Each opens a short tray across the garden just above the
+  size and `DEPTH.MENU_COVERS`; dinos' rows start there. (With the garden
+  drawing, the scenery is placed as drawn instead; see `assets/garden/`.)
+  The menu buttons each open a short tray across the garden just above the
   buttons (`togglePop`, `positionPop`, `closePops`, `renderSideMenus`; on
   phones, along the bottom of the screen), and the garden slides up while it's
   open so the dinos stand above it (`setPopLift`, `camera.lift`,
@@ -139,7 +165,10 @@ those colors without loading the save.
   and follows it (`zoomInOn`); the 🔍 button or tapping empty grass zooms
   back out (`zoomOut`), and switching gardens resets it. While zoomed in, other
   dinos and eggs fade the nearer they are to the middle of the view
-  (`fadeAroundFocus`, `CAMERA.FADE_MIN` / `FADE_REACH`). The selected dino is always drawn
+  (`fadeAroundFocus`, `CAMERA.FADE_MIN` / `FADE_REACH`); one standing in
+  front of the focused dino and overlapping its drawing (`spriteRect`, the
+  sprite's drawn bounds) fades out completely, ramping in with the overlap
+  (`OVERLAP_FADE` px) and with how far in front it is (`FRONT_FADE`). The selected dino is always drawn
   on top of the others (`setDepthOrder`, `DEPTH.SELECTED_ON_TOP`). Garden positions are
   all in world px; anything measured with getBoundingClientRect must be
   divided by `camera.zoom` (see `fruitSpotOnStage`).
@@ -210,8 +239,11 @@ those colors without loading the save.
   neither parent has, and some personality. Up to 6 dinos per garden
   (`BREED.MAX_DINOS`; eggs count). Anything that
   needs "the other dino" uses `otherPet(d, filter)` (the nearest one).
-- **Gardens** (`GARDENS`, `gardens`, `currentGarden`): three gardens (Meadow,
-  Orchard, Hilltop), each with its own dinos and eggs (6 max); `pets` and
+- **Gardens** (`GARDENS`, `gardens`, `currentGarden`): four gardens (Meadow,
+  Orchard, Hilltop, Frostfield; add one by adding a line to `GARDENS`;
+  `tint` gives one a color filter on its scenery until it has its own art,
+  e.g. Frostfield's frost: `#stage[data-tint="frost"]` rules, applied per
+  piece of scenery so depth sorting still works), each with its own dinos and eggs (6 max); `pets` and
   `eggs` always point at the shown garden's. Time only passes in the shown
   garden: leaving one stashes its dinos and eggs (`stashDino`, `pausedAt`), and
   coming back resumes them exactly as they were, shifting growing-up and egg
@@ -234,19 +266,26 @@ those colors without loading the save.
 - **Dino tools** (row under the friendship meters): rename, move to another
   garden, let go (two taps; never the last dino), and a 👪 family line
   (parents, siblings, babies; `d.parentNames` remembers parents who left).
-- **Accessories** (`ACCESSORIES`, `wardrobe`, `d.accessory`): drawn on top
-  of each pose in `drawPose` (cached per accessory in `layeredLook`).
-  "bandana" is Bramble's gold one, won once by winning a race Bramble runs in
-  or a Ring bout against him (`bandanaPrize`; it goes on the winner if it
-  wears nothing). "bandana:<color>" are recolors (`accessoryLayer`, the dino
-  recolor) sold in the shop, 3 unowned colors per restock at 200 coins. Any
-  dino it fits can wear anything owned: "🧣 Wearing" in the dino card shows
-  the owner's menu art (`accessory_color_grid*.psd` → assets/accessories/menu,
-  `window.ACCESSORY_MENU`): the bandana drawn big in the worn color
-  (`menuArt`) over a hand-drawn grid of 12 boxes (found by the importer,
-  read row by row) that fill with each owned color in `BANDANA_GRID` order;
-  tap to wear, tap again to take off, locked boxes give a hint (`renderWear`,
-  `wearHint`, `wearAccessory`). Saved as `wardrobe` and per dino.
+- **Accessories** (`ACCESSORIES`, `wardrobe`, `d.accessories`): bandana
+  (neck), party hat and antennae (head). A dino wears one per slot
+  (`d.accessories.neck` / `.head`), drawn on top of each pose in `drawPose`
+  (neck first; cached per combination in `layeredLook`). Items: a kind as
+  drawn ("bandana" = Bramble's gold; "party_hat" = red stripes, filling the
+  red box; "antennae") or recolored "kind:color" (`accessoryLayer`, the dino
+  recolor; `colors` lists each kind's). Bramble's bandana is won once by
+  winning a race Bramble runs in or a Ring bout against him (`bandanaPrize`;
+  it goes on the winner's neck if bare); everything else is sold in the shop,
+  3 unowned items per restock (`shopAccessories`, `ACCESSORY_SHOP_SLOTS`,
+  each kind's `price`). Any dino it fits can wear anything owned: "🧣
+  Wearing" in the dino card has a tab per kind (`wearTab`), the item drawn
+  big in the worn color (`menuArt`: the owner's bandana menu drawing, or the
+  item cropped from a dino's art), and the owner's hand-drawn grid of 12
+  boxes (`accessory_color_grid*.psd` → assets/accessories/menu,
+  `window.ACCESSORY_MENU`; read row by row) filling in per owned version in
+  `accessoryItems` order; antennae (one version) get a single button. Tap
+  to wear, tap again to take off, locked boxes give a hint (`renderWear`,
+  `wearHint`, `wearAccessory`). Saved as `wardrobe` and per dino (old
+  single `accessory` saves become the neck slot).
 - **Coins & shop** (`COINS`, `SHOP`): races and bouts pay coins by difficulty
   and placing. The 🛒 Shop (its own view, like races) always sells heart
   fruit (300) and 3 eggs (500) in random colors (1 in 3 a rare mix), restocked

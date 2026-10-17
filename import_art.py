@@ -25,6 +25,11 @@ reference dino next to it is ignored). It's saved as
 assets/accessories/<accessory>/<species>.png, and every run works out where it
 sits on each pose by matching the dino's shape around it (see ACCESSORY_*).
 
+Blinking: every run also makes a "blink" pose for each species that has a
+standing ("normal") and a "happy" pose: the standing pose with the closed
+eyes from the happy pose patched over its open eye (see BLINK_*). The game
+flashes it now and then while a dino stands around.
+
 The accessory menu: a PSD named accessory_color_grid*.psd with a switched-on
 "Color Grid" group holding "Grid" (the hand-drawn boxes) and the accessory
 drawn big (e.g. "Bandana"). They're saved to assets/accessories/menu/, and the
@@ -59,7 +64,7 @@ CROPS = {"flyno": (140, -86, 1808, 1554)}
 WINGS_ARE_FIRST_AND_LAST = {"flyno"}
 STAGES = ["nub", "small", "medium", "big"]
 # Accessories (see the top of this file). Names used in file names for species.
-ACCESSORIES = {"bandana"}
+ACCESSORIES = {"bandana", "antennae", "party_hat"}   # file names use _ for spaces: blob_party_hat.psd → "Party Hat" layer
 SPECIES_NAMES = {"trike": "triceratops"}
 # Fitting an accessory to each pose: the area around it (px) that has to
 # match, how far (px) it may move, and how well it must match (1 = perfectly)
@@ -68,11 +73,20 @@ SPECIES_NAMES = {"trike": "triceratops"}
 ACCESSORY_AREA = 70
 ACCESSORY_SEARCH = 90
 ACCESSORY_MIN_MATCH = 0.85
+# Poses that never wear accessories: curled-up sleeping looks too different to
+# fit them automatically (a sleeping dino's back can look like the top of its head).
+ACCESSORY_SKIP_POSES = {"sleep"}
 # The reference dino drawn next to an accessory may sit a little off from the
 # game's own sprite (the triceratops reference is 60 px to the right), so the
 # accessory moves by however far the reference has to move to line up with the
 # game's standing pose, when they match at least this well.
 REFERENCE_MIN_MATCH = 0.9
+# Blinking (see the top of this file). Species that never stand around in the
+# garden don't need it. The open eye is found as a small, solid, dark shape
+# inside the body (the highest one), and the happy pose's face is patched in
+# around it with a soft edge, BLINK_PATCH px out from the eye.
+BLINK_SKIP = {"bramble"}
+BLINK_PATCH = 22
 
 
 def parse_name(stem):
@@ -196,8 +210,9 @@ def import_psd(path):
 def accessory_name(path):
     """("blob", "bandana") for blob_bandana.psd, or None if it isn't an accessory."""
     words = path.stem.lower().split("_")
-    if len(words) == 2 and words[1] in ACCESSORIES:
-        return SPECIES_NAMES.get(words[0], words[0]), words[1]
+    accessory = "_".join(words[1:])
+    if len(words) >= 2 and accessory in ACCESSORIES:
+        return SPECIES_NAMES.get(words[0], words[0]), accessory
     return None
 
 
@@ -210,9 +225,11 @@ def import_accessory(path, species, accessory):
         print(f"  ! {path.name}: canvas is {psd.size[0]} x {psd.size[1]}, expected 1808 x 1558. Skipped.")
         return False
     group = next((l for l in psd if l.is_group() and l.is_visible()), psd)
-    layer = next((l for l in group if not l.is_group() and accessory in l.name.lower()), None)
+    wanted = accessory.replace("_", " ")
+    layers = [l for l in group if not l.is_group() and l.is_visible()]
+    layer = next((l for l in layers if wanted in l.name.lower()), None)
     if layer is None:
-        print(f"  ! {path.name}: no layer with \"{accessory}\" in its name in the switched-on group. Skipped.")
+        print(f"  ! {path.name}: no switched-on layer with \"{wanted}\" in its name in the switched-on group. Skipped.")
         return False
     def on_canvas(l):
         c = Image.new("RGBA", psd.size, (0, 0, 0, 0))
@@ -220,7 +237,7 @@ def import_accessory(path, species, accessory):
         return c.crop(CROPS.get(species, CROP)).resize(SIZE, Image.LANCZOS)
     item = on_canvas(layer)
     # Line the reference dino up with the game's standing pose, and move the accessory with it.
-    reference = next((l for l in group if not l.is_group() and l is not layer), None)
+    reference = next((l for l in layers if l is not layer), None)   # the dino drawn for reference
     note = ""
     if reference is not None and (assets / species / "normal").exists():
         dx, dy, match = line_up(on_canvas(reference), pose_picture(species, "normal"))
@@ -274,7 +291,13 @@ def fit_accessory(stand, pose, item):
     around = np.pad(np.where(b, 1.0, -1.0), reach, constant_values=-1.0)[y0:y1 + 2 * reach, x0:x1 + 2 * reach]
     match = signal.fftconvolve(around, window[::-1, ::-1], mode="valid")
     iy, ix = np.unravel_index(np.argmax(match), match.shape)
-    return int(ix - reach), int(iy - reach), float(match[iy, ix] / window.size)
+    # How well it fits there: of the dino's shape in that area (in either pose),
+    # how much lines up. (Empty space around the head doesn't count, or a hat
+    # over a sleeping dino's back would look like a match.)
+    mine = window > 0
+    there = around[iy:iy + mine.shape[0], ix:ix + mine.shape[1]] > 0
+    fit = (mine & there).sum() / max(1, (mine | there).sum())
+    return int(ix - reach), int(iy - reach), float(fit)
 
 
 def import_accessory_menu(path):
@@ -345,6 +368,9 @@ def write_accessories(manifest):
         stand = pose_picture(species, "normal" if "normal" in poses else next(iter(poses)))
         fits = {}
         for pose in poses:
+            if pose in ACCESSORY_SKIP_POSES:
+                fits[pose] = None
+                continue
             dx, dy, match = fit_accessory(stand, pose_picture(species, pose), item)
             fits[pose] = [dx, dy] if match >= ACCESSORY_MIN_MATCH else None
         found.setdefault(accessory, {})[species] = {"src": png.relative_to(root).as_posix(), "poses": fits}
@@ -352,6 +378,75 @@ def write_accessories(manifest):
         print(f"  {accessory} on {species}: worn in {', '.join(worn)}" +
               (f" (not in {', '.join(p for p, f in fits.items() if not f)})" if len(worn) < len(fits) else ""))
     return found
+
+
+def find_eye(body):
+    """Where the open eye is in a body layer (slices), or None."""
+    import numpy as np
+    from scipy import ndimage
+    a = np.array(body).astype(int)
+    dark = (a[..., 3] > 128) & (a[..., :3].max(-1) < 70)
+    labels, n = ndimage.label(dark)
+    if not n:
+        return None
+    sizes = ndimage.sum(dark, labels, range(1, n + 1))
+    outline = int(np.argmax(sizes)) + 1                  # the dino's outline is the biggest dark shape
+    best = None
+    for i, sl in enumerate(ndimage.find_objects(labels), 1):
+        h, w = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+        size = sizes[i - 1]
+        if i == outline or not 40 <= size <= 2500:
+            continue
+        if h < w * 0.8 or size < 0.55 * h * w:            # eyes are solid dots, a bit taller than wide
+            continue
+        if best is None or sl[0].start < best[0].start:    # the highest one (not a nostril or spot)
+            best = sl
+    return best
+
+
+def make_blink(species, stage):
+    """The standing pose with the happy pose's closed eyes. Returns True if made."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+    from scipy import signal
+    normal, happy = assets / species / "normal" / stage, assets / species / "happy" / stage
+    if not all((d / f"{n}.png").exists() for d in (normal, happy) for n in ("back_wing", "body", "front_wing")):
+        return False
+    body = Image.open(normal / "body.png").convert("RGBA")
+    smile = Image.open(happy / "body.png").convert("RGBA")
+    eye = find_eye(body)
+    if eye is None:
+        return False
+    y0, y1, x0, x1 = eye[0].start, eye[0].stop, eye[1].start, eye[1].stop
+    # If the happy face sits a little differently, line it up around the eye first
+    # (only when that clearly fits better than leaving it where it is).
+    area, reach = 70, 12
+    win = np.where(np.array(body.getchannel("A"))[max(0, y0 - area):y1 + area, max(0, x0 - area):x1 + area] > 64, 1.0, -1.0)
+    around = np.pad(np.where(np.array(smile.getchannel("A")) > 64, 1.0, -1.0), reach, constant_values=-1.0)
+    around = around[max(0, y0 - area):y1 + area + 2 * reach, max(0, x0 - area):x1 + area + 2 * reach]
+    match = signal.fftconvolve(around, win[::-1, ::-1], mode="valid")
+    iy, ix = np.unravel_index(np.argmax(match), match.shape)
+    dx, dy = (0, 0) if match[reach, reach] >= 0.985 * match[iy, ix] else (int(ix - reach), int(iy - reach))
+    moved = Image.new("RGBA", smile.size, (0, 0, 0, 0))
+    moved.alpha_composite(smile, (max(0, -dx), max(0, -dy)), (max(0, dx), max(0, dy)))
+    pad = BLINK_PATCH
+    mask = Image.new("L", body.size, 0)
+    ImageDraw.Draw(mask).ellipse((x0 - pad, y0 - pad, x1 + pad, y1 + pad), fill=255)
+    out = assets / species / "blink" / stage
+    out.mkdir(parents=True, exist_ok=True)
+    Image.composite(moved, body, mask.filter(ImageFilter.GaussianBlur(5))).save(out / "body.png", optimize=True)
+    for name in ("back_wing", "front_wing"):
+        shutil.copyfile(normal / f"{name}.png", out / f"{name}.png")
+    return True
+
+
+def make_blinks():
+    for species_dir in sorted(p for p in assets.iterdir() if p.is_dir() and (p / "normal").exists()):
+        if species_dir.name in BLINK_SKIP:
+            continue
+        made = [s for s in STAGES if make_blink(species_dir.name, s)]
+        if not made:
+            print(f"  ! {species_dir.name}: couldn't make a blink (no happy pose, or no eye found)")
 
 
 def write_manifest():
@@ -390,8 +485,8 @@ def write_offline_art():
 
 if __name__ == "__main__":
     inbox.mkdir(exist_ok=True)
-    # Garden drawings are for import_garden.py, not dino art.
-    psds = sorted(p for p in inbox.glob("*.psd") if not p.name.lower().startswith("garden"))
+    # Garden drawings (Garden…, UI_Draft…) are for import_garden.py, not dino art.
+    psds = sorted(p for p in inbox.glob("*.psd") if not p.name.lower().startswith(("garden", "ui_draft", "ui draft")))
     if psds:
         print(f"Importing {len(psds)} file(s):")
         done = inbox / "done"
@@ -406,6 +501,7 @@ if __name__ == "__main__":
                 shutil.move(str(psd), done / psd.name)
     else:
         print("No PSDs in psd_inbox; refreshing the art lists only.")
+    make_blinks()
     print("Poses in the game:")
     write_manifest()
     write_offline_art()
