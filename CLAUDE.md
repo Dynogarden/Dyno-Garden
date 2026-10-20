@@ -38,6 +38,18 @@ the art in Procreate and send it as layered PSDs.
   garden.js the old SVG scenery is used. Clouds drift left to right behind
   the hills and wrap around (`CLOUDS.ACROSS` seconds to cross; `drifting`,
   the `drift` animation; off with reduced motion). import_art.py skips Garden*/UI_Draft* PSDs.
+  A tree with a hidden "<Tree> Empty" group uses it as the tree under its
+  fruit (shaded for no fruit).
+- `assets/ui/` UI art. From UI_Draft.psd, import_garden.py (`cut_ui`, names at
+  the top of its UI section) cuts: the stat card's pieces into `assets/ui/card/`
+  (card, need icons + fills, each stat's name, bar fill + frame, exp strip and
+  its 8 boxes, one pink exp fill, digits 0–9, "Lv"; the example "Lv N" right of
+  `LV_FROM` is dropped from the names, and small gaps in the card's fill are
+  patched), `hand.png` / `hand_cursor.png` (the petting hand; the pointer over
+  dinos) and `heart_tail.png` (the tail heart, with the fill painted on the
+  example dino, sized from that triceratops to the game's art), listed in
+  `assets/ui/ui_art.js` (`window.UI_ART`, card pieces in % of the card). Run
+  import_art.py after it so offline_art.js picks them up.
 - `assets/accessories/<accessory>/<species>.png`: things dinos can wear,
   imported by import_art.py from `<species>_<accessory>.psd` (e.g.
   `trike_bandana.psd`, `blob_party_hat.psd`; "trike" = triceratops; `_` in
@@ -57,6 +69,13 @@ the art in Procreate and send it as layered PSDs.
   px around it). Don't hand-edit assets/<species>/blink; it's rebuilt every
   run. The game flashes it every few seconds while a dino stands in its
   normal pose, awake and not looping frames (`BLINK`, `sprites.blink`).
+- Heart tail: import_art.py finds each pose's tail ball for `HEART_TAIL`
+  species (blob, triceratops; `find_tail_tip`: the rightmost small round light
+  shape) and writes `window.TAIL_TIPS` (x, y, heart width as fractions;
+  `HEART_VS_BALL`) into manifest.js. While petted (tap: `HEART_TAIL.TAP_MS`;
+  long pet: until released), the game swaps in heart versions of the poses
+  (`heartTail`, `heartLook`, drawn by `drawPose(..., heart)` in the dino's
+  colors; `showPose` maps picture → heart picture; no blinking meanwhile).
 - `assets/manifest.js`: lists every pose and wing size present. The game reads
   poses from here, so new art needs no code change.
 - `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
@@ -111,16 +130,29 @@ save can't write the old one back.
   `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
 - **Home screen layout:** fits the window with no scrolling on desktop; the
   garden (`.home-main > .dino-stage`) fills it, full width. Everything about
-  the dinos lives inside the game: at the top (`.stage-hud`) the name tabs
-  (`#petTabs`; tapping a tab selects it, tapping the selected one opens its
-  card), then the selected dino's needs at a glance (`#miniNeeds`,
-  `renderMiniNeeds`, red below `MINI_LOW`) and Play / Paddle / Fly. The dino
-  card (`#dinoCard`, `toggleCard`; ✕ or Escape closes) holds needs, a
-  fold-out of stats, personality, a fold-out Friends & family (bonds + family line) and the
-  rename / move / let go tools; it stops above the menu buttons (`--menu-h`,
-  set by `updateFloor`), and is a bottom sheet on phones.
-  Stats fold out inside the dino card ("📊 Stats", `.card-stats`,
-  `renderStats`). When a dino trains, a small note pops up bottom left above
+  the dinos lives inside the game: at the top (`.stage-hud`) the selected
+  dino's needs at a glance (`#miniNeeds`, `renderMiniNeeds`, red below
+  `MINI_LOW`) and Play / Paddle / Fly. There are no name tabs any more (the
+  `#petTabs` buttons are still built, hidden, holding each dino's 💤 and
+  selected state); you choose a dino by tapping it. The dino card
+  (`#dinoCard`, `toggleCard`) opens whenever the camera zooms in on a dino
+  (`zoomInOn`) and closes when it zooms out; its ✕ and Escape zoom out. It is the owner's drawn
+  stat card (`CARD`, `buildCard` places `UI_ART.card` pieces in cqw, so it all
+  scales with `--card-w`). It stands at the garden's right edge just above
+  the menu buttons, like the owner's mockup (`sizeCard`: ≤ `CARD.WIDTH`, ≤
+  `CARD.MAX_SHARE` of the garden, fitting under the top panel); the camera
+  frames the dino beside it. Only when that would be narrower than
+  `CARD.MIN_WIDTH` (phones) is it a sheet along the bottom of the screen
+  (`.sheet`). Picking a dino up (carrying) zooms out, so no card then. The stats page
+  (`renderCard`): the name in the Gaegu font (`--hand-font`, Google Fonts;
+  Chalkboard / Comic Sans offline), needs as icons whose fill empties from the
+  top (pulsing below `CARD.LOW_NEED`), and per stat the value in the drawn
+  digits (4 digits), "Lv" + level digits with a grade letter left of it
+  (S magenta, A red, B orange, C yellow, D green, E blue), the bar filled
+  toward `STAT_MAX`, and the exp boxes filled pink (gold when maxed). Tabs
+  along the bottom (`showCardPage`) flip to Personality, Wearing, Friends &
+  family and Name & home (rename / move / let go); those pages stretch the card
+  (border-image) and scroll if long. The card is see-through with a blur behind. When a dino trains, a small note pops up bottom left above
   the menu buttons with just the stats it trained (level + exp meter, latest
   glowing) for `EXP_TOAST.SHOW_FOR` (4 s): `trainStat` → `showExpToast`.
   The grass grows with the garden's
@@ -143,14 +175,35 @@ save can't write the old one back.
   ⚙️ Settings (volume, how-to-play hint, start over), 🍎 Food (fruit basket
   + Quick feed), 🏁 Race (the four races + difficulty; picking one opens the
   race screen), 🤼 Ring (opponents + difficulty). Coins and Shop sit top right.
-- The personality panel has a Show/Hide toggle, remembered in localStorage.
 - **Napping is automatic** at Rest <= `SLEEPY_AT` (20). There is no Sleep button;
   waking a dino early costs Affection.
+- **Touch** (`TOUCH`, pointer events on `.dino-hitbox`): tap a dino to pet
+  it; press and hold for a long pet (the hand stays on the spot and pats,
+  Affection each `PET_EVERY`); press and drag to carry it (`d.carried`, which
+  `isBusy` respects; the camera holds still meanwhile). Letting go sets it
+  down on the row under the drop (`setDown`); over the pond it paddles.
+  Fruit can be dragged (`draggableFruit`, a `.fruit-ghost` follows the
+  pointer) from the Food tray or off the grass onto any dino (`dinoAt`).
+  A drag suppresses the click that follows it (`dataset.dragged`). Moving
+  and letting go are listened for on the whole page (not the dragged
+  element), so a drag always ends even if the element vanished or pointer
+  capture failed; a fallen fruit being held (`.lifted`) isn't grazed or
+  rolled into the basket until it's let go.
 - **Care actions:** tap a dino to pet it (`petDino`; there's no Pet button),
   Feed (from the fruit basket: the dino eats it in 4 bites, `eatSlowly`/`EATING`,
   with each fruit's `stamina` exp handed out along the way), Play, Fly
   (practice), Race, Ring. Tapping a tree sends the selected dino to bash it
-  (Power); bushes are foraged. Hungry dinos raid on their own: bash a tree
+  (Power); bushes are foraged. Fruit ripens (`FRUIT_GROWTH`, `item.growth`
+  per spot: null empty, 0–1 growing, 1 ripe; `growFruit`, `growingLook`
+  draws growing fruit smaller and greener; `item.fruitCount` = ripe ones):
+  a picked spot buds after ~45 s and ripens over 150 s, also while away.
+  Only ripe fruit falls or is foraged; bashing an unripe tree gives 1 Power
+  exp. Knocked-down fruit (and berries a ransacking dino doesn't eat) lies on
+  the grass (`groundFruit`, `FALLEN`): the basher eats one if Fullness <
+  `EAT_BELOW`, peckish dinos wander over to eat it (`startGrazing`), a tap
+  puts it in the basket, and after `LIE_FOR` it rolls into the basket (also
+  when leaving the garden or the game: `gatherGroundFruit`). Saved as
+  `fruitGrowth`. Hungry dinos raid on their own: bash a tree
   (`startBash`, hungry) or, about 40% of the time (playful dinos more),
   ransack a berry bush (`startRansack`, `FORAGE.RANSACK_*`), eating berries
   until Fullness 50 and sending the rest to the basket.
@@ -162,8 +215,12 @@ save can't write the old one back.
   `#world` (`stageEl`) inside the bordered `#stage` (`stageFrameEl`). The
   world is 1 / `ZOOM_OUT` bigger than the stage and drawn at `ZOOM_OUT`, so
   the garden looks roomier. Tapping a dino (`petDino`) zooms in to `ZOOM_IN`
-  and follows it (`zoomInOn`); the 🔍 button or tapping empty grass zooms
-  back out (`zoomOut`), and switching gardens resets it. While zoomed in, other
+  and follows it (`zoomInOn`), framed in the open space between the top
+  panel and the menu buttons (and beside the dino card when it's open;
+  `cameraTarget`, `CAMERA.HEAD_ROOM` / `BELOW`); a cartoon hand pats where
+  you tapped (`patHand`: the owner's hand, `UI_ART.hand`; `PAT_HAND` is the
+  old stand-in), and the pointer is that hand over a dino. Tapping empty grass, the card's ✕ or
+  Escape zooms back out (`zoomOut`; there's no zoom-out button), and switching gardens resets it. While zoomed in, other
   dinos and eggs fade the nearer they are to the middle of the view
   (`fadeAroundFocus`, `CAMERA.FADE_MIN` / `FADE_REACH`); one standing in
   front of the focused dino and overlapping its drawing (`spriteRect`, the
@@ -173,7 +230,9 @@ save can't write the old one back.
   all in world px; anything measured with getBoundingClientRect must be
   divided by `camera.zoom` (see `fruitSpotOnStage`).
 - **Pond** (`POND`): in the middle toward the back of each garden. 🌊 Paddle
-  (`paddle`) builds Swim + Stamina; dinos also take dips on their own (a little
+  (`paddle`) builds Swim + Stamina; walks never cross it: `walkTo` goes
+  around the front (`pathAroundPond`, `pondZone`, `PATHS`, `POND.FRONT`), and
+  only paddling walks (`wade: true`) go into the water; dinos also take dips on their own (a little
   Swim). Wandering avoids it (`inPond`). The swim race is a third race event
   (`SWIM_RIVALS`: Marina, Puddles, Tadpole).
 - **Sounds** (`SFX`, `sfx(name)`): made with Web Audio, no files. Muted from
@@ -205,8 +264,9 @@ save can't write the old one back.
   backward in time and ends the race (re-enabling Back) if anything throws.
   Boosting is hold-to-boost: hold Space or the 💨 button; the
   stamina bar (seconds of boost, from Stamina vs Run: `HOLD_SECONDS`) drains
-  while held (`DRAIN_SPEED`, 5% slower than real time) and refills otherwise
-  (`REFILL_SECONDS`, ~9.9 s); emptying it leaves the
+  while held (`DRAIN_SPEED`, 5% slower than real time) and refills otherwise,
+  a little faster than it empties (`REFILL_VS_DRAIN` 1.1; on trial, was a
+  fixed ~9.9 s for a full bar); emptying it leaves the
   dino winded (`WINDED_SPEED`) until it's full again. No passive tiredness.
   Rivals boost by style (`RACE.AI`, `rivalWantsBoost`). Races give exp in
   their stat plus Stamina; Play and Fly practice give Stamina exp too, so it
@@ -214,6 +274,11 @@ save can't write the old one back.
   Champion ~1,000) moves rivals to each level while keeping their styles
   (`rivalRaceStats`, `rivalRingStat`); picked from the "🙂 Normal ▾" chip in
   the race and ring menus, saved.
+  On the race and ring screens the controls are inside the game box, on top
+  (`.race-box`, `.race-hud`): Start/Race again, Hold to boost (its fill is
+  your stamina bar; Power nap in the ring) and Back home, with the result
+  message under them; nothing needs scrolling to. A stamina wheel riding
+  next to your racer also exists, switched off (`RACE.STAMINA_WHEEL`).
   Balance changes were checked with quick simulations of win rates (rivals
   about a third each against each other; equal stats boosting sensibly ~25%;
   holding the button the whole race or never boosting loses).

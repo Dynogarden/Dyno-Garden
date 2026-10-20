@@ -17,8 +17,14 @@ lined up. It cuts the drawing into (assets/garden/):
   each bush  its group without its berries, plus each berry cluster on its own
 and writes assets/garden/garden.js: where each piece sits in the drawing and
 where its fruit hang (in the drawing's pixels; the pictures are saved at half size).
+A tree with a "<name> Empty" group (switched on or not) uses that as the tree
+under its fruit (shaded for no fruit).
+
+If the drawing has a "Stat Card" group it also cuts out the game's UI
+(assets/ui/, listed in assets/ui/ui_art.js; see cut_ui): the stat card's
+pieces, the petting hand, and the heart a dino's tail tip turns into.
 """
-import json, pathlib, sys
+import json, pathlib, shutil, sys
 
 import numpy as np
 from PIL import Image, ImageChops
@@ -196,6 +202,181 @@ def with_fruit(name, body, fruit_im):
     return piece
 
 
+# ---- The UI (stat card, petting hand, heart tail) ----
+UI = root / "assets" / "ui"
+UI_SCALE = 0.75                    # UI pictures are saved at 3/4 of the drawing's size (crisp on sharp screens)
+CARD = "Stat Card"                 # the stat card group, and inside it:
+CARD_BG = "Card"                   #   the card itself (fill + outline)
+NEEDS = {"affection": ("Affection Meter", "Heart Fill", "Heart Icon"),   # need: group, fill, outline
+         "rest": ("Sleep Meter", "Sleep Fill", "Sleep Icon"),
+         "fullness": ("Hunger Meter", "Hunger Fill", "Hunger Icon")}
+STAT_BARS = {"swim": "Swim Bar", "fly": "Fly Bar", "run": "Run Bar", "power": "Power Bar", "stamina": "Stamina Bar"}
+BAR_FILL, BAR_FRAME = "From selection", "Layer 106"
+LABELS = "Stats With Example Levels"   # the stat names (with example "Lv N" to their right)
+VALUES = "Example Stats"               # the example numbers above each bar (where the numbers go)
+LV_FROM = 2770                         # in LABELS, anything right of this x is the "Lv N" lettering
+LV_ROW = "fly"                         # the row whose "Lv" is used for every level
+EXP_FRAME, EXP_FILL = "EXP Boxes Empty", "Exp Box Fill"
+DIGITS = "Numbers"                     # one layer per digit, named 0-9
+NAME = "Dino Name"                     # where the name goes
+HAND = ("Hand Cursor", "Petting")      # the petting hand (group, layer)
+HAND_WIDTH, CURSOR_WIDTH = 150, 40     # px: the patting hand, and the mouse pointer over a dino
+HEART_TAIL = "Layer 85"                # the heart a tail tip turns into while being petted
+HEART_DINO = "No Expression Dino"      # the triceratops it's drawn on (to size the heart for the game's art)
+
+
+def child(group, *path):
+    for l in group:
+        if l.name == path[0]:
+            return l if len(path) == 1 else child(l, *path[1:])
+    sys.exit(f"Couldn't find {'/'.join(path)} in {group.name}")
+
+
+def pieces(im, min_size=20):
+    """[(mask, box)] of each separate painted shape, left to right."""
+    alpha = np.array(im.getchannel("A")) >= 60
+    labels, n = ndimage.label(alpha, structure=np.ones((3, 3)))
+    found = []
+    for i, sl in enumerate(ndimage.find_objects(labels), 1):
+        mask = labels == i
+        if mask[sl].sum() >= min_size:
+            found.append((mask, (sl[1].start, sl[0].start, sl[1].stop, sl[0].stop)))
+    return sorted(found, key=lambda p: p[1][0])
+
+
+def biggest(im):
+    """Just the biggest shape (drops stray specks)."""
+    return only(im, max(pieces(im), key=lambda p: p[0].sum())[0])
+
+
+def cut_ui(psd, top, size):
+    cardg = top[CARD]
+    (UI / "card").mkdir(parents=True, exist_ok=True)
+    for old in (UI / "card").glob("*.png"):
+        old.unlink()
+    bg = render([child(cardg, CARD_BG)], size)
+    cb = box_of(bg)
+    # Patch little gaps in the card's fill (erased around old example numbers) with the fill.
+    px = np.array(bg)
+    gaps, n = ndimage.label(px[..., 3] < px[..., 3][cb[1]:cb[3], cb[0]:cb[2]].max() * .3)
+    fill = px[(cb[1] + cb[3]) // 2, (cb[0] + cb[2]) // 2].copy()
+    for i, sl in enumerate(ndimage.find_objects(gaps), 1):
+        if (gaps[sl] == i).sum() < 2000 and sl[0].start > cb[1] and sl[1].start > cb[0]:
+            px[ndimage.binary_dilation(gaps == i, iterations=3)] = fill   # (and its soft edge)
+    bg = Image.fromarray(px)
+    cw, ch = cb[2] - cb[0], cb[3] - cb[1]
+
+    def place(box):
+        """A box in % of the card (x, y, w, h)."""
+        return {"x": round((box[0] - cb[0]) / cw * 100, 2), "y": round((box[1] - cb[1]) / ch * 100, 2),
+                "w": round((box[2] - box[0]) / cw * 100, 2), "h": round((box[3] - box[1]) / ch * 100, 2)}
+
+    def keep(im, name, box=None):
+        box = box or box_of(im)
+        piece = clean(im.crop(box))
+        piece.resize((max(1, round(piece.width * UI_SCALE)), max(1, round(piece.height * UI_SCALE))),
+                     Image.LANCZOS).save(UI / "card" / f"{name}.png", optimize=True)
+        return {"src": f"assets/ui/card/{name}.png", **place(box)}
+
+    card = {"card": keep(bg, "card", cb), "aspect": round(cw / ch, 4)}
+    card["name"] = place(box_of(pixels(child(cardg, NAME), size)))
+    card["needs"] = {}
+    for need, (group, fill, icon) in NEEDS.items():
+        card["needs"][need] = {"fill": keep(pixels(child(cardg, "Need Meters", group, fill), size), f"{need}_fill"),
+                               "icon": keep(pixels(child(cardg, "Need Meters", group, icon), size), f"{need}_icon")}
+    card["digits"] = {}
+    for l in child(cardg, DIGITS):
+        if l.name.strip().isdigit() and l.name.strip() not in card["digits"]:
+            im = pixels(l, size)
+            b = box_of(im)
+            card["digits"][l.name.strip()] = {"src": keep(im, "digit_" + l.name.strip())["src"],
+                                              "aspect": round((b[2] - b[0]) / (b[3] - b[1]), 3)}
+    missing = [str(n) for n in range(10) if str(n) not in card["digits"]]
+    if missing:
+        sys.exit("Missing digit layers: " + ", ".join(missing))
+
+    # Each stat's row: its name, where the number and level go, its bar and its exp boxes.
+    labels = pixels(child(cardg, "Stats", LABELS), size)
+    values = pixels(child(cardg, "Stats", VALUES), size)
+    exp_frames = pixels(child(cardg, "Exp Bar", EXP_FRAME), size)
+    bars = {stat: box_of(pixels(child(cardg, g, BAR_FRAME), size)) for stat, g in STAT_BARS.items()}
+    def row_of(box):
+        mid = (box[1] + box[3]) / 2
+        return min(bars, key=lambda s: abs((bars[s][1] + bars[s][3]) / 2 - mid))
+    label_parts, value_parts, frame_parts = {}, {}, {}
+    for mask, box in pieces(labels):
+        label_parts.setdefault(row_of(box), []).append((mask, box))
+    for mask, box in pieces(values):
+        value_parts.setdefault(min(bars, key=lambda s: abs(bars[s][1] - box[3])), []).append(box)
+    for mask, box in pieces(exp_frames, 400):
+        frame_parts[min(bars, key=lambda s: abs(bars[s][3] - box[1]))] = (mask, box)
+    card["rows"] = {}
+    for stat, group in STAT_BARS.items():
+        word = [p for p in label_parts[stat] if p[1][0] < LV_FROM]
+        lv = [p for p in label_parts[stat] if p[1][0] >= LV_FROM]
+        word_mask = np.logical_or.reduce([m for m, _ in word])
+        # An "Lv" drawn touching the word (Swim's L): drop what hangs below the
+        # word's first letter near the Lv.
+        first = max(word, key=lambda p: p[0].sum())[1]
+        word_mask[first[3] - 6:, LV_FROM - 14:] = False
+        fmask, fbox = frame_parts[stat]
+        holes = ndimage.binary_fill_holes(fmask) & ~fmask
+        hl, n = ndimage.label(holes)
+        cells = sorted(((sl[1].start, sl[0].start, sl[1].stop, sl[0].stop) for sl in ndimage.find_objects(hl)
+                        if (hl[sl] > 0).sum() > 20), key=lambda b: b[0])
+        if len(cells) != 8:
+            print(f"  ! {stat}: found {len(cells)} exp boxes (expected 8)")
+        fw, fh = fbox[2] - fbox[0], fbox[3] - fbox[1]
+        card["rows"][stat] = {
+            "label": keep(only(labels, word_mask), "label_" + stat, union([b for _, b in word])),
+            "level": place(union([b for _, b in lv])),
+            "value": place(union(value_parts[stat])),
+            "barFill": keep(biggest(pixels(child(cardg, group, BAR_FILL), size)), f"bar_{stat}_fill"),
+            "barFrame": keep(biggest(pixels(child(cardg, group, BAR_FRAME), size)), f"bar_{stat}_frame"),
+            "exp": keep(only(exp_frames, fmask), f"exp_{stat}", fbox),
+            "cells": [{"x": round((c[0] - fbox[0]) / fw * 100, 2), "y": round((c[1] - fbox[1]) / fh * 100, 2),
+                       "w": round((c[2] - c[0]) / fw * 100, 2), "h": round((c[3] - c[1]) / fh * 100, 2)} for c in cells],
+        }
+    # "Lv": the L and v from one row (left of its number), as tall as they sit in the level's box
+    lv = sorted([p for p in label_parts[LV_ROW] if p[1][0] >= LV_FROM], key=lambda p: p[1][0])[:2]
+    lv_box = union([b for _, b in lv])
+    level_box = union([b for _, b in label_parts[LV_ROW] if b[0] >= LV_FROM])
+    card["lv"] = {"src": keep(only(labels, lv[0][0] | lv[1][0]), "lv", lv_box)["src"],
+                  "aspect": round((lv_box[2] - lv_box[0]) / (lv_box[3] - lv_box[1]), 3),
+                  "height": round((lv_box[3] - lv_box[1]) / (level_box[3] - level_box[1]), 3)}
+    # One pink exp fill (a middling one), dropped into each filled box
+    fills = pieces(pixels(child(cardg, "Exp Bar", EXP_FILL), size))
+    singles = sorted(fills, key=lambda p: p[0].sum())
+    mask, box = singles[len(singles) // 3]
+    card["expFill"] = keep(only(pixels(child(cardg, "Exp Bar", EXP_FILL), size), mask), "exp_fill", box)["src"]
+
+    # The petting hand, big (patting) and small (the pointer over a dino)
+    hand_im = pixels(child(top[HAND[0]], HAND[1]), size)
+    hb = box_of(hand_im)
+    hand = clean(hand_im.crop(hb))
+    for name, width in (("hand", HAND_WIDTH), ("hand_cursor", CURSOR_WIDTH)):
+        hand.resize((width, round(hand.height * width / hand.width)), Image.LANCZOS).save(UI / f"{name}.png", optimize=True)
+    # The heart tail, at the game's dino art size (measured against the triceratops it's drawn on)
+    # (its light fill is painted on the dino's layer: take what's inside the outline too)
+    outline = pixels(top[HEART_TAIL], size)
+    inside = ndimage.binary_fill_holes(np.array(outline.getchannel("A")) >= 60)
+    heart_im = only(render([top[HEART_DINO], top[HEART_TAIL]], size), inside | (np.array(outline.getchannel("A")) > 0))
+    heart = clean(heart_im.crop(box_of(heart_im)))
+    trike = Image.open(root / "assets" / "triceratops" / "normal" / "nub" / "body.png").getchannel("A")
+    tb = trike.point(lambda v: 255 if v > 128 else 0).getbbox()
+    db = box_of(pixels(top[HEART_DINO], size))
+    k = (tb[2] - tb[0]) / (db[2] - db[0])
+    heart.resize((round(heart.width * k), round(heart.height * k)), Image.LANCZOS).save(UI / "heart_tail.png", optimize=True)
+
+    (UI / "ui_art.js").write_text(
+        "// Written by import_garden.py from the UI drawing. Card pieces are placed in %\n"
+        "// of the card (x, y, w, h); see the stat card in the game.\n"
+        "window.UI_ART = " + json.dumps({"card": card, "hand": "assets/ui/hand.png",
+                                         "cursor": "assets/ui/hand_cursor.png",
+                                         "heartTail": "assets/ui/heart_tail.png"}, indent=1) + ";\n")
+    print(f"  UI: stat card ({len(card['rows'])} stats), hand, heart tail -> {UI.relative_to(root)}/")
+
+
 def main():
     path = find_psd()
     psd = PSDImage.open(path)
@@ -235,7 +416,12 @@ def main():
 
     for key, (group, fruit_layer) in TREES.items():
         layers = list(top[group])
-        body = render(layers, size, skip={fruit_layer})
+        empty = next((l for l in psd if l.name == group + " Empty" and l.is_group()), None)
+        if empty is not None:                      # drawn shaded for no fruit: the tree under the fruit
+            empty.visible = True
+            body = render(list(empty), size)
+        else:
+            body = render(layers, size, skip={fruit_layer})
         fruit = render([l for l in layers if l.name == fruit_layer], size)
         art[key] = with_fruit(f"{key}_tree", body, fruit)
 
@@ -244,6 +430,9 @@ def main():
         body = render(layers, size, skip=set(BERRY_LAYERS))
         berries = render([l for l in layers if l.name in BERRY_LAYERS], size)
         art[key] = with_fruit(f"{key}_bush", body, berries)
+
+    if CARD in top:
+        cut_ui(psd, top, size)
 
     (out / "garden.js").write_text(
         "// Written by import_garden.py from " + path.name + ". Positions and sizes are in the\n"

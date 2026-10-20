@@ -11,22 +11,22 @@ window.GARDEN_ART = {
  "clouds": [
   {
    "src": "assets/garden/cloud_1.png",
+   "x": 2213,
+   "y": 21,
+   "w": 688,
+   "h": 298
+  },
+  {
+   "src": "assets/garden/cloud_2.png",
    "x": 53,
    "y": 83,
    "w": 783,
    "h": 407
   },
   {
-   "src": "assets/garden/cloud_2.png",
-   "x": 2080,
-   "y": 147,
-   "w": 688,
-   "h": 298
-  },
-  {
    "src": "assets/garden/cloud_3.png",
-   "x": 1199,
-   "y": 290,
+   "x": 1244,
+   "y": 311,
    "w": 431,
    "h": 324
   }

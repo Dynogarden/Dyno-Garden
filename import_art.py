@@ -85,6 +85,12 @@ REFERENCE_MIN_MATCH = 0.9
 # garden don't need it. The open eye is found as a small, solid, dark shape
 # inside the body (the highest one), and the happy pose's face is patched in
 # around it with a soft edge, BLINK_PATCH px out from the eye.
+# Tail tips: species whose tail ends in a round ball, which turns into a heart
+# (assets/ui/heart_tail.png, from the UI drawing) while the dino is petted.
+# find_tail_tip finds the ball in each pose: the rightmost small, roundish,
+# light shape in the body. Saved as window.TAIL_TIPS in manifest.js.
+HEART_TAIL = {"blob", "triceratops"}
+HEART_VS_BALL = 3.1    # the heart is this many times as wide as the ball (as drawn in the UI drawing)
 BLINK_SKIP = {"bramble"}
 BLINK_PATCH = 22
 
@@ -449,6 +455,42 @@ def make_blinks():
             print(f"  ! {species_dir.name}: couldn't make a blink (no happy pose, or no eye found)")
 
 
+def find_tail_tip(body):
+    """[x, y, ball width] of a body's tail ball in px, or None."""
+    import numpy as np
+    from scipy import ndimage
+    a = np.array(body).astype(int)
+    light = (a[..., 3] > 200) & (a[..., :3].min(-1) > 205)
+    labels, n = ndimage.label(light)
+    best = None
+    for i, sl in enumerate(ndimage.find_objects(labels), 1):
+        size = (labels[sl] == i).sum()
+        h, w = sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+        if not 60 <= size <= 3000 or max(h, w) > 2.6 * min(h, w) or size < 0.5 * h * w:
+            continue
+        x = (sl[1].start + sl[1].stop) / 2
+        if best is None or x > best[0]:
+            best = [x, (sl[0].start + sl[0].stop) / 2, (4 * size / np.pi) ** .5]   # (width of a round ball that size)
+    return best
+
+
+def tail_tips(manifest):
+    from PIL import Image
+    tips = {}
+    for species in sorted(HEART_TAIL & set(manifest)):
+        tips[species] = {}
+        for pose, stages in manifest[species].items():
+            body = Image.open(assets / species / pose / stages[0] / "body.png").convert("RGBA")
+            tip = find_tail_tip(body)
+            if tip is None:
+                print(f"  ! {species} {pose}: no tail ball found (no heart tail in that pose)")
+                continue
+            # as fractions of the picture: middle x, middle y, the heart's width
+            tips[species][pose] = [round(tip[0] / body.width, 4), round(tip[1] / body.height, 4),
+                                   round(tip[2] * HEART_VS_BALL / body.width, 4)]
+    return tips
+
+
 def write_manifest():
     manifest = {}
     for species_dir in sorted(p for p in assets.iterdir() if p.is_dir()):
@@ -471,7 +513,9 @@ def write_manifest():
         "// and the accessory menu's art (the grid's boxes: x, y, width, height in px).\n"
         "window.ART_MANIFEST = " + json.dumps(manifest, indent=1) + ";\n"
         "window.ACCESSORY_ART = " + json.dumps(accessories, indent=1) + ";\n"
-        "window.ACCESSORY_MENU = " + json.dumps(menu, indent=1) + ";\n")
+        "window.ACCESSORY_MENU = " + json.dumps(menu, indent=1) + ";\n"
+        "// Where each pose's tail ball is (x, y, the heart's width; fractions of the picture).\n"
+        "window.TAIL_TIPS = " + json.dumps(tail_tips(manifest)) + ";\n")
 
 
 def write_offline_art():
