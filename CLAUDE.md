@@ -126,6 +126,13 @@ save can't write the old one back.
   that stat's grade, E to S (`LEVELING`: 7 to 20 points). Levels cap at
   `LEVELING.MAX_LEVEL` (99), where the meter turns gold. Grades are rolled at
   hatch and saved along with exp and levels. Wings therefore grow in level-up jumps.
+- **Huge fruit** (`HUGE`): each fruit has a `HUGE.CHANCE` (1 in 12) of
+  ripening huge (rolled per spot in `growFruit`, `item.huge`, saved as
+  `fruitHuge`): drawn bigger with a glow, and it's its own fruit kind
+  (`hugeApple` etc., `hugeId`, `baseFruit`; twice the fullness and stamina
+  exp; counts as the favorite of its base kind). The basket shows a ✨ chip
+  only when you have one; Quick feed saves them. Code that drops fruit uses
+  the fallen element's `dataset.fruit`, not the tree's kind.
 - **Favorite fruit:** each dino hatches with one (`d.favorite`). Eating it gives
   `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
 - **Home screen layout:** fits the window with no scrolling on desktop; the
@@ -243,8 +250,16 @@ save can't write the old one back.
   (`SWIM_RIVALS`: Marina, Puddles, Tadpole).
 - **Sounds** (`SFX`, `sfx(name)`): made with Web Audio, no files. Muted from
   ⚙️ Settings (localStorage).
-- **Idle life and scenarios:** `IDLE`, `SCENARIOS` (follow, chase, hopWatch, bump,
-  race). Scenarios are async scripts using `ctx.walk` / `ctx.wait` / `ctx.say`
+- **Idle life and scenarios:** `IDLE`, `SCENARIOS` (follow, chase, airChase,
+  wrestle, hopWatch, bump, race). Flying around (`FLYING`, `canFly`: grown
+  wings, Fly ≥ `MIN_FLY` 45, or `fixedWings`): now and then (brave/playful
+  more) a dino takes off (`flyAround`, `takeOff`/`landDino`: the `.dino` is
+  lifted with CSS `translate` and bobs, its shadow shrinks;
+  its run pose with wings flapping, `flyUp`/`flyDown`), loops around in straight swoops that may cross the
+  pond (`flyLeg`, `skySpot`; landings avoid it), and lands; a little Fly exp.
+  airChase is chase in the air for two fliers. wrestle (`WRESTLE`): two
+  grown dinos with Power ≥ 60 who get along shove back and forth, then flop
+  over; Power + Stamina exp each and friendship, no sulking. Scenarios are async scripts using `ctx.walk` / `ctx.wait` / `ctx.say`
   so they can be cancelled cleanly. `startTrip` is an affinity-driven event.
 - **Affinity** between the two dinos (`AFFINITY`, −100 to 100) unlocks help-when-fallen and
   fruit sharing (`SHARING`): after a tree bash, a dino may carry a fruit to a
@@ -353,6 +368,31 @@ save can't write the old one back.
   evolution for it yet (Run, Swim stay blobs for now); if nothing stood out,
   the species' specialty (`EVOLVE.GRADE_BONUS`: blob → Stamina).
   Other evolutions go in `INTO` later.
+- **Evolving in a cocoon:** a growing-up baby that evolves curls up in a 💙
+  blue cocoon for `LIFE.COCOON_SECONDS` (`cocoon`, `openCocoon`; its new
+  species is saved right away and shown when it opens). Growing up without
+  evolving is still instant.
+- **Life** (`LIFE`, `BOND`): dinos age only while the game
+  is open and their garden shown (`lifeTick` from the needs tick; `d.ageMin`,
+  `LIFE.YEAR_MINUTES` = 3 h; `?years=fast` makes a year a minute for testing).
+  Birthdays (`startBirthday`, `d.birthdays`): the dino and up to 3 Good
+  friends gather, wear party hats (`d.partyHat`, through `wornAccessories`),
+  share a cake (`showCake`; `UI_ART.cake` if drawn, else an emoji) and get
+  closer. Bond (`d.bond`, hidden, 0–100) grows with care (`BOND.EVENTS`, via
+  `experience()`, at most `PER_HOUR`) and slips when a need is very low; it
+  sets the lifespan (`lifespanYears`: 4 → 8 years). The last fifth of life
+  shows age (`d.elderly`: slower walks, sleepier, card says "getting on in
+  years", the odd sigh). At the end (`endOfLife`): 💗 pink cocoon and reborn
+  if Bond ≥ `REBORN_BOND` and a Good friend (or ⚙️ Settings "Passing on" is
+  off, `passingOn`, saved; or it's the last dino anywhere) → an egg
+  (`egg.reborn`, the dino's saved data; glows pink) that hatches as the same
+  dino (`hatchReborn`, `rebornDino`: same id, name, color, accessories,
+  emblems, family, personality, grades, favorite; `REBORN_STATS` of its stats,
+  some Bond, `d.lives` + 1). Otherwise 🩶 gray cocoon: it passes on and a 🌸
+  flower marks the spot (`memorials` per garden, saved; tap for a note).
+  Gardens can't be switched, nor a cocooned dino moved, raced or let go,
+  until its cocoon opens. The card's top pill shows age (or growing up, or
+  the cocoon) and the life number.
 - **Dino tools** (row under the friendship meters): rename, move to another
   garden, let go (two taps; never the last dino), and a 👪 family line
   (parents, siblings, babies; `d.parentNames` remembers parents who left).
