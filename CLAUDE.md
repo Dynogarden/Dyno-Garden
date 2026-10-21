@@ -132,25 +132,31 @@ save can't write the old one back.
   garden (`.home-main > .dino-stage`) fills it, full width. Everything about
   the dinos lives inside the game: at the top (`.stage-hud`) the selected
   dino's needs at a glance (`#miniNeeds`, `renderMiniNeeds`, red below
-  `MINI_LOW`) and Play / Paddle / Fly. There are no name tabs any more (the
-  `#petTabs` buttons are still built, hidden, holding each dino's 💤 and
-  selected state); you choose a dino by tapping it. The dino card
+  `MINI_LOW`) and Play / Paddle / Fly, under the name tabs (`#petTabs`):
+  tapping a tab chooses that dino without zooming (it hops so you can spot
+  it; a tapped tree or button then goes to it), tapping it again zooms in
+  with its card (or back out). Tapping a dino in the garden also chooses it. The dino card
   (`#dinoCard`, `toggleCard`) opens whenever the camera zooms in on a dino
   (`zoomInOn`) and closes when it zooms out; its ✕ and Escape zoom out. It is the owner's drawn
   stat card (`CARD`, `buildCard` places `UI_ART.card` pieces in cqw, so it all
-  scales with `--card-w`). It stands at the garden's right edge just above
-  the menu buttons, like the owner's mockup (`sizeCard`: ≤ `CARD.WIDTH`, ≤
-  `CARD.MAX_SHARE` of the garden, fitting under the top panel); the camera
-  frames the dino beside it. Only when that would be narrower than
+  scales with `--card-w`). It stands at a garden edge just above the menu
+  buttons, like the owner's mockup (`sizeCard`: ≤ `CARD.WIDTH`, ≤
+  `CARD.MAX_SHARE` of the garden, fitting under the top panel), on the side
+  opposite the dino (`setCardSide`, `cardSideFor`: left half → card on the
+  right; `.left`); it stays put while open unless the dino's middle gets
+  `CARD.FLIP_INTO` px in under it (`cardOutOfTheWay`, checked each camera
+  step), then slides across. The camera frames the dino in the open side; the
+  training note moves right when the card is on the left. Only when that would be narrower than
   `CARD.MIN_WIDTH` (phones) is it a sheet along the bottom of the screen
   (`.sheet`). Picking a dino up (carrying) zooms out, so no card then. The stats page
   (`renderCard`): the name in the Gaegu font (`--hand-font`, Google Fonts;
   Chalkboard / Comic Sans offline), needs as icons whose fill empties from the
   top (pulsing below `CARD.LOW_NEED`), and per stat the value in the drawn
-  digits (4 digits), "Lv" + level digits with a grade letter left of it
-  (S magenta, A red, B orange, C yellow, D green, E blue), the bar filled
+  digits (4 digits), "Lv" + level digits, the bar filled
   toward `STAT_MAX`, and the exp boxes filled pink (gold when maxed). Tabs
-  along the bottom (`showCardPage`) flip to Personality, Wearing, Friends &
+  along the bottom (`showCardPage`) flip to 🌱 About (personality, then ⭐
+  Talents: each stat's grade letter, S magenta, A red, B orange, C yellow,
+  D green, E blue, with its gain per level; `renderTalents`), Wearing, Friends &
   family and Name & home (rename / move / let go); those pages stretch the card
   (border-image) and scroll if long. The card is see-through with a blur behind. When a dino trains, a small note pops up bottom left above
   the menu buttons with just the stats it trained (level + exp meter, latest
@@ -173,8 +179,8 @@ save can't write the old one back.
   `CAMERA.POP_GAP` / `MAX_POP_LIFT`; the grass continues below the garden for
   this):
   ⚙️ Settings (volume, how-to-play hint, start over), 🍎 Food (fruit basket
-  + Quick feed), 🏁 Race (the four races + difficulty; picking one opens the
-  race screen), 🤼 Ring (opponents + difficulty). Coins and Shop sit top right.
+  + Quick feed), 🏁 Race (the Beginner races and Jewel cups; picking one opens
+  the race screen), 🤼 Ring (the four tiers). Coins and Shop sit top right.
 - **Napping is automatic** at Rest <= `SLEEPY_AT` (20). There is no Sleep button;
   waking a dino early costs Affection.
 - **Touch** (`TOUCH`, pointer events on `.dino-hitbox`): tap a dino to pet
@@ -258,7 +264,7 @@ save can't write the old one back.
   `RIVALS` / `SKY_RIVALS` / `SWIM_RIVALS`, per-race form tilted by care. The
   🏅 triathlon (`RACE_EVENTS.tri`, `mixed`) has four equal legs: run, swim,
   fly, run (`TRIATHLON.COURSE`, `triCourse`, `LEGS`, `legAt`); its length grows
-  with difficulty (`TRIATHLON.LENGTH`: 1,000–2,500 m; `raceLength`).
+  with the Emerald Cup's stages (`CUPS.TRI_LENGTH`: 1,000–2,500 m; `raceLength`).
   Each racer switches speed, look and stride per leg (`enterLeg`). Rivals
   `TRI_RIVALS`. It gives Run, Swim and Fly exp. The race loop never steps
   backward in time and ends the race (re-enabling Back) if anything throws.
@@ -270,10 +276,9 @@ save can't write the old one back.
   dino winded (`WINDED_SPEED`) until it's full again. No passive tiredness.
   Rivals boost by style (`RACE.AI`, `rivalWantsBoost`). Races give exp in
   their stat plus Stamina; Play and Fly practice give Stamina exp too, so it
-  keeps up with Run. `RACE_DIFFICULTY` (Easy ~15, Normal ~60, Hard ~250,
-  Champion ~1,000) moves rivals to each level while keeping their styles
-  (`rivalRaceStats`, `rivalRingStat`); picked from the "🙂 Normal ▾" chip in
-  the race and ring menus, saved.
+  keeps up with Run. There's no difficulty setting: the course you pick sets
+  the rivals' scale (`currentScale`, about 20 × scale; `rivalRaceStats`,
+  `rivalRingStat` keep their styles). See **Cups & belts**.
   On the race and ring screens the controls are inside the game box, on top
   (`.race-box`, `.race-hud`): Start/Race again, Hold to boost (its fill is
   your stamina bar; Power nap in the ring) and Back home, with the result
@@ -282,8 +287,28 @@ save can't write the old one back.
   Balance changes were checked with quick simulations of win rates (rivals
   about a third each against each other; equal stats boosting sensibly ~25%;
   holding the button the whole race or never boosting loses).
+- **Cups & belts** (`CUPS`; progress in `cups`,
+  saved, shared by all dinos): course tiles (`fillRaceTiles`,
+  `fillRingTiles`) in the race and ring screens and their trays.
+  Races: a 🌱 Beginner race per event (`BEGINNER_SCALE`, rivals ~9; open from
+  the start; first win +`BEGINNER_BONUS` coins and opens that event's Jewel
+  cup) and the 💎 Jewel cups (`JEWELS`: Ruby/Sapphire/Pearl/Emerald,
+  placeholder names; 5 stages, `STAGES` scales → rivals ~20/60/140/320/700).
+  1st place wins a stage and opens the next (`raceWon`; the big button
+  becomes "On to stage N", `raceNext`); stage buttons under the title
+  (`#stageRow`) replay won stages. Ring: four tiers (`TIERS`, each five bout
+  scales; Beginner ~8→17 … Super ~280→700) of five bouts in a row against
+  `RING_LINEUP` (Bramble last). Lose once and the run ends; between bouts
+  your dino's stamina carries over, refilled by `BOUT_REFILL` (`ringRun`,
+  `applyCarry`, `afterBout`, `loadTier`; `ringNext` drives the big button).
+  Clearing a tier opens the next. Winning a Beginner race, a cup or a tier
+  gives that dino an emblem (`awardEmblem`, `EMBLEMS`, `d.emblems`, shown on
+  the 🌱 About page); a cup or tier also pays `CLEAR_BONUS` × a win's coins
+  and, the first time ever, a rare mixed-color egg (`prizeEgg`: this
+  garden, another with room, or its price in coins). Coins per win:
+  `COINS_PER_SCALE` × √scale.
 - **Bonk Ring** (🤼 Ring button, `RING`): a one-on-one pushing match against
-  a sprint rival (their `power`, `whenTired`, `ringStyle` in `RIVALS`). Clashes
+  a rival (their `power`, `whenTired`, `ringStyle` in `RIVALS` / `SWIM_RIVALS`). Clashes
   push the meeting point toward an edge (capped per clash, with momentum for
   clash streaks); a dino at the edge teeters and is out only if pushed again.
   Out of stamina your dino pushes on softly; the 💤 Power nap button (shown
@@ -338,7 +363,8 @@ save can't write the old one back.
   drawn ("bandana" = Bramble's gold; "party_hat" = red stripes, filling the
   red box; "antennae") or recolored "kind:color" (`accessoryLayer`, the dino
   recolor; `colors` lists each kind's). Bramble's bandana is won once by
-  winning a race Bramble runs in or a Ring bout against him (`bandanaPrize`;
+  winning a Jewel cup race Bramble runs in (not Beginner) or a Ring bout
+  against him (`bandanaPrize`;
   it goes on the winner's neck if bare); everything else is sold in the shop,
   3 unowned items per restock (`shopAccessories`, `ACCESSORY_SHOP_SLOTS`,
   each kind's `price`). Any dino it fits can wear anything owned: "🧣
@@ -351,8 +377,8 @@ save can't write the old one back.
   to wear, tap again to take off, locked boxes give a hint (`renderWear`,
   `wearHint`, `wearAccessory`). Saved as `wardrobe` and per dino (old
   single `accessory` saves become the neck slot).
-- **Coins & shop** (`COINS`, `SHOP`): races and bouts pay coins by difficulty
-  and placing. The 🛒 Shop (its own view, like races) always sells heart
+- **Coins & shop** (`COINS`, `SHOP`): races and bouts pay coins by the course
+  (`CUPS.COINS_PER_SCALE`) and placing. The 🛒 Shop (its own view, like races) always sells heart
   fruit (300) and 3 eggs (500) in random colors (1 in 3 a rare mix), restocked
   every 5–6 min. Bought eggs hatch like bred ones, with no parents.
 - **Saving:** `saveGame` / `loadSave` every 5 s and on leave. Old saves missing

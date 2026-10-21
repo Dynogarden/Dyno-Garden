@@ -483,7 +483,6 @@
   }
 
   /* Which dino the care buttons act on */
-  .pet-tabs[hidden] { display: none; }   /* the name tabs aren't shown any more (tap a dino) */
   .pet-tabs {
     display: flex;
     flex-wrap: wrap;
@@ -731,34 +730,34 @@
   }
 
   /* Sprint / Sky race switch */
+  /* Course and tier tiles (races, the ring, and their trays) */
+  .course-grid { display: grid; gap: 8px; margin: 0 0 10px; }
+  .course-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 8px; }
+  .course-row-title { align-self: center; min-width: 96px; font-size: 13px; font-weight: 800; text-align: right; }
+  .course-tile { display: grid; gap: 1px; min-width: 112px; max-width: 160px; padding: 6px 12px; border-radius: 14px; text-align: left; line-height: 1.2;
+                 box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  .course-tile small { font-size: 11px; font-weight: 700; opacity: .65; letter-spacing: .02em; }
+  .course-tile[aria-pressed="true"] { background: var(--cream); }
+  .course-tile.cleared small { color: #3f8f5a; opacity: 1; }
+  .pop .course-row-title { min-width: 0; text-align: left; flex: 1 1 100%; }
+  .pop .course-row { justify-content: flex-start; }
+  .stage-row { display: flex; justify-content: center; align-items: center; gap: 6px; margin: -4px 0 10px; font-size: 13px; font-weight: 800; }
+  .stage-row[hidden] { display: none; }
+  .stage-row button { width: 32px; height: 32px; padding: 0; border-radius: 50%; box-shadow: 0 2px 0 rgba(24,35,33,.14); }
+  .stage-row button.cleared { background: #e3f3e6; }
+  .stage-row button[aria-pressed="true"] { background: var(--cream); outline: 3px solid #e2c14f; }
+  /* Emblems (on the 🌱 About page) */
+  .emblems { margin-top: 12px; }
+  .emblem-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .emblem { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 2px solid #e2c14f; border-radius: 999px;
+            background: #fffbe9; font-size: 11px; font-weight: 800; }
+  .emblem-none { margin: 0; font-size: 11px; opacity: .65; }
   .race-events { display: flex; justify-content: center; gap: 10px; margin: 0 0 10px; }
   .race-events button { padding: 8px 16px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
   .race-events button[aria-pressed="true"] { background: var(--cream); }
   /* The race (or opponent) tabs and the difficulty chip share one row. */
   .race-menu { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin: 0 0 10px; }
   .race-menu .race-events, .race-menu .ring-opponents { margin: 0; }
-  /* Difficulty: one chip that opens the four levels */
-  .difficulty-picker { position: relative; }
-  .diff-toggle { padding: 8px 14px; border-radius: 999px; font-size: 14px; background: #fbf6ea;
-                 box-shadow: 0 3px 0 rgba(24,35,33,.14); }
-  .diff-options {
-    position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
-    z-index: 50;
-    display: grid;
-    gap: 6px;
-    min-width: 150px;
-    padding: 8px;
-    border: 3px solid var(--ink);
-    border-radius: 16px;
-    background: white;
-    box-shadow: 0 8px 0 rgba(24,35,33,.12);
-  }
-  .diff-options[hidden] { display: none; }
-  .diff-options button { padding: 6px 12px; border-radius: 999px; font-size: 14px; border-width: 2px; text-align: left; }
-  .diff-options button[aria-pressed="true"] { background: var(--cream); }
-
   /* Sky race: a blue sky with clouds, and taller lanes so fliers can bob */
   .track.sky {
     background: linear-gradient(#bfdcee, #e6f2f6 70%, #f1f7f2);
@@ -1119,7 +1118,7 @@
   .stage-hud .pet-tab { padding: 5px 12px; font-size: 14px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
   /* The selected tab opens the dino card */
   .pet-tab[aria-pressed="true"]::after { content: "▾"; margin-left: -2px; font-size: 12px; opacity: .7; }
-  .pet-tab[aria-expanded="true"]::after { content: "▴"; }
+  .pet-tab[aria-expanded="true"]::after { content: "▴"; }   /* (its card is open) */
   .hud-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none; }
   .hud-row > * { pointer-events: auto; }
   .mini-needs {
@@ -1168,6 +1167,12 @@
     -webkit-backdrop-filter: blur(5px) saturate(.8);
   }
   .dino-card[hidden] { display: none; }
+  .dino-card.left { left: 12px; right: auto; }      /* opposite a dino on the right (setCardSide) */
+  .dino-card.slid:not(.sheet) { animation: card-slide .35s ease-out; }
+  .dino-card.left.slid:not(.sheet) { animation-name: card-slide-left; }
+  @keyframes card-slide { from { opacity: 0; transform: translateX(24px); } }
+  @keyframes card-slide-left { from { opacity: 0; transform: translateX(-24px); } }
+  .dino-card:not([hidden]):not(.sheet).left ~ .exp-toast { left: auto; right: 12px; }   /* the training note keeps clear */
   .dino-card.sheet { position: fixed; left: 50%; right: auto; bottom: 12px; transform: translateX(-50%); max-height: 78vh; }   /* tiny gardens */
   .card-name {
     position: absolute;
@@ -1263,15 +1268,19 @@
   .card-level { display: flex; align-items: flex-end; gap: .5cqw; white-space: nowrap; }
   .card-level img { width: auto; }
   .card-level .lv { margin-right: .6cqw; }
-  .card-grade {
-    position: absolute;
-    right: calc(100% + .8cqw);       /* just left of "Lv", under the stat's name */
-    bottom: 0;
+  /* Talents (on the 🌱 About page): each stat's grade, how fast it grows */
+  .talents { margin-top: 12px; }
+  .talent-rows { display: grid; gap: 3px; }
+  .talent { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; }
+  .talent small { grid-column: 1 / -1; margin-top: -3px; opacity: .65; font-size: 11px; }
+  .talent-grade {
     font-family: var(--hand-font);
+    font-size: 24px;
     font-weight: 700;
-    line-height: .8;
-    text-shadow: 0 0 2px rgba(255,255,255,.9);
+    line-height: .9;
+    text-shadow: 0 0 2px #fff, 0 0 4px #fff;
   }
+  .talent-note { margin: 6px 0 0; font-size: 11px; opacity: .65; }
   .grade-S { color: #e040b0; }   /* magenta */
   .grade-A { color: #e2463f; }   /* red */
   .grade-B { color: #f08a24; }   /* orange */
@@ -1540,14 +1549,12 @@
 
     <section class="pop" id="racePop" aria-labelledby="racePopTitle" hidden>
       <h2 class="pop-title" id="racePopTitle">🏁 Race</h2>
-      <div class="pop-list" id="raceMenu"></div>
-      <div class="pop-row"><span>Difficulty</span><div class="difficulty-picker"></div></div>
+      <div class="course-grid" id="raceMenu"></div>
     </section>
 
     <section class="pop" id="ringPop" aria-labelledby="ringPopTitle" hidden>
       <h2 class="pop-title" id="ringPopTitle">🤼 Ring</h2>
-      <div class="pop-list" id="ringMenu"></div>
-      <div class="pop-row"><span>Difficulty</span><div class="difficulty-picker"></div></div>
+      <div class="course-grid" id="ringMenu"></div>
     </section>
 
     <div class="home-main">
@@ -1564,7 +1571,7 @@
         <div class="stage-world" id="world"></div>
         <!-- Top of the game: your dinos' name tabs, then the selected dino's needs and actions -->
         <div class="stage-hud">
-          <div class="pet-tabs" id="petTabs" role="group" aria-label="Choose which dino to care for" hidden></div>   <!-- (not shown: tap a dino instead) -->
+          <div class="pet-tabs" id="petTabs" role="group" aria-label="Choose which dino to care for"></div>
           <div class="hud-row">
             <div class="mini-needs" id="miniNeeds"></div>
             <section class="actions" aria-label="Dino interactions">
@@ -1592,6 +1599,15 @@
                 <p class="personality-note" id="personalityNote"></p>
               </div>
             </section>
+            <section class="talents" aria-labelledby="talentsTitle">
+              <h2 class="group-title" id="talentsTitle">⭐ Talents</h2>
+              <div class="talent-rows" id="talentRows"></div>
+              <p class="talent-note">How much a stat grows each level up: S grows the most, E the least.</p>
+            </section>
+            <section class="emblems" aria-labelledby="emblemsTitle">
+              <h2 class="group-title" id="emblemsTitle">🏅 Emblems</h2>
+              <div class="emblem-row" id="emblemRow"></div>
+            </section>
           </div>
           <div class="card-page" data-page="wear" hidden>
             <section class="wear" aria-labelledby="wearTitle">
@@ -1611,7 +1627,7 @@
           </div>
           <nav class="card-tabs" aria-label="Card pages">
             <button data-page="stats" aria-pressed="true" title="Needs & stats">📊</button>
-            <button data-page="personality" title="Personality">🌱</button>
+            <button data-page="personality" title="About: personality & talents">🌱</button>
             <button data-page="wear" title="Wearing">🧣</button>
             <button data-page="friends" title="Friends & family">💞</button>
             <button data-page="tools" title="Rename, move, let go">✏️</button>
@@ -1636,11 +1652,10 @@
 
   <!-- ===== Race ===== -->
   <section id="raceView" aria-label="Race" hidden>
-    <div class="race-menu">
-      <div class="race-events" id="raceEvents" role="group" aria-label="Choose a race"></div>
-      <div class="difficulty-picker"></div>
-    </div>
+    <!-- The courses: Beginner races and the Jewel cups (5 stages each); see Cups & belts -->
+    <div class="course-grid" id="raceCourses" role="group" aria-label="Choose a race"></div>
     <h2 class="race-title" id="raceTitle">🏁 1,000 m sprint</h2>
+    <div class="stage-row" id="stageRow" hidden></div>
     <div class="race-box">
       <!-- In the race itself, on top: the buttons, hold to boost (its fill is your
            stamina), and what's happening -->
@@ -1669,11 +1684,9 @@
 
   <!-- ===== Bonk Ring ===== -->
   <section id="ringView" aria-label="Bonk Ring" hidden>
-    <div class="race-menu">
-      <div class="ring-opponents" id="ringOpponents" role="group" aria-label="Choose an opponent"></div>
-      <div class="difficulty-picker"></div>
-    </div>
-    <h2 class="race-title">🤼 Bonk Ring</h2>
+    <!-- The tiers: five bouts in a row each; see Cups & belts -->
+    <div class="course-grid" id="ringTiers" role="group" aria-label="Choose a tier"></div>
+    <h2 class="race-title" id="ringTitle">🤼 Bonk Ring</h2>
     <div class="race-box">
       <!-- In the arena itself, on top: the buttons, the power nap, and what's happening -->
       <div class="race-hud">
@@ -2347,12 +2360,16 @@
   ];
 
   // Swim race rivals: Bramble's art again, in watery colors. Balanced like the others.
+  // (They bonk in the ring too: see CUPS.RING_LINEUP.)
   const SWIM_RIVALS = [
     { name: "Marina",  style: "all-rounder", species: "bramble", color: "blue",
+      ringStyle: "stubborn: pushes on when tired", whenTired: "push",
       stats: { swim: 20, fly: 20, run: 20, power: 20, stamina: 20 } },
     { name: "Puddles", style: "steady",      species: "bramble", color: "lightGreen",
+      ringStyle: "patient: takes power naps to recover", whenTired: "nap",
       stats: { swim: 19.5, fly: 20, run: 20, power: 19, stamina: 24 } },
     { name: "Tadpole", style: "sprinter",    species: "bramble", color: "pink",
+      ringStyle: "scrappy: bonks hard, pushes on when tired", whenTired: "push",
       stats: { swim: 20.5, fly: 20, run: 20, power: 21, stamina: 21 } }
   ];
 
@@ -2380,10 +2397,9 @@
   };
 
   // ---- The triathlon course ----
-  // Four equal legs: run, swim, fly, then a final run to the finish. Harder
-  // difficulties make the course (and so each leg) longer.
+  // Four equal legs: run, swim, fly, then a final run to the finish. Later
+  // Emerald Cup stages make the course (and so each leg) longer (CUPS.TRI_LENGTH).
   const TRIATHLON = {
-    LENGTH: { easy: 1000, normal: 1500, hard: 2000, champion: 2500 },   // meters
     COURSE: ["run", "swim", "fly", "run"]
   };
   const LEGS = {
@@ -2413,21 +2429,54 @@
   // If a rival's color matches your racing dino's, it borrows one of these.
   const RIVAL_SPARE_COLORS = ["red", "blue", "orange", "pink", "forestGreen", "white", "black", "lightGreen", "purple", "yellow"];
 
-  // Difficulty: rivals' stats are multiplied by the chosen level's scale.
-  // One setting for races and the ring, picked on either screen and saved.
-  const RACE_DIFFICULTY = {
-    current: "normal",
-    levels: {
-      // Each level is about 4× the one before. Rival stats land around 20 × scale.
-      easy:     { label: "🌱 Easy",     scale: 0.75 },  // around 15
-      normal:   { label: "🙂 Normal",   scale: 3 },     // around 60
-      hard:     { label: "🔥 Hard",     scale: 12.5 },  // around 250
-      champion: { label: "👑 Champion", scale: 50 }     // around 1,000
-    }
+  // ---- Cups & belts ----
+  // Instead of a difficulty setting, you
+  // pick a course, and the course sets how tough the rivals are (their stats
+  // are multiplied by its scale; about 20 × scale).
+  //  • Races: a Beginner race for each event (open from the start), and a
+  //    Jewel cup for each (5 stages; win the event's Beginner race to open it,
+  //    win a stage to open the next). Winning the 5th stage wins the cup.
+  //  • The ring: four tiers of five bouts in a row against tougher and tougher
+  //    rivals. Lose one and the run's over; win all five to clear the tier,
+  //    which opens the next. Between bouts your dino's stamina only refills partway.
+  // Clearing a cup or tier (and winning a Beginner race) earns that dino an
+  // emblem (d.emblems, shown on its card's About page); clearing a cup or tier
+  // also pays bonus coins, plus a rare-colored egg the first time.
+  // Tuned from the race and ring balance (equal stats: about 1 race in 4, or
+  // an even bout): a fresh dino (stats ~10) can win Beginner races, a couple
+  // of levels gets through stage 1, and stage 5 / Super need a well-trained dino.
+  const CUPS = {
+    BEGINNER_SCALE: .45,                    // Beginner races: rivals around 9
+    STAGES: [1, 3, 7, 16, 35],              // Jewel cup stages: rivals around 20, 60, 140, 320, 700
+    TRI_LENGTH: [1000, 1250, 1500, 2000, 2500],   // triathlon meters by stage (Beginner: the first)
+    // The Jewel cups (names and icons are placeholders until they're drawn)
+    JEWELS: {
+      sprint: { name: "Ruby Cup",     icon: "🔴" },
+      sky:    { name: "Sapphire Cup", icon: "🔷" },
+      swim:   { name: "Pearl Cup",    icon: "⚪" },
+      tri:    { name: "Emerald Cup",  icon: "🟢" }
+    },
+    // Ring tiers: the scale of each of the five bouts
+    TIERS: [
+      { id: "beginner", name: "Beginner", icon: "🥉", scales: [.4, .5, .6, .7, .85] },     // rivals ~8 → 17
+      { id: "standard", name: "Standard", icon: "🥈", scales: [1.2, 1.5, 1.9, 2.4, 3] },    // ~24 → 60
+      { id: "expert",   name: "Expert",   icon: "🥇", scales: [4, 5, 6.5, 8, 10] },         // ~80 → 200
+      { id: "super",    name: "Super",    icon: "👑", scales: [14, 18, 22, 28, 35] }        // ~280 → 700
+    ],
+    RING_LINEUP: ["Tadpole", "Puddles", "Pip", "Juniper", "Bramble"],   // the five bouts, in order (Bramble last)
+    BOUT_REFILL: .5,          // between bouts, stamina refills by this share of the full bar
+    COINS_PER_SCALE: 40,      // coins for a win: this × √scale (Beginner ~27, stage 5 ~240)
+    CLEAR_BONUS: 3,           // clearing a cup or tier: this × a win's coins…
+    BEGINNER_BONUS: 50,       // …a Beginner race's first win: this many coins
+    PIPS: 5
   };
-  const difficultyScale = () => RACE_DIFFICULTY.levels[RACE_DIFFICULTY.current].scale;
+  let currentScale = 1;                       // the rivals' scale for the course being raced or bouted
+  const difficultyScale = () => currentScale;
+  // What's been won (shared by every dino; saved as `cups`).
+  const cups = { beginner: {}, jewel: {}, tiers: {} };
+  let coursesBusy = false;                    // during a race or bout: no switching courses
 
-  // Rivals are balanced around stats of 20 (in RIVALS). Each level moves them
+  // Rivals are balanced around stats of 20 (in RIVALS). Each course moves them
   // to its own range while keeping their styles the same. Checked with race
   // simulations: at every level the rivals each win about a third of the time
   // against each other, and a dino with their stats wins about 1 race in 4.
@@ -2445,66 +2494,113 @@
     return Math.round(rv.stats[key] * difficultyScale());
   }
 
-  // The difficulty buttons, on both the race and the ring screen.
-  // Each screen has one chip ("🙂 Normal ▾") that opens the four levels.
-  function buildDifficultyPickers() {
-    for (const picker of document.querySelectorAll(".difficulty-picker")) {
-      picker.innerHTML = `<button class="diff-toggle" aria-expanded="false" aria-haspopup="true"></button>
-        <div class="diff-options" role="group" aria-label="Difficulty" hidden></div>`;
-      const toggle = picker.querySelector(".diff-toggle");
-      const options = picker.querySelector(".diff-options");
-      for (const [id, level] of Object.entries(RACE_DIFFICULTY.levels)) {
-        const b = document.createElement("button");
-        b.dataset.level = id;
-        b.textContent = level.label;
-        b.addEventListener("click", () => { closeDifficultyMenus(); setDifficulty(id); });
-        options.appendChild(b);
-      }
-      toggle.addEventListener("click", e => {
-        e.stopPropagation();
-        const open = options.hidden;
-        closeDifficultyMenus();
-        options.hidden = !open;
-        toggle.setAttribute("aria-expanded", String(open));
-        if (open) options.querySelector('[aria-pressed="true"]')?.focus();
-      });
-    }
-    renderDifficultyPickers();
+  // ---- Emblems and prizes ----
+  const EMBLEMS = id => {
+    const [kind, which] = id.split(":");
+    if (kind === "beginner") return { icon: "🌱", name: `Beginner ${RACE_EVENTS[which]?.tab.replace(/^\S+\s/, "") ?? ""}` };
+    if (kind === "jewel") return { icon: CUPS.JEWELS[which]?.icon ?? "💎", name: CUPS.JEWELS[which]?.name ?? "Cup" };
+    const tier = CUPS.TIERS.find(t => t.id === which);
+    return { icon: tier?.icon ?? "🤼", name: `${tier?.name ?? ""} Ring` };
+  };
+  function awardEmblem(d, id) {
+    d.emblems ??= [];
+    if (d.emblems.includes(id)) return "";
+    d.emblems.push(id);
+    const e = EMBLEMS(id);
+    return ` 🏅 ${d.name} earned the ${e.icon} ${e.name} emblem!`;
   }
-
-  function closeDifficultyMenus() {
-    for (const picker of document.querySelectorAll(".difficulty-picker")) {
-      picker.querySelector(".diff-options").hidden = true;
-      picker.querySelector(".diff-toggle").setAttribute("aria-expanded", "false");
-    }
-  }
-  addEventListener("click", e => { if (!e.target.closest?.(".difficulty-picker")) closeDifficultyMenus(); });
-  addEventListener("keydown", e => { if (e.key === "Escape") closeDifficultyMenus(); });
-
-  function renderDifficultyPickers() {
-    const level = RACE_DIFFICULTY.levels[RACE_DIFFICULTY.current];
-    for (const t of document.querySelectorAll(".diff-toggle")) {
-      t.textContent = `${level.label} ▾`;
-      t.setAttribute("aria-label", `Difficulty: ${level.label.replace(/^\S+\s/, "")}. Change`);
-    }
-    for (const b of document.querySelectorAll(".diff-options button")) {
-      b.setAttribute("aria-pressed", String(b.dataset.level === RACE_DIFFICULTY.current));
-    }
-  }
-
-  // Locked while a race or bout is on.
-  function setDifficultyEnabled(enabled) {
-    if (!enabled) closeDifficultyMenus();
-    for (const b of document.querySelectorAll(".difficulty-picker button")) b.disabled = !enabled;
-  }
-
-  function setDifficulty(id) {
-    if (id === RACE_DIFFICULTY.current || !RACE_DIFFICULTY.levels[id]) return;
-    RACE_DIFFICULTY.current = id;
-    renderDifficultyPickers();
-    if (!raceView.hidden) loadRaceEvent(raceEvent);        // line up the rivals again
-    if (!ringView.hidden) loadOpponent(ringOpponent);
+  const winCoins = () => Math.round(CUPS.COINS_PER_SCALE * Math.sqrt(currentScale));
+  // Clearing a cup or tier: bonus coins, and the first time ever, a rare-colored egg.
+  function clearPrize(first) {
+    const bonus = winCoins() * CUPS.CLEAR_BONUS;
+    coins += bonus;
+    renderCoins();
+    let note = ` 🪙 +${bonus} bonus!`;
+    if (first) note += prizeEgg();
     saveGame();
+    return note;
+  }
+  // A rare mixed-color egg, set down in this garden (or another with room).
+  function prizeEgg() {
+    const a = pickRandom(STARTER_COLORS);
+    const colorId = mixColors(a, pickRandom(STARTER_COLORS.filter(c => c !== a)));
+    const egg = { x: randBetween(-.3, .3) * stageEl.clientWidth, y: randBetween(.05, .45), colorId, parents: null,
+                  hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
+    if (roomForAnother()) {
+      eggs.push(egg);
+      drawEgg(egg);
+      renderGardens();
+      return ` 🥚 And a rare ${COLORS[colorId].label} egg is waiting in the garden!`;
+    }
+    const i = gardens.findIndex((g, j) => j !== currentGarden && !gardenFull(j));
+    if (i >= 0) {
+      gardens[i].eggs.push({ ...egg, x: 0, pausedAt: Date.now() });   // (its timer starts when you visit)
+      renderGardens();
+      return ` 🥚 And a rare ${COLORS[colorId].label} egg is waiting in ${GARDENS[i].name}!`;
+    }
+    coins += SHOP.EGG_PRICE;
+    renderCoins();
+    return ` 🥚 Every garden is full, so the prize egg became 🪙 +${SHOP.EGG_PRICE}.`;
+  }
+
+  // ---- Course tiles ----
+  // The same tiles in the race screen and in the 🏁 Race tray; likewise the
+  // ring's tiers. onPick gets the course.
+  function raceTileInfo(event, jewel) {
+    const ev = RACE_EVENTS[event];
+    const plain = ev.tab.replace(/^\S+\s/, "");
+    if (!jewel) return { label: ev.tab, cleared: !!cups.beginner[event],
+                         sub: cups.beginner[event] ? "✓ Won" : ev.mixed ? "Run, Swim & Fly" : ev.statLabel };
+    const j = CUPS.JEWELS[event], done = cups.jewel[event] ?? 0;
+    if (!cups.beginner[event]) return { label: `${j.icon} ${j.name}`, locked: true, sub: `🔒 Win the Beginner ${plain}` };
+    return { label: `${j.icon} ${j.name}`, cleared: done >= CUPS.PIPS,
+             sub: "●".repeat(done) + "○".repeat(CUPS.PIPS - done) + (done >= CUPS.PIPS ? " 🏆" : "") };
+  }
+  function fillRaceTiles(el, d, current, onPick) {
+    el.innerHTML = "";
+    for (const jewel of [false, true]) {
+      const row = document.createElement("div");
+      row.className = "course-row";
+      row.innerHTML = `<span class="course-row-title">${jewel ? "💎 Jewel cups" : "🌱 Beginner"}</span>`;
+      for (const event of Object.keys(RACE_EVENTS)) {
+        const info = raceTileInfo(event, jewel), ev = RACE_EVENTS[event];
+        const b = document.createElement("button");
+        b.className = "course-tile" + (info.cleared ? " cleared" : "");
+        b.innerHTML = `${info.label}<small>${info.sub}</small>`;
+        const noWings = d && ev.needsWings && !SPECIES[d.species].wings;
+        b.disabled = !d || info.locked || noWings || coursesBusy;
+        if (noWings) b.title = `${d.name} needs wings for this one`;
+        b.setAttribute("aria-pressed", String(!!current && current.event === event && current.jewel === jewel));
+        b.addEventListener("click", () => onPick({ event, jewel,
+          stage: jewel ? Math.min(cups.jewel[event] ?? 0, CUPS.PIPS - 1) : 0 }));   // the next stage to win
+        row.appendChild(b);
+      }
+      el.appendChild(row);
+    }
+  }
+  function fillRingTiles(el, d, currentTier, onPick) {
+    el.innerHTML = "";
+    const row = document.createElement("div");
+    row.className = "course-row";
+    row.innerHTML = `<span class="course-row-title">🤼 Tiers</span>`;
+    CUPS.TIERS.forEach((t, i) => {
+      const before = CUPS.TIERS[i - 1];
+      const locked = before && !cups.tiers[before.id];
+      const b = document.createElement("button");
+      b.className = "course-tile" + (cups.tiers[t.id] ? " cleared" : "");
+      b.innerHTML = `${t.icon} ${t.name}<small>${locked ? `🔒 Clear ${before.name} first` : cups.tiers[t.id] ? "✓ Cleared" : "5 bouts in a row"}</small>`;
+      b.disabled = !d || locked || coursesBusy;
+      b.setAttribute("aria-pressed", String(currentTier === i));
+      b.addEventListener("click", () => onPick(i));
+      row.appendChild(b);
+    });
+    el.appendChild(row);
+  }
+  // Locked while a race or bout is on.
+  function setCoursesEnabled(enabled) {
+    coursesBusy = !enabled;
+    if (!raceView.hidden) renderRaceCourses();
+    if (!ringView.hidden) renderRingTiers();
   }
 
   // ===================================================================
@@ -2777,6 +2873,7 @@
     MIN_WIDTH: 150,        // narrower than this in the garden, it's a sheet along the bottom of the screen instead
     PHONE_WIDTH: 210,      // …that sheet's width
     MAX_SHARE: .42,        // never wider than this share of the garden
+    FLIP_INTO: 30,         // px a dino's middle must be in under the card before it moves to the other side
     VALUE_DIGITS: 4,       // stats show as 0021
     BAR_MIN: 4,            // % of the bar always showing once a stat is above 0
     LOW_NEED: 25           // a need's icon pulses below this
@@ -2860,6 +2957,23 @@
       return img;
     });
   }
+  // Emblems: what this dino has won (Beginner races, Jewel cups, Ring tiers).
+  function renderEmblems(d) {
+    const el = document.getElementById("emblemRow");
+    el.innerHTML = d.emblems?.length
+      ? d.emblems.map(id => { const e = EMBLEMS(id); return `<span class="emblem">${e.icon} ${e.name}</span>`; }).join("")
+      : `<p class="emblem-none">None yet. Win a Beginner race, a Jewel cup or a Ring tier!</p>`;
+  }
+  // Talents: each stat's grade (rolled at hatch), on the 🌱 About page.
+  function renderTalents(d) {
+    document.getElementById("talentRows").innerHTML = STATS.map(stat => {
+      const grade = d.grades[stat];
+      const [lo, hi] = LEVELING.GAIN[grade];
+      return `<div class="talent"><span>${STAT_LABELS[stat]}</span>` +
+        `<b class="talent-grade grade-${grade}" aria-label="grade ${grade}">${grade}</b>` +
+        `<small>+${lo} to ${hi} each level up</small></div>`;
+    }).join("");
+  }
   function renderCard(d) {
     if (!cardArt) return;
     const name = document.getElementById("cardTitle");
@@ -2886,15 +3000,11 @@
         el.value.replaceChildren(...digitImgs(text));
         el.value.dataset.shown = text;
       }
-      const lvKey = d.levels[stat] + grade;
+      const lvKey = String(d.levels[stat]);
       if (el.level.dataset.shown !== lvKey) {
         const lv = cardImg(cardArt.lv.src, "lv");
         lv.style.height = cardArt.lv.height * 100 + "%";
-        const letter = document.createElement("span");
-        letter.className = "card-grade grade-" + grade;
-        letter.textContent = grade;
-        letter.style.fontSize = cqw(cardArt.rows[stat].level.h / cardArt.aspect * 1.55);
-        el.level.replaceChildren(lv, ...digitImgs(String(d.levels[stat])), letter);
+        el.level.replaceChildren(lv, ...digitImgs(lvKey));
         el.level.dataset.shown = lvKey;
       }
       const share = d[stat] / STAT_MAX * 100;
@@ -2917,6 +3027,8 @@
     for (const p of pets) if (p.tab) p.tab.querySelector(".tab-zz").hidden = !isAsleep(p);
     renderBasket();
     renderPersonality();
+    renderTalents(d);
+    renderEmblems(d);
     renderBonds();
     renderSideMenus();
     renderMiniNeeds(d);
@@ -2931,7 +3043,15 @@
       tab.innerHTML = `<span class="pet-dot" style="background:${COLORS[d.color].hex}"></span>${d.name}` +
         `<span class="tab-zz" hidden aria-label="(asleep)">💤</span>`;
       // Tapping a dino's tab chooses it; tapping the chosen one opens its card.
-      tab.addEventListener("click", () => (d === selectedPet ? toggleCard() : selectPet(d)));
+      // Tapping a dino's tab chooses it (it hops so you can spot it, even far
+      // away; then a tapped tree or button is for it); tapping it again zooms
+      // in on it with its card (or back out).
+      tab.addEventListener("click", () => {
+        if (d !== selectedPet) {
+          selectPet(d);
+          if (!camera.focus && !isAsleep(d) && !d.carried) animate(d, "hop", 600);
+        } else camera.focus === d ? zoomOut() : zoomInOn(d);
+      });
       d.tab = tab;
       tabsEl.appendChild(tab);
     });
@@ -2946,7 +3066,7 @@
       setDepthOrder(p);
       p.walker.classList.toggle("selected", p === d);
       p.tab.setAttribute("aria-pressed", String(p === d));
-      p.tab.title = p === d ? `Tap for ${p.name}'s card` : "";
+      p.tab.title = p === d ? `Tap again for ${p.name}'s card` : `Choose ${p.name}`;
     }
     if (!d) toggleCard(false);
     renderMoveRow();
@@ -2973,6 +3093,34 @@
   }
   for (const tab of dinoCardEl.querySelectorAll(".card-tabs button")) tab.addEventListener("click", () => showCardPage(tab.dataset.page));
   // As wide as CARD.WIDTH, or narrower so the whole drawn card fits above the menu buttons.
+  // ---- Which side the card is on ----
+  // Opposite the dino: a dino on the left half of the garden gets its card on
+  // the right, and the other way round, so the camera barely has to move.
+  // Once open it stays put, unless the dino wanders in under it (near the
+  // garden's edge the camera can't follow far enough): then it slides across.
+  function setCardSide(side, slide = false) {
+    if (dinoCardEl.classList.contains("left") === (side === "left")) return;
+    dinoCardEl.classList.toggle("left", side === "left");
+    if (slide && !reduceMotion) {
+      dinoCardEl.classList.remove("slid");
+      void dinoCardEl.offsetWidth;
+      dinoCardEl.classList.add("slid");
+    }
+    if (camera.focus) startCamera();
+  }
+  function cardSideFor(d) {
+    return (d.x ?? 0) < 0 ? "right" : "left";
+  }
+  function cardOutOfTheWay(d) {
+    if (dinoCardEl.hidden || dinoCardEl.classList.contains("sheet") || !d.walker) return;
+    const m = new DOMMatrix(getComputedStyle(d.walker).transform);
+    const x = (stageEl.clientWidth / 2 + m.m41) * camera.zoom + camera.x;   // the dino's middle, on screen
+    const W = stageFrameEl.clientWidth, cardW = dinoCardEl.offsetWidth + 12;
+    const left = dinoCardEl.classList.contains("left");
+    const under = left ? x < cardW - CARD.FLIP_INTO : x > W - cardW + CARD.FLIP_INTO;
+    if (under) setCardSide(left ? "right" : "left", true);
+  }
+
   // It stands at the garden's right edge, just above the menu buttons, leaving
   // the scene open (the camera frames the dino beside it). Only if the garden
   // is too small for a readable card does it become a sheet along the bottom.
@@ -4141,7 +4289,7 @@
     const feet = stageEl.clientHeight - 20 - floorLift + m.m42;
     const head = feet - d.walker.offsetHeight * m.a;                // its top (farther dinos are drawn smaller)
     // Leave room for what's on top: the panel across the top of the garden,
-    // and the dino card on the right when it's open (centered in the rest).
+    // and the dino card on its side when it's open (centered in the rest).
     const panel = document.querySelector(".stage-hud")?.offsetHeight ?? 0;
     const card = !dinoCardEl.hidden && !dinoCardEl.classList.contains("sheet") ? dinoCardEl.offsetWidth + 24 : 0;
     const menu = parseFloat(getComputedStyle(stageFrameEl).getPropertyValue("--menu-h")) || 0;
@@ -4151,7 +4299,8 @@
     const below = CAMERA.BELOW * z;                                  // grass shown past the garden's bottom edge, at most
     return {
       zoom: z,
-      x: Math.min(0, Math.max(W - stageEl.clientWidth * z, (W - card) / 2 - cx * z)),
+      x: Math.min(0, Math.max(W - stageEl.clientWidth * z,
+        (dinoCardEl.classList.contains("left") ? card : 0) + (W - card) / 2 - cx * z)),
       y: Math.min(0, Math.max(H - stageEl.clientHeight * z - below, y)) - camera.lift
     };
   }
@@ -4171,6 +4320,7 @@
       && Math.abs(camera.x - t.x) < .5 && Math.abs(camera.y - t.y) < .5;
     if (settled) Object.assign(camera, t);
     stageEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
+    if (camera.focus && touch?.mode !== "carrying") cardOutOfTheWay(camera.focus);
     fadeAroundFocus();
     camera.running = !settled;
     if (camera.running) requestAnimationFrame(cameraStep);
@@ -4253,6 +4403,7 @@
 
   // Zoomed in, the dino's card is open; zooming out closes it (and closing it zooms out).
   function zoomInOn(d) {
+    if (camera.focus !== d || dinoCardEl.hidden) setCardSide(cardSideFor(d));   // opposite the dino
     camera.focus = d;
     toggleCard(true);
     startCamera();
@@ -6322,7 +6473,7 @@
 
     homeView.hidden = true;
     raceView.hidden = false;
-    await loadRaceEvent(raceEvent, grumpyNote(penalty));
+    await loadRaceEvent(raceCourse.event, grumpyNote(penalty));
   }
 
   // Sets up the chosen race: its rivals, lanes, and cards.
@@ -6336,9 +6487,14 @@
     const load = ++raceLoad;
     const d = racePet;
     const ev = RACE_EVENTS[eventId];
-    raceEvent = eventId;
-    for (const b of raceEventsEl.children) b.setAttribute("aria-pressed", String(b.dataset.event === eventId));
-    raceTitleEl.textContent = ev.title;
+    raceEvent = raceCourse.event = eventId;
+    raceNext = false;
+    // The course sets the rivals' stats (and the triathlon's length).
+    const { jewel, stage } = raceCourse;
+    currentScale = jewel ? CUPS.STAGES[stage] : CUPS.BEGINNER_SCALE;
+    raceLength = ev.mixed ? CUPS.TRI_LENGTH[jewel ? stage : 0] : RACE.COURSE;
+    renderRaceCourses();
+    raceTitleEl.textContent = raceCourseTitle();
     startRaceBtn.textContent = "🏁 Start race";
     startRaceBtn.disabled = true;
     stopCelebration();
@@ -6363,11 +6519,9 @@
     if (load !== raceLoad || raceFrame || raceView.hidden || racePet !== d) return;   // outdated, or moved on
     raceLineup = lineup;
 
-    raceLength = ev.mixed ? TRIATHLON.LENGTH[RACE_DIFFICULTY.current] ?? RACE.COURSE : RACE.COURSE;
     if (ev.mixed) {
       rollTriCourse();
       triCourseRaced = false;
-      raceTitleEl.textContent = `🏅 ${raceLength.toLocaleString()} m triathlon`;
     }
     racers = makeRacers();
     buildRaceUI();
@@ -6377,15 +6531,62 @@
       `${d.name} vs ${names.slice(0, -1).join(", ")}, and ${names.at(-1)}. First to the flag wins!${note}`;
   }
 
-  const raceEventsEl = document.getElementById("raceEvents");
   const raceTitleEl = document.getElementById("raceTitle");
-  for (const [id, ev] of Object.entries(RACE_EVENTS)) {
-    const b = document.createElement("button");
-    b.dataset.event = id;
-    b.textContent = ev.tab;
-    b.setAttribute("aria-pressed", String(id === raceEvent));
-    b.addEventListener("click", () => { if (!raceFrame && id !== raceEvent) loadRaceEvent(id); });
-    raceEventsEl.appendChild(b);
+  // The course being raced: an event, Beginner or its Jewel cup, and the cup's stage (0–4).
+  let raceCourse = { event: "sprint", jewel: false, stage: 0 };
+  let raceNext = false;                           // a stage was just won: the big button goes on to the next
+  function raceCourseTitle() {
+    const ev = RACE_EVENTS[raceCourse.event];
+    const what = ev.mixed ? `${raceLength.toLocaleString()} m triathlon` : ev.title.replace(/^\S+\s/, "");
+    if (!raceCourse.jewel) return `🌱 Beginner · ${what}`;
+    const j = CUPS.JEWELS[raceCourse.event];
+    return `${j.icon} ${j.name} · stage ${raceCourse.stage + 1} of ${CUPS.PIPS} · ${what}`;
+  }
+  function pickRaceCourse(c) {
+    if (raceFrame) return;
+    raceCourse = { ...c };
+    loadRaceEvent(c.event);
+  }
+  // The tiles across the top of the race screen, and the stage buttons under the title.
+  function renderRaceCourses() {
+    fillRaceTiles(document.getElementById("raceCourses"), racePet, raceCourse, pickRaceCourse);
+    const row = document.getElementById("stageRow");
+    row.hidden = !raceCourse.jewel;
+    if (!raceCourse.jewel) return;
+    const done = cups.jewel[raceCourse.event] ?? 0;
+    row.innerHTML = "<span>Stage</span>";
+    for (let i = 0; i < CUPS.PIPS; i++) {
+      const b = document.createElement("button");
+      b.textContent = i < done ? "★" : String(i + 1);
+      b.className = i < done ? "cleared" : "";
+      b.disabled = i > done || coursesBusy;                       // won stages, and the next one
+      b.title = i < done ? `Stage ${i + 1} (won)` : i === done ? `Stage ${i + 1}` : `Win stage ${i} first`;
+      b.setAttribute("aria-pressed", String(i === raceCourse.stage));
+      b.addEventListener("click", () => pickRaceCourse({ ...raceCourse, stage: i }));
+      row.appendChild(b);
+    }
+  }
+  // After a 1st place: what it opens and earns.
+  function raceWon(d) {
+    const e = raceCourse.event;
+    if (!raceCourse.jewel) {
+      const first = !cups.beginner[e];
+      cups.beginner[e] = true;
+      let note = awardEmblem(d, "beginner:" + e);
+      if (first) {
+        coins += CUPS.BEGINNER_BONUS;
+        renderCoins();
+        note += ` 🪙 +${CUPS.BEGINNER_BONUS} bonus! 🔓 The ${CUPS.JEWELS[e].icon} ${CUPS.JEWELS[e].name} is open!`;
+      }
+      return note;
+    }
+    const j = CUPS.JEWELS[e], n = raceCourse.stage, was = cups.jewel[e] ?? 0;
+    cups.jewel[e] = Math.max(was, n + 1);
+    if (n < CUPS.PIPS - 1) {
+      raceNext = true;
+      return ` ⭐ Stage ${n + 1} won!` + (n + 1 > was ? ` 🔓 Stage ${n + 2} is open.` : "");
+    }
+    return ` 🎉 ${d.name} won the ${j.icon} ${j.name}!` + awardEmblem(d, "jewel:" + e) + clearPrize(was < CUPS.PIPS);
   }
 
   function closeRace() {
@@ -6397,8 +6598,7 @@
     raceFrame = null;
     startRaceBtn.disabled = false;
     backBtn.disabled = false;
-    for (const b of raceEventsEl.children) b.disabled = false;
-    setDifficultyEnabled(true);
+    setCoursesEnabled(true);
 
     raceView.hidden = true;
     homeView.hidden = false;
@@ -6471,8 +6671,7 @@
 
     startRaceBtn.disabled = true;
     backBtn.disabled = true;
-    for (const b of raceEventsEl.children) b.disabled = true;
-    setDifficultyEnabled(false);
+    setCoursesEnabled(false);
     raceStatusEl.textContent = (raceEvent === "sky" ? "And they're up! 🪽" : "And they're off! 💨") +
       " Hold Space or the 💨 button to boost!";
     boostHeld = false;
@@ -6499,8 +6698,7 @@
         raceStatusEl.textContent = "Oops, that race got tangled up. Give it another go!";
         startRaceBtn.disabled = false;
         backBtn.disabled = false;
-        for (const b of raceEventsEl.children) b.disabled = false;
-        setDifficultyEnabled(true);
+        setCoursesEnabled(true);
       }
     }
 
@@ -6634,16 +6832,18 @@
     const gains = Object.fromEntries(trained.map(([stat, n]) => [STAT_LABELS[stat], trainStat(racePet, stat, n)]));
     raceStatusEl.textContent += expNote + levelUpNote(gains) +
       earnPrize(COINS.PLACE_SHARE[place - 1] ?? 0) +
-      bandanaPrize(racePet, place === 1 && racers.some(r => r.name === ACCESSORIES.bandana.earnedFrom));
+      bandanaPrize(racePet, place === 1 && raceCourse.jewel && racers.some(r => r.name === ACCESSORIES.bandana.earnedFrom)) +   // (not in Beginner races)
+      (place === 1 ? raceWon(racePet) : "");
+    saveGame();
 
-    startRaceBtn.textContent = "🏁 Race again";
+    startRaceBtn.textContent = raceNext ? `➡️ On to stage ${raceCourse.stage + 2}` : "🏁 Race again";
     startRaceBtn.disabled = false;
     backBtn.disabled = false;
-    for (const b of raceEventsEl.children) b.disabled = false;
-    setDifficultyEnabled(true);
+    setCoursesEnabled(true);
   }
 
-  startRaceBtn.addEventListener("click", startRace);
+  // (after winning a stage, it goes on to the next one instead)
+  startRaceBtn.addEventListener("click", () => raceNext ? pickRaceCourse({ ...raceCourse, stage: raceCourse.stage + 1 }) : startRace());
   backBtn.addEventListener("click", closeRace);
 
   // =====================================================================
@@ -6723,13 +6923,52 @@
   let ringContact = 0;          // where they meet: −EDGE (left edge) … +EDGE (right edge)
   let ringToken = 0;            // changes when the ring is left or reset, stopping a bout
 
-  const ringChips = new Map();
-  for (const rv of RIVALS) {
-    const b = document.createElement("button");
-    b.textContent = rv.name;
-    b.addEventListener("click", () => { if (rv !== ringOpponent) loadOpponent(rv); });
-    document.getElementById("ringOpponents").appendChild(b);
-    ringChips.set(rv, b);
+  // ---- A tier: five bouts in a row (see Cups & belts) ----
+  // ringRun: which tier, which bout (0–4), and how full your dino's stamina
+  // starts the next bout (it carries over, refilled by CUPS.BOUT_REFILL).
+  let ringRun = { tier: 0, bout: 0, carry: 1 };
+  let ringNext = null;          // after a bout, the big button: "next" bout, or "restart" the tier
+  const ringTitleEl = document.getElementById("ringTitle");
+  const ringRivalFor = bout => [...RIVALS, ...SWIM_RIVALS].find(rv => rv.name === CUPS.RING_LINEUP[bout]);
+  function loadTier(tier, bout = 0, note = "") {
+    ringRun = { tier, bout, carry: bout ? ringRun.carry : 1 };
+    const t = CUPS.TIERS[tier];
+    currentScale = t.scales[bout];
+    ringTitleEl.textContent = `${t.icon} ${t.name} tier · bout ${bout + 1} of ${t.scales.length}`;
+    renderRingTiers();
+    return loadOpponent(ringRivalFor(bout), note);
+  }
+  function renderRingTiers() {
+    fillRingTiles(document.getElementById("ringTiers"), ringPet, ringRun.tier, i => loadTier(i));   // (from bout 1)
+  }
+  // Starts your dino's bout with the stamina it carried over from the last one.
+  function applyCarry(fighters) {
+    const f = fighters.find(x => x.isPlayer);
+    if (f && ringRun.bout > 0) f.stamina = f.staminaMax * ringRun.carry;
+    return fighters;
+  }
+  // After a bout: on to the next, the tier cleared, or the run's over.
+  function afterBout(won, p) {
+    const t = CUPS.TIERS[ringRun.tier], last = t.scales.length - 1;
+    if (!won) {
+      ringNext = "restart";
+      startBoutBtn.textContent = "🔁 Try the tier again";
+      return ringRun.bout ? ` The ${t.name} run ends at bout ${ringRun.bout + 1}.` : "";
+    }
+    if (ringRun.bout < last) {
+      const f = ringFighters.find(x => x.isPlayer);
+      ringRun.carry = Math.min(1, (f.staminaMax > 0 ? f.stamina / f.staminaMax : 0) + CUPS.BOUT_REFILL);
+      ringNext = "next";
+      startBoutBtn.textContent = `➡️ Next bout (${ringRun.bout + 2} of ${last + 1})`;
+      return ` Next up: ${ringRivalFor(ringRun.bout + 1).name}! (${p.name} gets some stamina back.)`;
+    }
+    ringNext = "restart";
+    startBoutBtn.textContent = "🔁 Run the tier again";
+    const first = !cups.tiers[t.id];
+    cups.tiers[t.id] = true;
+    const next = CUPS.TIERS[ringRun.tier + 1];
+    return ` 🎉 ${p.name} cleared the ${t.icon} ${t.name} tier!` + awardEmblem(p, "ring:" + t.id) + clearPrize(first) +
+      (first && next ? ` 🔓 The ${next.name} tier is open!` : "");
   }
 
   function makeFighter(side, f, rollForm) {
@@ -6855,8 +7094,7 @@
   function setRingButtons(enabled) {
     startBoutBtn.disabled = !enabled;
     ringBackBtn.disabled = !enabled;
-    for (const b of ringChips.values()) b.disabled = !enabled;
-    setDifficultyEnabled(enabled);
+    setCoursesEnabled(enabled);
   }
 
   async function openRing() {
@@ -6871,7 +7109,7 @@
     for (const p of pets) stopWalking(p);
     homeView.hidden = true;
     ringView.hidden = false;
-    await loadOpponent(ringOpponent, grumpyNote(penalty));
+    await loadTier(ringRun.tier, 0, grumpyNote(penalty));   // a tier always starts at bout 1
   }
 
   // Sets up a bout against a rival: its colors, the cards, both dinos in place.
@@ -6879,7 +7117,7 @@
     const d = ringPet;
     const token = ++ringToken;
     ringOpponent = rv;
-    for (const [r, b] of ringChips) b.setAttribute("aria-pressed", String(r === rv));
+    ringNext = null;
     stopCelebration();
     startBoutBtn.textContent = "🤼 Start bout";
     startBoutBtn.disabled = true;
@@ -6889,7 +7127,7 @@
     if (token !== ringToken) return;              // moved on before it finished
     ringLook = look;
     ringContact = 0;
-    ringFighters = makeFighters();
+    ringFighters = applyCarry(makeFighters());
     buildRingUI();
     startBoutBtn.disabled = false;
     ringStatusEl.textContent = `${d.name} vs ${rv.name}. Bonk them out of the ring! 🤼${note}`;
@@ -6925,7 +7163,7 @@
 
     stopCelebration();
     ringContact = 0;
-    ringFighters = makeFighters(true, care);
+    ringFighters = applyCarry(makeFighters(true, care));
     buildRingUI();
     setRingButtons(false);
     ringNapBtn.hidden = false;
@@ -7106,12 +7344,14 @@
     experience(p, won ? "wonBout" : "lostBout");
     ringStatusEl.textContent += (won ? "" : ` ${p.name} gave it a good go!`) + expNote +
       levelUpNote({ Power: powerGain, Stamina: staminaGain }) + earnPrize(won ? 1 : COINS.BOUT_LOSS_SHARE) +
-      bandanaPrize(p, won && ringOpponent.name === ACCESSORIES.bandana.earnedFrom);
-    startBoutBtn.textContent = "🤼 Bonk again";
+      bandanaPrize(p, won && ringOpponent.name === ACCESSORIES.bandana.earnedFrom) + afterBout(won, p);
+    saveGame();
     await wait(0);
   }
 
-  startBoutBtn.addEventListener("click", startBout);
+  startBoutBtn.addEventListener("click", () =>
+    ringNext === "next" ? loadTier(ringRun.tier, ringRun.bout + 1)
+      : ringNext === "restart" ? loadTier(ringRun.tier) : startBout());
   ringBackBtn.addEventListener("click", closeRing);
 
   // ===================================================================
@@ -7604,20 +7844,6 @@
   });
   addEventListener("keydown", e => { if (e.key === "Escape") closePops(); });
 
-  for (const [id, ev] of Object.entries(RACE_EVENTS)) {
-    const b = document.createElement("button");
-    b.dataset.event = id;
-    b.innerHTML = `${ev.tab}<small>${ev.mixed ? "Run, Swim & Fly" : ev.statLabel}</small>`;
-    b.addEventListener("click", () => { closePops(); raceEvent = id; openRace(); });
-    document.getElementById("raceMenu").appendChild(b);
-  }
-  for (const rv of RIVALS) {
-    const b = document.createElement("button");
-    b.innerHTML = `${rv.name}<small>${rv.ringStyle.split(":")[0]}</small>`;
-    b.title = rv.ringStyle;
-    b.addEventListener("click", () => { closePops(); ringOpponent = rv; openRing(); });
-    document.getElementById("ringMenu").appendChild(b);
-  }
 
   // Keeps the panels about the selected dino (called from render()).
   function renderSideMenus() {
@@ -7625,12 +7851,9 @@
     document.getElementById("racePopTitle").textContent = d ? `🏁 Race with ${d.name}` : "🏁 Race";
     document.getElementById("ringPopTitle").textContent = d ? `🤼 Ring: ${d.name}` : "🤼 Ring";
     document.getElementById("feedBtn").disabled = !d;
-    for (const b of document.querySelectorAll("#raceMenu button")) {
-      const ev = RACE_EVENTS[b.dataset.event];
-      b.disabled = !d || (ev.needsWings && !SPECIES[d.species].wings);
-      b.title = d && b.disabled ? `${d.name} needs wings for this one` : "";
-    }
-    for (const b of document.querySelectorAll("#ringMenu button")) b.disabled = !d;
+    // The courses and tiers (picking one opens that screen)
+    fillRaceTiles(document.getElementById("raceMenu"), d, null, c => { closePops(); raceCourse = { ...c }; openRace(); });
+    fillRingTiles(document.getElementById("ringMenu"), d, null, i => { closePops(); ringRun.tier = i; openRing(); });
   }
 
   // ===================================================================
@@ -7649,7 +7872,7 @@
       name: "Bramble's Bandana", noun: "bandana", icon: "🧣", slot: "neck",
       drawnAs: "#c9a441",         // the drawn bandana's gold, for its box and color dot
       drawnName: "Bramble's bandana",
-      earnedFrom: "Bramble",      // as drawn: won by beating this rival (a race he's in, or a bout against him)
+      earnedFrom: "Bramble",      // as drawn: won by beating this rival (a Jewel cup race he's in, or a bout against him)
       colors: DINO_COLORS.filter(c => c !== "yellow"),   // recolors in the shop (yellow is too close to the gold)
       price: 200                  // coins for each recolor
     },
@@ -7804,7 +8027,7 @@
     const worn = wornOfKind(d, wearTab);
     const noteEl = document.getElementById("wearNote");
     const howToGet = item => accessoryKind(item) === "bandana" && !accessoryColor(item)
-      ? `Beat ${def.earnedFrom} in a race or the Ring to win his bandana.`
+      ? `Beat ${def.earnedFrom} in a Ruby Cup race or the Ring to win his bandana.`
       : `Look for ${accessoryPhrase(item)} in the 🛒 Shop (🪙 ${accessoryDef(item).price}).`;
     if (!canWear(d, wearTab)) noteEl.textContent = `No ${def.noun} fits a ${SPECIES[d.species].label} yet.`;
     else if (id && !wardrobe.has(id)) noteEl.textContent = howToGet(id);
@@ -7869,8 +8092,7 @@
   // other, into a baby with no parents and grades of its own.
   // ===================================================================
   const COINS = {
-    // Coins for 1st place in a race or winning a bout, by difficulty
-    PRIZE: { easy: 30, normal: 60, hard: 120, champion: 250 },
+    // Coins for 1st place in a race or winning a bout: by the course (CUPS.COINS_PER_SCALE)
     PLACE_SHARE: [1, .5, .25, .1],   // races: 1st, 2nd, 3rd and 4th get this share of the prize
     BOUT_LOSS_SHARE: .25             // ring: losing a bout still earns this share
   };
@@ -7898,7 +8120,7 @@
 
   // Pays out a prize: `share` of this difficulty's prize. Returns " 🪙 +60".
   function earnPrize(share) {
-    const amount = Math.round(COINS.PRIZE[RACE_DIFFICULTY.current] * share);
+    const amount = Math.round(winCoins() * share);
     coins += amount;
     if (amount) sfx("coin");
     renderCoins();
@@ -8366,7 +8588,7 @@
     traits: d.traits, lean: d.lean,
     grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
     mate: d.mate, parents: d.parents, parentNames: d.parentNames, bornAt: d.bornAt, baby: d.baby, size: d.size,
-    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown, accessories: d.accessories ?? {},
+    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown, accessories: d.accessories ?? {}, emblems: d.emblems ?? [],
     ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
   });
 
@@ -8383,7 +8605,7 @@
         eggs: g.eggs.map(({ x, y, colorId, parents, hatchAt, pausedAt }) => ({ x, y, colorId, parents, hatchAt, pausedAt }))
       })),
       affinities: [...affinities],
-      difficulty: RACE_DIFFICULTY.current,
+      cups,
       coins,
       shop: { eggs: shop.eggs, accessories: shop.accessories, restockAt: shop.restockAt },
       wardrobe: [...wardrobe],
@@ -8614,7 +8836,8 @@
                          bornAt: p.bornAt ?? null, baby: !!p.baby, size: p.size ?? 1,
                          lateTraining: p.lateTraining ?? null, nearlyGrown: !!p.nearlyGrown,
                          // what it's wearing, per slot (saves from before slots had one bandana)
-                         accessories: p.accessories ?? (p.accessory ? { neck: p.accessory } : {}) });
+                         accessories: p.accessories ?? (p.accessory ? { neck: p.accessory } : {}),
+                         emblems: Array.isArray(p.emblems) ? p.emblems : [] });
       // The shown garden catches up on time away; the others stay paused until you visit.
       if (gi === currentGarden) catchUp(d, awayMin, p.asleep);
       else { d.pausedAt = p.pausedAt ?? save.savedAt; d.wasAsleep = p.asleep; }
@@ -8625,7 +8848,7 @@
     eggs = gardens[currentGarden].eggs;
     nextId = Math.max(save.nextId ?? 1, ...gardens.flatMap(g => g.pets).map(d => d.id + 1));
     for (const [key, value] of save.affinities ?? []) affinities.set(key, value);
-    if (RACE_DIFFICULTY.levels[save.difficulty]) RACE_DIFFICULTY.current = save.difficulty;
+    for (const key of ["beginner", "jewel", "tiers"]) Object.assign(cups[key], save.cups?.[key] ?? {});
     coins = save.coins ?? 0;
     for (const id of save.wardrobe ?? []) if (ACCESSORIES[accessoryKind(id)]) wardrobe.add(id);
     if (save.shop?.eggs?.every(e => COLORS[e.colorId])) Object.assign(shop, save.shop);
@@ -8663,7 +8886,6 @@
   setTimeout(() => [...RIVALS, ...SKY_RIVALS, ...SWIM_RIVALS, ...TRI_RIVALS].forEach(rv => rivalLook(rv, rv.color)), 1500);
 
   buildTabs();
-  buildDifficultyPickers();
   if (!shop.eggs.length) restockShop();
   renderCoins();
   selectPet(pets.find(d => d.id === gardens[currentGarden].selectedId) ?? pets[0] ?? null);
