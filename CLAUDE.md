@@ -12,6 +12,11 @@ the art in Procreate and send it as layered PSDs.
   Species: `blob`, `triceratops`, `flyno`, `bramble` (rival). Wing sizes: nub, small, medium, big
   (Flyno and Bramble only have nub: Flyno's wings are drawn full size, `fixedWings`,
   and grow gently with Fly instead, 85% → 100% by Fly 300: `wingGrowth`).
+  Flyno currently wears the blob's Big Wings: `borrow_wings.py` (run it, then
+  import_art.py) scales the donor's wings to the body and moves them to where
+  the species' own front wing joined (`BORROW`, `NUDGE`; `SIZE` .9: 10% smaller); its own wings are
+  kept in `art_originals/flyno/` and the spot is always taken from those.
+  New Flyno wing art from PSDs replaces this (then delete art_originals/flyno).
   A species can be shown bigger or smaller in the garden with `displayScale`
   (Flyno: 1.16, since its art is imported ~7% smaller), and can wear softer or
   lighter versions of the dino colors with `colorShift` (Flyno: a bit lighter;
@@ -33,7 +38,12 @@ the art in Procreate and send it as layered PSDs.
   row from where its base is drawn (its z among the dinos), and sets
   `POND.X`/`POND.Y` from the water; dinos walk from the floor back to
   `scene.backRowY` (where the grass spans the full width; `liftPx`,
-  `depthLift`). Trees/bushes hold as many fruit as are drawn. On narrow
+  `depthLift`). The drawing is lifted by `SCENE.RAISE` (12% of its height;
+  `sceneRaise`, CSS `--raise`) with open lawn in its own grass color in front
+  (the land's box-shadow), for a deeper, more 3D garden: drawn pieces add
+  `--raise` to their `bottom`, and `rowAt` / `liftPx` count it. On narrow
+  screens `--scene-aspect` includes it so the sky isn't cut off.
+  Trees/bushes hold as many fruit as are drawn. On narrow
   screens the garden is as tall as the drawing (`--scene-aspect`). Without
   garden.js the old SVG scenery is used. Clouds drift left to right behind
   the hills and wrap around (`CLOUDS.ACROSS` seconds to cross; `drifting`,
@@ -97,6 +107,7 @@ the art in Procreate and send it as layered PSDs.
 Serve the folder (`python3 -m http.server`) and open the HTML; double-clicking
 it also works thanks to `offline_art.js`. Saves go to localStorage key
 `funkyDinoWorld.save.v1` (separately per web address). Add `?colors=blue,pink`
+(or `blue/yellow` for a yellow tummy)
 to start a fresh pair in those colors; that test game saves to its own key
 (`….save.v1.test`, `TESTING`, `saveKey`) and never touches the real save.
 
@@ -116,6 +127,18 @@ save can't write the old one back.
   species can override with `SPECIES.<id>.tint`). Wings pivot where they overlap
   the body (`wingAnchor`, found automatically). Poses not drawn yet borrow
   another (`spritesFromPoses`).
+- **Two-tone dinos** (`TUMMY`, `d.tummy`, a color id or null): the pale
+  parts (tummy, horns, tail tip, Flyno's crest, pale wing feathers) take a
+  second color (`recolorPixels`' `tummy`; `TUMMY.MIN_SAT`/`MAX_SAT`/
+  `LIGHT_PULL`). A dino's paint is "color|tummy" (`paintOf`), passed as the
+  color id through `layeredLook` / `artLayer`, so it's cached like any color.
+  Eggs carry `tummyId` and show it as bigger speckles (`.egg.two-tone`,
+  `--speck`, `speckColor`). Babies take a two-tone parent's tummy
+  (`BREED.TUMMY_INHERIT` .75) or now and then a new one (`TUMMY_MUTATION`
+  1/8; `babyTummy`); shop eggs are two-tone 1 in 8 (`SHOP.TWO_TONE_CHANCE`),
+  cup/tier prize eggs always, reborn dinos keep theirs. Saved per dino
+  (`tummy`) and egg (`tummyId`); custom mix colors used as tummies are saved
+  too. Test: `?colors=blue/yellow,pink/purple`.
 - **Wings grow with Fly:** `WING_STAGES` (nub 0, small 25, medium 45, big 70),
   scaled 80% to 100% within each stage, full at `WINGS.FULL_AT` (150).
 - **Needs** (affection, rest, fullness, 0 to 100) and **stats** (swim, fly, run,
@@ -264,7 +287,13 @@ save can't write the old one back.
 - **Affinity** between the two dinos (`AFFINITY`, −100 to 100) unlocks help-when-fallen and
   fruit sharing (`SHARING`): after a tree bash, a dino may carry a fruit to a
   hungry Good friend (shy dinos: Best friends only), with extra affinity if it's
-  the friend's favorite. Scripts can pull a dino in partway with `joinScript`.
+  the friend's favorite; the friend eats it bite by bite with the fruit in
+  front of it (`eatBites`, the same bites as eating from the basket, usable
+  inside any script). Every way a dino eats uses it: the basket, a shared
+  fruit, grazing fruit off the grass, the fruit a hungry basher eats
+  (`quiet`: the bash message stays, the exp is added to it), and berries
+  while ransacking (`FORAGE.RANSACK_BITES` quick bites each). There's no
+  instant eating any more. Scripts can pull a dino in partway with `joinScript`.
   Best friends curl up to nap together (`SNUGGLE`, `d.snuggleWith`): faster
   Rest and a little affinity, but waking one early wakes both.
   Sour moments (`sour()`, `AFFINITY.SOUR`) push it below zero: annoying bonks,
@@ -302,9 +331,15 @@ save can't write the old one back.
   Balance changes were checked with quick simulations of win rates (rivals
   about a third each against each other; equal stats boosting sensibly ~25%;
   holding the button the whole race or never boosting loses).
-- **Cups & belts** (`CUPS`; progress in `cups`,
-  saved, shared by all dinos): course tiles (`fillRaceTiles`,
-  `fillRingTiles`) in the race and ring screens and their trays.
+- **Cups & belts** (`CUPS`). Progress is per dino
+  (`d.cups` via `progressOf`: Beginner wins, Jewel stages won, Ring tiers
+  cleared; saved with the dino; older saves rebuild it from its emblems,
+  `progressFromEmblems`), so every dino climbs from Beginner, a reborn one
+  too. Opening the race or ring keeps to the dino's unlocks (`fitCourse`,
+  `fitTier`). `firstClears` (saved) remembers cups and tiers anyone has ever
+  cleared: the rare prize egg is only for the first time; the coin bonuses
+  are per dino. Course tiles (`fillRaceTiles`, `fillRingTiles`, showing the
+  chosen dino's progress) in the race and ring screens and their trays.
   Races: a 🌱 Beginner race per event (`BEGINNER_SCALE`, rivals ~9; open from
   the start; first win +`BEGINNER_BONUS` coins and opens that event's Jewel
   cup) and the 💎 Jewel cups (`JEWELS`: Ruby/Sapphire/Pearl/Emerald,
@@ -319,15 +354,20 @@ save can't write the old one back.
   Clearing a tier opens the next. Winning a Beginner race, a cup or a tier
   gives that dino an emblem (`awardEmblem`, `EMBLEMS`, `d.emblems`, shown on
   the 🌱 About page); a cup or tier also pays `CLEAR_BONUS` × a win's coins
-  and, the first time ever, a rare mixed-color egg (`prizeEgg`: this
+  (the first time that dino clears it) and, the first time ever, a rare mixed-color egg (`prizeEgg`: this
   garden, another with room, or its price in coins). Coins per win:
   `COINS_PER_SCALE` × √scale.
 - **Bonk Ring** (🤼 Ring button, `RING`): a one-on-one pushing match against
   a rival (their `power`, `whenTired`, `ringStyle` in `RIVALS` / `SWIM_RIVALS`). Clashes
   push the meeting point toward an edge (capped per clash, with momentum for
   clash streaks); a dino at the edge teeters and is out only if pushed again.
-  Out of stamina your dino pushes on softly; the 💤 Power nap button (shown
-  during bouts) naps it one clash per tap, refilling `NAP_REFILL` each clash.
+  Out of stamina your dino pushes on softly. The 💤 Power nap (button, or
+  Space; shown during bouts) is a button masher (`napTap`):
+  a tap curls your dino up at the next clash, then each tap or Space adds
+  `RING.MASH_REFILL` of its stamina (at most `MASH_PER_CLASH` per clash;
+  `f.mashed`). It naps on while you mashed during the last clash and wakes
+  at the next once you stop or it's full. The button's fill is its stamina
+  (`--bar`). Rivals still nap `NAP_CLASHES`, refilling `NAP_REFILL` each.
   Rivals nap or push on by habit (`whenTired`). Earns Power and
   Stamina exp. Tuned with bout simulations (napping and pushing on come out
   about even; close bouts last ~10 clashes). Home
@@ -419,8 +459,12 @@ save can't write the old one back.
   single `accessory` saves become the neck slot).
 - **Coins & shop** (`COINS`, `SHOP`): races and bouts pay coins by the course
   (`CUPS.COINS_PER_SCALE`) and placing. The 🛒 Shop (its own view, like races) always sells heart
-  fruit (300) and 3 eggs (500) in random colors (1 in 3 a rare mix), restocked
-  every 5–6 min. Bought eggs hatch like bred ones, with no parents.
+  fruit (300) and 3 eggs, restocked every 5–6 min. Eggs are priced by rarity
+  (`EGG_RARITY`, `eggRarity`, `eggPrice`): common
+  colors 250, uncommon 400, rare (black, white) 600, a rare mix 800
+  (`SHOP.RARE_MIX_CHANCE` 1/5); rarer colors turn up less often (`weight`);
+  two-tone (`SHOP.TWO_TONE_CHANCE` 1/8) adds 500. Bought eggs hatch like bred
+  ones, with no parents.
 - **Saving:** `saveGame` / `loadSave` every 5 s and on leave. Old saves missing
   newer fields get defaults (e.g. a freshly hatched personality).
 

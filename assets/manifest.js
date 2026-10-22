@@ -302,8 +302,8 @@ window.ACCESSORY_ART = {
      0
     ],
     "run": [
-     -8,
-     -8
+     0,
+     0
     ],
     "sleep": null,
     "stamina": [
@@ -311,8 +311,8 @@ window.ACCESSORY_ART = {
      0
     ],
     "stamina_run": [
-     -8,
-     -8
+     0,
+     0
     ],
     "wag": [
      0,
@@ -393,10 +393,7 @@ window.ACCESSORY_ART = {
      0,
      0
     ],
-    "bonk": [
-     0,
-     0
-    ],
+    "bonk": null,
     "happy": [
      0,
      0

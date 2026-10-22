@@ -20,8 +20,8 @@
     --track: #e9e4d8;
     --dirt: #efe2c4;
     --racer-size: 136px;
-    --pet-w: 295px;          /* size of each dino in the garden (262 x 258 originally; now about 13% bigger) */
-    --pet-h: 292px;
+    --pet-w: 208px;          /* size of each dino in the garden (262 x 258 originally; now about 20% smaller) */
+    --pet-h: 206px;
     /* Your sprites face left, so racers are mirrored (-1) to face the finish line.
        Set back to 1 if you ever switch to right-facing sprites. */
     --facing: -1;
@@ -89,7 +89,7 @@
   .garden-backdrop {
     position: absolute;
     left: 0;
-    bottom: 0;
+    bottom: var(--raise, 0px);                    /* lifted (SCENE.RAISE), with open grass below */
     width: 100%;
     background-size: 100% 100%;
   }
@@ -231,8 +231,10 @@
     content: "";
     position: absolute;
     border-radius: 50%;
-    background: rgba(255,255,255,.7);
+    background: var(--speck, rgba(255,255,255,.7));
   }
+  .egg.two-tone::before { width: 12px; height: 10px; box-shadow: 15px 18px 0 -1px var(--speck), -2px 24px 0 -3px var(--speck); }   /* two-tone: bigger speckles in the tummy color */
+  .egg.two-tone::after { width: 9px; height: 9px; }
   .egg::before { width: 9px; height: 7px; left: 10px; top: 14px; }
   .egg::after { width: 6px; height: 6px; right: 11px; top: 28px; }
   .egg.reborn { box-shadow: inset -6px -8px 0 rgba(24,35,33,.1), 0 0 0 4px rgba(244,166,200,.7), 0 0 16px rgba(244,166,200,.9); }   /* born again */
@@ -1543,7 +1545,10 @@
   /* The nap button during a bout */
   .ring-nap { display: block; width: 100%; max-width: 420px; margin: 0 auto 12px; background: #eef1fb; }
   .ring-nap[hidden] { display: none; }
-  .ring-nap.napping { background: #dfe5f8; }
+  .ring-nap { touch-action: manipulation; user-select: none; }   /* fast taps never zoom the page */
+  .ring-nap.napping { background: linear-gradient(90deg, #c8d2f4 var(--bar, 0%), #eef1fb var(--bar, 0%)); }   /* its fill: your stamina */
+  .ring-dino.mash img { animation: mash .18s ease-out; }
+  @keyframes mash { 40% { transform: scale(1.05, .93); } }
 
   .race-actions {
     display: grid;
@@ -1554,7 +1559,7 @@
   }
 
   @media (max-width: 640px) {
-    :root { --racer-size: 88px; --pet-w: 195px; --pet-h: 192px; }
+    :root { --racer-size: 88px; --pet-w: 137px; --pet-h: 135px; }
     .track.crowded { --racer-size: 64px; }
     .track.sky.crowded { --racer-size: 58px; }
     .track.sky .lane { height: calc(var(--racer-size) + 30px); }
@@ -1877,6 +1882,19 @@
 
   // Which pixels count as "body" when recoloring. Outlines, eyes, and
   // anything not close to the base color are left alone.
+  // Two-tone dinos: a second color for the tummy (and every other pale part:
+  // horns, the tail tip, Flyno's crest). d.tummy (a color id, or null for a
+  // one-color dino); eggs carry tummyId and show it as speckles. Babies take a
+  // parent's tummy color (BREED.TUMMY_*), shop eggs are sometimes two-tone, and
+  // prize eggs always are. Drawn by recolorPixels; a dino's "paint" is
+  // "color|tummy" (paintOf), so it's cached like any color.
+  const TUMMY = {
+    MIN_SAT: .25,        // how colorful a tummy is, at least…
+    MAX_SAT: .7,         // …and at most (it stays soft next to the body)
+    LIGHT_PULL: .35      // how far the pale areas move toward the tummy color's own lightness (0: stay pale)
+  };
+  const paintOf = d => (d.tummy && d.tummy !== d.color ? `${d.color}|${d.tummy}` : d.color);
+
   const TINT = {
     HUE_WINDOW: 28,      // degrees either side of the body hue that get recolored
     HUE_FADE: 14,        // extra degrees over which the recolor fades out (soft edges)
@@ -1997,9 +2015,12 @@
   }
 
   // `overrides` lets a species adjust which pixels count as body (see SPECIES.bramble.tint).
-  function recolorPixels(pixels, base, color, overrides) {
+  function recolorPixels(pixels, base, color, overrides, tummy = null) {
     const TINT_ = overrides ? { ...TINT, ...overrides } : TINT;
     const [th, ts, tl] = hexToHsl(color.hex);
+    // Two-tone (see TUMMY): pale areas take the tummy color instead of a wash of the body's.
+    const [uh, us, ul] = tummy ? hexToHsl(tummy.hex) : [th, 0, 0];
+    const tummySat = tummy ? (tummy.neutral ? us * .5 : Math.min(TUMMY.MAX_SAT, Math.max(TUMMY.MIN_SAT, us))) : 0;
     const shade = color.shade ?? 1;
     const d = pixels.data;
 
@@ -2027,10 +2048,13 @@
       const paleS = Math.min(sat, TINT.PALE_MAX_SAT) * (color.neutral ? .25 : 1);
       const pale = clamp01((l - TINT.PALE_START) / TINT.PALE_FADE);
 
+      const ph = tummy ? uh : th;                                   // the pale areas' hue…
+      const pS = tummy ? tummySat : paleS;                          // …how colorful…
+      const pL = tummy ? l + (ul - l) * TUMMY.LIGHT_PULL : l;       // …and how light
       const [r, g, b] = hslToRgb(
-        th + (nh - th) * (1 - pale),
-        ns + (paleS - ns) * pale,
-        nl + (l - nl) * pale
+        ph + hueDiff(nh, ph) * (1 - pale),
+        ns + (pS - ns) * pale,
+        nl + (pL - nl) * pale
       );
 
       d[i]     += (r - d[i]) * w;
@@ -2170,15 +2194,17 @@
 
   // One layer, recolored once per color and reused.
   const artLayerCache = new Map();
-  function artLayer(speciesId, path, colorId) {
+  function artLayer(speciesId, path, colorId) {   // (colorId: a color, or "color|tummy")
     const key = path + "|" + colorId;
     if (!artLayerCache.has(key)) {
       artLayerCache.set(key, (async () => {
         const img = await loadImage(artURL(path));
-        if (colorId === SPECIES[speciesId].baseColor) return img;
+        const [mainId, tummyId] = colorId.split("|");
+        if (mainId === SPECIES[speciesId].baseColor && !tummyId) return img;
         const base = await speciesBase(speciesId);
         const { canvas, ctx, pixels } = readPixels(img);
-        ctx.putImageData(recolorPixels(pixels, base, speciesColor(speciesId, colorId), SPECIES[speciesId].tint), 0, 0);
+        ctx.putImageData(recolorPixels(pixels, base, speciesColor(speciesId, mainId), SPECIES[speciesId].tint,
+                                       tummyId && COLORS[tummyId] ? speciesColor(speciesId, tummyId) : null), 0, 0);
         return canvas;
       })());
     }
@@ -2375,9 +2401,9 @@
     const token = d.lookToken = (d.lookToken ?? 0) + 1;
     let look;
     try {
-      look = await layeredLook(d.species, d.color, stage, scale, wornAccessories(d));
-      d.lookArgs = [d.species, d.color, stage, scale, wornAccessories(d)];
-      d.lookKey = [d.species, d.color, stage, scale.toFixed(2), wornAccessories(d).join("+")].join("|");
+      look = await layeredLook(d.species, paintOf(d), stage, scale, wornAccessories(d));
+      d.lookArgs = [d.species, paintOf(d), stage, scale, wornAccessories(d)];
+      d.lookKey = [d.species, paintOf(d), stage, scale.toFixed(2), wornAccessories(d).join("+")].join("|");
     } catch (err) {
       console.warn(err);
       statusEl.textContent = "Couldn't load the dino art. Keep the assets folder next to the game file.";
@@ -2539,8 +2565,41 @@
   };
   let currentScale = 1;                       // the rivals' scale for the course being raced or bouted
   const difficultyScale = () => currentScale;
-  // What's been won (shared by every dino; saved as `cups`).
-  const cups = { beginner: {}, jewel: {}, tiers: {} };
+  // What each dino has won (d.cups, saved with it): its Beginner wins, how far
+  // it's got in each Jewel cup (stages won, 0–5), and the Ring tiers it has
+  // cleared. Every dino climbs its own ladder from Beginner (a reborn dino too).
+  // firstClears: cups and tiers anyone has ever cleared (the rare prize egg is
+  // only for the first time; saved).
+  const freshProgress = () => ({ beginner: {}, jewel: {}, tiers: {} });
+  const progressOf = d => (d ? (d.cups ??= freshProgress()) : freshProgress());
+  const firstClears = { jewel: {}, tiers: {} };
+  // A course this dino has opened: a locked cup falls back to its Beginner
+  // race, a stage to the furthest it can enter; a locked tier to the last open one.
+  function fitCourse(d, c) {
+    const p = progressOf(d);
+    if (!c.jewel) return { ...c, stage: 0 };
+    if (!p.beginner[c.event]) return { event: c.event, jewel: false, stage: 0 };
+    return { ...c, stage: Math.min(c.stage ?? 0, p.jewel[c.event] ?? 0, CUPS.PIPS - 1) };
+  }
+  function fitTier(d, i) {
+    const p = progressOf(d);
+    while (i > 0 && !p.tiers[CUPS.TIERS[i - 1].id]) i--;
+    return i;
+  }
+  // Progress worked out from a dino's emblems (saves from before progress was per dino).
+  function progressFromEmblems(emblems = []) {
+    const p = freshProgress();
+    for (const id of emblems) {
+      const [kind, which] = id.split(":");
+      if (kind === "beginner") p.beginner[which] = true;
+      if (kind === "jewel") { p.beginner[which] = true; p.jewel[which] = CUPS.PIPS; }
+      if (kind === "ring") {
+        const i = CUPS.TIERS.findIndex(t => t.id === which);
+        for (let j = 0; j <= i; j++) p.tiers[CUPS.TIERS[j].id] = true;
+      }
+    }
+    return p;
+  }
   let coursesBusy = false;                    // during a race or bout: no switching courses
 
   // Rivals are balanced around stats of 20 (in RIVALS). Each course moves them
@@ -2591,30 +2650,31 @@
   function prizeEgg() {
     const a = pickRandom(STARTER_COLORS);
     const colorId = mixColors(a, pickRandom(STARTER_COLORS.filter(c => c !== a)));
-    const egg = { x: randBetween(-.3, .3) * stageEl.clientWidth, y: randBetween(.05, .45), colorId, parents: null,
+    const egg = { x: randBetween(-.3, .3) * stageEl.clientWidth, y: randBetween(.05, .45), colorId, tummyId: randomTummy(colorId), parents: null,
                   hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
     if (roomForAnother()) {
       eggs.push(egg);
       drawEgg(egg);
       renderGardens();
-      return ` 🥚 And a rare ${COLORS[colorId].label} egg is waiting in the garden!`;
+      return ` 🥚 And a rare two-tone ${COLORS[colorId].label} egg is waiting in the garden!`;
     }
     const i = gardens.findIndex((g, j) => j !== currentGarden && !gardenFull(j));
     if (i >= 0) {
       gardens[i].eggs.push({ ...egg, x: 0, pausedAt: Date.now() });   // (its timer starts when you visit)
       renderGardens();
-      return ` 🥚 And a rare ${COLORS[colorId].label} egg is waiting in ${GARDENS[i].name}!`;
+      return ` 🥚 And a rare two-tone ${COLORS[colorId].label} egg is waiting in ${GARDENS[i].name}!`;
     }
-    coins += SHOP.EGG_PRICE;
+    const worth = eggPrice(egg);
+    coins += worth;
     renderCoins();
-    return ` 🥚 Every garden is full, so the prize egg became 🪙 +${SHOP.EGG_PRICE}.`;
+    return ` 🥚 Every garden is full, so the prize egg became 🪙 +${worth}.`;
   }
 
   // ---- Course tiles ----
   // The same tiles in the race screen and in the 🏁 Race tray; likewise the
   // ring's tiers. onPick gets the course.
-  function raceTileInfo(event, jewel) {
-    const ev = RACE_EVENTS[event];
+  function raceTileInfo(event, jewel, d) {
+    const ev = RACE_EVENTS[event], cups = progressOf(d);
     const plain = ev.tab.replace(/^\S+\s/, "");
     if (!jewel) return { label: ev.tab, cleared: !!cups.beginner[event],
                          sub: cups.beginner[event] ? "✓ Won" : ev.mixed ? "Run, Swim & Fly" : ev.statLabel };
@@ -2630,7 +2690,7 @@
       row.className = "course-row";
       row.innerHTML = `<span class="course-row-title">${jewel ? "💎 Jewel cups" : "🌱 Beginner"}</span>`;
       for (const event of Object.keys(RACE_EVENTS)) {
-        const info = raceTileInfo(event, jewel), ev = RACE_EVENTS[event];
+        const info = raceTileInfo(event, jewel, d), ev = RACE_EVENTS[event];
         const b = document.createElement("button");
         b.className = "course-tile" + (info.cleared ? " cleared" : "");
         b.innerHTML = `${info.label}<small>${info.sub}</small>`;
@@ -2639,13 +2699,14 @@
         if (noWings) b.title = `${d.name} needs wings for this one`;
         b.setAttribute("aria-pressed", String(!!current && current.event === event && current.jewel === jewel));
         b.addEventListener("click", () => onPick({ event, jewel,
-          stage: jewel ? Math.min(cups.jewel[event] ?? 0, CUPS.PIPS - 1) : 0 }));   // the next stage to win
+          stage: jewel ? Math.min(progressOf(d).jewel[event] ?? 0, CUPS.PIPS - 1) : 0 }));   // the next stage to win
         row.appendChild(b);
       }
       el.appendChild(row);
     }
   }
   function fillRingTiles(el, d, currentTier, onPick) {
+    const cups = progressOf(d);
     el.innerHTML = "";
     const row = document.createElement("div");
     row.className = "course-row";
@@ -3051,7 +3112,7 @@
     const name = document.getElementById("cardTitle");
     name.textContent = d.name;
     name.style.fontSize = cqw(Math.min(15, cardArt.name.w / (.5 * Math.max(1, d.name.length))));   // long names shrink
-    name.title = `${d.name} the ${COLORS[d.color].label} ${SPECIES[d.species].label}`;
+    name.title = `${d.name} the ${COLORS[d.color].label} ${SPECIES[d.species].label}` + (d.tummy ? ` with a ${COLORS[d.tummy].label} tummy` : "");
     const pill = document.getElementById("cardBaby");
     pill.hidden = false;
     pill.textContent = d.cocoon ? { evolve: "💙 In a cocoon…", reborn: "💗 In a cocoon…", pass: "🩶 In a cocoon…" }[d.cocoon]
@@ -3462,7 +3523,7 @@
       if (piece) {
         // Where it's drawn (its depth and stacking are worked out in layoutGarden).
         el.style.left = `calc(${piece.x + piece.w / 2}px * var(--sk))`;
-        el.style.bottom = `calc(${art.scene.h - piece.y - piece.h}px * var(--sk))`;
+        el.style.bottom = `calc(${art.scene.h - piece.y - piece.h}px * var(--sk) + var(--raise, 0px))`;
         el.style.width = `calc(${piece.w}px * var(--sk))`;
       } else {
         el.style.left = item.x + "%";
@@ -3514,7 +3575,7 @@
     if (!piece) return "";
     const h = window.GARDEN_ART.scene.h;
     return `<img class="scene-piece ${cls}" src="${artURL(piece.src)}" alt="" aria-hidden="true"
-                 style="left: calc(${piece.x}px * var(--sk)); bottom: calc(${h - piece.y - piece.h}px * var(--sk));
+                 style="left: calc(${piece.x}px * var(--sk)); bottom: calc(${h - piece.y - piece.h}px * var(--sk) + var(--raise, 0px));
                         width: calc(${piece.w}px * var(--sk))">`;
   }
 
@@ -3526,7 +3587,7 @@
     if (!art || !garden.some(item => item.el)) return;   // (not drawn yet)
     const { w: W, h: H } = art.scene;
     const sk = stageEl.clientWidth / W;
-    const rowAt = y => clampY(((H - y) * sk - 20 - floorLift) / liftPx());   // a y in the drawing → depth (0 front – 1 back)
+    const rowAt = y => clampY(((H - y) * sk + sceneRaise - 20 - floorLift) / liftPx());   // a y in the drawing → depth (0 front – 1 back)
     for (const item of garden) {
       const piece = art[item.fruit];
       if (!piece || !item.el) continue;
@@ -3540,7 +3601,7 @@
     POND.FRONT = rowAt(water.y + water.h * .92);        // where its front edge is (paths go around it)
     const pond = document.getElementById("pond");
     if (pond) Object.assign(pond.style, {
-      left: (water.x + water.w / 2) * sk + "px", bottom: (H - water.y - water.h) * sk + "px",
+      left: (water.x + water.w / 2) * sk + "px", bottom: (H - water.y - water.h) * sk + sceneRaise + "px",
       width: water.w * sk + "px", height: water.h * sk + "px"
     });
   }
@@ -3556,6 +3617,7 @@
   //   • Trees and bushes slowly regrow their fruit.
   // ===================================================================
   const FORAGE = {
+    RANSACK_BITES: 2,        // bites per berry while ransacking (quicker than the usual 4)
     BASH_REST: 3,           // Rest one bash costs (head-bonking is tiring!)
     BASH_POWER: 1,          // Power exp sections per fruit knocked down
     BASH_HITS: 2,           // head-bonks per bash, each knocking down a fruit
@@ -3728,26 +3790,20 @@
     setTimeout(() => item.el.classList.remove(kind), 520);
   }
 
-  // Eating a fruit: the actual effect on a dino.
-  function eatFruit(d, fruitId) {
-    const f = FRUITS[fruitId];
-    changeStat(d, "fullness", f.fullness);
-    if (baseFruit(fruitId) === d.favorite) {
-      if (d.walker) heartPop(d, "💖");
-      queueMicrotask(() => { statusEl.textContent += ` 💖 ${FRUITS[baseFruit(fruitId)].plural[0].toUpperCase() + FRUITS[baseFruit(fruitId)].plural.slice(1)} are ${d.name}'s favorite! Extra Stamina exp.`; });
-    }
-    trainStat(d, "stamina", (f.stamina ?? FEED_STAMINA) + (baseFruit(fruitId) === d.favorite ? FAVORITE_FRUIT.STAMINA : 0));
-    animate(d, "happy");
-    setMood(d, "happy");
-    if (d === selectedPet) render();
-  }
-
   // Eating a fruit from the basket, bite by bite (see EATING).
   function eatSlowly(d, fruitId, note = "") {
+    return runScript([d], ctx => eatBites(ctx, d, fruitId, `${d.name} is munching on ${FRUITS[fruitId].serving}… 😋${note}`));
+  }
+  // The bites themselves, inside any script: the fruit appears in front of the
+  // dino's mouth and shrinks bite by bite (also when a friend shares one).
+  // start: what to say as it starts (null: keep what's said).
+  // quiet: at the end, add the exp to what's said instead of "finished …".
+  // bites: fewer for a quick gobble (berries while ransacking).
+  async function eatBites(ctx, d, fruitId, start = null, { quiet = false, bites = EATING.BITES } = {}) {
     const f = FRUITS[fruitId];
     const sections = f.stamina ?? FEED_STAMINA;
     const favorite = baseFruit(fruitId) === d.favorite;
-    return runScript([d], async ctx => {
+    {
       const fruit = document.createElement("span");
       fruit.className = "eating-fruit";
       paintFruit(fruit, fruitId);
@@ -3756,27 +3812,29 @@
       if (size) Object.assign(fruit.style, { width: size.w + "px", height: size.h + "px", margin: `${-size.h / 2}px 0 0 ${-size.w / 2}px` });
       fruit.setAttribute("aria-hidden", "true");
       d.el.appendChild(fruit);
-      ctx.onCancel = () => fruit.remove();
-      ctx.say(`${d.name} is munching on ${f.serving}… 😋${note}`);
+      const alsoOnCancel = ctx.onCancel;
+      ctx.onCancel = () => { alsoOnCancel?.(); fruit.remove(); };
+      if (start) ctx.say(start);
       await ctx.wait(350);
 
       const share = (total, bite) =>        // this bite's part of a total, in whole numbers
-        Math.round(total * bite / EATING.BITES) - Math.round(total * (bite - 1) / EATING.BITES);
+        Math.round(total * bite / bites) - Math.round(total * (bite - 1) / bites);
       const expNote = expText(d, "stamina", sections + (favorite ? FAVORITE_FRUIT.STAMINA : 0), "⏳");
-      for (let bite = 1; bite <= EATING.BITES; bite++) {
+      for (let bite = 1; bite <= bites; bite++) {
         animate(d, "chomp", 380);
         await ctx.wait(170);
         sfx("chomp");
-        fruit.style.transform = `scale(${1 - bite / EATING.BITES})`;
+        fruit.style.transform = `scale(${1 - bite / bites})`;
         changeStat(d, "fullness", share(f.fullness, bite));
         // Exp lands on the later bites (2 sections: bites 2 and 4; 1 section: bite 4).
-        const exp = Math.floor(sections * bite / EATING.BITES) - Math.floor(sections * (bite - 1) / EATING.BITES);
-        if (bite === EATING.BITES) {
+        const exp = Math.floor(sections * bite / bites) - Math.floor(sections * (bite - 1) / bites);
+        if (bite === bites) {
           fruit.remove();
           if (favorite) heartPop(d, "💖");
           animate(d, "happy");
           setMood(d, "happy");
-          ctx.say(`${d.name} finished ${f.serving}. Crunch crunch! 😋` +
+          if (quiet) statusEl.textContent += ` ${expNote}`;
+          else ctx.say(`${d.name} finished ${f.serving}. Crunch crunch! 😋` +
             (favorite ? ` 💖 ${FRUITS[baseFruit(fruitId)].plural[0].toUpperCase() + FRUITS[baseFruit(fruitId)].plural.slice(1)} are ${d.name}'s favorite!` : "") +
             ` ${expNote}`);
           trainStat(d, "stamina", exp + (favorite ? FAVORITE_FRUIT.STAMINA : 0));   // after the message, so a level up is added to it
@@ -3786,7 +3844,7 @@
         if (d === selectedPet) render();
         await ctx.wait(EATING.BITE_TIME - 170);
       }
-    });
+    }
   }
 
   // ---- Bushes: you forage them by hand ----
@@ -3890,8 +3948,7 @@
       let ate = false;
       if (fruits.length && (hungry || d.fullness < FALLEN.EAT_BELOW)) {
         collectFruit(fruits.shift(), fruitId, { toBasket: false });
-        eatFruit(d, fruitId);
-        ate = true;
+        ate = true;                                 // (eaten bite by bite, below)
       }
       const friend = fruits.length ? friendToShareWith(d) : null;
       const shared = friend ? fruits.pop() : null;
@@ -3904,7 +3961,7 @@
         const onlooker = otherPet(d);
         const leftOut = hungry && !shared && onlooker && !isAsleep(onlooker) &&
           onlooker.fullness < SHARING.FRIEND_HUNGRY_AT && getAffinity(d, onlooker) < 0;
-        ctx.say(`${d.name} bashed the ${itemName(tree)} and gobbled up ${eatenF.serving}!${eatenF.huge ? " ✨" : ""} 😋` + onGrass +
+        ctx.say(`${d.name} bashed the ${itemName(tree)} and is munching on ${eatenF.serving}!${eatenF.huge ? " ✨" : ""} 😋` + onGrass +
           (leftOut ? ` ${onlooker.name} watched hungrily and didn't get any. 💢` + sour(d, onlooker, AFFINITY.SOUR.leftOut) : ""));
       } else if (shared) {
         ctx.say(`${d.name} bashed the ${itemName(tree)} and picked up ${f.serving} for ${friend.name}.` + onGrass + ` 💪 Power exp +${powerExp}`);
@@ -3912,6 +3969,7 @@
         wagTail(d);
         ctx.say(`${d.name} bashed the ${itemName(tree)}!` + onGrass + ` 💪 Power exp +${powerExp}`);
       }
+      if (ate) await eatBites(ctx, d, fruitId, null, { quiet: true });
       if (shared) await shareFruit(ctx, d, friend, shared, shared.dataset.fruit);
       trainStat(d, "power", powerExp);   // after the message, so a level up is added to it
       await ctx.wait(MOOD_DURATION);
@@ -3950,11 +4008,12 @@
       const berries = (await Promise.all(loose)).filter(Boolean);
       experience(d, "ransack");
       let eaten = 0;
+      if (berries.length && d.fullness < FORAGE.RANSACK_EATS_UNTIL) ctx.say(`${d.name} popped back out and is gobbling up the berries! 😋`);
       for (const berry of berries) {
         if (berry.classList.contains("collected")) continue;   // already rolled into the basket
         if (d.fullness < FORAGE.RANSACK_EATS_UNTIL) {
           collectFruit(berry, berry.dataset.fruit, { toBasket: false });
-          eatFruit(d, berry.dataset.fruit);
+          await eatBites(ctx, d, berry.dataset.fruit, null, { quiet: true, bites: FORAGE.RANSACK_BITES });   // quick gobbles
           eaten++;
         }                                             // the rest stay on the grass
       }
@@ -4015,13 +4074,13 @@
     face(friend, d.x > friend.x);
     await ctx.wait(350);
 
+    // Handed over: the friend eats it, bite by bite, while the giver wags.
     carried.remove();
-    eatFruit(friend, fruitId);
-    ctx.say(`${d.name} shared ${FRUITS[fruitId].serving} with ${friend.name}, who was getting hungry. 💞`);
-    wagTail(d, 1800);
+    wagTail(d, 2800);
     experience(d, "sharedFruit");
     experience(friend, "gotFruit");
-    await ctx.wait(1800);
+    await eatBites(ctx, friend, fruitId, `${d.name} shared ${FRUITS[fruitId].serving} with ${friend.name}, who was getting hungry. 💞`);
+    await ctx.wait(900);
     const favorite = baseFruit(fruitId) === friend.favorite;
     await bond(ctx, d, friend, SHARING.AFFINITY + (favorite ? SHARING.FAVORITE_BONUS : 0));
   }
@@ -4115,9 +4174,8 @@
         return;
       }
       collectFruit(fruit, id, { toBasket: false });
-      eatFruit(d, id);
-      ctx.say(`${d.name} gobbled up ${FRUITS[id].serving} from the grass. 😋`);
-      await ctx.wait(MOOD_DURATION);
+      await eatBites(ctx, d, id, `${d.name} picked ${FRUITS[id].serving} up off the grass. Nom! 😋`);
+      await ctx.wait(900);
     });
   }
 
@@ -4317,8 +4375,16 @@
   function liftPx() {
     const scene = window.GARDEN_ART?.scene;
     if (!scene) return stageEl.clientHeight * DEPTH.LIFT;
-    return Math.max(40, (scene.h - scene.backRowY) * (stageEl.clientWidth / scene.w) - 20 - floorLift);
+    return Math.max(40, (scene.h - scene.backRowY) * (stageEl.clientWidth / scene.w) + sceneRaise - 20 - floorLift);
   }
+  // The garden drawing sits a little higher than the bottom of the garden,
+  // with open grass (its own grass color) in front: a deeper lawn for the
+  // dinos to walk on, so the garden feels more 3D. Dinos still walk from the
+  // floor (just above the menu buttons) back to where the grass meets the hills.
+  const SCENE = {
+    RAISE: .12          // lifted by this share of the drawing's height
+  };
+  let sceneRaise = 0;   // garden px (set by updateFloor)
   const depthLift = y => y * liftPx();
 
   // The floor: everything on the ground (dinos, eggs, trees, the pond) is
@@ -4332,7 +4398,10 @@
     stageEl.style.setProperty("--floor", floorLift + "px");
     stageEl.style.setProperty("--sk", (stageEl.clientWidth / (window.GARDEN_ART?.scene?.w || 1)).toFixed(5));   // garden drawing scale
     const scene = window.GARDEN_ART?.scene;
-    if (scene) document.documentElement.style.setProperty("--scene-aspect", (scene.w / scene.h).toFixed(3));
+    sceneRaise = scene ? Math.round(SCENE.RAISE * scene.h * stageEl.clientWidth / scene.w) : 0;
+    stageEl.style.setProperty("--raise", sceneRaise + "px");
+    // (narrow screens: as tall as the drawing plus the lawn in front, so nothing's cut off)
+    if (scene) document.documentElement.style.setProperty("--scene-aspect", (scene.w / (scene.h * (1 + SCENE.RAISE))).toFixed(3));
     layoutGarden();
     stageFrameEl.style.setProperty("--menu-h", Math.round(btn ? btn.offsetWidth * 192 / 300 : 0) + "px");   // the dino card stops above the buttons
   }
@@ -6759,6 +6828,7 @@
     const penalty = isAsleep(d) ? wakeEarly(d) : 0;
     for (const p of pets) stopWalking(p);
 
+    raceCourse = fitCourse(d, raceCourse);          // (only courses this dino has opened)
     homeView.hidden = true;
     raceView.hidden = false;
     await loadRaceEvent(raceCourse.event, grumpyNote(penalty));
@@ -6841,7 +6911,7 @@
     const row = document.getElementById("stageRow");
     row.hidden = !raceCourse.jewel;
     if (!raceCourse.jewel) return;
-    const done = cups.jewel[raceCourse.event] ?? 0;
+    const done = progressOf(racePet).jewel[raceCourse.event] ?? 0;
     row.innerHTML = "<span>Stage</span>";
     for (let i = 0; i < CUPS.PIPS; i++) {
       const b = document.createElement("button");
@@ -6856,7 +6926,7 @@
   }
   // After a 1st place: what it opens and earns.
   function raceWon(d) {
-    const e = raceCourse.event;
+    const e = raceCourse.event, cups = progressOf(d);
     if (!raceCourse.jewel) {
       const first = !cups.beginner[e];
       cups.beginner[e] = true;
@@ -6874,7 +6944,11 @@
       raceNext = true;
       return ` ⭐ Stage ${n + 1} won!` + (n + 1 > was ? ` 🔓 Stage ${n + 2} is open.` : "");
     }
-    return ` 🎉 ${d.name} won the ${j.icon} ${j.name}!` + awardEmblem(d, "jewel:" + e) + clearPrize(was < CUPS.PIPS);
+    // (bonus coins the first time this dino wins it; the rare egg only the first time anyone does)
+    const everBefore = !!firstClears.jewel[e];
+    firstClears.jewel[e] = true;
+    return ` 🎉 ${d.name} won the ${j.icon} ${j.name}!` + awardEmblem(d, "jewel:" + e) +
+      (was < CUPS.PIPS ? clearPrize(!everBefore) : "");
   }
 
   function closeRace() {
@@ -7171,6 +7245,12 @@
     TIRED_FORCE: 0.55,        // out of stamina and pushing on: bonks this hard
     NAP_CLASHES: 2,           // clashes a rival's power nap lasts…
     NAP_REFILL: 0.35,         // …each clash of napping gives back this share of stamina
+    // Your dino's power nap is a button masher: tap 💤 (or
+    // Space) to curl up, then every tap or Space refills a little stamina. It
+    // naps on while you keep mashing, and wakes at the next clash once you
+    // stop (or it's full). Fast mashing comes out about like a rival's nap.
+    MASH_REFILL: 0.04,        // stamina (share of the full bar) per tap…
+    MASH_PER_CLASH: 0.4,      // …but at most this much per clash
                               //   (your dino naps one clash per tap of 💤 Power nap)
     NAP_NUDGE: 0.5,           // a nudge on a napping dino pushes this share of PUSH…
     TIRED_NUDGE: 0.75,        // …× this if the nudger is worn out itself
@@ -7252,11 +7332,14 @@
     }
     ringNext = "restart";
     startBoutBtn.textContent = "🔁 Run the tier again";
-    const first = !cups.tiers[t.id];
+    const cups = progressOf(p);
+    const first = !cups.tiers[t.id], everBefore = !!firstClears.tiers[t.id];
     cups.tiers[t.id] = true;
+    firstClears.tiers[t.id] = true;
     const next = CUPS.TIERS[ringRun.tier + 1];
-    return ` 🎉 ${p.name} cleared the ${t.icon} ${t.name} tier!` + awardEmblem(p, "ring:" + t.id) + clearPrize(first) +
-      (first && next ? ` 🔓 The ${next.name} tier is open!` : "");
+    return ` 🎉 ${p.name} cleared the ${t.icon} ${t.name} tier!` + awardEmblem(p, "ring:" + t.id) +
+      (first ? clearPrize(!everBefore) : "") +
+      (first && next ? ` 🔓 The ${next.name} tier is open for ${p.name}!` : "");
   }
 
   function makeFighter(side, f, rollForm) {
@@ -7297,25 +7380,50 @@
   // Out of stamina: rivals nap or push on by habit (your dino pushes on; see the nap button).
   const choiceWhenTired = f => f.whenTired ?? "push";
 
-  // 💤 Power nap: each tap means one more clash of napping for your dino.
+  // 💤 Power nap: tap (or Space) to curl up; while napping, mash to refill (RING.MASH_*).
   const ringNapBtn = document.getElementById("ringNapBtn");
-  ringNapBtn.addEventListener("click", () => {
+  function napTap() {
     const f = ringFighters.find(r => r.isPlayer);
-    if (!f || ringNapBtn.hidden) return;
-    if (!f.napping && !f.napRequests) experience(ringPet, "choseNap");   // resting is a little shy
-    f.napRequests = (f.napRequests ?? 0) + 1;
+    if (!f || ringNapBtn.hidden || ringNapBtn.disabled) return;
+    if (f.napping) {                                          // mashing: a little more stamina
+      const room = RING.MASH_PER_CLASH - (f.mashed ?? 0) * RING.MASH_REFILL;
+      if (room > 1e-6 && f.stamina < f.staminaMax) {
+        f.mashed = (f.mashed ?? 0) + 1;
+        f.stamina = Math.min(f.staminaMax, f.stamina + f.staminaMax * Math.min(RING.MASH_REFILL, room));
+        f.el.classList.remove("mash");
+        void f.el.offsetWidth;
+        f.el.classList.add("mash");
+        drawRingCards();
+      }
+    } else if (!f.napRequests) {
+      experience(ringPet, "choseNap");                        // resting is a little shy
+      f.napRequests = 1;
+    }
     renderNapButton();
+  }
+  // (pointerdown, not click: quicker, and fine for fast tapping on phones)
+  ringNapBtn.addEventListener("pointerdown", e => { if (e.button === 0) { e.preventDefault(); napTap(); } });
+  ringNapBtn.addEventListener("click", e => { if (e.detail === 0) napTap(); });   // the keyboard's Enter
+  addEventListener("keydown", e => {
+    if ((e.code === "Space" || e.key === " ") && !ringView.hidden && !ringNapBtn.hidden && !e.repeat) {
+      e.preventDefault();
+      napTap();
+    }
   });
 
   function renderNapButton() {
     const f = ringFighters.find(r => r.isPlayer);
     if (!f) return;
-    const queued = (f.napping || 0) + (f.napRequests || 0);
-    ringNapBtn.classList.toggle("napping", queued > 0);
-    ringNapBtn.textContent = queued
-      ? `💤 Napping for ${queued} clash${queued === 1 ? "" : "es"} · tap to rest longer`
-      : f.tired ? `💤 Power nap (out of stamina!)` : `💤 Power nap`;
-    ringNapBtn.disabled = !queued && f.stamina >= f.staminaMax;     // nothing to refill yet
+    const napping = f.napping > 0, curling = !napping && f.napRequests > 0;
+    ringNapBtn.classList.toggle("napping", napping || curling);
+    ringNapBtn.style.setProperty("--bar", (f.staminaMax > 0 ? f.stamina / f.staminaMax * 100 : 0).toFixed(1) + "%");
+    ringNapBtn.textContent = napping
+      ? (f.stamina >= f.staminaMax ? "💤 All rested! Waking up…"
+        : (f.mashed ?? 0) * RING.MASH_REFILL >= RING.MASH_PER_CLASH - 1e-6 ? "💤 Deep breaths… (wait for the next clash)"
+        : "💤 Mash to rest! (tap or Space)")
+      : curling ? "💤 Curling up for a nap…"
+      : f.tired ? "💤 Power nap (out of stamina!)" : "💤 Power nap";
+    ringNapBtn.disabled = !napping && !curling && f.stamina >= f.staminaMax;     // nothing to refill yet
   }
 
   function ringFormLabel(f) {
@@ -7398,7 +7506,7 @@
     for (const p of pets) stopWalking(p);
     homeView.hidden = true;
     ringView.hidden = false;
-    await loadTier(ringRun.tier, 0, grumpyNote(penalty));   // a tier always starts at bout 1
+    await loadTier(fitTier(d, ringRun.tier), 0, grumpyNote(penalty));   // a tier always starts at bout 1 (and only tiers this dino has opened)
   }
 
   // Sets up a bout against a rival: its colors, the cards, both dinos in place.
@@ -7492,15 +7600,25 @@
     await wait(700);
 
     for (let clash = 0; clash < RING.MAX_CLASHES; clash++) {
-      // Taps on 💤 Power nap: your dino naps for that many clashes.
+      // Your dino: tapped 💤 → curls up; napping → naps on while you kept
+      // mashing last clash, wakes once you stopped (or it's full).
       for (const f of ringFighters) {
-        if (!f.napRequests) continue;
-        if (!f.napping) {
+        if (!f.isPlayer) continue;
+        if (f.napping && (!f.mashed || f.stamina >= f.staminaMax)) {
+          f.napping = 0;
+          f.tired = f.stamina <= 0;
+          f.el.classList.remove("napping");
+          showRingSprite(f, "normal");
+          say(`☀️ ${f.name} wakes up from the power nap${f.stamina >= f.staminaMax ? ", fully refreshed" : ""}!`);
+        }
+        f.mashed = 0;
+        if (f.napRequests && !f.napping) {
+          f.napping = 1;
+          f.tired = false;
           f.el.classList.add("napping");
           showRingSprite(f, "sleep");
-          say(`${f.name} curls up for a power nap… 💤`);
+          say(`${f.name} curls up for a power nap… 💤 Mash to rest!`);
         }
-        f.napping += f.napRequests;
         f.napRequests = 0;
         renderNapButton();
       }
@@ -7565,7 +7683,10 @@
 
       // Stamina: each bonk uses some. Out of it? Push on softly, or power nap.
       for (const f of ringFighters) {
-        if (f.napping) {
+        if (f.napping && f.isPlayer) {
+          // Your dino's nap: the stamina comes from your mashing (see napTap).
+          if (f.stamina > 0) f.tired = false;
+        } else if (f.napping) {
           // Each clash of napping refills some stamina (and a rested dino isn't worn out).
           f.stamina = Math.min(f.staminaMax, f.stamina + f.staminaMax * RING.NAP_REFILL);
           f.tired = false;
@@ -7671,6 +7792,8 @@
     PERSONALITY_FROM_PARENTS: 0.5, // share of each trait that comes from the parents' average
     MIX_JITTER: 0.15,          // each egg's color leans up to this much toward one parent
     FAMILY_AFFINITY: 40,       // how close a newborn starts out with each parent
+    TUMMY_INHERIT: .75,        // a baby with a two-tone parent takes its tummy color this often…
+    TUMMY_MUTATION: 1 / 8,     // …otherwise, this chance of a tummy color of its own
     BABY_NAMES: ["Bean", "Mochi", "Pebble", "Tater", "Biscuit", "Nugget", "Puddle", "Dumpling",
                  "Jellybean", "Waffle", "Noodle", "Clover", "Button", "Tofu", "Pudding", "Maple"]
   };
@@ -7838,12 +7961,28 @@
 
   function layEgg(x, a, b, y = .3) {
     if (inPond(x, y)) y = POND.Y - .5;                   // not in the water
-    const egg = { x, y, colorId: mixColors(a.color, b.color), parents: [a.id, b.id],
+    const colorId = mixColors(a.color, b.color);
+    const egg = { x, y, colorId, tummyId: babyTummy(a, b, colorId), parents: [a.id, b.id],
                   hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
     eggs.push(egg);
     drawEgg(egg);
     renderGardens();
   }
+
+  // A two-tone egg's speckles: its tummy color, a little lighter.
+  function speckColor(colorId) {
+    const [L, A, B] = hexToOklab(COLORS[colorId].hex);
+    return oklabToHex([L + (1 - L) * .2, A * .9, B * .9]);
+  }
+  // A baby's tummy color: often a two-tone parent's, and now and then a new one.
+  function babyTummy(a, b, main) {
+    const from = [a?.tummy, b?.tummy].filter(t => t && COLORS[t]);
+    let t = null;
+    if (from.length && Math.random() < BREED.TUMMY_INHERIT) t = pickRandom(from);
+    else if (Math.random() < BREED.TUMMY_MUTATION) t = pickRandom(STARTER_COLORS.filter(c => c !== main));
+    return t && t !== main ? t : null;
+  }
+  const randomTummy = main => pickRandom(STARTER_COLORS.filter(c => c !== main));
 
   // A pale version of the baby's color, for the shell.
   function eggShellColor(colorId) {
@@ -7858,6 +7997,10 @@
     el.style.bottom = `calc(${24 + depthLift(egg.y ?? .3)}px + var(--floor, 0px))`;
     el.style.zIndex = 10 + Math.round((1 - (egg.y ?? .3)) * 80);
     el.style.setProperty("--egg", eggShellColor(egg.colorId));
+    if (egg.tummyId && COLORS[egg.tummyId]) {               // two-tone: speckles in the tummy color
+      el.classList.add("two-tone");
+      el.style.setProperty("--speck", speckColor(egg.tummyId));
+    }
     el.setAttribute("aria-label", "An egg");
     el.addEventListener("click", () => {
       const secs = Math.max(0, Math.ceil((egg.hatchAt - Date.now()) / 1000));
@@ -7900,7 +8043,8 @@
     Object.assign(d, {
       name: babyName(), parents: egg.parents, parentNames: [pa, pb].filter(Boolean).map(p => p.name),
       bornAt: Date.now(), baby: true, size: BREED.BABY_SIZE,
-      affection: 70, rest: 90, fullness: 60
+      affection: 70, rest: 90, fullness: 60,
+      tummy: egg.tummyId && COLORS[egg.tummyId] && egg.tummyId !== egg.colorId ? egg.tummyId : null
     });
     for (const stat of STATS) d[stat] = BREED.BABY_STAT;
     d.grades = inheritGrades(pa, pb);
@@ -7924,7 +8068,8 @@
     selectPet(selectedPet);
     setTimeout(() => heartPop(d, "🐣"), 300);
     for (const parent of [pa, pb]) if (parent && !isBusy(parent)) { face(parent, d.x > parent.x); wagTail(parent); }
-    statusEl.textContent = `🐣 The egg hatched! Say hello to ${d.name}, a little ${COLORS[d.color].label} blob.`;
+    statusEl.textContent = `🐣 The egg hatched! Say hello to ${d.name}, a little ${COLORS[d.color].label} blob` +
+      (d.tummy ? ` with a ${COLORS[d.tummy].label} tummy.` : ".");
     saveGame();
   }
 
@@ -8309,7 +8454,7 @@
     const snapshot = saveDino(d);
     removeDinoQuietly(d, home);
     if (reborn) {
-      const egg = { x, y, colorId: d.color, parents: d.parents, hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000, reborn: snapshot };
+      const egg = { x, y, colorId: d.color, tummyId: d.tummy ?? null, parents: d.parents, hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000, reborn: snapshot };
       home.eggs.push(egg);
       if (home === gardens[currentGarden]) drawEgg(egg);
       statusEl.textContent = `💗 The cocoon opens… and there's an egg! ${d.name} will be born again soon. 🥚`;
@@ -8349,7 +8494,7 @@
       traits: { ...d.traits, ...(p.traits ?? {}) }, lean: p.lean ?? d.lean,
       grades: { ...d.grades, ...(p.grades ?? {}) },
       parents: p.parents ?? null, parentNames: p.parentNames ?? null,
-      accessories: { ...(p.accessories ?? {}) }, emblems: [...(p.emblems ?? [])],
+      accessories: { ...(p.accessories ?? {}) }, emblems: [...(p.emblems ?? [])], tummy: COLORS[p.tummy] ? p.tummy : null,
       bond: (p.bond ?? BOND.START) * LIFE.REBORN_BOND_KEPT, lives: (p.lives ?? 1) + 1,
       bornAt: Date.now(), baby: true, size: BREED.BABY_SIZE, ageMin: 0, birthdays: 0,
       affection: 80, rest: 90, fullness: 60
@@ -8694,15 +8839,31 @@
 
   const SHOP = {
     HEART_PRICE: 300,
-    EGG_PRICE: 500,
     EGG_SLOTS: 3,                    // eggs on sale at a time
     RESTOCK_MIN: 5,                  // minutes between restocks (picked at random
     RESTOCK_MAX: 6,                  //   between these)
-    RARE_MIX_CHANCE: 1 / 3           // chance an egg is a mix of two colors instead of a plain one
+    RARE_MIX_CHANCE: 1 / 5,          // chance an egg is a mix of two colors instead of a plain one
+    TWO_TONE_CHANCE: 1 / 8           // chance an egg is two-tone (a tummy color of its own): a rare find
   };
+  // Egg prices by rarity: plain eggs in common
+  // colors are cheap and turn up often; rarer colors cost more and turn up
+  // less (weight); a mix of two colors costs more again, and a two-tone egg
+  // adds TWO_TONE on top.
+  const EGG_RARITY = {
+    common:   { label: "Common",      price: 250, weight: 5 },
+    uncommon: { label: "Uncommon",    price: 400, weight: 3 },
+    rare:     { label: "Rare",        price: 600, weight: 1.5 },
+    mix:      { label: "✨ Rare mix",  price: 800 },
+    TWO_TONE: 500,
+    COLORS: { brown: "common", orange: "common", yellow: "common", lightGreen: "common", blue: "common",
+              red: "uncommon", pink: "uncommon", purple: "uncommon", forestGreen: "uncommon",
+              black: "rare", white: "rare" }
+  };
+  const eggRarity = colorId => (COLORS[colorId]?.custom ? "mix" : EGG_RARITY.COLORS[colorId] ?? "uncommon");
+  const eggPrice = egg => EGG_RARITY[eggRarity(egg.colorId)].price + (egg.tummyId ? EGG_RARITY.TWO_TONE : 0);
 
   let coins = 0;
-  const shop = { eggs: [], accessories: [], restockAt: 0 };   // eggs: [{ colorId, sold }]; accessories: [{ id, sold }]
+  const shop = { eggs: [], accessories: [], restockAt: 0 };   // eggs: [{ colorId, tummyId, sold }]; accessories: [{ id, sold }]
 
   const shopView = document.getElementById("shopView");
   const shopStatusEl = document.getElementById("shopStatus");
@@ -8728,7 +8889,10 @@
       const b = pickRandom(STARTER_COLORS.filter(c => c !== a));
       return mixColors(a, b);
     }
-    return pickRandom(STARTER_COLORS);
+    // rarer colors turn up less often (EGG_RARITY weights)
+    const weight = c => EGG_RARITY[eggRarity(c)].weight ?? 1;
+    let roll = Math.random() * STARTER_COLORS.reduce((sum, c) => sum + weight(c), 0);
+    return STARTER_COLORS.find(c => (roll -= weight(c)) < 0) ?? STARTER_COLORS[0];
   }
 
   // A few accessories you don't own yet, picked at random (Bramble's own
@@ -8744,7 +8908,10 @@
   }
 
   function restockShop() {
-    shop.eggs = Array.from({ length: SHOP.EGG_SLOTS }, () => ({ colorId: shopEggColor(), sold: false }));
+    shop.eggs = Array.from({ length: SHOP.EGG_SLOTS }, () => {
+      const colorId = shopEggColor();
+      return { colorId, tummyId: Math.random() < SHOP.TWO_TONE_CHANCE ? randomTummy(colorId) : null, sold: false };
+    });
     shop.accessories = shopAccessories();
     shop.restockAt = Date.now() + randBetween(SHOP.RESTOCK_MIN, SHOP.RESTOCK_MAX) * 60000;
   }
@@ -8766,10 +8933,11 @@
       shop.eggs.map((egg, i) => {
         const c = COLORS[egg.colorId];
         return item({
-          art: `<span class="egg shop-egg" style="--egg:${eggShellColor(egg.colorId)}"></span>`,
+          art: `<span class="egg shop-egg${egg.tummyId ? " two-tone" : ""}" style="--egg:${eggShellColor(egg.colorId)}${egg.tummyId ? `; --speck:${speckColor(egg.tummyId)}` : ""}"></span>`,
           name: `${c.label[0].toUpperCase()}${c.label.slice(1)} egg`,
-          note: egg.sold ? "" : full ? "The garden is full" : c.custom ? "✨ A rare mix" : "",
-          price: SHOP.EGG_PRICE, sold: egg.sold, noRoom: full, action: `egg-${i}`
+          note: egg.sold ? "" : full ? "The garden is full"
+            : [EGG_RARITY[eggRarity(egg.colorId)].label, egg.tummyId ? `🎨 Two-tone: ${COLORS[egg.tummyId].label} tummy` : ""].filter(Boolean).join(" · "),
+          price: eggPrice(egg), sold: egg.sold, noRoom: full, action: `egg-${i}`
         });
       }).join("") +
       (shop.accessories ?? []).map((a, i) => item({
@@ -8808,16 +8976,16 @@
       shopStatusEl.textContent = `${accessoryDef(a.id).icon} Bought ${accessoryPhrase(a.id)}! Put ${accessoryDef(a.id).plural ? "them" : "it"} on a dino from its card.`;
     } else {
       const egg = shop.eggs[Number(what.split("-")[1])];
-      if (!egg || egg.sold || coins < SHOP.EGG_PRICE || !roomForAnother()) return;
-      coins -= SHOP.EGG_PRICE;
+      if (!egg || egg.sold || coins < eggPrice(egg) || !roomForAnother()) return;
+      coins -= eggPrice(egg);
       egg.sold = true;
       // Set it down somewhere in the garden; it hatches like any other egg.
       const x = randBetween(-.3, .3) * stageEl.clientWidth;
-      const laid = { x, y: randBetween(.05, .45), colorId: egg.colorId, parents: null, hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
+      const laid = { x, y: randBetween(.05, .45), colorId: egg.colorId, tummyId: egg.tummyId ?? null, parents: null, hatchAt: Date.now() + BREED.EGG_HATCH_SECONDS * 1000 };
       eggs.push(laid);
       drawEgg(laid);
       renderGardens();
-      shopStatusEl.textContent = `🥚 Bought a ${COLORS[egg.colorId].label} egg! It's waiting in the garden.`;
+      shopStatusEl.textContent = `🥚 Bought a ${COLORS[egg.colorId].label}${egg.tummyId ? ` and ${COLORS[egg.tummyId].label}` : ""} egg! It's waiting in the garden.`;
     }
     sfx("coin");
     renderCoins();
@@ -9125,7 +9293,8 @@
   // ===================================================================
   // ---- Startup ----
   // Two starter dinos, each a different random color.
-  // For testing, add ?colors=blue,pink (any COLORS keys) to the page address.
+  // For testing, add ?colors=blue,pink (any COLORS keys) to the page address;
+  // blue/yellow gives a blue dino with a yellow tummy.
   // ===================================================================
   const STARTER_COUNT = 2;
   // For testing: one of each. The blob is the base creature going forward.
@@ -9134,8 +9303,8 @@
   function pickStarterColors() {
     const params = new URLSearchParams(location.search);
     const forced = (params.get("colors") || params.get("color") || "")
-      .split(",").filter(c => COLORS[c]);
-    const pool = STARTER_COLORS.filter(c => !forced.includes(c));
+      .split(",").filter(c => COLORS[c.split("/")[0]]);
+    const pool = STARTER_COLORS.filter(c => !forced.some(f => f.split("/")[0] === c));
     const picks = forced.slice(0, STARTER_COUNT);
     while (picks.length < STARTER_COUNT && pool.length) {
       picks.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
@@ -9195,12 +9364,12 @@
   // One dino, for saving. Dinos in a garden that isn't shown are "paused":
   // they remember when, and whether they were napping.
   const saveDino = d => ({
-    id: d.id, species: d.species, color: d.color, name: d.name,
+    id: d.id, species: d.species, color: d.color, tummy: d.tummy ?? null, name: d.name,
     asleep: d.walker ? isAsleep(d) : !!d.wasAsleep, pausedAt: d.walker ? null : d.pausedAt,
     traits: d.traits, lean: d.lean,
     grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
     mate: d.mate, parents: d.parents, parentNames: d.parentNames, bornAt: d.bornAt, baby: d.baby, size: d.size,
-    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown, accessories: d.accessories ?? {}, emblems: d.emblems ?? [],
+    lateTraining: d.lateTraining, nearlyGrown: d.nearlyGrown, accessories: d.accessories ?? {}, emblems: d.emblems ?? [], cups: d.cups ?? null,
     ageMin: d.ageMin ?? 0, birthdays: d.birthdays ?? 0, bond: d.bond ?? BOND.START, lives: d.lives ?? 1, elderly: !!d.elderly,
     ...Object.fromEntries([...NEEDS, ...STATS].map(k => [k, d[k]]))
   });
@@ -9215,17 +9384,17 @@
       gardens: gardens.map((g, i) => ({
         selectedId: i === currentGarden ? selectedPet?.id ?? null : g.selectedId,
         pets: g.pets.map(saveDino),
-        eggs: g.eggs.map(({ x, y, colorId, parents, hatchAt, pausedAt, reborn }) => ({ x, y, colorId, parents, hatchAt, pausedAt, reborn })),
+        eggs: g.eggs.map(({ x, y, colorId, tummyId, parents, hatchAt, pausedAt, reborn }) => ({ x, y, colorId, tummyId, parents, hatchAt, pausedAt, reborn })),
         memorials: (g.memorials ?? []).map(({ x, y, name, years, color }) => ({ x, y, name, years, color }))
       })),
       affinities: [...affinities],
-      cups,
+      firstClears,
       passingOn,
       coins,
       shop: { eggs: shop.eggs, accessories: shop.accessories, restockAt: shop.restockAt },
       wardrobe: [...wardrobe],
       // Mixed colors still in use (dinos, eggs, eggs for sale), so they keep their colors.
-      customColors: Object.fromEntries([...new Set([...allPets, ...allEggs, ...shop.eggs].map(x => x.color ?? x.colorId))]
+      customColors: Object.fromEntries([...new Set([...allPets, ...allEggs, ...shop.eggs].flatMap(x => [x.color ?? x.colorId, x.tummy ?? x.tummyId]))]
         .filter(id => COLORS[id]?.custom).map(id => [id, COLORS[id]])),
       basket: { ...basket },
       fruitGrowth: garden.filter(item => item.fruit).map(item => item.growth),
@@ -9430,6 +9599,7 @@
     gardens[gi].memorials = Array.isArray(g.memorials) ? g.memorials : [];
     for (const e of g.eggs ?? []) {
       if (!COLORS[e.colorId]) continue;
+      if (e.tummyId && !COLORS[e.tummyId]) e.tummyId = null;
       // Eggs in the shown garden keep their real timers; the others stay paused.
       e.pausedAt = gi === currentGarden ? null : e.pausedAt ?? save.savedAt;
       gardens[gi].eggs.push(e);
@@ -9457,7 +9627,12 @@
                          emblems: Array.isArray(p.emblems) ? p.emblems : [],
                          // life (saves from before ages start at 0 with a middling Bond)
                          ageMin: p.ageMin ?? 0, birthdays: p.birthdays ?? 0, bond: p.bond ?? BOND.START,
-                         lives: p.lives ?? 1, elderly: !!p.elderly });
+                         lives: p.lives ?? 1, elderly: !!p.elderly,
+                         tummy: COLORS[p.tummy] && p.tummy !== p.color ? p.tummy : null,
+                         // its own race and ring progress (older saves: from its emblems)
+                         cups: p.cups && typeof p.cups === "object"
+                           ? { beginner: { ...p.cups.beginner }, jewel: { ...p.cups.jewel }, tiers: { ...p.cups.tiers } }
+                           : progressFromEmblems(Array.isArray(p.emblems) ? p.emblems : []) });
       // The shown garden catches up on time away; the others stay paused until you visit.
       if (gi === currentGarden) catchUp(d, awayMin, p.asleep);
       else { d.pausedAt = p.pausedAt ?? save.savedAt; d.wasAsleep = p.asleep; }
@@ -9468,7 +9643,11 @@
     eggs = gardens[currentGarden].eggs;
     nextId = Math.max(save.nextId ?? 1, ...gardens.flatMap(g => g.pets).map(d => d.id + 1));
     for (const [key, value] of save.affinities ?? []) affinities.set(key, value);
-    for (const key of ["beginner", "jewel", "tiers"]) Object.assign(cups[key], save.cups?.[key] ?? {});
+    if (save.firstClears) for (const key of ["jewel", "tiers"]) Object.assign(firstClears[key], save.firstClears[key] ?? {});
+    else if (save.cups) {                          // saves from when progress was shared: what had been cleared
+      for (const [e, n] of Object.entries(save.cups.jewel ?? {})) if (n >= CUPS.PIPS) firstClears.jewel[e] = true;
+      Object.assign(firstClears.tiers, save.cups.tiers ?? {});
+    }
     passingOn = save.passingOn ?? true;
     coins = save.coins ?? 0;
     for (const id of save.wardrobe ?? []) if (ACCESSORIES[accessoryKind(id)]) wardrobe.add(id);
@@ -9495,8 +9674,10 @@
       : away ? `Welcome back! You were away ${away}. ${namesList(pets)} missed you. 💚`
       : `${namesList(pets)} ${pets.length === 1 ? "is" : "are"} waiting for you. 💚`;
   } else {
-    for (const [i, color] of pickStarterColors().entries()) {
+    for (const [i, pick] of pickStarterColors().entries()) {
+      const [color, tummy] = pick.split("/");
       const d = createDino(STARTER_SPECIES[i % STARTER_SPECIES.length], color);
+      if (COLORS[tummy] && tummy !== color) d.tummy = tummy;   // (test: "blue/yellow")
       Object.assign(d, hatchPersonality());
       pets.push(d);
     }
