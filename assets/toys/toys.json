@@ -1,0 +1,16 @@
+{
+ "bouncy_ball": {
+  "src": "assets/toys/bouncy_ball.png",
+  "x": 257,
+  "y": 226,
+  "w": 185,
+  "h": 176
+ },
+ "trampoline": {
+  "src": "assets/toys/trampoline.png",
+  "x": -10,
+  "y": 402,
+  "w": 772,
+  "h": 338
+ }
+}

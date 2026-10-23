@@ -9,7 +9,14 @@ the art in Procreate and send it as layered PSDs.
 - `Funky_Dino_World_Prototype.html`: the whole game (HTML, CSS, and one script).
   Sections in the script are marked with `// ---- Name ----` banners.
 - `assets/<species>/<pose>/<wing size>/{back_wing,body,front_wing}.png`: all dino art.
-  Species: `blob`, `triceratops`, `flyno`, `bramble` (rival). Wing sizes: nub, small, medium, big
+  Species: `blob`, `triceratops`, `flyno`, `run_dino` (placeholder name; shown 10% bigger, `displayScale` 1.23 as its art
+  is imported ~11% smaller through a wider `CROPS` window; every pose drawn:
+  the standing pose and sleep in four wing sizes, and blink, bonk, happy, run
+  and wag sent as just a body that borrows the standing pose's wings,
+  `WINGS_FROM_NORMAL`; its blink is drawn, so it's in `BLINK_SKIP`; its sleep
+  pose is lowered to the ground at import, `POSE_SHIFT`), `bramble` (rival). A species
+  name may contain `_`: import_art.py takes everything before `teal` in the
+  file name as the species (`run_dino_teal_big_wings.psd`). Wing sizes: nub, small, medium, big
   (Flyno and Bramble only have nub: Flyno's wings are drawn full size, `fixedWings`,
   and grow gently with Fly instead, 85% → 100% by Fly 300: `wingGrowth`).
   Flyno currently wears the blob's Big Wings: `borrow_wings.py` (run it, then
@@ -86,6 +93,17 @@ the art in Procreate and send it as layered PSDs.
   long pet: until released), the game swaps in heart versions of the poses
   (`heartTail`, `heartLook`, drawn by `drawPose(..., heart)` in the dino's
   colors; `showPose` maps picture → heart picture; no blinking meanwhile).
+- `assets/toys/`: toys, from `<toy>.psd` (`TOYS` in import_art.py:
+  bouncy_ball → its "Bouncy Ball" group, trampoline → "Trampoline"), drawn on
+  the dino canvas next to a reference dino (ignored). Cut out at the dino
+  art's scale and listed in manifest.js as `window.TOY_ART` (x, y, w, h in the
+  777 × 764 art, can be outside it), so the game sizes them like a dino.
+- More import_art.py rules: when a wings group ("… Wings …") and another group
+  are both switched on, only the wings group is used (a body duplicate left
+  on); wings all above (or below) the body go all in front (or behind);
+  `<species>_teal_…_placement.psd` holds accessories (layers named like them)
+  drawn on a reference dino, each imported like `<species>_<accessory>.psd`.
+  Sized poses import first, body-only ones next, placements last.
 - `assets/manifest.js`: lists every pose and wing size present. The game reads
   poses from here, so new art needs no code change.
 - `assets/offline_art.js`: all PNGs packed as data URIs. Loaded only when the game
@@ -129,7 +147,10 @@ save can't write the old one back.
   another (`spritesFromPoses`).
 - **Two-tone dinos** (`TUMMY`, `d.tummy`, a color id or null): the pale
   parts (tummy, horns, tail tip, Flyno's crest, pale wing feathers) take a
-  second color (`recolorPixels`' `tummy`; `TUMMY.MIN_SAT`/`MAX_SAT`/
+  second color; on wing layers the cream feathers of medium and big wings
+  (hue around `TUMMY.WING_HUE`, outside the body's hue) are tinted too
+  (`recolorPixels`' `wings`, set by `artLayer` for *_wing.png); one-color
+  dinos keep cream wings. (`recolorPixels`' `tummy`; `TUMMY.MIN_SAT`/`MAX_SAT`/
   `LIGHT_PULL`). A dino's paint is "color|tummy" (`paintOf`), passed as the
   color id through `layeredLook` / `artLayer`, so it's cached like any color.
   Eggs carry `tummyId` and show it as bigger speckles (`.egg.two-tone`,
@@ -331,6 +352,29 @@ save can't write the old one back.
   Balance changes were checked with quick simulations of win rates (rivals
   about a third each against each other; equal stats boosting sensibly ~25%;
   holding the button the whole race or never boosting loses).
+- **Toys** (`TOYS`, `toys`, `setupToys` from `bringOutDinos`): unlocked in
+  every garden the first time anyone wins a Jewel cup (`TOYS[].unlock`:
+  ball ← Ruby Cup "sprint", trampoline ← Sapphire Cup "sky"; checked against
+  `firstClears`, `toyUnlockNote` from `raceWon`; test with `&toys=all` on a
+  `?colors=` address). Each is drawn in a dino-sized `.toy` box where it sits
+  in the dino art (`placeToy`, like `placeAt`); the ball (`onGround`) sits on
+  the ground (`TOYS.GROUND`). Bouncy ball (`BALL`): rolls and hops
+  (`ballStep`, its own animation loop), slowing down, bouncing off the
+  garden's sides, the front/back of the lawn and the pond (`WALL_KEEP`).
+  Tap it to launch it away from your tap (`kickBallFrom`; a tap on it wins
+  over a dino drawn on top). Rolling, it may be noticed by a nearby dino
+  (`noticeBall`, playful more) who chases it (`chaseBall`: short legs
+  toward where it's going, a nose-bop `kickBall`, maybe again;
+  `MISS_CHANCE`: misses, stares, wanders off); playful dinos also go bop it
+  when it's resting; a little Run exp. Trampoline (`TRAMPOLINE`): a dino
+  (playful more; `startTrampoline`, or tap it to send your chosen dino)
+  climbs onto the mat (`matLift`, `MAT_Y`), maybe with a playful friend
+  (`TWO_CHANCE`); they take turns bouncing (`bounce`: `.dino` lifted with
+  CSS `translate`; winged dinos flap with flyUp/flyDown at the top; Power ≥
+  `WOBBLE_POWER` wobbles it, else the mat squashes). Two excited dinos may
+  bounce at once and bump (`BUMP_CHANCE`), ending it with a giggle. Shy dinos
+  sniff it first and may skip it (`SHY_CHECK`, `SHY_SKIP`). Stamina exp (and
+  Fly for winged dinos), friendship for pairs.
 - **Cups & belts** (`CUPS`). Progress is per dino
   (`d.cups` via `progressOf`: Beginner wins, Jewel stages won, Ring tiers
   cleared; saved with the dino; older saves rebuild it from its emblems,
@@ -377,7 +421,10 @@ save can't write the old one back.
   skips it; you start with 1) fills it and is shared with the nearest
   compatible partner. Two grown, non-family dinos who are at least Friends
   with full Mate court and lay an egg (`eggs`), which hatches after 2 min
-  into a baby blob (`d.baby`, `d.size` 0.6 → 1 over 60 min) in a color mixed
+  into a baby blob (`d.baby`, `d.size` 0.6 → 1 over 60 min; food helps,
+  every point of Fullness eaten, bite by bite, moves growing up
+  `BREED.FEED_SECONDS` sooner (an apple ~20 s), or for a grown dino adds that
+  much time's worth of Mate; `feedTime` from `eatBites`) in a color mixed
   from both parents (`mixColors`, OKLab hue/chroma blend, registered in
   `COLORS` as `mix-<hex>` and saved under `customColors`). Babies take each
   grade from a parent, with a 1/6 chance (`MUTATION_CHANCE`) of a grade
@@ -402,10 +449,11 @@ save can't write the old one back.
   passes while you're watching: time away (game closed or tab hidden) stops
   a baby at its start (`holdGrowingUp`, from `catchUp` and on
   visibilitychange; `breedingTick` skips babies while hidden); mostly Power turns a
-  blob into a triceratops, mostly Fly into a flyno (`EVOLVE.INTO`). Stamina is a background stat
+  blob into a triceratops, mostly Fly into a flyno, mostly Run into the run
+  dino (`EVOLVE.INTO`). Stamina is a background stat
   (`EVOLVE.BACKGROUND`): set aside when picking, unless the others are even.
   Growing up raises the grade of the stat trained most a step, even with no
-  evolution for it yet (Run, Swim stay blobs for now); if nothing stood out,
+  evolution for it yet (Swim stays a blob for now); if nothing stood out,
   the species' specialty (`EVOLVE.GRADE_BONUS`: blob → Stamina).
   Other evolutions go in `INTO` later.
 - **Evolving in a cocoon:** a growing-up baby that evolves curls up in a 💙

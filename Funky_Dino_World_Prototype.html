@@ -404,6 +404,24 @@
     background: rgba(24,35,33,.12);
     transition: background .2s ease, box-shadow .2s ease, scale .5s ease, opacity .5s ease;
   }
+  /* Toys (see Toys): drawn in a dino-sized box, like the dino art */
+  .toy {
+    position: absolute;
+    left: 50%;
+    bottom: calc(20px + var(--floor, 0px));
+    width: var(--pet-w);
+    height: var(--pet-h);
+    margin-left: calc(var(--pet-w) / -2);
+    transform-origin: 50% 100%;
+    pointer-events: none;
+  }
+  .toy img { position: absolute; height: auto; pointer-events: auto; cursor: pointer; user-select: none; touch-action: manipulation; }
+  .toy-ball img { transform-origin: 50% 50%; filter: drop-shadow(0 6px 3px rgba(24,35,33,.16)); }
+  .toy-trampoline img { transform-origin: 50% 100%; }
+  .toy-trampoline img.squash { animation: tramp-squash .3s ease-out; }
+  .toy-trampoline img.wobble { animation: tramp-wobble .5s ease-out; }
+  @keyframes tramp-squash { 35% { transform: scale(1.02, .95); } }
+  @keyframes tramp-wobble { 20% { transform: scale(1.03, .93) rotate(-2deg); } 50% { transform: rotate(1.5deg); } 75% { transform: rotate(-.8deg); } }
   /* Flying (see Flying around): lifted off the grass, bobbing; the shadow stays below, smaller */
   .dino { transition: translate .55s ease-out; }
   .dino.airborne { animation: air-bob 1.1s ease-in-out infinite; }
@@ -1839,6 +1857,18 @@
       poses: ["normal", "happy", "wag"],
       sprites: {}
     },
+    // The run dino: what a blob grows into when it trains mostly Run (see
+    // EVOLVE). Only a standing pose is drawn so far (one per wing size); the
+    // others borrow it. ("run dino" is a placeholder name.)
+    run_dino: {
+      label: "run dino",
+      baseColor: "teal",
+      layered: true,
+      wings: true,
+      displayScale: 1.23,    // a little bigger than other dinos (1.1, and its art is imported ~11% smaller, see CROPS in import_art.py)
+      poses: ["normal"],
+      sprites: {}
+    },
     // Bramble: the rival triceratops, drawn in brown with a bandana. Recolored
     // to make the other sprint rivals. Rivals have one wing size (nub).
     bramble: {
@@ -1891,7 +1921,10 @@
   const TUMMY = {
     MIN_SAT: .25,        // how colorful a tummy is, at least…
     MAX_SAT: .7,         // …and at most (it stays soft next to the body)
-    LIGHT_PULL: .35      // how far the pale areas move toward the tummy color's own lightness (0: stay pale)
+    LIGHT_PULL: .35,     // how far the pale areas move toward the tummy color's own lightness (0: stay pale)
+    // The cream feathers of medium and big wings (drawn pale yellow) are tinted too:
+    WING_HUE: 50,        // the cream's hue…
+    WING_HUE_WINDOW: 25  // …and how far either side of it counts
   };
   const paintOf = d => (d.tummy && d.tummy !== d.color ? `${d.color}|${d.tummy}` : d.color);
 
@@ -2015,7 +2048,7 @@
   }
 
   // `overrides` lets a species adjust which pixels count as body (see SPECIES.bramble.tint).
-  function recolorPixels(pixels, base, color, overrides, tummy = null) {
+  function recolorPixels(pixels, base, color, overrides, tummy = null, wings = false) {
     const TINT_ = overrides ? { ...TINT, ...overrides } : TINT;
     const [th, ts, tl] = hexToHsl(color.hex);
     // Two-tone (see TUMMY): pale areas take the tummy color instead of a wash of the body's.
@@ -2027,6 +2060,20 @@
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] === 0) continue;
       const [h, sat, l] = rgbToHsl(d[i], d[i + 1], d[i + 2]);
+
+      // Two-tone wings: the cream feathers of medium and big wings (outside the
+      // body's hue, so untouched below) take the tummy color too (TUMMY.WING_*).
+      if (tummy && wings) {
+        const creamW = clamp01(1 - (Math.abs(hueDiff(h, TUMMY.WING_HUE)) - TUMMY.WING_HUE_WINDOW) / 10) *
+                       clamp01((l - TINT.PALE_START) / TINT.PALE_FADE);
+        if (creamW > 0 && Math.abs(hueDiff(h, base.h)) > TINT_.HUE_WINDOW) {
+          const [r, g, b] = hslToRgb(uh, tummySat, l + (ul - l) * TUMMY.LIGHT_PULL);
+          d[i]     += (r - d[i]) * creamW;
+          d[i + 1] += (g - d[i + 1]) * creamW;
+          d[i + 2] += (b - d[i + 2]) * creamW;
+          continue;
+        }
+      }
 
       // How much this pixel belongs to the body (0–1), with soft edges.
       const hueDist = Math.abs(hueDiff(h, base.h));
@@ -2204,7 +2251,8 @@
         const base = await speciesBase(speciesId);
         const { canvas, ctx, pixels } = readPixels(img);
         ctx.putImageData(recolorPixels(pixels, base, speciesColor(speciesId, mainId), SPECIES[speciesId].tint,
-                                       tummyId && COLORS[tummyId] ? speciesColor(speciesId, tummyId) : null), 0, 0);
+                                       tummyId && COLORS[tummyId] ? speciesColor(speciesId, tummyId) : null,
+                                       /_wing\.png$/.test(path)), 0, 0);   // (wing layers: their cream feathers too)
         return canvas;
       })());
     }
@@ -3826,6 +3874,7 @@
         sfx("chomp");
         fruit.style.transform = `scale(${1 - bite / bites})`;
         changeStat(d, "fullness", share(f.fullness, bite));
+        feedTime(d, share(f.fullness, bite));
         // Exp lands on the later bites (2 sections: bites 2 and 4; 1 section: bite 4).
         const exp = Math.floor(sections * bite / bites) - Math.floor(sections * (bite - 1) / bites);
         if (bite === bites) {
@@ -4827,6 +4876,13 @@
       if (startTrip(d)) return;
     }
 
+    // Toys: a bounce on the trampoline, or a bop of the resting ball (playful dinos more).
+    if (!reduceMotion && !scenario && d.rest > SLEEPY_AT + 10 && !d.baby) {
+      if (toys.trampoline && !toys.trampoline.riders.length && Math.random() < TRAMPOLINE.CHANCE * traitPull(d, "playful") &&
+          startTrampoline(d)) return;
+      if (toys.ball && !ballMoving() && Math.random() < BALL.PLAY_CHANCE * traitPull(d, "playful") && chaseBall(d)) return;
+    }
+
     // Grown wings? Now and then, a flight around the garden.
     if (!reduceMotion && !scenario && canFly(d) && d.rest > FLYING.MIN_REST &&
         Math.random() < FLYING.CHANCE * (traitPull(d, "brave") + traitPull(d, "playful")) / 2) {
@@ -5069,6 +5125,8 @@
       paddled:      { playful: 0.5, brave: 0.3 },
       ringBout:     { brave: 0.8, playful: 0.4 },
       wrestled:     { playful: 0.6, brave: 0.4, social: 0.3 },
+      ballPlay:     { playful: 0.8, curious: 0.2 },
+      trampoline:   { playful: 0.8, brave: 0.4 },
       flyAround:    { brave: 0.5, curious: 0.3 },
       wonBout:      { brave: 0.5 },
       lostBout:     { shy: 0.3 },
@@ -5229,6 +5287,349 @@
     let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
     const k = TRAIT_KEYS.find((_, i) => (roll -= weights[i]) < 0) ?? TRAIT_KEYS[0];
     return TRAIT_ACTIONS[k](d);
+  }
+
+  // ---- Toys ----
+  // The owner's toys (toy PSDs → assets/toys, window.TOY_ART), unlocked for
+  // every garden the first time anyone wins a Jewel cup (TOYS[].unlock; see
+  // firstClears). Each is drawn in a dino-sized box exactly where it sits in
+  // the dino art, so it's sized and stands on the ground like a dino.
+  // Test: add &toys=all to a ?colors= address.
+  const TOYS = {
+    ball:       { art: "bouncy_ball", unlock: "sprint", name: "bouncy ball", spot: [-.2, .1], onGround: true },   // the Ruby Cup
+    trampoline: { art: "trampoline",  unlock: "sky",    name: "trampoline",  spot: [.3, .1] },      // the Sapphire Cup
+    GROUND: 2.4      // % up from the bottom of a dino's box where its feet are (a toy on the ground sits there)
+  };
+  const toyUnlocked = id => !!window.TOY_ART?.[TOYS[id].art] &&
+    (!!firstClears.jewel[TOYS[id].unlock] ||
+     (new URLSearchParams(location.search).get("toys") === "all" && new URLSearchParams(location.search).has("colors")));
+  const toys = {};   // id → { el, img, x, y, … } for the shown garden
+
+  function makeToy(id) {
+    const art = window.TOY_ART[TOYS[id].art];
+    const el = document.createElement("div");
+    el.className = `toy toy-${id}`;
+    // As drawn next to the reference dino; a toy that rolls (the ball) sits on the ground instead.
+    const where = TOYS[id].onGround
+      ? `left:${50 - art.w / ART.WIDTH * 50}%; bottom:${TOYS.GROUND}%`
+      : `left:${art.x / ART.WIDTH * 100}%; top:${art.y / 764 * 100}%`;
+    el.innerHTML = `<img src="${artURL(art.src)}" alt="${TOYS[id].name}" draggable="false"
+      style="${where}; width:${art.w / ART.WIDTH * 100}%">`;
+    stageEl.appendChild(el);
+    const [sx, sy] = TOYS[id].spot;
+    const toy = { id, el, img: el.querySelector("img"), x: sx * stageEl.clientWidth, y: sy, z: 0 };
+    placeToy(toy);
+    return toy;
+  }
+  // Like placeAt for a dino; z: px above the ground (a bouncing ball).
+  function placeToy(t, behind = 0) {
+    t.el.style.transform = `translate(${t.x}px, ${-depthLift(t.y)}px) scale(${1 - DEPTH.SHRINK * t.y})`;
+    t.el.style.zIndex = 10 + Math.round((1 - t.y) * 80) - behind;
+    if (t.img && t.id === "ball") t.img.style.translate = `0 ${-t.z}px`;
+  }
+  // Puts the unlocked toys in the shown garden (on startup, a garden switch, or an unlock).
+  function setupToys() {
+    for (const t of Object.values(toys)) t.el.remove();
+    for (const id of Object.keys(toys)) delete toys[id];
+    cancelAnimationFrame(ballFrame);
+    ballFrame = null;
+    if (!window.TOY_ART) return;
+    if (toyUnlocked("trampoline")) {
+      toys.trampoline = makeToy("trampoline");
+      toys.trampoline.riders = [];
+      placeToy(toys.trampoline, 1);                       // (just behind a dino on the same row)
+      toys.trampoline.img.addEventListener("click", e => { e.stopPropagation(); tapTrampoline(); });
+    }
+    if (toyUnlocked("ball")) {
+      const b = toys.ball = makeToy("ball");
+      Object.assign(b, { vx: 0, vy: 0, vz: 0, spin: 0 });
+      b.img.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); kickBallFrom(e); });
+      b.img.addEventListener("click", e => e.stopPropagation());   // (not a tap on the grass)
+    }
+  }
+  // A cup won for the first time ever: a new toy in the gardens?
+  function toyUnlockNote(event) {
+    const id = Object.keys(TOYS).find(k => TOYS[k].unlock === event);
+    if (!id || !window.TOY_ART?.[TOYS[id].art]) return "";
+    setupToys();
+    return ` 🎁 A ${TOYS[id].name} appeared in your gardens!`;
+  }
+
+  // ---- The bouncy ball ----
+  // It rolls (and hops) across the lawn, slowing down, and bounces off the
+  // garden's edges, the front and back of the lawn, and the pond, losing a
+  // little speed each time (like a bouncing screensaver logo). Tap it to
+  // launch it. Dinos nearby may notice it rolling and chase it, bopping it
+  // with their nose to get it going again, or now and then miss, stare at it,
+  // and wander off. Playful dinos also go play with it when it's resting.
+  const BALL = {
+    KICK: 360,              // px/s when you tap it…
+    BAT: 280,               // …or a dino bops it
+    HOP: 240,               // px/s upward when it's hit (it hops, then bounces lower)
+    GRAVITY: 1100,
+    HOP_KEEP: .45,          // share of its hop speed kept each time it lands
+    FRICTION: .55,          // how fast it slows rolling (share of speed lost per second, roughly)
+    WALL_KEEP: .8,          // speed kept bouncing off an edge
+    STOP: 14,               // px/s: slower than this, it stops
+    DEPTH_SPEED: .5,        // its front–back speed counts this much (the lawn is shallower than it is wide)
+    NOTICE_DIST: 220,       // px: dinos this close may notice it rolling…
+    NOTICE_CHANCE: .35,     // …this often per look (× how playful they are)
+    PLAY_CHANCE: .05,       // idle moments a playful dino goes to bop it when it's resting
+    CHASE_MS: 9000,         // a chase gives up after this long
+    MAX_BOPS: 4,
+    CHASE_AGAIN: .6,        // after a bop, chance it chases again (× playful)
+    MISS_CHANCE: .15,       // goes to bop it… and misses
+    RUN_EXP: 1,
+    REST_COST: 3
+  };
+  let ballFrame = null, ballLast = 0, ballLook = 0;
+  function kickBall(dir, speed) {
+    const b = toys.ball;
+    if (!b) return;
+    const a = dir + randBetween(-.5, .5);                // a little off straight
+    b.vx = Math.cos(a) * speed;
+    b.vy = Math.sin(a) * speed;
+    b.vz = BALL.HOP * randBetween(.7, 1.1);
+    sfx("bonk");
+    startBall();
+  }
+  // Your tap: away from where you tapped it.
+  function kickBallFrom(e) {
+    const b = toys.ball, r = b.img.getBoundingClientRect();
+    const dx = (r.left + r.width / 2) - e.clientX, dy = (r.top + r.height / 2) - e.clientY;
+    kickBall(Math.atan2(-dy * .6, dx || (Math.random() - .5)), BALL.KICK * randBetween(.85, 1.15));
+    statusEl.textContent = "Boing! The bouncy ball goes rolling. ✨";
+  }
+  const ballMoving = () => toys.ball && (Math.hypot(toys.ball.vx, toys.ball.vy) > BALL.STOP || toys.ball.z > 0);
+  function startBall() {
+    if (ballFrame) return;
+    ballLast = performance.now();
+    ballFrame = requestAnimationFrame(ballStep);
+  }
+  function ballStep(now) {
+    const b = toys.ball;
+    if (!b || homeView.hidden) { ballFrame = null; return; }
+    const dt = Math.min(.05, (now - ballLast) / 1000);
+    ballLast = now;
+    const x0 = b.x, y0 = b.y;
+    b.x += b.vx * dt;
+    b.y += b.vy * BALL.DEPTH_SPEED * dt / liftPx();
+    // hop
+    b.vz -= BALL.GRAVITY * dt;
+    b.z += b.vz * dt;
+    if (b.z <= 0) { b.z = 0; b.vz = Math.abs(b.vz) > 60 ? -b.vz * BALL.HOP_KEEP : 0; }
+    // edges: the garden's sides, the front and back of the lawn, and the pond
+    const edge = stageEl.clientWidth / 2 - 30;
+    if (Math.abs(b.x) > edge) { b.x = Math.sign(b.x) * edge; b.vx *= -BALL.WALL_KEEP; b.vy *= BALL.WALL_KEEP; }
+    if (b.y < 0 || b.y > 1) { b.y = clampY(b.y); b.vy *= -BALL.WALL_KEEP; b.vx *= BALL.WALL_KEEP; }
+    if (document.getElementById("pond") && inPond(b.x, b.y) && !inPond(x0, y0)) {
+      // which side did it come from?
+      if (inPond(b.x, y0)) b.vx *= -BALL.WALL_KEEP; else b.vy *= -BALL.WALL_KEEP;
+      b.x = x0; b.y = y0;
+    }
+    const slow = Math.exp(-BALL.FRICTION * dt);
+    b.vx *= slow; b.vy *= slow;
+    b.spin += b.vx * dt * 2.2;
+    b.img.style.rotate = `${b.spin}deg`;
+    placeToy(b);
+    // Dinos nearby may notice it rolling
+    if (now - ballLook > 600) { ballLook = now; noticeBall(); }
+    if (!ballMoving()) { b.vx = b.vy = 0; ballFrame = null; return; }
+    ballFrame = requestAnimationFrame(ballStep);
+  }
+  function noticeBall() {
+    if (scenario || reduceMotion) return;
+    const b = toys.ball;
+    const near = pets.filter(d => d.walker && !isBusy(d) && !d.baby &&
+      Math.abs(d.x - b.x) < BALL.NOTICE_DIST && Math.abs((d.y ?? 0) - b.y) < .45);
+    const d = near.sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0];
+    if (d && Math.random() < BALL.NOTICE_CHANCE * traitPull(d, "playful")) chaseBall(d);
+  }
+  function chaseBall(d) {
+    const b = toys.ball;
+    return runScript([d], async ctx => {
+      ctx.say(ballMoving() ? `${d.name} spotted the bouncy ball rolling by and gave chase! ✨` : `${d.name} trotted over to the bouncy ball. ✨`);
+      const t0 = performance.now();
+      let bops = 0;
+      while (performance.now() - t0 < BALL.CHASE_MS && bops < BALL.MAX_BOPS) {
+        const side = b.x > d.x ? 1 : -1;
+        const reach = petGap(d) * .55;
+        const close = Math.abs(b.x - side * reach - d.x) < 26 && Math.abs(b.y - (d.y ?? 0)) < .14 && b.z < 30;
+        if (close) {
+          face(d, side > 0);
+          if (Math.random() < BALL.MISS_CHANCE) {
+            // goes for it… and misses
+            showPose(d, "bonk");
+            animate(d, "hop", 500);
+            await ctx.wait(450);
+            showPose(d, "normal");
+            ctx.say(`${d.name} went to bop the ball… and missed. 😶`);
+            await ctx.wait(1600);                               // stares at it a moment
+            ctx.say(`${d.name} stared at the ball for a moment, then wandered off.`);
+            face(d, side < 0);
+            await ctx.walk(d, clampX(d, d.x - side * 90), { y: d.y, speed: 70 });
+            return;
+          }
+          // bop! (with its nose)
+          showPose(d, "bonk");
+          animate(d, "nudge", 500);
+          kickBall(side > 0 ? randBetween(-.6, .6) : Math.PI + randBetween(-.6, .6), BALL.BAT * randBetween(.85, 1.15));
+          bops++;
+          ctx.say(bops === 1 ? `${d.name} gave the ball a big nose-bop! ✨` : `${d.name} bopped it again! ✨`);
+          await ctx.wait(400);
+          showPose(d, "normal");
+          if (Math.random() > BALL.CHASE_AGAIN * traitPull(d, "playful")) break;
+          await ctx.wait(250);
+          continue;
+        }
+        // run toward it (a short leg at a time, so it follows a rolling ball), leading it a little
+        const tx = b.x + b.vx * .3 - side * reach, ty = clampY(b.y + b.vy * BALL.DEPTH_SPEED * .3 / liftPx());
+        const step = Math.max(-150, Math.min(150, tx - d.x));
+        await ctx.walk(d, clampX(d, d.x + step), { y: (d.y ?? 0) + (ty - (d.y ?? 0)) * Math.min(1, 150 / Math.max(1, Math.abs(tx - d.x))), speed: 210, running: true });
+      }
+      if (bops) {
+        wagTail(d, 1600);
+        ctx.say(`${d.name} had a great time with the bouncy ball! ` + expText(d, "run", BALL.RUN_EXP, "🏃"));
+        changeStat(d, "rest", -BALL.REST_COST);
+        experience(d, "ballPlay");
+        trainStat(d, "run", BALL.RUN_EXP);
+        await ctx.wait(1400);
+      }
+    });
+  }
+
+  // ---- The trampoline ----
+  // Up to two dinos bounce on it, taking turns (playful dinos love it; a shy
+  // one sniffs it out first, and may not try it this time). Winged dinos flap
+  // at the top of each bounce; strong ones make it wobble. Two very excited
+  // dinos may bounce at once and bump each other off. Tap it to send your
+  // chosen dino over.
+  const TRAMPOLINE = {
+    CHANCE: .05,            // idle moments a dino goes for a bounce (× playful)
+    TWO_CHANCE: .5,         // …and a playful friend nearby joins in
+    BOUNCES: [4, 7],
+    HEIGHT: 78,             // px at the top of a bounce
+    BOUNCE_MS: 700,
+    MAT_Y: 500,             // where the mat is in the dino art (of 764 px tall)
+    SPOT: .17,              // two riders stand this share of a dino's width either side of the middle
+    WOBBLE_POWER: 100,      // Power at which it wobbles under a dino's bounce
+    BUMP_CHANCE: .12,       // per shared bounce (× how playful they both are)
+    SHY_CHECK: 30,          // a dino this shy (and shyer than brave) sniffs it out first…
+    SHY_SKIP: .5,           // …and this often decides not today
+    FLY_EXP: 1,             // winged dinos: Fly exp (flapping at the top)…
+    STAMINA_EXP: 1,         // …everyone: Stamina
+    REST_COST: 4
+  };
+  const matLift = () => (764 - 26 - TRAMPOLINE.MAT_Y) / 764 * (toys.trampoline?.el.offsetHeight ?? 200);   // px the mat is above the ground
+  function tapTrampoline() {
+    const d = selectedPet;
+    if (!d || !toys.trampoline) return;
+    if (isAsleep(d)) { statusEl.textContent = `${d.name} is napping. The trampoline will wait. 💤`; return; }
+    if (d.inScenario) cancelScenario();
+    if (toys.trampoline.riders.length) { statusEl.textContent = "Someone's already bouncing. Wait for a turn!"; return; }
+    markInteraction(d);
+    startTrampoline(d, { sent: true });
+  }
+  function startTrampoline(d, { sent = false } = {}) {
+    const t = toys.trampoline;
+    if (!t || t.riders.length) return false;
+    const friend = !sent && Math.random() < TRAMPOLINE.TWO_CHANCE
+      ? pets.find(p => p !== d && p.walker && !isBusy(p) && !p.baby && !isAsleep(p) && traitPull(p, "playful") > 1 && getAffinity(d, p) >= 0)
+      : null;
+    return runScript(friend ? [d, friend] : [d], async ctx => {
+      const riders = [d, friend].filter(Boolean);
+      try {
+        // A shy dino scopes it out first.
+        if (!sent && trait(d, "shy") > TRAMPOLINE.SHY_CHECK && trait(d, "shy") > trait(d, "brave") && !d.trampolineOK) {
+          ctx.say(`${d.name} creeps up to the trampoline and gives it a careful sniff… 👃`);
+          await ctx.walk(d, clampX(d, t.x - petGap(d) * .9), { y: Math.max(0, t.y - .06) });
+          face(d, true);
+          animate(d, "nudge", 900);
+          await ctx.wait(1500);
+          if (Math.random() < TRAMPOLINE.SHY_SKIP) { ctx.say(`${d.name} decided the trampoline looks a bit too bouncy for today. 🙈`); await ctx.wait(1200); return; }
+          d.trampolineOK = true;
+          ctx.say(`${d.name} worked up the courage to try the trampoline!`);
+          await ctx.wait(700);
+        }
+        // Climb on: walk up beside it, then hop up onto the mat.
+        const spots = riders.length > 1 ? [-1, 1] : [0];
+        await Promise.all(riders.map((r, i) => ctx.walk(r, clampX(r, t.x + spots[i] * petGap(r) * 1.4), { y: Math.max(0, t.y - .05), speed: 130 })));
+        t.riders = riders;
+        riders.forEach((r, i) => {
+          placeAt(r, t.x + spots[i] * TRAMPOLINE.SPOT * r.walker.offsetWidth, 300, Math.max(0, t.y - .02));
+          r.el.style.transition = "translate .3s ease-out";
+          r.el.style.translate = `0 ${-matLift()}px`;
+          face(r, spots[i] < 0 || (spots[i] === 0 && r.facingRight));
+        });
+        ctx.say(riders.length > 1 ? `${d.name} and ${friend.name} hopped onto the trampoline together! 🤸` : `${d.name} hopped onto the trampoline! 🤸`);
+        await ctx.wait(450);
+        const bounces = Math.round(randBetween(...TRAMPOLINE.BOUNCES));
+        const excited = riders.length > 1 && Math.random() < TRAMPOLINE.BUMP_CHANCE * bounces * (traitPull(riders[0], "playful") + traitPull(riders[1], "playful")) / 2;
+        const bumpAt = excited ? Math.floor(randBetween(1, bounces)) : -1;
+        for (let i = 0; i < bounces; i++) {
+          // Two riders take turns (one up while the other's down), unless they get too excited.
+          const together = i === bumpAt;
+          const order = riders.length > 1 && !together ? [riders[i % 2]] : riders;
+          await Promise.all(order.map(r => bounce(ctx, r, together)));
+          if (together) {
+            // Bonk! They bump into each other and tumble off.
+            sfx("bonk");
+            for (const r of riders) { showPose(r, "bonk"); animate(r, "bonk", 500); }
+            ctx.say(`${riders[0].name} and ${riders[1].name} got a little too excited and bumped into each other mid-bounce! 💫`);
+            await ctx.wait(500);
+            break;
+          }
+        }
+        // Off the trampoline, with a hop down to the grass.
+        riders.forEach((r, i) => {
+          r.el.style.translate = "";
+          placeAt(r, clampX(r, t.x + (spots[i] || (r.facingRight ? 1 : -1)) * petGap(r) * 1.3), 300, Math.max(0, t.y - .06));
+          showPose(r, "happy");
+        });
+        t.riders = [];
+        await ctx.wait(400);
+        for (const r of riders) {
+          wagTail(r, 1600);
+          changeStat(r, "rest", -TRAMPOLINE.REST_COST);
+          experience(r, "trampoline");
+          trainStat(r, "stamina", TRAMPOLINE.STAMINA_EXP);
+          if (SPECIES[r.species].wings) trainStat(r, "fly", TRAMPOLINE.FLY_EXP);
+        }
+        ctx.say(riders.length > 1 && bumpAt >= 0
+          ? `${riders[0].name} and ${riders[1].name} giggled it off. 💚`
+          : `${riders.map(r => r.name).join(" and ")} bounced ${riders.length > 1 ? "their" : "a"} heart${riders.length > 1 ? "s" : ""} out! ` +
+            expText(d, "stamina", TRAMPOLINE.STAMINA_EXP, "⏳") + (SPECIES[d.species].wings ? ", " + expText(d, "fly", TRAMPOLINE.FLY_EXP, "🦅") : ""));
+        if (riders.length > 1) await bond(ctx, riders[0], riders[1], AFFINITY.GAINS.chase);
+        await ctx.wait(1200);
+      } finally {
+        for (const r of riders) { if (r.el) { r.el.style.translate = ""; r.el.style.transition = ""; } clearSpriteEffects(r); }
+        t.riders = [];
+        t.img.classList.remove("wobble", "squash");
+      }
+    });
+  }
+  // One bounce: up (flapping at the top if it has wings), and back down onto the mat.
+  async function bounce(ctx, r, high = false) {
+    const t = toys.trampoline, mat = matLift(), up = TRAMPOLINE.HEIGHT * (high ? 1.2 : randBetween(.85, 1.1));
+    const half = TRAMPOLINE.BOUNCE_MS / 2;
+    r.el.style.transition = `translate ${half}ms cubic-bezier(.2,.7,.4,1)`;
+    r.el.style.translate = `0 ${-(mat + up)}px`;
+    if (SPECIES[r.species].wings && r.sprites.flyUp) loopPoses(r, ["flyUp", "flyDown"], 110);   // flap at the top
+    else showPose(r, "happy");
+    await ctx.wait(half);
+    r.el.style.transition = `translate ${half}ms cubic-bezier(.6,0,.8,.3)`;
+    r.el.style.translate = `0 ${-mat}px`;
+    await ctx.wait(half);
+    clearSpriteEffects(r);
+    showPose(r, "normal");
+    // landing: the mat gives; a strong dino makes the whole thing wobble
+    t.img.classList.remove("squash", "wobble");
+    void t.img.offsetWidth;
+    t.img.classList.add(r.power >= TRAMPOLINE.WOBBLE_POWER ? "wobble" : "squash");
+    if (r.power >= TRAMPOLINE.WOBBLE_POWER && !r.wobbleNoted) {
+      r.wobbleNoted = true;
+      ctx.say(`The trampoline wobbles under ${r.name}'s mighty bounces! 💪`);
+    }
   }
 
   // ---- Flying around ----
@@ -6268,6 +6669,12 @@
 
   function onDinoPointerDown(e, d) {
     if (e.button > 0 || homeView.hidden || touch) return;
+    // A tap on the bouncy ball kicks it, even when a dino is drawn over it.
+    const ball = toys.ball?.img.getBoundingClientRect();
+    if (ball && e.clientX > ball.left - 6 && e.clientX < ball.right + 6 && e.clientY > ball.top - 6 && e.clientY < ball.bottom + 6) {
+      e.preventDefault();
+      return kickBallFrom(e);
+    }
     if (d.cocoon) { statusEl.textContent = `${d.name} is resting in a cocoon. Something's about to happen… ✨`; return; }
     e.preventDefault();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}   // (keeps the drag even off the dino)
@@ -6948,7 +7355,7 @@
     const everBefore = !!firstClears.jewel[e];
     firstClears.jewel[e] = true;
     return ` 🎉 ${d.name} won the ${j.icon} ${j.name}!` + awardEmblem(d, "jewel:" + e) +
-      (was < CUPS.PIPS ? clearPrize(!everBefore) : "");
+      (was < CUPS.PIPS ? clearPrize(!everBefore) : "") + (everBefore ? "" : toyUnlockNote(e));
   }
 
   function closeRace() {
@@ -7787,6 +8194,8 @@
     EGG_READY_SECONDS: 30,     // wobbles harder this close to hatching
     BABY_SIZE: 0.6,            // newborns are this size…
     GROW_UP_MINUTES: 60,       // …and reach full size after this long (time away counts)
+    FEED_SECONDS: .8,          // each point of Fullness eaten: this many seconds sooner to growing up
+                               //   (an apple ~20 s, berries ~10 s, a huge fruit ~40 s), or that much Mate for a grown dino
     BABY_STAT: 5,              // every stat starts here
     MUTATION_CHANCE: 1 / 6,    // chance per stat of a grade neither parent has
     PERSONALITY_FROM_PARENTS: 0.5, // share of each trait that comes from the parents' average
@@ -8121,11 +8530,11 @@
     // Stats that come along with nearly everything (eating, playing, swimming…).
     // They're set aside when picking, and only count if the others are even.
     BACKGROUND: ["stamina"],
-    INTO: { power: "triceratops", fly: "flyno" },  // blob + mostly this stat → becomes this species
+    INTO: { power: "triceratops", fly: "flyno", run: "run_dino" },  // blob + mostly this stat → becomes this species
     // Growing up raises the grade of the stat a baby trained most at the end of
-    // childhood, even without an evolution for it yet (Run, Swim). If nothing
+    // childhood, even without an evolution for it yet (Swim). If nothing
     // stood out, it's the species' own specialty instead:
-    GRADE_BONUS: { blob: "stamina", triceratops: "power", flyno: "fly" }
+    GRADE_BONUS: { blob: "stamina", triceratops: "power", flyno: "fly", run_dino: "run" }
   };
 
   // Raises a stat's grade one step (S is the top). Returns a line to show, or "".
@@ -8138,6 +8547,16 @@
   }
 
   const childhood = d => (Date.now() - d.bornAt) / (BREED.GROW_UP_MINUTES * 60000);   // 0 → 1
+
+  // Food helps a dino along: every bit of Fullness
+  // eaten moves a baby's growing up a little sooner, or a grown dino's Mate
+  // (toward an egg) a little further, by BREED.FEED_SECONDS of time each.
+  function feedTime(d, fullness) {
+    const seconds = fullness * BREED.FEED_SECONDS;
+    if (!seconds) return;
+    if (d.baby && d.bornAt) d.bornAt -= seconds * 1000;
+    else if (!d.baby) d.mate = Math.min(BREED.MATE_MAX, (d.mate ?? 0) + BREED.MATE_PER_MIN * seconds / 60);
+  }
 
   // Called by trainStat: a baby remembers all its training.
   // (Saved as lateTraining: it used to count only the end of childhood.)
@@ -8297,7 +8716,7 @@
     START: 40,
     PER_HOUR: 15,             // the most it can grow in an hour (so it's built over a whole life)
     // How much each kind of care adds (names from PERSONALITY.NUDGES)
-    EVENTS: { pet: .5, gentlePat: .3, feed: .5, play: .5, flyPractice: .3, paddled: .3, raced: .3,
+    EVENTS: { ballPlay: .2, trampoline: .2, pet: .5, gentlePat: .3, feed: .5, play: .5, flyPractice: .3, paddled: .3, raced: .3,
               wonRace: .2, ringBout: .3, wonBout: .2, helped: .2, gotFruit: .1, snuggled: .1 },
     NEGLECT_BELOW: 15,        // a need this low…
     NEGLECT_PER_MIN: .15      // …costs this much Bond a minute
@@ -9088,6 +9507,7 @@
     });
     for (const e of eggs) drawEgg(e);
     for (const m of gardens[currentGarden].memorials ?? []) drawMemorial(m);
+    setupToys();
   }
 
   // A paused garden's clocks (growing up, egg hatching) pick up where they

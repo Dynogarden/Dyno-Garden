@@ -95,6 +95,50 @@ window.ART_MANIFEST = {
    "nub"
   ]
  },
+ "run_dino": {
+  "blink": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
+  "bonk": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
+  "happy": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
+  "normal": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
+  "run": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
+  "sleep": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ],
+  "wag": [
+   "nub",
+   "small",
+   "medium",
+   "big"
+  ]
+ },
  "triceratops": {
   "blink": [
    "nub",
@@ -216,6 +260,36 @@ window.ACCESSORY_ART = {
     ]
    }
   },
+  "run_dino": {
+   "src": "assets/accessories/antennae/run_dino.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     0,
+     0
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     0,
+     0
+    ],
+    "sleep": null,
+    "wag": [
+     0,
+     0
+    ]
+   }
+  },
   "triceratops": {
    "src": "assets/accessories/antennae/triceratops.png",
    "poses": {
@@ -320,6 +394,36 @@ window.ACCESSORY_ART = {
     ]
    }
   },
+  "run_dino": {
+   "src": "assets/accessories/bandana/run_dino.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     0,
+     0
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     0,
+     0
+    ],
+    "sleep": null,
+    "wag": [
+     0,
+     0
+    ]
+   }
+  },
   "triceratops": {
    "src": "assets/accessories/bandana/triceratops.png",
    "poses": {
@@ -415,6 +519,36 @@ window.ACCESSORY_ART = {
      0,
      0
     ],
+    "wag": [
+     0,
+     0
+    ]
+   }
+  },
+  "run_dino": {
+   "src": "assets/accessories/party_hat/run_dino.png",
+   "poses": {
+    "blink": [
+     0,
+     0
+    ],
+    "bonk": [
+     0,
+     0
+    ],
+    "happy": [
+     0,
+     0
+    ],
+    "normal": [
+     0,
+     0
+    ],
+    "run": [
+     0,
+     0
+    ],
+    "sleep": null,
     "wag": [
      0,
      0
@@ -543,5 +677,7 @@ window.ACCESSORY_MENU = {
   "h": 205
  }
 };
+// Toys: where each sits in the dino art (x, y, w, h of 777 x 764), so it's sized like a dino.
+window.TOY_ART = {"bouncy_ball": {"src": "assets/toys/bouncy_ball.png", "x": 257, "y": 226, "w": 185, "h": 176}, "trampoline": {"src": "assets/toys/trampoline.png", "x": -10, "y": 402, "w": 772, "h": 338}};
 // Where each pose's tail ball is (x, y, the heart's width; fractions of the picture).
-window.TAIL_TIPS = {"blob": {"blink": [0.7857, 0.5949, 0.1191], "bonk": [0.7079, 0.4974, 0.1345], "happy": [0.7786, 0.5949, 0.1189], "normal": [0.7857, 0.5949, 0.1191], "run": [0.749, 0.5373, 0.1192], "sleep": [0.3456, 0.9404, 0.1191], "wag": [0.7162, 0.502, 0.1189]}, "triceratops": {"blink": [0.7864, 0.5438, 0.128], "bonk": [0.7954, 0.5321, 0.1342], "happy": [0.7864, 0.5438, 0.128], "normal": [0.7864, 0.5438, 0.128], "run": [0.7574, 0.5137, 0.1274], "sleep": [0.3546, 0.9116, 0.1272], "wag": [0.7117, 0.4548, 0.128], "walk": [0.7645, 0.5445, 0.1271]}};
+window.TAIL_TIPS = {"blob": {"blink": [0.7857, 0.5949, 0.1191], "bonk": [0.7079, 0.4974, 0.1345], "happy": [0.7786, 0.5949, 0.1189], "normal": [0.7857, 0.5949, 0.1191], "run": [0.749, 0.5373, 0.1192], "sleep": [0.3456, 0.9404, 0.1191], "wag": [0.7162, 0.502, 0.1189]}, "run_dino": {"blink": [0.8546, 0.4535, 0.1273], "bonk": [0.7381, 0.373, 0.1273], "happy": [0.8546, 0.4535, 0.1273], "normal": [0.8546, 0.4535, 0.1273], "run": [0.7381, 0.373, 0.1273], "wag": [0.7381, 0.373, 0.1273]}, "triceratops": {"blink": [0.7864, 0.5438, 0.128], "bonk": [0.7954, 0.5321, 0.1342], "happy": [0.7864, 0.5438, 0.128], "normal": [0.7864, 0.5438, 0.128], "run": [0.7574, 0.5137, 0.1274], "sleep": [0.3546, 0.9116, 0.1272], "wag": [0.7117, 0.4548, 0.128], "walk": [0.7645, 0.5445, 0.1271]}};

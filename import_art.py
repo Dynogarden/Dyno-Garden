@@ -53,17 +53,26 @@ MIN_ALPHA = 8
 # little off-center. (Every pose of a species gets the same nudge, so they
 # still line up.)
 SHIFT = {}
+# Per pose, the same (px on the canvas): the run dino's sleep pose is drawn a
+# little high, so it's lowered to rest on the ground like its standing feet.
+POSE_SHIFT = {"run_dino": {"sleep": (0, 92)}}
 # Per-species window, for art too wide for CROP: (left, top, right, bottom) on
 # the canvas, keeping the same shape as CROP (it's shrunk to SIZE). Flyno spans
 # x 154–1794 across its poses (the bonk mark on the left, the tail on the
 # right), so its window is wider; the feet stay on the same ground line. Its
 # art comes out ~7% smaller, which the game makes up with its displayScale.
-CROPS = {"flyno": (140, -86, 1808, 1554)}
+CROPS = {"flyno": (140, -86, 1808, 1554),
+         "run_dino": (0, -154, 1737, 1554)}   # its antennae and sleeping wings reach left of / above CROP
 # Species whose wings aren't in "Back Wing"/"Front Wing" groups but are the
 # bottom (back) and top (front) layers.
 WINGS_ARE_FIRST_AND_LAST = {"flyno"}
 STAGES = ["nub", "small", "medium", "big"]
 # Accessories (see the top of this file). Names used in file names for species.
+# Toys (assets/toys): <toy>.psd on the dino canvas, the toy in a group with
+# this name (other layers, like a reference dino, are ignored). Cut out at the
+# same scale as the dino art and listed as window.TOY_ART in manifest.js
+# (x, y, w, h: where it sits in the 777 x 764 art, so it's sized like a dino).
+TOYS = {"bouncy_ball": "Bouncy Ball", "trampoline": "Trampoline"}
 ACCESSORIES = {"bandana", "antennae", "party_hat"}   # file names use _ for spaces: blob_party_hat.psd → "Party Hat" layer
 SPECIES_NAMES = {"trike": "triceratops"}
 # Fitting an accessory to each pose: the area around it (px) that has to
@@ -89,18 +98,24 @@ REFERENCE_MIN_MATCH = 0.9
 # (assets/ui/heart_tail.png, from the UI drawing) while the dino is petted.
 # find_tail_tip finds the ball in each pose: the rightmost small, roundish,
 # light shape in the body. Saved as window.TAIL_TIPS in manifest.js.
-HEART_TAIL = {"blob", "triceratops"}
+HEART_TAIL = {"blob", "triceratops", "run_dino"}
 HEART_VS_BALL = 3.1    # the heart is this many times as wide as the ball (as drawn in the UI drawing)
-BLINK_SKIP = {"bramble"}
+BLINK_SKIP = {"bramble", "run_dino"}   # (the run dino has its own drawn blink)
+# Species whose poses can be sent as just a body (a file without a wing size,
+# like run_dino_teal_bonk.psd): every visible layer is body, and the wings are
+# the standing pose's, at every wing size it has.
+WINGS_FROM_NORMAL = {"run_dino"}
 BLINK_PATCH = 22
 
 
 def parse_name(stem):
     """blob_teal_run_small_wings -> ("blob", "run", "small")"""
     words = stem.lower().split("_")
-    species = words.pop(0)
-    if words and words[0] == "teal":           # the base color isn't part of the name
-        words.pop(0)
+    if "teal" in words[1:]:                    # everything before the base color is the species ("run_dino")
+        i = words.index("teal", 1)
+        species, words = "_".join(words[:i]), words[i + 1:]
+    else:
+        species = words.pop(0)
     stage = "nub"
     if len(words) >= 2 and words[-1] == "wings" and words[-2] in STAGES:
         stage = words[-2]
@@ -151,14 +166,28 @@ def import_psd(path):
                 alpha = full.getchannel("A").point(lambda a: a * layer.opacity // 255)
                 full.putalpha(alpha)
             layers.append((layer.name, full, wing))
-    walk(psd)
+    # A wings group and another group both switched on (a duplicate of the body
+    # left on): use just the wings group.
+    groups_on = [l for l in psd if l.is_visible() and l.is_group()]
+    wing_groups = [g for g in groups_on if "wing" in g.name.lower() and g.name.strip().lower() not in WING_GROUPS]
+    source = psd
+    if len(groups_on) > 1 and len(wing_groups) == 1:
+        source = wing_groups[0]
+        print(f"  · {path.name}: using only the \"{source.name}\" group "
+              f"(also on: {', '.join(g.name for g in groups_on if g is not source)})")
+    walk(source)
+
+    species0, pose0, stage0 = parse_name(path.stem)
+    if species0 in WINGS_FROM_NORMAL and not path.stem.lower().endswith("_wings"):
+        return import_body_only(path, layers, psd.size, species0, pose0)
+
     if len(layers) < 3:
         print(f"  ! {path.name}: needs at least 3 visible layers (back wing, body, front wing). Skipped.")
         return False
 
     top_groups = [l.name for l in psd if l.is_visible() and l.is_group()
                   and l.name.strip().lower() not in WING_GROUPS]
-    if len(top_groups) > 1:
+    if len(top_groups) > 1 and source is psd:
         print(f"  ! {path.name}: more than one group is switched on ({', '.join(top_groups)}). "
               "Imported anyway; check it looks right.")
 
@@ -189,16 +218,24 @@ def import_psd(path):
         # everything above it the front wing (plus body details like blush, merged in).
         sizes = [sum(im.getchannel("A").histogram()[41:]) for _, im, _ in layers]
         body_i = sizes.index(max(sizes))
-        if body_i == 0 or body_i == len(layers) - 1:
-            print(f"  ! {path.name}: couldn't find wings on both sides of the body. Skipped.")
-            return False
-        parts = {
+        empty = Image.new("RGBA", psd.size, (0, 0, 0, 0))
+        if body_i == 0:
+            # Both wings drawn over the body (a sleeping dino's): both go in front.
+            print(f"  · {path.name}: both wings are above the body, so both are drawn in front")
+            parts = {"back_wing": empty, "body": layers[0][1], "front_wing": merge([im for _, im, _ in layers[1:]])}
+        elif body_i == len(layers) - 1:
+            print(f"  · {path.name}: both wings are below the body, so both are drawn behind")
+            parts = {"back_wing": merge([im for _, im, _ in layers[:-1]]), "body": layers[-1][1], "front_wing": empty}
+        else:
+          parts = {
             "back_wing": merge([im for _, im, _ in layers[:body_i]]),
             "body": merge([im for _, im, _ in layers[body_i:-1]]),
             "front_wing": layers[-1][1],
-        }
+          }
     species, pose, stage = parse_name(path.stem)
     dx, dy = SHIFT.get(species, (0, 0))
+    pdx, pdy = POSE_SHIFT.get(species, {}).get(pose, (0, 0))
+    dx, dy = dx + pdx, dy + pdy
     if dx or dy:
         for name in parts:
             moved = Image.new("RGBA", psd.size, (0, 0, 0, 0))
@@ -210,6 +247,79 @@ def import_psd(path):
     for name, im in parts.items():
         im.crop(window).resize(SIZE, Image.LANCZOS).save(out_dir / f"{name}.png", optimize=True)
     print(f"  + {path.name} -> assets/{species}/{pose}/{stage}/")
+    return True
+
+
+def import_body_only(path, layers, size, species, pose):
+    """A pose sent as just a body: saved for every wing size the standing pose
+    has, with that size's standing wings (see WINGS_FROM_NORMAL)."""
+    from PIL import Image
+    if not layers:
+        print(f"  ! {path.name}: nothing switched on. Skipped.")
+        return False
+    body = layers[0][1].copy()
+    for _, im, _ in layers[1:]:
+        body.alpha_composite(im)
+    stages = [s for s in STAGES if (assets / species / "normal" / s / "back_wing.png").exists()]
+    if not stages:
+        print(f"  ! {path.name}: import {species}'s standing pose (normal) first, for its wings. Skipped.")
+        return False
+    window = CROPS.get(species, CROP)
+    body = body.crop(window).resize(SIZE, Image.LANCZOS)
+    for stage in stages:
+        out_dir = assets / species / pose / stage
+        out_dir.mkdir(parents=True, exist_ok=True)
+        body.save(out_dir / "body.png", optimize=True)
+        for wing in ("back_wing", "front_wing"):
+            shutil.copyfile(assets / species / "normal" / stage / f"{wing}.png", out_dir / f"{wing}.png")
+    print(f"  + {path.name} -> assets/{species}/{pose}/ (body; the standing pose's wings, {len(stages)} sizes)")
+    return True
+
+
+def import_placements(path):
+    """<species>_teal_…_placement.psd: each accessory drawn on the reference dino
+    in it (layers named like the accessories), fitted like <species>_<accessory>.psd."""
+    from psd_tools import PSDImage
+    species = parse_name(path.stem)[0]
+    psd = PSDImage.open(path)
+    group = next((l for l in psd if l.is_group() and l.is_visible()), psd)
+    names = [l.name.lower() for l in group if l.is_visible() and not l.is_group()]
+    found = [a for a in sorted(ACCESSORIES) if any(a.replace("_", " ") in n for n in names)]
+    if not found:
+        print(f"  ! {path.name}: no accessory layers (named like {', '.join(sorted(ACCESSORIES))}). Skipped.")
+        return False
+    return all([import_accessory(path, species, a) for a in found])
+
+
+def import_toy(path, toy):
+    from psd_tools import PSDImage
+    from PIL import Image
+    sys.path.insert(0, str(root))
+    from import_garden import render          # (clipping masks, opacity, nested groups)
+    psd = PSDImage.open(path)
+    if psd.size != (1808, 1558):
+        print(f"  ! {path.name}: canvas is {psd.size[0]} x {psd.size[1]}, expected 1808 x 1558. Skipped.")
+        return False
+    group = next((l for l in psd if l.is_group() and l.name == TOYS[toy]), None)
+    if group is None:
+        print(f'  ! {path.name}: no "{TOYS[toy]}" group. Skipped.')
+        return False
+    group.visible = True
+    art = render([group], psd.size)
+    art.putalpha(art.getchannel("A").point(lambda v: v if v >= MIN_ALPHA else 0))
+    box = art.getbbox()                          # (its own size: a toy may be wider than the dino window)
+    k = SIZE[0] / (CROP[2] - CROP[0])            # the dino art's scale
+    piece = art.crop(box)
+    piece = piece.resize((round(piece.width * k), round(piece.height * k)), Image.LANCZOS)
+    out_dir = assets / "toys"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    piece.save(out_dir / f"{toy}.png", optimize=True)
+    listed = out_dir / "toys.json"
+    toys = json.loads(listed.read_text()) if listed.exists() else {}
+    box = (round((box[0] - CROP[0]) * k), round((box[1] - CROP[1]) * k), round((box[2] - CROP[0]) * k), round((box[3] - CROP[1]) * k))
+    toys[toy] = {"src": f"assets/toys/{toy}.png", "x": box[0], "y": box[1], "w": box[2] - box[0], "h": box[3] - box[1]}
+    listed.write_text(json.dumps(toys, indent=1))
+    print(f"  + {path.name} -> assets/toys/{toy}.png ({box[2] - box[0]} x {box[3] - box[1]} in the dino art's {SIZE[0]} x {SIZE[1]})")
     return True
 
 
@@ -243,7 +353,8 @@ def import_accessory(path, species, accessory):
         return c.crop(CROPS.get(species, CROP)).resize(SIZE, Image.LANCZOS)
     item = on_canvas(layer)
     # Line the reference dino up with the game's standing pose, and move the accessory with it.
-    reference = next((l for l in layers if l is not layer), None)   # the dino drawn for reference
+    reference = next((l for l in layers if l is not layer and
+                      not any(a.replace("_", " ") in l.name.lower() for a in ACCESSORIES)), None)   # the dino drawn for reference
     note = ""
     if reference is not None and (assets / species / "normal").exists():
         dx, dy, match = line_up(on_canvas(reference), pose_picture(species, "normal"))
@@ -507,6 +618,8 @@ def write_manifest():
     accessories = write_accessories(manifest)
     menu_file = assets / "accessories" / "menu" / "menu.json"
     menu = json.loads(menu_file.read_text()) if menu_file.exists() else None
+    toys_file = assets / "toys" / "toys.json"
+    toys = json.loads(toys_file.read_text()) if toys_file.exists() else {}
     (assets / "manifest.js").write_text(
         "// Made by import_art.py: every pose and wing size in the assets folder,\n"
         "// where each accessory sits on each pose (null: not worn in that pose),\n"
@@ -514,6 +627,8 @@ def write_manifest():
         "window.ART_MANIFEST = " + json.dumps(manifest, indent=1) + ";\n"
         "window.ACCESSORY_ART = " + json.dumps(accessories, indent=1) + ";\n"
         "window.ACCESSORY_MENU = " + json.dumps(menu, indent=1) + ";\n"
+        "// Toys: where each sits in the dino art (x, y, w, h of 777 x 764), so it's sized like a dino.\n"
+        "window.TOY_ART = " + json.dumps(toys) + ";\n"
         "// Where each pose's tail ball is (x, y, the heart's width; fractions of the picture).\n"
         "window.TAIL_TIPS = " + json.dumps(tail_tips(manifest)) + ";\n")
 
@@ -531,13 +646,19 @@ if __name__ == "__main__":
     inbox.mkdir(exist_ok=True)
     # Garden drawings (Garden…, UI_Draft…) are for import_garden.py, not dino art.
     psds = sorted(p for p in inbox.glob("*.psd") if not p.name.lower().startswith(("garden", "ui_draft", "ui draft")))
+    # Poses with a wing size first (body-only poses borrow their wings), accessories last (fitted to the poses).
+    psds.sort(key=lambda p: (p.stem.lower().endswith("_placement"), not p.stem.lower().endswith("_wings")))
     if psds:
         print(f"Importing {len(psds)} file(s):")
         done = inbox / "done"
         done.mkdir(exist_ok=True)
         for psd in psds:
             extra = accessory_name(psd)
-            if psd.name.lower().startswith("accessory_color_grid"):
+            if psd.stem.lower().endswith("_placement"):
+                imported = import_placements(psd)
+            elif psd.stem.lower() in TOYS:
+                imported = import_toy(psd, psd.stem.lower())
+            elif psd.name.lower().startswith("accessory_color_grid"):
                 imported = import_accessory_menu(psd)
             else:
                 imported = import_accessory(psd, *extra) if extra else import_psd(psd)
