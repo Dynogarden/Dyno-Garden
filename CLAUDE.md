@@ -178,11 +178,24 @@ save can't write the old one back.
   the fallen element's `dataset.fruit`, not the tree's kind.
 - **Favorite fruit:** each dino hatches with one (`d.favorite`). Eating it gives
   `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
-- **Home screen layout:** fits the window with no scrolling on desktop; the
-  garden (`.home-main > .dino-stage`) fills it, full width. Everything about
-  the dinos lives inside the game: at the top (`.stage-hud`) the selected
-  dino's needs at a glance (`#miniNeeds`, `renderMiniNeeds`, red below
-  `MINI_LOW`) and Play / Paddle / Fly, under the name tabs (`#petTabs`; up to
+- **One screen, no scrolling** (any window size, phones both ways): home
+  is exactly the window's height (`.home-main`, `100dvh`; under 900 px wide
+  the garden is the drawing's shape but shrinks if the window's short). On
+  phones the top bar is one row (only the chosen garden shows its name,
+  `.garden-name`; 🛒 without "Shop"). Race and ring: on wide windows (≥ 1000
+  px), and short ones (≤ 560 px tall), the course / tier tiles sit in a column
+  on the left (`.race-main` holds the rest); racers (and the ring's dinos)
+  shrink to fit the window (`fitScreen` / `fitRows`, `FIT.MIN_RACER` /
+  `MIN_RING`, on resize and a ResizeObserver on `.game`); on small screens
+  racers' cards drop the stat numbers and lane names sit at the lane's end.
+  The shop shrinks its items on small screens.
+- **Home screen layout:** the garden (`.home-main > .dino-stage`) fills the window, full width. Everything about
+  the dinos lives inside the game: at the top (`.stage-hud`) just the name tabs
+  (the needs and Play / Paddle / Fly live in the dino card now: the card's
+  drawn needs, and `.card-actions` just under the card, or a column beside
+  it in short windows, above it when it's a sheet; icons only on phones,
+  `.btn-word`; `CARD.ACTIONS_H` is kept free for them in `sizeCard`; the old
+  `#miniNeeds` row is hidden, `.hud-row[hidden]`) (`#petTabs`; up to
   six in one row: they shrink to fit and long names trim with "…", the chosen
   one stays whole; smaller on phones):
   tapping a tab chooses that dino without zooming (it hops so you can spot
@@ -191,15 +204,13 @@ save can't write the old one back.
   (`#dinoCard`, `toggleCard`) opens whenever the camera zooms in on a dino
   (`zoomInOn`) and closes when it zooms out; its ✕ and Escape zoom out. It is the owner's drawn
   stat card (`CARD`, `buildCard` places `UI_ART.card` pieces in cqw, so it all
-  scales with `--card-w`). It stands at a garden edge just above the menu
-  buttons, like the owner's mockup (`sizeCard`: ≤ `CARD.WIDTH`, ≤
-  `CARD.MAX_SHARE` of the garden, fitting under the top panel), on the side
-  opposite the dino (`setCardSide`, `cardSideFor`: left half → card on the
-  right; `.left`); it stays put while open unless the dino's middle gets
-  `CARD.FLIP_INTO` px in under it (`cardOutOfTheWay`, checked each camera
-  step), then slides across. The camera frames the dino in the open side; the
-  training note moves right when the card is on the left. Only when that would be narrower than
-  `CARD.MIN_WIDTH` (phones) is it a sheet along the bottom of the screen
+  scales with `--card-w`, set on `#stage`). It's tucked in the garden's
+  top-right corner (`sizeCard`: ≤ `CARD.WIDTH`, covering at most
+  `CARD.MAX_AREA`, a quarter, of the garden); the name tabs and needs make
+  room beside it (`#stage.card-open`), and on phones it sits just under the
+  needs instead (`--hud-h`). The camera frames the dino to its left. (A
+  wide card under the needs was tried and dropped.) Only when it would be
+  narrower than `CARD.MIN_WIDTH` is it a sheet along the bottom of the screen
   (`.sheet`). Picking a dino up (carrying) zooms out, so no card then. The stats page
   (`renderCard`): the name in the Gaegu font (`--hand-font`, Google Fonts;
   Chalkboard / Comic Sans offline), needs as icons whose fill empties from the
@@ -233,6 +244,9 @@ save can't write the old one back.
   ⚙️ Settings (volume, how-to-play hint, start over), 🍎 Food (fruit basket
   + Quick feed), 🏁 Race (the Beginner races and Jewel cups; picking one opens
   the race screen), 🤼 Ring (the four tiers). Coins and Shop sit top right.
+- **Trays** are kept slim: the 🍎 Food tray is one row (title, fruit chips
+  scrolling sideways if they don't fit, Quick feed; phones drop the title and
+  "Feed …:" label).
 - **Napping is automatic** at Rest <= `SLEEPY_AT` (20). There is no Sleep button;
   waking a dino early costs Affection.
 - **Touch** (`TOUCH`, pointer events on `.dino-hitbox`): tap a dino to pet
@@ -271,8 +285,30 @@ save can't write the old one back.
   walks them to the same row. Bonks only happen within `DEPTH.ROW`.
 - **Camera** (`CAMERA`, `camera`): everything in the garden lives in
   `#world` (`stageEl`) inside the bordered `#stage` (`stageFrameEl`). The
-  world is 1 / `ZOOM_OUT` bigger than the stage and drawn at `ZOOM_OUT`, so
-  the garden looks roomier. Tapping a dino (`petDino`) zooms in to `ZOOM_IN`
+  world is always `CAMERA.WORLD_W` (1600) px wide and the garden drawing's
+  shape (`worldSize`: as tall as the drawing plus `SCENE.RAISE`; CSS
+  `--world-w` / `--world-h`), and the camera always fills the window with it
+  (`fitZoom`, like CSS "cover"; `--zoom-out`): a wide window shows its whole
+  width (a little sky cut off the top, which you can pan up to), a tall one
+  (phones, a narrow preview) its whole height and you drag sideways. The
+  garden fills the window's height at every width now. So dinos, scenery,
+  fruit, eggs and toys keep the same sizes relative to each other on every
+  screen (the old phone-only smaller `--pet-w` is gone). Zooms are relative:
+  the usual view is `CAMERA.VIEW` × the whole-garden zoom (1: all of it;
+  `viewZoom`), zoomed in a dino is `ZOOM_IN` of the window's height but at
+  most `ZOOM_IN_WIDE` of its width (`dinoHeight`). With the card open the
+  dino is framed beside it, or under it when there isn't room beside it
+  (tall, narrow windows). The usual view starts
+  at `START_Y` (1 = bottom-aligned, so the dinos' ground is just above the
+  menu buttons; `floorLift` is figured at `VIEW`), and you look around it
+  (`camera.free`, `freeView`, kept inside the garden by `clampFree` /
+  `cameraBounds`): mouse hovering near an edge pans that way (`EDGE`,
+  `EDGE_SPEED`, after `EDGE_DELAY`), and dragging the garden (mouse or
+  finger; not on dinos, toys, fruit, eggs or UI, `notForPanning`) moves it
+  and lets it glide on (`GLIDE`; "Looking around (panning)" in the script;
+  the click after a drag is skipped). Panning while zoomed in lets go of
+  the dino (`letGoOfFocus`, the card closes). Zooming out keeps looking
+  at the same spot. Tapping a dino (`petDino`) zooms in
   and follows it (`zoomInOn`), framed in the open space between the top
   panel and the menu buttons (and beside the dino card when it's open;
   `cameraTarget`, `CAMERA.HEAD_ROOM` / `BELOW`); a cartoon hand pats where
@@ -363,7 +399,14 @@ save can't write the old one back.
   (`ballStep`, its own animation loop), slowing down, bouncing off the
   garden's sides, the front/back of the lawn and the pond (`WALL_KEEP`).
   Tap it to launch it away from your tap (`kickBallFrom`; a tap on it wins
-  over a dino drawn on top). Rolling, it may be noticed by a nearby dino
+  over a dino drawn on top). Press and hold (`BALL.HOLD_MS`) or press and
+  move (`DRAG_PX`) to pick it up (`grabBall`, `pickUpBall`, `.toy-ball.held`):
+  it follows the pointer, held `CARRY_Z` above the row under it
+  (`carryBall`, `gardenPoint`); letting go throws it with the last ~0.1 s of
+  the pointer's speed (`throwBall`: sideways, flicking up = toward the back
+  and up in an arc, `THROW_KEEP` / `THROW_MAX` / `THROW_DEPTH` / `THROW_UP`;
+  held still = it just drops), and the nearest free dino likely chases it
+  (`throwNotice`, `THROW_NOTICE`). Dinos can't bop it out of your hand. Rolling, it may be noticed by a nearby dino
   (`noticeBall`, playful more) who chases it (`chaseBall`: short legs
   toward where it's going, a nose-bop `kickBall`, maybe again;
   `MISS_CHANCE`: misses, stares, wanders off); playful dinos also go bop it

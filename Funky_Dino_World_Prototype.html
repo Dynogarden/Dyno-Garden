@@ -416,7 +416,9 @@
     pointer-events: none;
   }
   .toy img { position: absolute; height: auto; pointer-events: auto; cursor: pointer; user-select: none; touch-action: manipulation; }
-  .toy-ball img { transform-origin: 50% 50%; filter: drop-shadow(0 6px 3px rgba(24,35,33,.16)); }
+  .toy-ball img { transform-origin: 50% 50%; filter: drop-shadow(0 6px 3px rgba(24,35,33,.16)); touch-action: none; cursor: grab; }
+  .toy-ball.held { z-index: 140 !important; }             /* carried: above the dinos */
+  .toy-ball.held img { cursor: grabbing; filter: drop-shadow(0 18px 8px rgba(24,35,33,.18)); }
   .toy-trampoline img { transform-origin: 50% 100%; }
   .toy-trampoline img.squash { animation: tramp-squash .3s ease-out; }
   .toy-trampoline img.wobble { animation: tramp-wobble .5s ease-out; }
@@ -966,7 +968,8 @@
   }
   .stamina-wheel.winded { --wheel: #e2865c; }
   /* Carrying a dino: it dangles a little; its shadow fades (it's off the ground) */
-  .dino-hitbox { touch-action: none; }             /* dragging a dino shouldn't scroll the page */
+  .dino-hitbox { touch-action: none; }
+  #stage { touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }   /* a finger drags the garden around (not the page) */             /* dragging a dino shouldn't scroll the page */
   .dino-walker.carried { transition: none !important; }
   .dino-walker.carried .dino { animation: dangle .7s ease-in-out infinite alternate; transform-origin: 50% 25%; }
   .dino-walker.carried .dino-shadow { opacity: .25; }
@@ -1164,19 +1167,105 @@
   .pop-list button { display: grid; gap: 1px; padding: 6px 12px; text-align: left; line-height: 1.2; }
   .pop-list small { font-size: 11px; font-weight: 700; opacity: .6; }
   .pop .hint { flex: 1 1 260px; margin: 0; text-align: left; }
-  .pop .basket { flex: 1 1 auto; justify-content: flex-start; margin: 0; }
-  .pop #feedBtn { padding: 8px 14px; }
+  /* The food tray stays one slim row: title, the fruit (they scroll sideways
+     if there are more than fit), Quick feed */
+  #foodPop { flex-wrap: nowrap; gap: 10px; padding: 8px 12px; }
+  .pop .basket { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-start; min-width: 0; margin: 0; gap: 6px;
+                 overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+  .pop .basket-label { flex: none; font-size: 13px; }
+  .pop .fruit-chip { flex: none; gap: 4px; padding: 3px 9px; border-width: 2px; font-size: 14px; box-shadow: 0 2px 0 rgba(24,35,33,.14); }
+  .pop #feedBtn { flex: none; padding: 5px 11px; font-size: 14px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  @media (max-width: 640px) {
+    #foodPop .pop-title, .pop .basket-label { display: none; }   /* phones: just the fruit and Quick feed */
+  }
   .top-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; }
   .top-bar .garden-switch { margin: 0; justify-content: flex-start; }
   .top-bar .wallet { margin: 0; }
   /* The garden takes whatever height is left over, so the whole screen fits the window */
-  .home-main { display: flex; flex-direction: column; height: calc(100vh - 28px); min-height: 520px; }
+  .home-main { display: flex; flex-direction: column; height: calc(100vh - 28px); height: calc(100dvh - 28px); min-height: 0; }
   .home-main > .dino-stage { flex: 1 1 0; height: auto; min-height: 0; }
   .status { margin: 10px auto 2px; }
-  @media (max-width: 900px) {
-    .home-main { height: auto; min-height: 0; }
-    /* as tall as the garden drawing at this width (--scene-aspect), plus room for the name tabs */
-    .home-main > .dino-stage { flex: none; height: max(300px, calc((100vw - 40px) / var(--scene-aspect, 1.6) + 110px)); }
+  /* Phones: the top bar fits in one row (the chosen garden's name, the others' icons) */
+  @media (max-width: 640px) {
+    .top-bar { flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; }
+    .top-bar .garden-switch { flex-wrap: nowrap; gap: 4px; min-width: 0; }
+    .garden-switch button { padding: 4px 6px; font-size: 11px; white-space: nowrap; }
+    .garden-switch button:not([aria-pressed="true"]) .garden-name { display: none; }
+    .garden-count { font-size: 9px; }
+    .top-bar .wallet { gap: 6px; flex: none; }
+    .top-bar .wallet .btn-word { display: none; }
+    .top-bar .shop-btn { padding: 5px 9px; }
+  }
+  /* The race and ring screens fit the window too (the racers shrink to fit:
+     fitScreen). The racers' cards sit side by side in one row when there's room. */
+  .race-cards { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 20px; margin-top: 10px; }
+  .race-title { margin-top: 0; }
+  /* Wide windows: the course (or tier) tiles in a column on the left, so the
+     track gets the whole height */
+  @media (min-width: 1000px) {
+    #raceView:not([hidden]), #ringView:not([hidden]) { display: flex; align-items: flex-start; gap: 20px; max-width: 1180px; }
+    #raceCourses, #ringTiers { flex: 0 0 290px; margin: 0; }
+    .race-main { flex: 1 1 0; min-width: 0; }
+    :is(#raceCourses, #ringTiers) .course-row { justify-content: flex-start; }
+    :is(#raceCourses, #ringTiers) .course-row-title { flex: 1 1 100%; min-width: 0; text-align: left; }
+    :is(#raceCourses, #ringTiers) .course-tile { flex: 1 1 120px; max-width: none; }
+  }
+  /* Short windows (a phone on its side): the tiles in a narrow column on the left,
+     everything else slimmer */
+  @media (max-height: 560px) and (min-width: 600px) and (max-width: 999.98px) {
+    #raceView:not([hidden]), #ringView:not([hidden]) { display: flex; align-items: flex-start; gap: 12px; max-width: none; }
+    #raceCourses, #ringTiers { flex: 0 0 clamp(170px, 25vw, 210px); margin: 0; }
+    .race-main { flex: 1 1 0; min-width: 0; }
+    :is(#raceCourses, #ringTiers) .course-row { justify-content: flex-start; gap: 5px; }
+    :is(#raceCourses, #ringTiers) .course-row-title { flex: 1 1 100%; min-width: 0; text-align: left; font-size: 12px; }
+    :is(#raceCourses, #ringTiers) .course-tile { flex: 1 1 90px; min-width: 0; max-width: none; padding: 4px 9px; font-size: 13px; }
+    :is(#raceCourses, #ringTiers) .course-tile small { display: none; }
+  }
+  @media (max-height: 560px), (max-width: 640px) {
+    .race-title { margin-bottom: 4px; font-size: 16px; }
+    .race-hud { gap: 3px; padding: 5px 8px 4px; }
+    .race-hud-row > button { padding: 4px 12px; font-size: 13px; }
+    .race-hud .boost-btn { padding: 6px 12px; font-size: 14px; }
+    .race-hud-status { font-size: 12px; }
+    .race-cards { margin-top: 6px; gap: 4px 14px; }
+    .race-card-head { margin-bottom: 2px; font-size: 13px; }
+    .race-card-stats, .race-card-form { font-size: 11px; }
+    .race-main .race-cards { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); }
+    /* each runner's name sits at the far end of its lane instead of above it */
+    .lane { height: calc(var(--racer-size) + 8px); }
+    .track.sky .lane { height: calc(var(--racer-size) + 22px); }
+    .lane-name { top: 50%; left: auto; right: 22px; transform: translateY(-50%); }
+  }
+  /* Phones: smaller course tiles, and the racers' cards two by two */
+  @media (max-width: 640px) {
+    :is(#raceCourses, #ringTiers) .course-row { gap: 5px; }
+    :is(#raceCourses, #ringTiers) .course-row-title { flex: 1 1 100%; min-width: 0; text-align: left; font-size: 12px; }
+    :is(#raceCourses, #ringTiers) .course-tile { min-width: 0; padding: 4px 9px; font-size: 13px; }
+    :is(#raceCourses, #ringTiers) .course-tile small { display: none; }
+    #raceView .race-cards, #ringView .race-cards { grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-top: 8px; }
+    .race-card-head { margin-bottom: 3px; font-size: 13px; }
+    :is(#raceCourses, #ringTiers) .course-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    :is(#raceCourses, #ringTiers) .course-row-title { grid-column: 1 / -1; }
+    #raceCourses, #ringTiers { gap: 4px; margin-bottom: 6px; }
+    :is(#raceCourses, #ringTiers) .course-tile { padding: 4px 5px; font-size: 11.5px; text-align: center; }
+    .race-card-form, .exhausted-tag { font-size: 11px; }
+  }
+  /* Small screens: each racer's card is just its name and stamina bar (the
+     numbers are left out to save room) */
+  @media (max-width: 640px), (max-height: 560px) {
+    .race-main .race-card-stats { display: none; }
+  }
+  @media (max-height: 420px) {
+    .race-main .race-card-form { display: none; }   /* (the status line still says how it went) */
+    #shopView .shop-items { grid-template-columns: repeat(auto-fit, minmax(78px, 1fr)); gap: 6px; }
+    #shopView .shop-item-name { font-size: 12px; }
+  }
+  /* Short windows (a phone on its side): tighter spacing */
+  @media (max-height: 500px) {
+    .game { padding-top: 6px; padding-bottom: 6px; }
+    .home-main { height: calc(100vh - 12px); height: calc(100dvh - 12px); }
+    .top-bar { margin-bottom: 4px; }
+    .status { margin: 4px auto 0; font-size: 13px; }
   }
 
   /* Top of the game: name tabs, then the selected dino's needs and actions */
@@ -1207,7 +1296,7 @@
   /* The selected tab opens the dino card */
   .pet-tab[aria-pressed="true"]::after { content: "▾"; margin-left: -2px; font-size: 12px; opacity: .7; }
   .pet-tab[aria-expanded="true"]::after { content: "▴"; }   /* (its card is open) */
-  .hud-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; pointer-events: none; }
+  .hud-row { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; max-width: 100%; pointer-events: none; }
   .hud-row > * { pointer-events: auto; }
   .mini-needs {
     display: flex;
@@ -1222,8 +1311,26 @@
   .mini-bar { width: 44px; height: 9px; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; background: var(--track); }
   .mini-fill { display: block; height: 100%; background: var(--teal); transition: width .3s ease; }
   .mini-need.low .mini-fill { background: #d9776b; }   /* running low */
+  @media (max-width: 640px) {
+    .hud-row { gap: 4px; }
+    .mini-needs { gap: 6px; padding: 3px 8px; font-size: 11px; }
+    .mini-need { gap: 2px; }
+    .mini-bar { width: 26px; height: 8px; }
+    .card-actions button { padding: 4px 9px; font-size: 13px; }
+    .card-actions .btn-word { display: none; }   /* just the icons on phones, so they fit under the small card */
+    /* the card sits just under the name tabs instead of beside them */
+    #stage .dino-card:not(.sheet) { top: calc(var(--hud-h, 60px) + 16px); }
+    #stage.card-open .stage-hud { right: 8px; }
+  }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: none; margin: 0; }
   .actions button { padding: 5px 12px; font-size: 14px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  /* Play / Paddle / Fly: a row just under the dino card (above it when the card is a sheet) */
+  .card-actions { position: absolute; top: calc(100% + 6px); right: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 5px; }
+  .card-actions button { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
+  .dino-card.sheet .card-actions { top: auto; bottom: calc(100% + 6px); left: 0; justify-content: center; }
+  @media (max-height: 560px) {   /* short windows: a column beside the card instead */
+    .dino-card:not(.sheet) .card-actions { top: 0; right: calc(100% + 6px); flex-direction: column; align-items: flex-end; }
+  }
 
   /* The dino card: your drawn stat card (assets/ui/card, buildCard). Every
      piece is placed in cqw (1% of the card's width), so the whole card scales
@@ -1232,7 +1339,7 @@
   .dino-card {
     position: absolute;
     right: 12px;
-    bottom: calc(var(--menu-h, 120px) + 8px);   /* stands just above the menu buttons (updateFloor) */
+    top: 10px;                                  /* tucked in the top-right corner (sizeCard) */
     z-index: 250;
     width: var(--card-w, 230px);
     max-height: calc(100% - 20px - var(--menu-h, 120px));
@@ -1255,13 +1362,8 @@
     -webkit-backdrop-filter: blur(5px) saturate(.8);
   }
   .dino-card[hidden] { display: none; }
-  .dino-card.left { left: 12px; right: auto; }      /* opposite a dino on the right (setCardSide) */
-  .dino-card.slid:not(.sheet) { animation: card-slide .35s ease-out; }
-  .dino-card.left.slid:not(.sheet) { animation-name: card-slide-left; }
-  @keyframes card-slide { from { opacity: 0; transform: translateX(24px); } }
-  @keyframes card-slide-left { from { opacity: 0; transform: translateX(-24px); } }
-  .dino-card:not([hidden]):not(.sheet).left ~ .exp-toast { left: auto; right: 12px; }   /* the training note keeps clear */
-  .dino-card.sheet { position: fixed; left: 50%; right: auto; bottom: 12px; transform: translateX(-50%); max-height: 78vh; }   /* tiny gardens */
+  .dino-stage.card-open .stage-hud { right: calc(var(--card-w) + 24px); }   /* the name tabs and needs keep clear of it */
+  .dino-card.sheet { position: fixed; left: 50%; right: auto; top: auto; bottom: 12px; transform: translateX(-50%); max-height: 78vh; }   /* tiny gardens */
   .card-name {
     position: absolute;
     margin: 0;
@@ -1447,14 +1549,16 @@
     .stage-hud { right: 12px; top: 8px; left: 8px; }
 
   }
-  /* The garden's world: bigger than the stage by 1 / --zoom-out, then drawn
-     smaller (or zoomed in on a dino) by the camera (see CAMERA). */
+  /* The garden's world: always CAMERA.WORLD_W wide and the garden drawing's
+     shape (worldSize), drawn smaller (or zoomed in on a dino) by the camera,
+     so dinos and scenery keep their sizes relative to each other on any screen.
+     The camera always fills the window with it (fitZoom). */
   .stage-world {
     position: absolute;
     left: 0;
     top: 0;
-    width: calc(100% / var(--zoom-out, 1));
-    height: calc(100% / var(--zoom-out, 1));
+    width: var(--world-w, calc(100% / var(--zoom-out, 1)));    /* (set by updateFloor: worldSize) */
+    height: var(--world-h, calc(100% / var(--zoom-out, 1)));
     transform-origin: 0 0;
     transform: scale(var(--zoom-out, 1));
   }
@@ -1506,6 +1610,19 @@
   .shop-item button { padding: 7px 14px; border-radius: 999px; font-size: 14px; }
   .egg.shop-egg { position: relative; bottom: auto; margin: 0; animation: none; cursor: default; }
   .shop-actions { display: grid; max-width: 220px; margin: 0 auto; }
+  /* Small screens: smaller shop items, more to a row, so the whole shop fits */
+  @media (max-width: 640px), (max-height: 560px) {
+    #shopView .race-title { margin-bottom: 2px; }
+    .shop-coins { margin-bottom: 8px; font-size: 16px; }
+    .shop-items { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-bottom: 6px; }
+    .shop-item { gap: 3px; padding: 8px 6px; border-radius: 14px; font-size: 13px; }
+    .shop-item-art { height: 44px; font-size: 32px; }
+    .shop-item-art .egg.shop-egg { zoom: .6; }
+    .shop-acc { max-width: 60px; max-height: 42px; }
+    .shop-item-note { font-size: 10px; }
+    .shop-item button { padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+    #shopView .hint, #shopView .status { margin: 4px auto; font-size: 12px; min-height: 0; }
+  }
 
   /* ---------- Bonk Ring ---------- */
   .ring-arena {
@@ -1587,7 +1704,7 @@
   }
 
   @media (max-width: 640px) {
-    :root { --racer-size: 88px; --pet-w: 137px; --pet-h: 135px; }
+    :root { --racer-size: 88px; }
     .track.crowded { --racer-size: 64px; }
     .track.sky.crowded { --racer-size: 58px; }
     .track.sky .lane { height: calc(var(--racer-size) + 30px); }
@@ -1655,7 +1772,7 @@
         <div class="garden-switch" id="gardenSwitch" role="group" aria-label="Choose a garden"></div>
         <div class="wallet">
           <span class="coins" id="coinCount" aria-live="polite">🪙 0</span>
-          <button class="shop-btn" id="shopBtn">🛒 Shop</button>
+          <button class="shop-btn" id="shopBtn" title="Shop">🛒<span class="btn-word"> Shop</span></button>
         </div>
       </div>
       <!-- Dinos are added here by the script -->
@@ -1665,14 +1782,8 @@
         <!-- Top of the game: your dinos' name tabs, then the selected dino's needs and actions -->
         <div class="stage-hud">
           <div class="pet-tabs" id="petTabs" role="group" aria-label="Choose which dino to care for"></div>
-          <div class="hud-row">
-            <div class="mini-needs" id="miniNeeds"></div>
-            <section class="actions" aria-label="Dino interactions">
-              <button id="playBtn">🎾 Play</button>
-              <button id="paddleBtn">🌊 Paddle</button>
-              <button id="flyBtn">🪽 Fly</button>
-            </section>
-          </div>
+          <!-- (the selected dino's needs at a glance; not shown now that they're in its card) -->
+          <div class="hud-row" hidden><div class="mini-needs" id="miniNeeds"></div></div>
         </div>
         <!-- The dino card: tap the selected dino's tab to open it -->
         <aside class="dino-card" id="dinoCard" aria-labelledby="cardTitle" hidden>
@@ -1725,6 +1836,12 @@
             <button data-page="friends" title="Friends & family">💞</button>
             <button data-page="tools" title="Rename, move, let go">✏️</button>
           </nav>
+          <!-- Things to do with this dino, just under its card -->
+          <section class="actions card-actions" aria-label="Dino interactions">
+            <button id="playBtn" title="Play">🎾<span class="btn-word"> Play</span></button>
+            <button id="paddleBtn" title="Paddle">🌊<span class="btn-word"> Paddle</span></button>
+            <button id="flyBtn" title="Fly">🪽<span class="btn-word"> Fly</span></button>
+          </section>
         </aside>
         <!-- A small note in the corner when a dino trains: just the stats it trained (showExpToast) -->
         <div class="exp-toast" id="expToast" aria-live="polite" hidden></div>
@@ -1747,6 +1864,7 @@
   <section id="raceView" aria-label="Race" hidden>
     <!-- The courses: Beginner races and the Jewel cups (5 stages each); see Cups & belts -->
     <div class="course-grid" id="raceCourses" role="group" aria-label="Choose a race"></div>
+    <div class="race-main">
     <h2 class="race-title" id="raceTitle">🏁 1,000 m sprint</h2>
     <div class="stage-row" id="stageRow" hidden></div>
     <div class="race-box">
@@ -1763,6 +1881,7 @@
       <div class="track" id="track"></div>
     </div>
     <div class="race-cards" id="raceCards"></div>
+    </div>
   </section>
 
   <!-- ===== Shop ===== -->
@@ -1779,6 +1898,7 @@
   <section id="ringView" aria-label="Bonk Ring" hidden>
     <!-- The tiers: five bouts in a row each; see Cups & belts -->
     <div class="course-grid" id="ringTiers" role="group" aria-label="Choose a tier"></div>
+    <div class="race-main">
     <h2 class="race-title" id="ringTitle">🤼 Bonk Ring</h2>
     <div class="race-box">
       <!-- In the arena itself, on top: the buttons, the power nap, and what's happening -->
@@ -1798,6 +1918,7 @@
     </div>
     </div>
     <div class="race-cards" id="ringCards"></div>
+    </div>
   </section>
 </main>
 
@@ -3073,10 +3194,10 @@
   // with your digits, its bar fills toward STAT_MAX, and its exp boxes fill pink.
   const CARD = {
     WIDTH: 230,            // px wide at most (less if the garden is short; sizeCard)
-    MIN_WIDTH: 150,        // narrower than this in the garden, it's a sheet along the bottom of the screen instead
+    MIN_WIDTH: 120,        // narrower than this in the garden, it's a sheet along the bottom of the screen instead
     PHONE_WIDTH: 210,      // …that sheet's width
-    MAX_SHARE: .42,        // never wider than this share of the garden
-    FLIP_INTO: 30,         // px a dino's middle must be in under the card before it moves to the other side
+    MAX_AREA: .25,         // never covers more than this share of the garden (a quarter)
+    ACTIONS_H: 40,         // px kept free under it for Play / Paddle / Fly
     VALUE_DIGITS: 4,       // stats show as 0021
     BAR_MIN: 4,            // % of the bar always showing once a stat is above 0
     LOW_NEED: 25           // a need's icon pulses below this
@@ -3287,7 +3408,7 @@
   function toggleCard(open = dinoCardEl.hidden) {
     if (open && dinoCardEl.hidden) showCardPage("stats");   // opens on the stats
     dinoCardEl.hidden = !open || !selectedPet;
-    if (!dinoCardEl.hidden) sizeCard();
+    sizeCard();
     for (const p of pets) p.tab?.setAttribute("aria-expanded", String(!dinoCardEl.hidden && p === selectedPet));
     if (camera.focus) startCamera();               // zoomed in: make room beside the card (or take it back)
   }
@@ -3298,48 +3419,26 @@
     for (const tab of dinoCardEl.querySelectorAll(".card-tabs button")) tab.setAttribute("aria-pressed", String(tab.dataset.page === name));
   }
   for (const tab of dinoCardEl.querySelectorAll(".card-tabs button")) tab.addEventListener("click", () => showCardPage(tab.dataset.page));
-  // As wide as CARD.WIDTH, or narrower so the whole drawn card fits above the menu buttons.
-  // ---- Which side the card is on ----
-  // Opposite the dino: a dino on the left half of the garden gets its card on
-  // the right, and the other way round, so the camera barely has to move.
-  // Once open it stays put, unless the dino wanders in under it (near the
-  // garden's edge the camera can't follow far enough): then it slides across.
-  function setCardSide(side, slide = false) {
-    if (dinoCardEl.classList.contains("left") === (side === "left")) return;
-    dinoCardEl.classList.toggle("left", side === "left");
-    if (slide && !reduceMotion) {
-      dinoCardEl.classList.remove("slid");
-      void dinoCardEl.offsetWidth;
-      dinoCardEl.classList.add("slid");
-    }
-    if (camera.focus) startCamera();
-  }
-  function cardSideFor(d) {
-    return (d.x ?? 0) < 0 ? "right" : "left";
-  }
-  function cardOutOfTheWay(d) {
-    if (dinoCardEl.hidden || dinoCardEl.classList.contains("sheet") || !d.walker) return;
-    const m = new DOMMatrix(getComputedStyle(d.walker).transform);
-    const x = (stageEl.clientWidth / 2 + m.m41) * camera.zoom + camera.x;   // the dino's middle, on screen
-    const W = stageFrameEl.clientWidth, cardW = dinoCardEl.offsetWidth + 12;
-    const left = dinoCardEl.classList.contains("left");
-    const under = left ? x < cardW - CARD.FLIP_INTO : x > W - cardW + CARD.FLIP_INTO;
-    if (under) setCardSide(left ? "right" : "left", true);
-  }
 
-  // It stands at the garden's right edge, just above the menu buttons, leaving
-  // the scene open (the camera frames the dino beside it). Only if the garden
-  // is too small for a readable card does it become a sheet along the bottom.
+  // It's tucked in the garden's top-right corner, never covering more than
+  // CARD.MAX_AREA of the garden (the camera frames the dino to its left, and
+  // the name tabs and needs make room). Only if the garden is too small for a
+  // readable card does it become a sheet along the bottom.
   function sizeCard() {
     const menu = parseFloat(getComputedStyle(stageFrameEl).getPropertyValue("--menu-h")) || 0;
-    const hud = document.querySelector(".stage-hud")?.offsetHeight ?? 0;
-    const room = stageFrameEl.clientHeight - menu - hud - 22;
+    const W = stageFrameEl.clientWidth, H = stageFrameEl.clientHeight;
     const aspect = cardArt?.aspect ?? .69;
-    let w = Math.min(CARD.WIDTH, room * aspect, stageFrameEl.clientWidth * CARD.MAX_SHARE);
+    const narrow = matchMedia("(max-width: 640px)").matches;   // (phones: it goes under the needs, see the CSS)
+    const hud = document.querySelector(".stage-hud")?.offsetHeight ?? 0;
+    stageFrameEl.style.setProperty("--hud-h", hud + "px");
+    const actionsBeside = matchMedia("(max-height: 560px)").matches;   // (short windows: Play / Paddle / Fly go beside it, see the CSS)
+    let w = Math.min(CARD.WIDTH, (H - menu - (narrow ? hud + 6 : 0) - 30 - (actionsBeside ? 0 : CARD.ACTIONS_H)) * aspect,
+                     Math.sqrt(W * H * CARD.MAX_AREA * aspect));
     const sheet = w < CARD.MIN_WIDTH;
     if (sheet) w = Math.min(CARD.PHONE_WIDTH, (innerHeight * .7) * aspect);
     dinoCardEl.classList.toggle("sheet", sheet);
-    dinoCardEl.style.setProperty("--card-w", Math.floor(w) + "px");
+    stageFrameEl.style.setProperty("--card-w", Math.floor(w) + "px");
+    stageFrameEl.classList.toggle("card-open", !dinoCardEl.hidden && !sheet);
   }
   addEventListener("resize", () => { if (!dinoCardEl.hidden) sizeCard(); });
   buildCard();
@@ -4465,7 +4564,11 @@
   function updateFloor() {
     const btn = document.querySelector(".art-btn");
     const covered = btn ? btn.offsetWidth * (192 / 300) * DEPTH.MENU_COVERS : 0;   // button art is 300 x 192
-    floorLift = Math.round(covered / CAMERA.ZOOM_OUT);
+    const world = worldSize();                    // (the garden's size: see CAMERA.WORLD_W)
+    stageFrameEl.style.setProperty("--world-w", world.w + "px");
+    stageFrameEl.style.setProperty("--world-h", world.h + "px");
+    stageFrameEl.style.setProperty("--zoom-out", fitZoom());
+    floorLift = Math.round(covered / viewZoom());   // (at the usual view's zoom)
     stageEl.style.setProperty("--floor", floorLift + "px");
     stageEl.style.setProperty("--sk", (stageEl.clientWidth / (window.GARDEN_ART?.scene?.w || 1)).toFixed(5));   // garden drawing scale
     const scene = window.GARDEN_ART?.scene;
@@ -4499,8 +4602,24 @@
   // Tapping a dino zooms in on it and follows it around; tapping the grass
   // (or 🔍 Zoom out) shows the whole garden again.
   const CAMERA = {
-    ZOOM_OUT: .71,     // the whole garden is drawn at this size (1 = the old view); lower = a wider garden
-    ZOOM_IN: 1.05,     // size when zoomed in on a dino
+    // Everything in the garden is laid out in a space this many px wide, then
+    // shrunk to fit the window (fitZoom), so dinos, trees, fruit and toys keep
+    // the same sizes relative to each other on a phone as on a big screen.
+    // Higher = the garden (and its drawing) bigger compared to the dinos.
+    WORLD_W: 1600,
+    // The usual view (not following a dino), as a share of the whole garden's
+    // size: 1 = the whole garden fits the window; higher = closer, with room to
+    // look around (hover near an edge to pan that way, or drag the garden;
+    // it glides on a little when you let go).
+    VIEW: 1,
+    START_Y: 1,        // where it starts up and down: 0 = the top of the garden (sky), 1 = the bottom (the dinos' ground just above the menu buttons)
+    EDGE: 70,          // px from the window's edge where hovering pans…
+    EDGE_SPEED: 480,   // …up to this fast (px per second)
+    EDGE_DELAY: 250,   // ms of hovering there before it starts (so passing by doesn't pan)
+    GLIDE: 3.2,        // how quickly a dragged camera slows down after you let go (higher = sooner)
+    DRAG_PX: 6,        // a press that moves this far is a drag (not a tap)
+    ZOOM_IN: .36,      // zoomed in on a dino, it's this share of the garden window's height…
+    ZOOM_IN_WIDE: .45, // …and at most this share of its width (narrow windows)
     EASE: .35,         // seconds; how gently the camera glides
     HEAD_ROOM: 14,     // zoomed in: px between the panel at the top of the garden and the dino's head
     BELOW: 150,        // zoomed in: how much grass past the garden's bottom edge it may show, to fit that
@@ -4515,34 +4634,83 @@
     FRONT_FADE: .08    // …and once it's this far in front (depth, 0–1); at the same depth it isn't "in front" yet
   };
   // lift: how far the garden is slid up for an open panel (px on screen; setPopLift)
-  const camera = { zoom: CAMERA.ZOOM_OUT, x: 0, y: 0, lift: 0, focus: null, running: false, last: 0 };
-  stageFrameEl.style.setProperty("--zoom-out", CAMERA.ZOOM_OUT);
+  // free: where the usual view looks (x, y, zoom), set when not following a dino.
+  // The garden's size: WORLD_W wide and as tall as the drawing (with the lawn
+  // in front, SCENE.RAISE). Without the drawing: the window's shape.
+  function worldSize() {
+    const scene = window.GARDEN_ART?.scene;
+    const W = stageFrameEl.clientWidth || CAMERA.WORLD_W, H = stageFrameEl.clientHeight || W;
+    return { w: CAMERA.WORLD_W,
+             h: Math.round(scene ? CAMERA.WORLD_W * scene.h * (1 + SCENE.RAISE) / scene.w : CAMERA.WORLD_W * H / W) };
+  }
+  // The zoom at which the garden fills the whole window: in a window wider
+  // than the drawing, all of its width (a little sky is cut off the top); in
+  // a taller one (a phone), all of its height, and you drag sideways to see the rest.
+  function fitZoom() {
+    const { w, h } = worldSize();
+    return Math.max((stageFrameEl.clientWidth || w) / w, (stageFrameEl.clientHeight || h) / h);
+  }
+  const viewZoom = () => CAMERA.VIEW * fitZoom();
+  const camera = { zoom: fitZoom(), x: 0, y: 0, lift: 0, focus: null, running: false, last: 0,
+                   free: null, vx: 0, vy: 0, edgeX: 0, edgeY: 0, dragging: false };
   updateFloor();
+  addEventListener("resize", () => { camera.free = null; startCamera(); });   // (the usual view again, fitted to the new size)
 
   // Where the camera wants to be: the whole garden, or centered on the dino
   // it's following (without showing past the garden's edges).
+  // A grown dino's height in the garden (--pet-h).
+  const dinoHeight = () => parseFloat(getComputedStyle(stageEl).getPropertyValue("--pet-h")) || 206;
+  // How far the view can go (camera x and y) at a zoom, so it never shows past the garden.
+  function cameraBounds(z) {
+    const W = stageFrameEl.clientWidth, H = stageFrameEl.clientHeight;
+    return { minX: Math.min(0, W - stageEl.clientWidth * z), minY: Math.min(0, H - stageEl.clientHeight * z) };
+  }
+  function clampFree(f) {
+    f.zoom = Math.max(f.zoom, fitZoom());          // (never smaller than the whole garden)
+    const b = cameraBounds(f.zoom);
+    f.x = Math.min(0, Math.max(b.minX, f.x));
+    f.y = Math.min(0, Math.max(b.minY, f.y));
+    return f;
+  }
+  // The usual view, starting centered and a little toward the top.
+  function freeView() {
+    if (!camera.free) {
+      const b = cameraBounds(viewZoom());
+      camera.free = { zoom: viewZoom(), x: b.minX / 2, y: b.minY * CAMERA.START_Y };
+    }
+    return clampFree(camera.free);
+  }
   function cameraTarget() {
     const d = camera.focus;
-    if (!d) return { zoom: CAMERA.ZOOM_OUT, x: 0, y: -camera.lift };
+    if (!d) { const f = freeView(); return { zoom: f.zoom, x: f.x, y: f.y - camera.lift }; }
     const W = stageFrameEl.clientWidth, H = stageFrameEl.clientHeight;
-    const z = CAMERA.ZOOM_IN;
+    const z = Math.max(viewZoom(), Math.min(CAMERA.ZOOM_IN * H, CAMERA.ZOOM_IN_WIDE * W) / dinoHeight());
     const m = new DOMMatrix(getComputedStyle(d.walker).transform);   // where it is right now, even mid-walk
     const cx = stageEl.clientWidth / 2 + m.m41;
     const feet = stageEl.clientHeight - 20 - floorLift + m.m42;
     const head = feet - d.walker.offsetHeight * m.a;                // its top (farther dinos are drawn smaller)
     // Leave room for what's on top: the panel across the top of the garden,
-    // and the dino card on its side when it's open (centered in the rest).
+    // and the dino card in the top-right corner when it's open: the dino goes
+    // in the space beside it, or (tall, narrow windows) under it.
     const panel = document.querySelector(".stage-hud")?.offsetHeight ?? 0;
-    const card = !dinoCardEl.hidden && !dinoCardEl.classList.contains("sheet") ? dinoCardEl.offsetWidth + 24 : 0;
     const menu = parseFloat(getComputedStyle(stageFrameEl).getPropertyValue("--menu-h")) || 0;
-    const top = 10 + panel + CAMERA.HEAD_ROOM, bottom = H - menu * .85;   // the open space between them
+    let top = 10 + panel + CAMERA.HEAD_ROOM, card = 0;
+    const bottom = H - menu * .85;                                   // (the open space ends above the menu buttons)
+    if (!dinoCardEl.hidden && !dinoCardEl.classList.contains("sheet")) {
+      const frame = stageFrameEl.getBoundingClientRect();
+      const boxes = [dinoCardEl, dinoCardEl.querySelector(".card-actions")].map(el => el.getBoundingClientRect());
+      const side = W - Math.min(...boxes.map(b => b.left)) + frame.left + 12;      // the card's share of the width…
+      const under = Math.max(...boxes.map(b => b.bottom)) - frame.top + CAMERA.HEAD_ROOM;   // …or of the height
+      const dinoW = d.walker.offsetWidth * m.a * z, dinoH = (feet - head) * z;
+      if (W - side >= dinoW * 1.1 || bottom - under < dinoH * 1.1) card = side;
+      else top = under;
+    }
     let y = (top + bottom) / 2 - (head + feet) / 2 * z;              // the dino in the middle of it…
     if (head * z + y < top) y = top - head * z;                      // …with its head clear of the panel
     const below = CAMERA.BELOW * z;                                  // grass shown past the garden's bottom edge, at most
     return {
       zoom: z,
-      x: Math.min(0, Math.max(W - stageEl.clientWidth * z,
-        (dinoCardEl.classList.contains("left") ? card : 0) + (W - card) / 2 - cx * z)),
+      x: Math.min(0, Math.max(W - stageEl.clientWidth * z, (W - card) / 2 - cx * z)),
       y: Math.min(0, Math.max(H - stageEl.clientHeight * z - below, y)) - camera.lift
     };
   }
@@ -4555,14 +4723,24 @@
       camera.focus = null;
       toggleCard(false);
     }
+    // Panning: hovering at an edge, or gliding on after a drag.
+    const moving = !camera.focus && !camera.dragging && (camera.edgeX || camera.edgeY || camera.vx || camera.vy);
+    if (moving) {
+      const f = freeView();
+      f.x -= (camera.edgeX * CAMERA.EDGE_SPEED + camera.vx) * dt;
+      f.y -= (camera.edgeY * CAMERA.EDGE_SPEED + camera.vy) * dt;
+      clampFree(f);
+      const slow = Math.exp(-CAMERA.GLIDE * dt);
+      camera.vx *= slow; camera.vy *= slow;
+      if (Math.hypot(camera.vx, camera.vy) < 8) camera.vx = camera.vy = 0;
+    }
     const t = touch?.mode === "carrying" ? camera : cameraTarget();   // holds still while you carry a dino (so it stays under your finger)
-    const k = reduceMotion ? 1 : 1 - Math.exp(-dt / CAMERA.EASE);
+    const k = reduceMotion || camera.dragging ? 1 : 1 - Math.exp(-dt / (moving ? CAMERA.EASE / 3 : CAMERA.EASE));
     for (const key of ["zoom", "x", "y"]) camera[key] += (t[key] - camera[key]) * k;
-    const settled = !camera.focus && Math.abs(camera.zoom - t.zoom) < .001
+    const settled = !camera.focus && !moving && !camera.dragging && Math.abs(camera.zoom - t.zoom) < .001
       && Math.abs(camera.x - t.x) < .5 && Math.abs(camera.y - t.y) < .5;
     if (settled) Object.assign(camera, t);
     stageEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
-    if (camera.focus && touch?.mode !== "carrying") cardOutOfTheWay(camera.focus);
     fadeAroundFocus();
     camera.running = !settled;
     if (camera.running) requestAnimationFrame(cameraStep);
@@ -4645,21 +4823,116 @@
 
   // Zoomed in, the dino's card is open; zooming out closes it (and closing it zooms out).
   function zoomInOn(d) {
-    if (camera.focus !== d || dinoCardEl.hidden) setCardSide(cardSideFor(d));   // opposite the dino
+    camera.vx = camera.vy = 0;
     camera.focus = d;
     toggleCard(true);
     startCamera();
   }
 
-  // instant: jump straight back (e.g. when switching gardens)
+  // Back to the usual view, looking where the camera was (centered on the dino
+  // it was following). instant: jump straight to the starting view (switching gardens).
   function zoomOut(instant = false) {
+    const was = camera.focus;
     camera.focus = null;
     toggleCard(false);
-    if (instant && !camera.lift) {
-      Object.assign(camera, cameraTarget());
-      stageEl.style.transform = "";
-    } else startCamera();
+    if (instant) {
+      camera.free = null;
+      camera.vx = camera.vy = 0;
+      if (!camera.lift) {
+        Object.assign(camera, cameraTarget());
+        stageEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
+        return;
+      }
+    } else if (was?.walker) {
+      // keep looking at the same spot (the middle of the window) at the usual zoom
+      const W = stageFrameEl.clientWidth, H = stageFrameEl.clientHeight, z = viewZoom();
+      const midX = (W / 2 - camera.x) / camera.zoom, midY = (H / 2 - camera.y - camera.lift) / camera.zoom;
+      camera.free = clampFree({ zoom: z, x: W / 2 - midX * z, y: H / 2 - midY * z });
+    }
+    startCamera();
   }
+
+  // ---- Looking around (panning) ----
+  // Hover near an edge of the garden (mouse) and the view pans that way; drag
+  // the garden (mouse or finger) to move it, and it glides on a little after.
+  // Following a dino, a drag (or a held hover) stops following and pans.
+  // Not over buttons, the card, the menu panels, dinos, toys or fruit.
+  const notForPanning = el => el.closest?.("button, .stage-hud, .pop, .stage-menu, .dino-hitbox, .toy img, " +
+    ".falling-fruit, .egg, .memorial, .dino-card, input, select, textarea");
+  // Starts panning freely from wherever the camera is now.
+  function letGoOfFocus() {
+    if (!camera.focus) return;
+    camera.free = clampFree({ zoom: camera.zoom, x: camera.x, y: camera.y + camera.lift });
+    camera.focus = null;
+    toggleCard(false);
+  }
+  let edgeTimer = null;
+  stageFrameEl.addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse" || camera.dragging || homeView.hidden) return;
+    const r = stageFrameEl.getBoundingClientRect();
+    const toward = (near, far) => near < CAMERA.EDGE ? -(1 - near / CAMERA.EDGE) : far < CAMERA.EDGE ? 1 - far / CAMERA.EDGE : 0;
+    const blocked = notForPanning(e.target);
+    const ex = blocked ? 0 : toward(e.clientX - r.left, r.right - e.clientX);
+    const ey = blocked ? 0 : toward(e.clientY - r.top, r.bottom - e.clientY);
+    if (!ex && !ey) { clearTimeout(edgeTimer); edgeTimer = null; camera.edgeX = camera.edgeY = 0; return; }
+    if (camera.edgeX || camera.edgeY) { camera.edgeX = ex; camera.edgeY = ey; return; }
+    if (edgeTimer) return;
+    edgeTimer = setTimeout(() => {                // (only after resting there a moment)
+      edgeTimer = null;
+      letGoOfFocus();
+      camera.edgeX = ex; camera.edgeY = ey;
+      startCamera();
+    }, CAMERA.EDGE_DELAY);
+  });
+  stageFrameEl.addEventListener("pointerleave", () => { clearTimeout(edgeTimer); edgeTimer = null; camera.edgeX = camera.edgeY = 0; });
+
+  let pan = null, panMoved = false;
+  stageFrameEl.addEventListener("pointerdown", e => {
+    if (e.button > 0 || homeView.hidden || touch || notForPanning(e.target)) return;
+    pan = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, lastT: performance.now(), vx: 0, vy: 0 };
+    panMoved = false;
+  });
+  addEventListener("pointermove", e => {
+    if (!pan || e.pointerId !== pan.id) return;
+    if (!camera.dragging) {
+      if (Math.hypot(e.clientX - pan.x, e.clientY - pan.y) < CAMERA.DRAG_PX) return;
+      letGoOfFocus();
+      camera.dragging = true;
+      camera.vx = camera.vy = 0;
+      panMoved = true;
+      try { stageFrameEl.setPointerCapture(e.pointerId); } catch {}
+      freeView();
+      startCamera();
+    }
+    const now = performance.now(), dt = Math.max(1, now - pan.lastT) / 1000;
+    const dx = e.clientX - pan.lastX, dy = e.clientY - pan.lastY;
+    const f = freeView();
+    f.x += dx; f.y += dy;
+    clampFree(f);
+    // how fast it's being dragged (smoothed), for the glide after
+    pan.vx = pan.vx * .6 + (-dx / dt) * .4;
+    pan.vy = pan.vy * .6 + (-dy / dt) * .4;
+    pan.lastX = e.clientX; pan.lastY = e.clientY; pan.lastT = now;
+  });
+  const endPan = e => {
+    if (!pan || e.pointerId !== pan.id) return;
+    if (camera.dragging) {
+      camera.dragging = false;
+      const still = performance.now() - pan.lastT > 80;   // (held still before letting go: no glide)
+      camera.vx = still ? 0 : pan.vx;
+      camera.vy = still ? 0 : pan.vy;
+      startCamera();
+      setTimeout(() => { panMoved = false; });   // (only the click right after the drag is skipped)
+    }
+    pan = null;
+  };
+  addEventListener("pointerup", endPan);
+  addEventListener("pointercancel", endPan);
+  // A drag isn't a tap: the click after it doesn't bash a tree or zoom out.
+  stageFrameEl.addEventListener("click", e => {
+    if (panMoved) { e.stopPropagation(); e.preventDefault(); panMoved = false; }
+  }, true);
+  requestAnimationFrame(() => { if (!camera.focus) zoomOut(true); });   // the starting view
 
   // Tapping empty grass or sky (not a dino, tree, bush or egg) zooms back out.
   stageFrameEl.addEventListener("click", e => {
@@ -5367,7 +5640,7 @@
     if (toyUnlocked("ball")) {
       const b = toys.ball = makeToy("ball");
       Object.assign(b, { vx: 0, vy: 0, vz: 0, spin: 0 });
-      b.img.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); kickBallFrom(e); });
+      b.img.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); grabBall(e); });
       b.img.addEventListener("click", e => e.stopPropagation());   // (not a tap on the grass)
     }
   }
@@ -5403,13 +5676,23 @@
     MAX_BOPS: 4,
     CHASE_AGAIN: .6,        // after a bop, chance it chases again (× playful)
     MISS_CHANCE: .15,       // goes to bop it… and misses
+    // Carrying and throwing it: press and hold (or press and move) to pick it
+    // up; let go to throw it the way, and as fast as, you were moving it.
+    HOLD_MS: 180,           // a press this long (or moving DRAG_PX) picks it up; shorter is a tap (a kick)
+    DRAG_PX: 6,
+    CARRY_Z: 50,            // px above the grass it's held at
+    THROW_KEEP: .9,         // share of your hand's speed it flies off with…
+    THROW_MAX: 1100,        // …at most this fast (px/s)
+    THROW_DEPTH: .9,        // flicking up throws it toward the back of the lawn (and down, toward the front)…
+    THROW_UP: .45,          // …and up into the air, with a higher arc
+    THROW_NOTICE: .8,       // after a throw, chance the nearest dino who isn't busy chases it (× how playful)
     RUN_EXP: 1,
     REST_COST: 3
   };
   let ballFrame = null, ballLast = 0, ballLook = 0;
   function kickBall(dir, speed) {
     const b = toys.ball;
-    if (!b) return;
+    if (!b || ballHold?.carrying) return;              // (not out of your hand)
     const a = dir + randBetween(-.5, .5);                // a little off straight
     b.vx = Math.cos(a) * speed;
     b.vy = Math.sin(a) * speed;
@@ -5424,7 +5707,90 @@
     kickBall(Math.atan2(-dy * .6, dx || (Math.random() - .5)), BALL.KICK * randBetween(.85, 1.15));
     statusEl.textContent = "Boing! The bouncy ball goes rolling. ✨";
   }
-  const ballMoving = () => toys.ball && (Math.hypot(toys.ball.vx, toys.ball.vy) > BALL.STOP || toys.ball.z > 0);
+  // ---- Carrying and throwing the ball ----
+  // A press on the ball: a quick tap kicks it (kickBallFrom); held, or moved,
+  // it's picked up and follows the pointer (lifted a little off the grass,
+  // over the row under it); letting go throws it with the pointer's speed
+  // (sideways, toward the back or front of the lawn, and up), and the
+  // nearest dino will likely chase it.
+  let ballHold = null;
+  function grabBall(e) {
+    const b = toys.ball;
+    if (!b || ballHold || homeView.hidden) return;
+    try { e.target.setPointerCapture(e.pointerId); } catch {}
+    ballHold = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), carrying: false, trail: [] };
+    ballHold.timer = setTimeout(() => { if (ballHold && !ballHold.carrying) pickUpBall(e.clientX, e.clientY); }, BALL.HOLD_MS);
+  }
+  function pickUpBall(cx, cy) {
+    const b = toys.ball;
+    ballHold.carrying = true;
+    b.vx = b.vy = b.vz = 0;
+    cancelAnimationFrame(ballFrame);
+    ballFrame = null;
+    b.el.classList.add("held");
+    statusEl.textContent = "You picked up the bouncy ball. Swing it and let go to throw! ✨";
+    carryBall(cx, cy);
+  }
+  // The pointer, in garden px (x from the middle; y from the top).
+  function gardenPoint(cx, cy) {
+    const f = stageFrameEl.getBoundingClientRect();
+    return { x: (cx - f.left - camera.x) / camera.zoom - stageEl.clientWidth / 2, y: (cy - f.top - camera.y) / camera.zoom };
+  }
+  function carryBall(cx, cy) {
+    const b = toys.ball, p = gardenPoint(cx, cy);
+    const r = b.img.offsetHeight / 2;
+    const ground = stageEl.clientHeight - 20 - floorLift;              // where the front row stands
+    // over the row a little below the pointer (held CARRY_Z up), within the lawn
+    b.y = clampY((ground - (p.y + r + BALL.CARRY_Z)) / liftPx());
+    b.z = Math.max(0, ground - depthLift(b.y) - r - p.y);
+    b.x = Math.max(-(stageEl.clientWidth / 2 - 30), Math.min(stageEl.clientWidth / 2 - 30, p.x));
+    placeToy(b);
+    const now = performance.now();
+    ballHold.trail.push({ t: now, x: p.x, y: p.y });
+    while (ballHold.trail.length > 2 && now - ballHold.trail[0].t > 120) ballHold.trail.shift();   // (the last moment of the swing)
+  }
+  function throwBall() {
+    const b = toys.ball, tr = ballHold.trail;
+    b.el.classList.remove("held");
+    const a = tr[0], z = tr[tr.length - 1];
+    const dt = Math.max(.016, (z.t - a.t) / 1000);
+    const stale = performance.now() - z.t > 100;                         // (held still before letting go: just drops)
+    let vx = stale ? 0 : (z.x - a.x) / dt * BALL.THROW_KEEP, up = stale ? 0 : -(z.y - a.y) / dt * BALL.THROW_KEEP;
+    const speed = Math.hypot(vx, up);
+    if (speed > BALL.THROW_MAX) { vx *= BALL.THROW_MAX / speed; up *= BALL.THROW_MAX / speed; }
+    b.vx = vx;
+    b.vy = up * BALL.THROW_DEPTH;                                        // up the screen = toward the back
+    b.vz = Math.max(0, up) * BALL.THROW_UP;
+    const hard = Math.hypot(vx, up) > 250;
+    statusEl.textContent = hard ? "Wheee! You threw the bouncy ball. ✨" : "You set the bouncy ball down. ✨";
+    if (hard) sfx("bonk");
+    startBall();
+    if (hard) setTimeout(() => throwNotice(), 250);
+  }
+  // After a throw: the nearest dino who's free (and in the mood) runs after it.
+  function throwNotice() {
+    const b = toys.ball;
+    if (!b || scenario) return;
+    const free = pets.filter(d => d.walker && !isBusy(d) && !d.baby && !isAsleep(d));
+    const d = free.sort((p, q) => Math.abs(p.x - b.x) - Math.abs(q.x - b.x))[0];
+    if (d && Math.random() < BALL.THROW_NOTICE * Math.max(.5, traitPull(d, "playful"))) chaseBall(d);
+  }
+  addEventListener("pointermove", e => {
+    if (!ballHold || e.pointerId !== ballHold.id) return;
+    if (!ballHold.carrying && Math.hypot(e.clientX - ballHold.x, e.clientY - ballHold.y) > BALL.DRAG_PX) pickUpBall(e.clientX, e.clientY);
+    if (ballHold.carrying) carryBall(e.clientX, e.clientY);
+  });
+  const letGoOfBall = e => {
+    if (!ballHold || e.pointerId !== ballHold.id) return;
+    clearTimeout(ballHold.timer);
+    if (ballHold.carrying) throwBall();
+    else if (e.type === "pointerup") kickBallFrom(e);                  // a quick tap
+    ballHold = null;
+  };
+  addEventListener("pointerup", letGoOfBall);
+  addEventListener("pointercancel", letGoOfBall);
+
+  const ballMoving = () => toys.ball && (!!ballHold?.carrying || Math.hypot(toys.ball.vx, toys.ball.vy) > BALL.STOP || toys.ball.z > 0);
   function startBall() {
     if (ballFrame) return;
     ballLast = performance.now();
@@ -5432,7 +5798,7 @@
   }
   function ballStep(now) {
     const b = toys.ball;
-    if (!b || homeView.hidden) { ballFrame = null; return; }
+    if (!b || homeView.hidden || ballHold?.carrying) { ballFrame = null; return; }
     const dt = Math.min(.05, (now - ballLast) / 1000);
     ballLast = now;
     const x0 = b.x, y0 = b.y;
@@ -6697,7 +7063,7 @@
     const ball = toys.ball?.img.getBoundingClientRect();
     if (ball && e.clientX > ball.left - 6 && e.clientX < ball.right + 6 && e.clientY > ball.top - 6 && e.clientY < ball.bottom + 6) {
       e.preventDefault();
-      return kickBallFrom(e);
+      return grabBall(e);
     }
     if (d.cocoon) { statusEl.textContent = `${d.name} is resting in a cocoon. Something's about to happen… ✨`; return; }
     e.preventDefault();
@@ -7139,6 +7505,7 @@
     trackEl.classList.toggle("sky", raceEvent === "sky");
     trackEl.classList.toggle("water", raceEvent === "swim");
     trackEl.classList.toggle("tri", !!RACE_EVENTS[raceEvent].mixed);
+    fitScreen();                                   // (racers shrink if the window's short)
     const longest = Math.max(...racers.map(r => r.staminaMax));
     const clouds = raceEvent !== "sky" ? "" :
       [[8, 12], [34, 58], [61, 20], [83, 66], [47, 84]].map(([x, y]) =>
@@ -7713,6 +8080,31 @@
 
   const ringView = document.getElementById("ringView");
   const ringArena = document.getElementById("ringArena");
+
+  // ---- Fitting every screen in the window ----
+  // No screen needs scrolling: if the race or ring is taller than the window,
+  // the racers (and their lanes) or the ring's dinos shrink until it fits,
+  // down to a smallest size. Rechecked whenever the window or the page's
+  // contents change size.
+  const FIT = {
+    MIN_RACER: 40,         // px: racers never shrink smaller than this
+    MIN_RING: 70           // px: nor the ring's dinos
+  };
+  const gameEl = document.querySelector(".game");
+  function fitScreen() {
+    if (!raceView.hidden) fitRows(trackEl, Math.max(1, racers.length), FIT.MIN_RACER);
+    if (!ringView.hidden) fitRows(ringArena, 1, FIT.MIN_RING);
+  }
+  // Every row (lane) is the racer's size plus a little, so shrinking the size
+  // by the overflow shared out over the rows makes it fit.
+  function fitRows(el, rows, min) {
+    el.style.removeProperty("--racer-size");
+    const full = parseFloat(getComputedStyle(el).getPropertyValue("--racer-size")) || 100;
+    const spare = innerHeight - gameEl.offsetHeight;
+    if (spare < 0) el.style.setProperty("--racer-size", Math.max(min, Math.floor(full + spare / rows)) + "px");
+  }
+  new ResizeObserver(() => fitScreen()).observe(gameEl);
+  addEventListener("resize", () => fitScreen());
   const ringCardsEl = document.getElementById("ringCards");
   const ringStatusEl = document.getElementById("ringStatus");
   const startBoutBtn = document.getElementById("startBoutBtn");
@@ -8989,11 +9381,13 @@
   // Slides the garden up while a panel is open, so the dinos stand above it
   // instead of under it (and back down when it closes).
   function setPopLift(pop) {
+    const viewY = camera.focus ? camera.y + camera.lift : freeView().y;   // where the view is, without any slide
     camera.lift = 0;
     if (pop) {
       const frame = stageFrameEl.getBoundingClientRect();
       const top = pop.getBoundingClientRect().top - frame.top;          // where the panel starts, in the garden's window
-      const feet = frame.height - (20 + floorLift) * CAMERA.ZOOM_OUT;   // where the front row of dinos stands
+      const bottom = viewY + stageEl.clientHeight * camera.zoom;
+      const feet = bottom - (20 + floorLift) * camera.zoom;            // where the front row of dinos stands
       if (top < frame.height) {
         camera.lift = Math.max(0, Math.min(feet - top + CAMERA.POP_GAP, frame.height * CAMERA.MAX_POP_LIFT));
       }
@@ -9616,7 +10010,7 @@
     gardenSwitchEl.innerHTML = GARDENS.map((g, i) => {
       const n = gardens[i].pets.length + gardens[i].eggs.length;
       return `<button data-garden="${i}" aria-pressed="${i === currentGarden}">
-        ${g.emoji} ${g.name} <span class="garden-count">${n}/${BREED.MAX_DINOS}</span></button>`;
+        ${g.emoji}<span class="garden-name"> ${g.name}</span> <span class="garden-count">${n}/${BREED.MAX_DINOS}</span></button>`;
     }).join("");
     for (const b of gardenSwitchEl.querySelectorAll("button")) {
       b.addEventListener("click", () => switchGarden(Number(b.dataset.garden)));
