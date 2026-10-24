@@ -55,7 +55,7 @@ MIN_ALPHA = 8
 SHIFT = {}
 # Per pose, the same (px on the canvas): the run dino's sleep pose is drawn a
 # little high, so it's lowered to rest on the ground like its standing feet.
-POSE_SHIFT = {"run_dino": {"sleep": (0, 92)}}
+POSE_SHIFT = {}
 # Per-species window, for art too wide for CROP: (left, top, right, bottom) on
 # the canvas, keeping the same shape as CROP (it's shrunk to SIZE). Flyno spans
 # x 154–1794 across its poses (the bonk mark on the left, the tail on the
@@ -100,10 +100,11 @@ REFERENCE_MIN_MATCH = 0.9
 # light shape in the body. Saved as window.TAIL_TIPS in manifest.js.
 HEART_TAIL = {"blob", "triceratops", "run_dino"}
 HEART_VS_BALL = 3.1    # the heart is this many times as wide as the ball (as drawn in the UI drawing)
-BLINK_SKIP = {"bramble", "run_dino"}   # (the run dino has its own drawn blink)
+BLINK_SKIP = {"bramble"}
 # Species whose poses can be sent as just a body (a file without a wing size,
 # like run_dino_teal_bonk.psd): every visible layer is body, and the wings are
-# the standing pose's, at every wing size it has.
+# the standing pose's, at every wing size it has (a sleep pose sent this way
+# gets no wings: they'd be in the wrong place on a curled-up dino).
 WINGS_FROM_NORMAL = {"run_dino"}
 BLINK_PATCH = 22
 
@@ -271,8 +272,12 @@ def import_body_only(path, layers, size, species, pose):
         out_dir.mkdir(parents=True, exist_ok=True)
         body.save(out_dir / "body.png", optimize=True)
         for wing in ("back_wing", "front_wing"):
-            shutil.copyfile(assets / species / "normal" / stage / f"{wing}.png", out_dir / f"{wing}.png")
-    print(f"  + {path.name} -> assets/{species}/{pose}/ (body; the standing pose's wings, {len(stages)} sizes)")
+            if pose == "sleep":
+                Image.new("RGBA", SIZE, (0, 0, 0, 0)).save(out_dir / f"{wing}.png")
+            else:
+                shutil.copyfile(assets / species / "normal" / stage / f"{wing}.png", out_dir / f"{wing}.png")
+    print(f"  + {path.name} -> assets/{species}/{pose}/ (body; "
+          f"{'no wings' if pose == 'sleep' else 'the standing pose' + chr(39) + 's wings'}, {len(stages)} sizes)")
     return True
 
 

@@ -5296,7 +5296,8 @@
   // the dino art, so it's sized and stands on the ground like a dino.
   // Test: add &toys=all to a ?colors= address.
   const TOYS = {
-    ball:       { art: "bouncy_ball", unlock: "sprint", name: "bouncy ball", spot: [-.2, .1], onGround: true },   // the Ruby Cup
+    ball:       { art: "bouncy_ball", unlock: "sprint", name: "bouncy ball", spot: [-.2, .1], onGround: true,
+                  scale: 1.05 },   // the Ruby Cup; (scale: drawn this much bigger than in the PSD)
     trampoline: { art: "trampoline",  unlock: "sky",    name: "trampoline",  spot: [.3, .1] },      // the Sapphire Cup
     GROUND: 2.4      // % up from the bottom of a dino's box where its feet are (a toy on the ground sits there)
   };
@@ -5310,11 +5311,12 @@
     const el = document.createElement("div");
     el.className = `toy toy-${id}`;
     // As drawn next to the reference dino; a toy that rolls (the ball) sits on the ground instead.
+    const width = art.w / ART.WIDTH * 100 * (TOYS[id].scale ?? 1);   // % of a dino's box
     const where = TOYS[id].onGround
-      ? `left:${50 - art.w / ART.WIDTH * 50}%; bottom:${TOYS.GROUND}%`
+      ? `left:${50 - width / 2}%; bottom:${TOYS.GROUND}%`
       : `left:${art.x / ART.WIDTH * 100}%; top:${art.y / 764 * 100}%`;
     el.innerHTML = `<img src="${artURL(art.src)}" alt="${TOYS[id].name}" draggable="false"
-      style="${where}; width:${art.w / ART.WIDTH * 100}%">`;
+      style="${where}; width:${width}%">`;
     stageEl.appendChild(el);
     const [sx, sy] = TOYS[id].spot;
     const toy = { id, el, img: el.querySelector("img"), x: sx * stageEl.clientWidth, y: sy, z: 0 };

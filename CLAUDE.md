@@ -11,10 +11,9 @@ the art in Procreate and send it as layered PSDs.
 - `assets/<species>/<pose>/<wing size>/{back_wing,body,front_wing}.png`: all dino art.
   Species: `blob`, `triceratops`, `flyno`, `run_dino` (placeholder name; shown 10% bigger, `displayScale` 1.23 as its art
   is imported ~11% smaller through a wider `CROPS` window; every pose drawn:
-  the standing pose and sleep in four wing sizes, and blink, bonk, happy, run
-  and wag sent as just a body that borrows the standing pose's wings,
-  `WINGS_FROM_NORMAL`; its blink is drawn, so it's in `BLINK_SKIP`; its sleep
-  pose is lowered to the ground at import, `POSE_SHIFT`), `bramble` (rival). A species
+  the standing pose in four wing sizes; bonk, happy, run and wag sent as just
+  a body that borrows the standing pose's wings (`WINGS_FROM_NORMAL`); sleep
+  as just a body with no wings; blink made automatically like the others), `bramble` (rival). A species
   name may contain `_`: import_art.py takes everything before `teal` in the
   file name as the species (`run_dino_teal_big_wings.psd`). Wing sizes: nub, small, medium, big
   (Flyno and Bramble only have nub: Flyno's wings are drawn full size, `fixedWings`,
@@ -358,7 +357,7 @@ save can't write the old one back.
   `firstClears`, `toyUnlockNote` from `raceWon`; test with `&toys=all` on a
   `?colors=` address). Each is drawn in a dino-sized `.toy` box where it sits
   in the dino art (`placeToy`, like `placeAt`); the ball (`onGround`) sits on
-  the ground (`TOYS.GROUND`). Bouncy ball (`BALL`): rolls and hops
+  the ground (`TOYS.GROUND`; `scale`: the ball is drawn 5% bigger than in its PSD). Bouncy ball (`BALL`): rolls and hops
   (`ballStep`, its own animation loop), slowing down, bouncing off the
   garden's sides, the front/back of the lawn and the pond (`WALL_KEEP`).
   Tap it to launch it away from your tap (`kickBallFrom`; a tap on it wins
