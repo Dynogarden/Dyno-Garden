@@ -44,7 +44,7 @@ the art in Procreate and send it as layered PSDs.
   row from where its base is drawn (its z among the dinos), and sets
   `POND.X`/`POND.Y` from the water; dinos walk from the floor back to
   `scene.backRowY` (where the grass spans the full width; `liftPx`,
-  `depthLift`). The drawing is lifted by `SCENE.RAISE` (12% of its height;
+  `depthLift`). The drawing is lifted by `SCENE.RAISE` (6% of its height;
   `sceneRaise`, CSS `--raise`) with open lawn in its own grass color in front
   (the land's box-shadow), for a deeper, more 3D garden: drawn pieces add
   `--raise` to their `bottom`, and `rowAt` / `liftPx` count it. On narrow
@@ -182,7 +182,9 @@ save can't write the old one back.
   garden (`.home-main > .dino-stage`) fills it, full width. Everything about
   the dinos lives inside the game: at the top (`.stage-hud`) the selected
   dino's needs at a glance (`#miniNeeds`, `renderMiniNeeds`, red below
-  `MINI_LOW`) and Play / Paddle / Fly, under the name tabs (`#petTabs`):
+  `MINI_LOW`) and Play / Paddle / Fly, under the name tabs (`#petTabs`; up to
+  six in one row: they shrink to fit and long names trim with "…", the chosen
+  one stays whole; smaller on phones):
   tapping a tab chooses that dino without zooming (it hops so you can spot
   it; a tapped tree or button then goes to it), tapping it again zooms in
   with its card (or back out). Tapping a dino in the garden also chooses it. The dino card
@@ -383,7 +385,13 @@ save can't write the old one back.
   cleared: the rare prize egg is only for the first time; the coin bonuses
   are per dino. Course tiles (`fillRaceTiles`, `fillRingTiles`, showing the
   chosen dino's progress) in the race and ring screens and their trays.
-  Races: a 🌱 Beginner race per event (`BEGINNER_SCALE`, rivals ~9; open from
+  Races: a 🌱 Beginner race per event (`BEGINNER_SCALE`, rivals ~9, and they're
+  all nub-winged blobs, `BEGINNER_RIVAL`, keeping their names, colors and styles,
+  as are the ring's Beginner tier opponents; at the top level, a cup's last
+  stage (`TOP_STAGE`) and the ring's last tier, rivals are the event's own
+  type (fliers with their full wings, the others small wings), `TOP_RIVALS`: run dinos (Ruby), flynos (Sapphire), one
+  of each run dino / flyno / triceratops (Emerald), triceratops (Super tier);
+  swim keeps its usual rivals until there's a swim type; open from
   the start; first win +`BEGINNER_BONUS` coins and opens that event's Jewel
   cup) and the 💎 Jewel cups (`JEWELS`: Ruby/Sapphire/Pearl/Emerald,
   placeholder names; 5 stages, `STAGES` scales → rivals ~20/60/140/320/700).
