@@ -237,6 +237,9 @@
   .egg.two-tone::after { width: 9px; height: 9px; }
   .egg::before { width: 9px; height: 7px; left: 10px; top: 14px; }
   .egg::after { width: 6px; height: 6px; right: 11px; top: 28px; }
+  .egg.rocked { animation: egg-rock .55s ease-in-out; }   /* you rocked it */
+  @keyframes egg-rock { 20% { transform: rotate(-14deg); } 45% { transform: rotate(12deg); } 70% { transform: rotate(-6deg); } 100% { transform: rotate(0); } }
+  .egg-heart { position: absolute; left: 50%; top: -8px; font-size: 18px; pointer-events: none; animation: heart-float 1.1s ease-out forwards; }
   .egg.reborn { box-shadow: inset -6px -8px 0 rgba(24,35,33,.1), 0 0 0 4px rgba(244,166,200,.7), 0 0 16px rgba(244,166,200,.9); }   /* born again */
   /* Cocoons (see Life): over a curled-up dino. Blue: evolving; pink: reborn; gray: passing on */
   .cocoon {
@@ -357,6 +360,8 @@
   .fruit-chip.pulse { animation: chip-pulse .4s ease; }
   @keyframes chip-pulse { 50% { transform: scale(1.15); } }
 
+  .fruit-pic { width: 24px; height: 24px; object-fit: contain; margin: -4px 0; pointer-events: none; }
+  .fruit-chip[title], .fruit-chip { cursor: pointer; }
   .fruit-dot {
     width: 14px;
     height: 14px;
@@ -429,10 +434,10 @@
   .dino.airborne { animation: air-bob 1.1s ease-in-out infinite; }
   @keyframes air-bob { 50% { top: -9px; } }
   .dino-walker:has(.dino.airborne) .dino-shadow { scale: .6; opacity: .55; }
-  /* The selected dino gets a soft teal ring on the ground. */
+  /* The dino you've picked: a gold ring around its feet */
   .dino-walker.selected .dino-shadow {
-    background: rgba(95,143,137,.35);
-    box-shadow: 0 0 0 3px rgba(95,143,137,.35);
+    background: rgba(240,200,50,.25);
+    box-shadow: 0 0 0 5px rgba(232,190,40,.85);
   }
 
   .dino {
@@ -1134,6 +1139,10 @@
     transition: transform .12s ease;
   }
   .art-btn img { display: block; width: 100%; height: auto; }
+  /* (a blob without its word yet: the word written over it in the hand font) */
+  .art-btn { container-type: inline-size; }
+  .art-btn-word { position: absolute; inset: 0 0 6% 0; display: grid; place-items: center; color: #fff; font-family: var(--hand-font);
+                  font-size: 23cqw; font-weight: 700; line-height: 1; text-shadow: 0 0 2px rgba(24,35,33,.15); pointer-events: none; }
   .art-btn:hover { background: none; transform: translateY(-3px); }
   .art-btn:active { box-shadow: none; transform: translateY(2px); }
   .art-btn:focus-visible { outline: 3px solid var(--teal-dark); outline-offset: -8px; border-radius: 45%; }
@@ -1185,17 +1194,48 @@
   .home-main { display: flex; flex-direction: column; height: calc(100vh - 28px); height: calc(100dvh - 28px); min-height: 0; }
   .home-main > .dino-stage { flex: 1 1 0; height: auto; min-height: 0; }
   .status { margin: 10px auto 2px; }
-  /* Phones: the top bar fits in one row (the chosen garden's name, the others' icons) */
+  /* Coins and the Shop, in the garden's top-left corner */
+  .stage-hud .wallet { justify-content: flex-start; gap: 8px; margin: 0; }
+  .stage-hud .coins { padding: 4px 12px; border: 2px solid var(--ink); border-radius: 999px; background: rgba(255,253,248,.92); font-size: 14px; }
   @media (max-width: 640px) {
-    .top-bar { flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; }
-    .top-bar .garden-switch { flex-wrap: nowrap; gap: 4px; min-width: 0; }
-    .garden-switch button { padding: 4px 6px; font-size: 11px; white-space: nowrap; }
-    .garden-switch button:not([aria-pressed="true"]) .garden-name { display: none; }
-    .garden-count { font-size: 9px; }
-    .top-bar .wallet { gap: 6px; flex: none; }
-    .top-bar .wallet .btn-word { display: none; }
-    .top-bar .shop-btn { padding: 5px 9px; }
+    .stage-hud .wallet .btn-word { display: none; }
+    .stage-hud .shop-btn { padding: 4px 10px; }
   }
+  /* The Dinos and Gardens trays */
+  .pop .pet-tabs, .pop .garden-switch { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin: 0; }
+  .pop .pet-tab { padding: 6px 13px; }
+  .pop .pet-tab::after { content: none; }   /* (no ▾: a tap always zooms in on it) */
+  .pop .pet-tab .tab-needs { font-size: 11px; opacity: .65; }
+  /* The Stadium tray: races and the Ring side by side (one above the other on narrow screens) */
+  .stadium-pop { align-items: flex-start; }
+  .stadium-pop .pop-title { flex: 1 1 100%; }
+  .stadium-part { flex: 1 1 320px; display: grid; gap: 6px; min-width: 0; }
+  .stadium-sub { margin: 0; font-size: 14px; }
+  .stadium-part .course-grid { margin: 0; }
+  /* The 🏟️ Stadium: on the right of the garden while you carry a dino (drop it here) */
+  .stadium-btn {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    z-index: 260;
+    display: grid;
+    place-items: center;
+    width: 96px;
+    height: 96px;
+    border: 3px dashed var(--ink);
+    border-radius: 50%;
+    background: rgba(255,253,248,.9);
+    box-shadow: 0 6px 16px rgba(24,35,33,.2);
+    transform: translateY(-50%);
+    pointer-events: none;                          /* (the carried dino is what's being moved; the pointer just passes over) */
+    animation: stadium-in .25s ease-out;
+    transition: transform .15s ease, background .15s ease;
+  }
+  .stadium-btn .stadium-icon { font-size: 40px; line-height: 1; margin-top: 8px; }
+  .stadium-btn .stadium-word { margin-top: -10px; font-family: var(--hand-font); font-size: 17px; font-weight: 700; }
+  .stadium-btn.over { border-style: solid; background: var(--cream); transform: translateY(-50%) scale(1.15); }
+  @keyframes stadium-in { from { opacity: 0; transform: translateY(-50%) scale(.6); } }
+  @media (max-width: 640px) { .stadium-btn { width: 78px; height: 78px; right: 8px; } .stadium-btn .stadium-icon { font-size: 32px; } }
   /* The race and ring screens fit the window too (the racers shrink to fit:
      fitScreen). The racers' cards sit side by side in one row when there's room. */
   .race-cards { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 20px; margin-top: 10px; }
@@ -1316,67 +1356,69 @@
     .mini-needs { gap: 6px; padding: 3px 8px; font-size: 11px; }
     .mini-need { gap: 2px; }
     .mini-bar { width: 26px; height: 8px; }
-    .card-actions button { padding: 4px 9px; font-size: 13px; }
-    .card-actions .btn-word { display: none; }   /* just the icons on phones, so they fit under the small card */
-    /* the card sits just under the name tabs instead of beside them */
-    #stage .dino-card:not(.sheet) { top: calc(var(--hud-h, 60px) + 16px); }
-    #stage.card-open .stage-hud { right: 8px; }
   }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; max-width: none; margin: 0; }
   .actions button { padding: 5px 12px; font-size: 14px; border-radius: 999px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
-  /* Play / Paddle / Fly: a row just under the dino card (above it when the card is a sheet) */
-  .card-actions { position: absolute; top: calc(100% + 6px); right: 0; flex-wrap: nowrap; justify-content: flex-end; gap: 5px; }
-  .card-actions button { padding: 5px 10px; font-size: 13px; white-space: nowrap; }
-  .dino-card.sheet .card-actions { top: auto; bottom: calc(100% + 6px); left: 0; justify-content: center; }
-  @media (max-height: 560px) {   /* short windows: a column beside the card instead */
-    .dino-card:not(.sheet) .card-actions { top: 0; right: calc(100% + 6px); flex-direction: column; align-items: flex-end; }
-  }
 
-  /* The dino card: your drawn stat card (assets/ui/card, buildCard). Every
-     piece is placed in cqw (1% of the card's width), so the whole card scales
-     with --card-w (sizeCard). Its background stretches (border-image) when a
-     page needs more room than the drawing. */
+  /* The dino card: laid out as a stat panel (buildCard), from your drawn
+     pieces (the card's frame, the stat names, digits, "Lv", need icons and bar
+     colors). A tall card like your drawing: docked on the garden's left
+     (.side) and sliding in from there, or on phones held upright sliding up
+     from the bottom (.bottom). sizeCard picks its size and --u, the size unit
+     everything in it is measured in. */
   .dino-card {
     position: absolute;
-    right: 12px;
-    top: 10px;                                  /* tucked in the top-right corner (sizeCard) */
+    left: 10px;
+    top: 10px;
     z-index: 250;
-    width: var(--card-w, 230px);
-    max-height: calc(100% - 20px - var(--menu-h, 120px));
-    container-type: inline-size;
+    width: var(--card-w, 300px);
+    height: var(--card-h, 340px);
+    transition: transform .28s cubic-bezier(.2, .8, .25, 1), opacity .22s ease;
     display: flex;
     flex-direction: column;
+    gap: calc(2 * var(--u));
+    padding: calc(5 * var(--u)) calc(6 * var(--u)) calc(4 * var(--u));
     color: var(--ink);
   }
-  .dino-card::before {                 /* the drawn card, stretched to fit */
+  .dino-card::before {                 /* your drawn card, stretched to fit */
     content: "";
     position: absolute;
     inset: 0;
     z-index: -1;
     border-style: solid;
-    border-width: 9cqw;
-    border-image: var(--card-art) 50 fill / 9cqw stretch;
-    border-radius: 7cqw;
+    border-width: calc(5.5 * var(--u));
+    border-image: var(--card-art) 50 fill / calc(5.5 * var(--u)) stretch;
+    border-radius: calc(5 * var(--u));
     box-shadow: 0 6px 16px rgba(24,35,33,.18);
     backdrop-filter: blur(5px) saturate(.8);   /* softens the garden behind the see-through card */
     -webkit-backdrop-filter: blur(5px) saturate(.8);
   }
   .dino-card[hidden] { display: none; }
-  .dino-stage.card-open .stage-hud { right: calc(var(--card-w) + 24px); }   /* the name tabs and needs keep clear of it */
-  .dino-card.sheet { position: fixed; left: 50%; right: auto; top: auto; bottom: 12px; transform: translateX(-50%); max-height: 78vh; }   /* tiny gardens */
+  .dino-card.bottom { left: 50%; top: auto; bottom: 10px; translate: -50% 0; }
+  .dino-card.side.right { left: auto; right: 10px; }   /* (the dino's on the left: the card docks on the right) */
+  .dino-card.side.away { transform: translateX(calc(-100% - 24px)); opacity: 0; }   /* (sliding in or out) */
+  .dino-card.side.right.away { transform: translateX(calc(100% + 24px)); }
+  .dino-card.bottom.away { transform: translateY(calc(100% + 24px)); opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { .dino-card { transition: none; } }
+  #stage.card-open .stage-hud { visibility: hidden; }   /* (coins and Shop step aside while it's open) */
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: calc(3 * var(--u)); flex: none; padding-right: calc(7 * var(--u)); }
   .card-name {
-    position: absolute;
+    min-width: 0;
     margin: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: #fff;
     font-family: var(--hand-font);
+    font-size: calc(10 * var(--u));
     font-weight: 700;
     line-height: 1;
     white-space: nowrap;
-    text-shadow: 0 0 .12em rgba(40,110,110,.35);
+    -webkit-text-stroke: calc(.35 * var(--u)) #d8c040;                    /* gold outline, like the card's frame */
+    paint-order: stroke fill;
+    text-shadow: 0 calc(.4 * var(--u)) 0 rgba(40,110,110,.35);
   }
+  .card-needs { display: flex; align-items: center; gap: calc(2.5 * var(--u)); flex: none; }
+  .card-need { position: relative; display: block; height: calc(8 * var(--u)); }
   .card-baby {
     position: absolute;
     top: -9px;
@@ -1393,11 +1435,11 @@
   }
   .card-close {
     position: absolute;
-    top: 1.5cqw;
-    right: 1.5cqw;
+    top: calc(3 * var(--u));
+    right: calc(3 * var(--u));
     z-index: 2;
-    width: 9cqw;
-    height: 9cqw;
+    width: calc(7.5 * var(--u));
+    height: calc(7.5 * var(--u));
     min-width: 20px;
     min-height: 20px;
     padding: 0;
@@ -1408,56 +1450,65 @@
     font-size: 11px;
     line-height: 1;
   }
-  .card-page { position: relative; }
+  .card-page { position: relative; flex: 1 1 0; min-height: 0; }
   .card-page[hidden] { display: none; }
-  .card-stats-page { height: calc(100cqw / var(--card-aspect, .69)); flex: none; }
-  .card-stats-page > * { position: absolute; }
-  /* The other pages: below the name, above the tabs, scrolling if they're long */
-  .card-page:not(.card-stats-page) {
-    flex: 1 1 auto;
-    min-height: calc(100cqw / var(--card-aspect, .69) - var(--card-top) - 16cqw);
-    margin: var(--card-top) 8cqw 16cqw;
-    overflow: auto;
-    font-size: 13px;
-  }
+  /* The other pages: scrolling if they're long */
+  .card-page:not(.card-stats-page) { overflow: auto; font-size: 13px; }
   .card-page .group-title { margin: 0 0 6px; font-size: 14px; }
   .card-page .stats { padding: 0; border: 0; background: none; box-shadow: none; }
   .dino-card :is(.bonds, .family-row, .move-row) { justify-content: flex-start; margin: 0; text-align: left; }
   .dino-card .move-row { flex-wrap: wrap; gap: 6px; }
   .dino-card .bonds { display: grid; gap: 6px; }
   .dino-card .bond { flex-wrap: wrap; row-gap: 2px; }           /* narrow card: the label drops below */
-  .card-tabs {
-    position: absolute;
-    left: 8cqw;
-    right: 8cqw;
-    bottom: 3.5cqw;
-    display: flex;
-    justify-content: space-between;
-  }
+  /* Along the bottom: the page tabs, then Play / Paddle / Fly */
+  .card-foot { display: flex; align-items: center; justify-content: space-between; gap: calc(2 * var(--u)); flex: none; }
+  .card-tabs { display: flex; gap: calc(1.5 * var(--u)); }
+  .card-actions { flex-wrap: nowrap; justify-content: flex-end; gap: calc(1.5 * var(--u)); }
+  .card-actions button { padding: calc(1.2 * var(--u)) calc(3 * var(--u)); font-size: max(12px, calc(4.2 * var(--u))); white-space: nowrap; }
+  /* One column (phones, narrow windows): Play / Paddle / Fly on their own line under the tabs */
+  .dino-card.narrow .card-foot { flex-wrap: wrap; row-gap: calc(1.5 * var(--u)); }
+  .dino-card.narrow .card-actions { flex: 1 1 100%; justify-content: center; }
   .card-tabs button {
-    width: 14cqw;
-    height: 10cqw;
+    width: calc(11 * var(--u));
+    height: calc(8 * var(--u));
     padding: 0;
     border: 2px solid transparent;
     border-radius: 999px;
     background: rgba(255,255,255,.55);
     box-shadow: none;
-    font-size: 6.2cqw;
+    font-size: calc(5.5 * var(--u));
     line-height: 1;
   }
   .card-tabs button[aria-pressed="true"] { border-color: #e2c14f; background: #fff; }
-  /* The stat page's pieces */
+  /* The stats: a row each: the stat's name and grade, its number
+     (your digits) on the right; under them "Lv" and the level, the stat's
+     bar, and the 8 exp boxes. */
+  .card-stats-page { display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); align-content: space-between;
+                     gap: calc(1.2 * var(--u)) calc(3 * var(--u)); }
+  .card-row { display: grid; gap: calc(.6 * var(--u)); padding: calc(1 * var(--u)) calc(2 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(48,140,168,.32); }   /* (blue rows, so your white names stand out) */
+  .row-top { display: flex; align-items: center; gap: calc(2 * var(--u)); height: calc(6.6 * var(--u)); }
+  .row-top .card-label { height: 100%; width: auto; }
+  .row-grade {
+    font-family: var(--hand-font);
+    font-size: calc(7.5 * var(--u));
+    font-weight: 700;
+    line-height: 1;
+    text-shadow: 0 0 calc(.5 * var(--u)) #fff, 0 0 calc(1 * var(--u)) #fff;
+  }
+  .row-top .card-digits { margin-left: auto; height: calc(5 * var(--u)); }
+  .row-bottom { display: flex; align-items: center; gap: calc(2 * var(--u)); }
+  .row-bottom .card-level { flex: none; width: calc(16 * var(--u)); height: calc(4.4 * var(--u)); }
+  .row-meters { flex: 1 1 auto; display: grid; gap: calc(.9 * var(--u)); }
   .card-art { display: block; pointer-events: none; }
-  .card-need { display: block; }
   .card-need img { position: absolute; inset: 0; width: 100%; height: 100%; }
   .card-need .need-fill { transition: clip-path .4s ease; }
   .card-need.low .need-icon { animation: need-low 1.2s ease-in-out infinite; }   /* running low */
   @keyframes need-low { 50% { filter: drop-shadow(0 0 3px #e25a5a) brightness(1.1); } }
-  .card-digits { display: flex; align-items: flex-end; gap: .4cqw; }
+  .card-digits { display: flex; align-items: flex-end; gap: calc(.4 * var(--u)); }
   .card-digits img { height: 100%; width: auto; }
-  .card-level { display: flex; align-items: flex-end; gap: .5cqw; white-space: nowrap; }
+  .card-level { display: flex; align-items: flex-end; gap: calc(.5 * var(--u)); white-space: nowrap; }
   .card-level img { width: auto; }
-  .card-level .lv { margin-right: .6cqw; }
+  .card-level .lv { margin-right: calc(.6 * var(--u)); }
   /* Talents (on the 🌱 About page): each stat's grade, how fast it grows */
   .talents { margin-top: 12px; }
   .talent-rows { display: grid; gap: 3px; }
@@ -1477,12 +1528,14 @@
   .grade-C { color: #e8be1c; }   /* yellow */
   .grade-D { color: #3fae4a; }   /* green */
   .grade-E { color: #3a7fe0; }   /* blue */
-  .card-bar img { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .card-bar .bar-fill { transition: clip-path .5s ease; }
-  .card-exp img { position: absolute; }
-  .card-exp .exp-frame { inset: 0; width: 100%; height: 100%; }
-  .card-exp.maxed .exp-dot { filter: sepia(1) saturate(4) hue-rotate(-5deg) brightness(1.05); }   /* max level: gold */
-  .card-row { border-radius: 3cqw; }
+  /* The stat's bar (filling toward STAT_MAX in your bar color) in a gold frame */
+  .card-bar { position: relative; height: calc(3.4 * var(--u)); overflow: hidden; border: calc(.55 * var(--u)) solid #d8c040; border-radius: 99px; background: rgba(255,255,255,.7); }
+  .card-bar .bar-fill { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; transition: clip-path .5s ease; }
+  /* The 8 exp boxes: pink as they fill, gold at max level */
+  .card-exp { display: grid; grid-template-columns: repeat(8, 1fr); gap: calc(.8 * var(--u)); height: calc(2.6 * var(--u)); }
+  .exp-box { border: calc(.45 * var(--u)) solid #d8c040; border-radius: calc(.8 * var(--u)); background: rgba(255,255,255,.7); }
+  .exp-box.on { background: #f898b0; }
+  .card-exp.maxed .exp-box { background: #f0c832; }
   .card-row.leveled { animation: row-glow 1.4s ease; }
   @keyframes row-glow { 20% { background: rgba(251,231,181,.75); } 100% { background: transparent; } }
   /* The training note: bottom left, above the menu buttons */
@@ -1571,7 +1624,14 @@
   .family-row:empty { display: none; }
   #homeView.no-dinos .family-row { display: none; }
   .dino-walker.leaving { transition: opacity .9s ease, transform .9s ease-in !important; opacity: 0; }
-  .empty-garden { display: none; margin: 0 auto 14px; max-width: 420px; text-align: center; font-weight: 700; opacity: .7; }
+  /* (floats over the garden, so the page doesn't shift) */
+  .empty-garden { display: none; position: absolute; left: 50%; top: 42%; z-index: 170; translate: -50% -50%; width: min(420px, 80%);
+                  margin: 0; padding: 10px 16px; border: 2px solid var(--ink); border-radius: 16px; background: rgba(255,253,248,.94);
+                  text-align: center; font-weight: 700; pointer-events: none; }
+  .home-main { position: relative; }
+  /* The message line under the garden keeps one height (two lines at most), so the garden never jumps */
+  .home-main > .status { flex: none; height: 2.7em; line-height: 1.35; overflow: hidden; display: -webkit-box;
+                         -webkit-line-clamp: 2; -webkit-box-orient: vertical; width: 100%; }
   #homeView.no-dinos .empty-garden { display: block; }
   #homeView.no-dinos :is(.pet-tabs, .bonds, .move-row, .panels, .personality, .basket, .actions, .mini-needs, .dino-card) { display: none; }
 
@@ -1734,9 +1794,10 @@
       <div class="pop-row"><span>Passing on</span><button class="shop-btn" id="passingOnBtn" aria-pressed="true">🌸 On</button>
         <small class="setting-note" id="passingOnNote"></small></div>
       <p class="hint">
-        Tap a dino to pet it and zoom in (that also picks who you're caring for, as does tapping its name).
-        Tap a tree to send them to bash it for fruit, or a bush to forage berries. Your dinos are saved in
-        this browser as you play.
+        Tap a dino to pet it; double-tap it to zoom in and see its card (that also picks who you're caring for,
+        as does picking it in 🦕 Dinos). The ← and → keys go to the next dino.
+        Tap a tree to send them to bash it for fruit, or a bush to forage berries. Pick a dino up and drop it
+        on the 🏟️ Stadium to race or wrestle. Your dinos are saved in this browser as you play.
       </p>
       <div class="pop-row save-tools">
         <span>💾 Your save</span>
@@ -1757,41 +1818,55 @@
       <button id="feedBtn" title="Feeds whichever fruit there's most of">🍎 Quick feed</button>
     </section>
 
-    <section class="pop" id="racePop" aria-labelledby="racePopTitle" hidden>
-      <h2 class="pop-title" id="racePopTitle">🏁 Race</h2>
-      <div class="course-grid" id="raceMenu"></div>
+    <!-- Your dinos: tap one to pick it (and zoom in on it with its card) -->
+    <section class="pop" id="dinosPop" aria-labelledby="dinosPopTitle" hidden>
+      <h2 class="pop-title" id="dinosPopTitle">🦕 Dinos</h2>
+      <div class="pet-tabs" id="petTabs" role="group" aria-label="Choose which dino to care for"></div>
     </section>
 
-    <section class="pop" id="ringPop" aria-labelledby="ringPopTitle" hidden>
-      <h2 class="pop-title" id="ringPopTitle">🤼 Ring</h2>
-      <div class="course-grid" id="ringMenu"></div>
+    <section class="pop" id="gardensPop" aria-labelledby="gardensPopTitle" hidden>
+      <h2 class="pop-title" id="gardensPopTitle">🏡 Gardens</h2>
+      <div class="garden-switch" id="gardenSwitch" role="group" aria-label="Choose a garden"></div>
+    </section>
+
+    <!-- The Stadium: opens when you drop a dino on the 🏟️ (it shows up while you carry one) -->
+    <section class="pop stadium-pop" id="stadiumPop" aria-labelledby="stadiumPopTitle" hidden>
+      <h2 class="pop-title" id="stadiumPopTitle">🏟️ Stadium</h2>
+      <div class="stadium-part">
+        <h3 class="stadium-sub" id="racePopTitle">🏁 Races</h3>
+        <div class="course-grid" id="raceMenu"></div>
+      </div>
+      <div class="stadium-part">
+        <h3 class="stadium-sub" id="ringPopTitle">🤼 Ring</h3>
+        <div class="course-grid" id="ringMenu"></div>
+      </div>
     </section>
 
     <div class="home-main">
-      <div class="top-bar">
-        <div class="garden-switch" id="gardenSwitch" role="group" aria-label="Choose a garden"></div>
-        <div class="wallet">
-          <span class="coins" id="coinCount" aria-live="polite">🪙 0</span>
-          <button class="shop-btn" id="shopBtn" title="Shop">🛒<span class="btn-word"> Shop</span></button>
-        </div>
-      </div>
       <!-- Dinos are added here by the script -->
       <section class="dino-stage" id="stage" aria-label="Play area">
         <!-- Everything in the garden lives in this layer; the camera scales and slides it -->
         <div class="stage-world" id="world"></div>
-        <!-- Top of the game: your dinos' name tabs, then the selected dino's needs and actions -->
+        <!-- Top of the game: your coins and the Shop -->
         <div class="stage-hud">
-          <div class="pet-tabs" id="petTabs" role="group" aria-label="Choose which dino to care for"></div>
+          <div class="wallet">
+            <span class="coins" id="coinCount" aria-live="polite">🪙 0</span>
+            <button class="shop-btn" id="shopBtn" title="Shop">🛒<span class="btn-word"> Shop</span></button>
+          </div>
           <!-- (the selected dino's needs at a glance; not shown now that they're in its card) -->
           <div class="hud-row" hidden><div class="mini-needs" id="miniNeeds"></div></div>
         </div>
         <!-- The dino card: tap the selected dino's tab to open it -->
         <aside class="dino-card" id="dinoCard" aria-labelledby="cardTitle" hidden>
-          <!-- Your stat card (UI_Draft.psd → assets/ui/card, placed by buildCard).
-               The name sits where it's drawn; the tabs along the bottom flip pages. -->
-          <h2 class="card-name" id="cardTitle"></h2>
+          <!-- The stat card (built by buildCard from your drawn
+               pieces in assets/ui/card): the name and needs on top, a row per stat,
+               and the tabs along the bottom flip pages. -->
           <p class="card-baby" id="cardBaby" hidden></p>
           <button class="card-close" id="cardClose" aria-label="Close the dino card">✕</button>
+          <div class="card-head">
+            <h2 class="card-name" id="cardTitle"></h2>
+            <div class="card-needs" id="cardNeeds"></div>
+          </div>
           <div class="card-page card-stats-page" data-page="stats" id="cardStats" aria-label="Needs and stats"></div>
           <div class="card-page" data-page="personality" hidden>
             <section class="personality stats" aria-labelledby="personalityTitle">
@@ -1829,6 +1904,7 @@
             <h2 class="group-title">✏️ Name &amp; home</h2>
             <div class="move-row" id="moveRow"></div>
           </div>
+          <div class="card-foot">
           <nav class="card-tabs" aria-label="Card pages">
             <button data-page="stats" aria-pressed="true" title="Needs & stats">📊</button>
             <button data-page="personality" title="About: personality & talents">🌱</button>
@@ -1836,22 +1912,26 @@
             <button data-page="friends" title="Friends & family">💞</button>
             <button data-page="tools" title="Rename, move, let go">✏️</button>
           </nav>
-          <!-- Things to do with this dino, just under its card -->
+          <!-- Things to do with this dino, beside the page tabs -->
           <section class="actions card-actions" aria-label="Dino interactions">
             <button id="playBtn" title="Play">🎾<span class="btn-word"> Play</span></button>
             <button id="paddleBtn" title="Paddle">🌊<span class="btn-word"> Paddle</span></button>
             <button id="flyBtn" title="Fly">🪽<span class="btn-word"> Fly</span></button>
           </section>
+          </div>
         </aside>
         <!-- A small note in the corner when a dino trains: just the stats it trained (showExpToast) -->
         <div class="exp-toast" id="expToast" aria-live="polite" hidden></div>
         <!-- The four menu buttons (your art from UI Draft.psd); each pops out a panel -->
         <nav class="stage-menu" aria-label="Menu">
-          <button class="art-btn" data-pop="settingsPop" aria-expanded="false" aria-controls="settingsPop"><img src="assets/ui/btn_settings.png" alt="Settings"></button>
+          <!-- (Dinos and Gardens: your blue and purple blobs with the words in the hand font, until they're drawn) -->
+          <button class="art-btn" data-pop="dinosPop" aria-expanded="false" aria-controls="dinosPop"><img src="assets/ui/btn_blank_blue.png" alt=""><span class="art-btn-word">Dinos</span></button>
           <button class="art-btn" data-pop="foodPop" aria-expanded="false" aria-controls="foodPop"><img src="assets/ui/btn_food.png" alt="Food"></button>
-          <button class="art-btn" data-pop="racePop" aria-expanded="false" aria-controls="racePop"><img src="assets/ui/btn_race.png" alt="Race"></button>
-          <button class="art-btn" data-pop="ringPop" aria-expanded="false" aria-controls="ringPop"><img src="assets/ui/btn_ring.png" alt="Ring"></button>
+          <button class="art-btn" data-pop="gardensPop" aria-expanded="false" aria-controls="gardensPop"><img src="assets/ui/btn_blank_purple.png" alt=""><span class="art-btn-word">Gardens</span></button>
+          <button class="art-btn" data-pop="settingsPop" aria-expanded="false" aria-controls="settingsPop"><img src="assets/ui/btn_settings.png" alt="Settings"></button>
         </nav>
+        <!-- The Stadium: shows up on the right while you carry a dino; drop it here to race or wrestle -->
+        <div class="stadium-btn" id="stadiumBtn" aria-hidden="true" hidden><span class="stadium-icon">🏟️</span><span class="stadium-word">Stadium</span></div>
       </section>
 
       <div class="status" id="status" aria-live="polite">Your dinos are waking up… 🥚</div>
@@ -3102,7 +3182,7 @@
     SECTIONS: 8,     // exp sections to fill for one level up
     MAX_LEVEL: 99,   // a stat stops leveling up here
     // Points gained per level up, [lowest, highest], for each grade
-    GAIN: { E: [7, 9], D: [9, 11], C: [11, 13], B: [13, 15], A: [15, 17], S: [17, 20] },
+    GAIN: { E: [10, 12], D: [12, 14], C: [14, 16], B: [16, 18], A: [18, 20], S: [20, 23] },
     // How likely each grade is when a dino hatches (out of 100)
     ODDS: { E: 20, D: 30, C: 27, B: 14, A: 7, S: 2 }
   };
@@ -3187,90 +3267,95 @@
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // ---- The stat card ----
-  // Your drawing (UI_Draft.psd's "Stat Card", cut up by import_garden.py into
-  // assets/ui/card and placed by window.UI_ART.card in % of the card). Built
-  // once (buildCard), then filled in for the selected dino (renderCard):
-  // the needs empty from the top, each stat's number and level are spelled
-  // with your digits, its bar fills toward STAT_MAX, and its exp boxes fill pink.
+  // A stat panel, from your drawing's pieces (UI_Draft.psd's
+  // "Stat Card", cut up by import_garden.py into assets/ui/card). Built once
+  // (buildCard), then filled in for the selected dino (renderCard): the needs
+  // empty from the top, each stat's number and level are spelled with your
+  // digits, its grade letter beside its name, its bar fills toward STAT_MAX,
+  // and its 8 exp boxes fill pink.
   const CARD = {
-    WIDTH: 230,            // px wide at most (less if the garden is short; sizeCard)
-    MIN_WIDTH: 120,        // narrower than this in the garden, it's a sheet along the bottom of the screen instead
-    PHONE_WIDTH: 210,      // …that sheet's width
-    MAX_AREA: .25,         // never covers more than this share of the garden (a quarter)
-    ACTIONS_H: 40,         // px kept free under it for Play / Paddle / Fly
+    // A tall card docked on the garden's left (the dino is framed in the
+    // space to its right), or on narrow screens (phones held upright) along
+    // the bottom (the dino framed above it). It slides in and out.
+    SIDE_SHARE: .4,        // docked on the left: at most this share of the garden's width
+    SHEET_SHARE: .6,       // along the bottom: at most this share of its height
+    BOTTOM_BELOW: 600,     // px: a garden narrower than this gets it along the bottom
+    MAX_U: 3.6,            // its size unit at most (px; text and pieces grow with it)
+    SLIDE_MS: 280,         // how long it takes to slide in or out
+    TRAY_ROOM: 280,        // px: a menu tray goes beside the card if there's at least this much room
     VALUE_DIGITS: 4,       // stats show as 0021
     BAR_MIN: 4,            // % of the bar always showing once a stat is above 0
     LOW_NEED: 25           // a need's icon pulses below this
   };
   const cardArt = window.UI_ART?.card;
   const cardEls = { needs: {}, rows: {} };
-  const cqw = (v) => v + "cqw";
-  // A piece's box: x and w are % of the card's width; y and h % of its height
-  // (turned into cqw by the card's shape).
-  function placeCardPiece(el, box) {
-    el.style.left = cqw(box.x);
-    el.style.top = cqw(box.y / cardArt.aspect);
-    el.style.width = cqw(box.w);
-    el.style.height = cqw(box.h / cardArt.aspect);
-    return el;
-  }
+  // A drawn piece keeps its drawn shape (its box is in % of the card's width and height).
+  const pieceAspect = box => box.w / box.h * cardArt.aspect;
   function cardImg(piece, cls = "card-art") {
     const img = document.createElement("img");
     img.className = cls;
     img.src = piece.src ?? piece;
     img.alt = "";
     img.draggable = false;
-    return piece.x !== undefined ? placeCardPiece(img, piece) : img;
+    return img;
   }
   function buildCard() {
     if (!cardArt) return;
     const page = document.getElementById("cardStats");
     dinoCardEl.style.setProperty("--card-art", `url("${cardArt.card.src}")`);
-    dinoCardEl.style.setProperty("--card-aspect", cardArt.aspect);
-    dinoCardEl.style.setProperty("--card-top", cqw((cardArt.name.y + cardArt.name.h) / cardArt.aspect));
-    placeCardPiece(document.getElementById("cardTitle"), cardArt.name);
+    dinoCardEl.style.setProperty("--card-aspect", CARD.ASPECT);
     for (const need of NEEDS) {
       const art = cardArt.needs[need];
-      const box = placeCardPiece(document.createElement("div"), art.icon);
+      const box = document.createElement("div");
       box.className = "card-need";
+      box.style.aspectRatio = pieceAspect(art.icon);
       box.setAttribute("role", "img");
       const fill = cardImg(art.fill.src, "need-fill");
       // the fill sits where it's drawn inside the icon's box
       Object.assign(fill.style, { left: (art.fill.x - art.icon.x) / art.icon.w * 100 + "%", top: (art.fill.y - art.icon.y) / art.icon.h * 100 + "%",
         width: art.fill.w / art.icon.w * 100 + "%", height: art.fill.h / art.icon.h * 100 + "%" });
       box.append(fill, cardImg(art.icon.src, "need-icon"));
-      page.appendChild(box);
+      document.getElementById("cardNeeds").appendChild(box);
       cardEls.needs[need] = { box, fill };
     }
     for (const stat of STATS) {
       const art = cardArt.rows[stat];
-      // The whole row (for its tooltip and the level-up glow)
-      const top = Math.min(art.value.y, art.label.y), bottom = art.exp.y + art.exp.h;
-      const row = placeCardPiece(document.createElement("div"), { x: 6, y: top - .5, w: 88, h: bottom - top + 1 });
+      const row = document.createElement("div");
       row.className = "card-row";
       row.id = stat + "Row";
-      const value = placeCardPiece(document.createElement("div"), art.value);
+      // its name and grade, then its number on the right
+      const top = document.createElement("div");
+      top.className = "row-top";
+      const grade = document.createElement("b");
+      grade.className = "row-grade";
+      const value = document.createElement("div");
       value.className = "card-digits";
-      const level = placeCardPiece(document.createElement("div"), { ...art.level, w: 30 });
+      top.append(cardImg(art.label, "card-art card-label"), grade, value);
+      // "Lv" and the level, the bar, and the exp boxes
+      const bottom = document.createElement("div");
+      bottom.className = "row-bottom";
+      const level = document.createElement("div");
       level.className = "card-level";
-      const bar = placeCardPiece(document.createElement("div"), art.barFrame);
+      const meters = document.createElement("div");
+      meters.className = "row-meters";
+      const bar = document.createElement("div");
       bar.className = "card-bar";
       const barFill = cardImg(art.barFill.src, "bar-fill");
-      Object.assign(barFill.style, { left: (art.barFill.x - art.barFrame.x) / art.barFrame.w * 100 + "%", top: (art.barFill.y - art.barFrame.y) / art.barFrame.h * 100 + "%",
-        width: art.barFill.w / art.barFrame.w * 100 + "%", height: art.barFill.h / art.barFrame.h * 100 + "%" });
-      bar.append(barFill, cardImg(art.barFrame.src));
-      const exp = placeCardPiece(document.createElement("div"), art.exp);
+      bar.append(barFill);
+      const exp = document.createElement("div");
       exp.className = "card-exp";
       exp.setAttribute("role", "img");
-      const dots = art.cells.map(c => {
-        const dot = cardImg(cardArt.expFill, "exp-dot");
-        // a little bigger than its box, like the drawing (the frame covers the edges)
-        Object.assign(dot.style, { left: c.x - c.w * .2 + "%", top: c.y - c.h * .3 + "%", width: c.w * 1.4 + "%", height: c.h * 1.6 + "%" });
+      const dots = Array.from({ length: LEVELING.SECTIONS }, () => {
+        const dot = document.createElement("span");
+        dot.className = "exp-box";
         return dot;
       });
-      exp.append(...dots, cardImg(art.exp.src, "exp-frame"));
-      page.append(row, cardImg(art.label), value, level, bar, exp);
-      cardEls.rows[stat] = { row, value, level, barFill, exp, dots };
+      exp.append(...dots);
+      meters.append(bar, exp);
+      bottom.append(level, meters);
+      row.append(top, bottom);
+      page.append(row);
+      cardEls.rows[stat] = { row, value, level, grade, barFill, exp, dots };
     }
   }
   // A number in your digits.
@@ -3302,7 +3387,7 @@
     if (!cardArt) return;
     const name = document.getElementById("cardTitle");
     name.textContent = d.name;
-    name.style.fontSize = cqw(Math.min(15, cardArt.name.w / (.5 * Math.max(1, d.name.length))));   // long names shrink
+    name.style.fontSize = `calc(${Math.min(10, 64 / Math.max(1, d.name.length) + 2)} * var(--u))`;   // long names shrink
     name.title = `${d.name} the ${COLORS[d.color].label} ${SPECIES[d.species].label}` + (d.tummy ? ` with a ${COLORS[d.tummy].label} tummy` : "");
     const pill = document.getElementById("cardBaby");
     pill.hidden = false;
@@ -3337,7 +3422,10 @@
       const share = d[stat] / STAT_MAX * 100;
       el.barFill.style.clipPath = `inset(0 ${100 - (d[stat] > 0 ? Math.max(CARD.BAR_MIN, share) : 0)}% 0 0)`;
       el.exp.classList.toggle("maxed", maxed);
-      el.dots.forEach((dot, i) => { dot.hidden = !(maxed || i < d.exp[stat]); });
+      el.dots.forEach((dot, i) => dot.classList.toggle("on", maxed || i < d.exp[stat]));
+      el.grade.textContent = grade;
+      el.grade.className = `row-grade grade-${grade}`;
+      el.grade.title = `Grade ${grade}: +${lo} to ${hi} each level up`;
       el.exp.setAttribute("aria-label", maxed ? `${STAT_LABELS[stat]}: max level`
         : `${STAT_LABELS[stat]} exp: ${d.exp[stat]} of ${LEVELING.SECTIONS}`);
       el.row.title = `${STAT_LABELS[stat]} ${d[stat].toLocaleString()} · level ${d.levels[stat]} of ${LEVELING.MAX_LEVEL}, grade ${grade}: +${lo} to ${hi} each level up`;
@@ -3369,15 +3457,12 @@
       tab.className = "pet-tab";
       tab.innerHTML = `<span class="pet-dot" style="background:${COLORS[d.color].hex}"></span><span class="tab-name">${d.name}</span>` +
         `<span class="tab-zz" hidden aria-label="(asleep)">💤</span>`;
-      // Tapping a dino's tab chooses it; tapping the chosen one opens its card.
-      // Tapping a dino's tab chooses it (it hops so you can spot it, even far
-      // away; then a tapped tree or button is for it); tapping it again zooms
-      // in on it with its card (or back out).
+      // In the 🦕 Dinos tray: tapping a dino picks it and zooms in on it with its card.
       tab.addEventListener("click", () => {
-        if (d !== selectedPet) {
-          selectPet(d);
-          if (!camera.focus && !isAsleep(d) && !d.carried) animate(d, "hop", 600);
-        } else camera.focus === d ? zoomOut() : zoomInOn(d);
+        closePops();
+        if (d !== selectedPet) selectPet(d);
+        if (!isAsleep(d) && !d.carried) animate(d, "hop", 600);
+        zoomInOn(d);
       });
       d.tab = tab;
       tabsEl.appendChild(tab);
@@ -3393,7 +3478,7 @@
       setDepthOrder(p);
       p.walker.classList.toggle("selected", p === d);
       p.tab.setAttribute("aria-pressed", String(p === d));
-      p.tab.title = p === d ? `Tap again for ${p.name}'s card` : `Choose ${p.name}`;
+      p.tab.title = `${p.name}: pick and zoom in`;
     }
     if (!d) toggleCard(false);
     renderMoveRow();
@@ -3405,11 +3490,31 @@
   // The selected dino's needs, stats, personality, friends & family, and
   // tools. Opened by tapping the selected dino's name tab (or closed with ✕).
   const dinoCardEl = document.getElementById("dinoCard");
-  function toggleCard(open = dinoCardEl.hidden) {
-    if (open && dinoCardEl.hidden) showCardPage("stats");   // opens on the stats
-    dinoCardEl.hidden = !open || !selectedPet;
-    sizeCard();
-    for (const p of pets) p.tab?.setAttribute("aria-expanded", String(!dinoCardEl.hidden && p === selectedPet));
+  // It slides in (from the left, or up from the bottom) and back out.
+  let cardTimer = null;
+  function toggleCard(open = !cardShowing()) {
+    open = open && !!selectedPet;
+    clearTimeout(cardTimer);
+    if (open) {
+      const wasHidden = dinoCardEl.hidden;
+      if (wasHidden || dinoCardEl.classList.contains("leaving")) showCardPage("stats");   // opens on the stats
+      dinoCardEl.classList.remove("leaving");
+      dinoCardEl.hidden = false;
+      sizeCard();
+      if (wasHidden && !reduceMotion) {
+        dinoCardEl.classList.add("away");
+        void dinoCardEl.offsetWidth;               // (so it slides from there)
+      }
+      dinoCardEl.classList.remove("away");
+    } else if (!dinoCardEl.hidden) {
+      dinoCardEl.classList.add("leaving", "away");
+      stageFrameEl.classList.remove("card-open");
+      cardTimer = setTimeout(() => {
+        dinoCardEl.hidden = true;
+        dinoCardEl.classList.remove("leaving", "away");
+      }, reduceMotion ? 0 : CARD.SLIDE_MS);
+    }
+    for (const p of pets) p.tab?.setAttribute("aria-expanded", String(open && p === selectedPet));
     if (camera.focus) startCamera();               // zoomed in: make room beside the card (or take it back)
   }
   document.getElementById("cardClose").addEventListener("click", () => zoomOut());
@@ -3420,27 +3525,28 @@
   }
   for (const tab of dinoCardEl.querySelectorAll(".card-tabs button")) tab.addEventListener("click", () => showCardPage(tab.dataset.page));
 
-  // It's tucked in the garden's top-right corner, never covering more than
-  // CARD.MAX_AREA of the garden (the camera frames the dino to its left, and
-  // the name tabs and needs make room). Only if the garden is too small for a
-  // readable card does it become a sheet along the bottom.
+  // Sizes the card: as big as fits (its size unit --u) on the garden's left,
+  // clear of the menu buttons, or along the bottom on narrow screens.
   function sizeCard() {
-    const menu = parseFloat(getComputedStyle(stageFrameEl).getPropertyValue("--menu-h")) || 0;
     const W = stageFrameEl.clientWidth, H = stageFrameEl.clientHeight;
-    const aspect = cardArt?.aspect ?? .69;
-    const narrow = matchMedia("(max-width: 640px)").matches;   // (phones: it goes under the needs, see the CSS)
-    const hud = document.querySelector(".stage-hud")?.offsetHeight ?? 0;
-    stageFrameEl.style.setProperty("--hud-h", hud + "px");
-    const actionsBeside = matchMedia("(max-height: 560px)").matches;   // (short windows: Play / Paddle / Fly go beside it, see the CSS)
-    let w = Math.min(CARD.WIDTH, (H - menu - (narrow ? hud + 6 : 0) - 30 - (actionsBeside ? 0 : CARD.ACTIONS_H)) * aspect,
-                     Math.sqrt(W * H * CARD.MAX_AREA * aspect));
-    const sheet = w < CARD.MIN_WIDTH;
-    if (sheet) w = Math.min(CARD.PHONE_WIDTH, (innerHeight * .7) * aspect);
-    dinoCardEl.classList.toggle("sheet", sheet);
-    stageFrameEl.style.setProperty("--card-w", Math.floor(w) + "px");
-    stageFrameEl.classList.toggle("card-open", !dinoCardEl.hidden && !sheet);
+    const menu = parseFloat(getComputedStyle(stageFrameEl).getPropertyValue("--menu-h")) || 0;
+    const bottom = W < CARD.BOTTOM_BELOW;
+    const hU = 31 + STATS.length * 17.8 + 10, wU = 104;      // its shape, in units (one column of stats; Play / Paddle / Fly on their own line)
+    const u = bottom
+      ? Math.min((W - 20) / wU, H * CARD.SHEET_SHARE / hU, CARD.MAX_U)
+      : Math.min(W * CARD.SIDE_SHARE / wU, (H - menu - 20) / hU, CARD.MAX_U);
+    stageFrameEl.style.setProperty("--u", u.toFixed(3) + "px");
+    stageFrameEl.style.setProperty("--cols", 1);
+    stageFrameEl.style.setProperty("--card-w", Math.floor(wU * u) + "px");
+    stageFrameEl.style.setProperty("--card-h", Math.floor(hU * u) + "px");
+    dinoCardEl.classList.add("narrow");
+    dinoCardEl.classList.toggle("bottom", bottom);
+    dinoCardEl.classList.toggle("side", !bottom);
+    stageFrameEl.classList.toggle("card-open", !dinoCardEl.hidden);
   }
   addEventListener("resize", () => { if (!dinoCardEl.hidden) sizeCard(); });
+  // Is the card showing (not hidden, and not sliding away)?
+  const cardShowing = () => !dinoCardEl.hidden && !dinoCardEl.classList.contains("leaving");
   buildCard();
   addEventListener("keydown", e => { if (e.key === "Escape" && camera.focus) zoomOut(); });
 
@@ -3803,6 +3909,8 @@
                    hugeApple: 0, hugePeach: 0, hugeBlueberry: 0, hugeRaspberry: 0 };   // (huge ones only show when you have some)
   const basketEl = document.getElementById("basket");
 
+  // Your drawing of a fruit (from the garden art), if there is one.
+  const fruitPic = id => window.GARDEN_ART?.[baseFruit(id)]?.fruit?.[0]?.src;
   function renderBasket() {
     if (!selectedPet || fruitDragging) return;     // (not mid-drag: that would take the fruit out from under the pointer)
     const name = selectedPet.name;
@@ -3811,6 +3919,7 @@
         <button class="fruit-chip" data-fruit="${id}" ${n ? "" : "disabled"}
                 aria-label="Feed ${name} ${FRUITS[id].serving} (${n} in the basket)${baseFruit(id) === selectedPet.favorite ? ", their favorite" : ""}">
           ${FRUITS[id].icon ? `<span class="fruit-icon" aria-hidden="true">${FRUITS[id].icon}</span>`
+            : fruitPic(id) ? `<img class="fruit-pic" src="${fruitPic(id)}" alt="" draggable="false">`
             : `<span class="fruit-dot" style="background:${FRUITS[id].color}"></span>`}${FRUITS[id].huge ? "✨" : ""}${n}${baseFruit(id) === selectedPet.favorite
             ? `<span class="fav" title="${name}'s favorite">💖</span>` : ""}
         </button>`).join("");
@@ -4618,8 +4727,7 @@
     EDGE_DELAY: 250,   // ms of hovering there before it starts (so passing by doesn't pan)
     GLIDE: 3.2,        // how quickly a dragged camera slows down after you let go (higher = sooner)
     DRAG_PX: 6,        // a press that moves this far is a drag (not a tap)
-    ZOOM_IN: .36,      // zoomed in on a dino, it's this share of the garden window's height…
-    ZOOM_IN_WIDE: .45, // …and at most this share of its width (narrow windows)
+    FOCUS_ZOOM: 1.15,  // following a dino (its card open): this much closer than the usual view (1 = no zoom)
     EASE: .35,         // seconds; how gently the camera glides
     HEAD_ROOM: 14,     // zoomed in: px between the panel at the top of the garden and the dino's head
     BELOW: 150,        // zoomed in: how much grass past the garden's bottom edge it may show, to fit that
@@ -4684,33 +4792,33 @@
     const d = camera.focus;
     if (!d) { const f = freeView(); return { zoom: f.zoom, x: f.x, y: f.y - camera.lift }; }
     const W = stageFrameEl.clientWidth, H = stageFrameEl.clientHeight;
-    const z = Math.max(viewZoom(), Math.min(CAMERA.ZOOM_IN * H, CAMERA.ZOOM_IN_WIDE * W) / dinoHeight());
     const m = new DOMMatrix(getComputedStyle(d.walker).transform);   // where it is right now, even mid-walk
     const cx = stageEl.clientWidth / 2 + m.m41;
     const feet = stageEl.clientHeight - 20 - floorLift + m.m42;
     const head = feet - d.walker.offsetHeight * m.a;                // its top (farther dinos are drawn smaller)
-    // Leave room for what's on top: the panel across the top of the garden,
-    // and the dino card in the top-right corner when it's open: the dino goes
-    // in the space beside it, or (tall, narrow windows) under it.
+    // The open space the dino is framed in: beside the card (docked left), or
+    // above it (along the bottom); otherwise below the coins and above the menu.
+    const menuH = parseFloat(getComputedStyle(stageFrameEl).getPropertyValue("--menu-h")) || 0;
     const panel = document.querySelector(".stage-hud")?.offsetHeight ?? 0;
-    const menu = parseFloat(getComputedStyle(stageFrameEl).getPropertyValue("--menu-h")) || 0;
-    let top = 10 + panel + CAMERA.HEAD_ROOM, card = 0;
-    const bottom = H - menu * .85;                                   // (the open space ends above the menu buttons)
-    if (!dinoCardEl.hidden && !dinoCardEl.classList.contains("sheet")) {
-      const frame = stageFrameEl.getBoundingClientRect();
-      const boxes = [dinoCardEl, dinoCardEl.querySelector(".card-actions")].map(el => el.getBoundingClientRect());
-      const side = W - Math.min(...boxes.map(b => b.left)) + frame.left + 12;      // the card's share of the width…
-      const under = Math.max(...boxes.map(b => b.bottom)) - frame.top + CAMERA.HEAD_ROOM;   // …or of the height
-      const dinoW = d.walker.offsetWidth * m.a * z, dinoH = (feet - head) * z;
-      if (W - side >= dinoW * 1.1 || bottom - under < dinoH * 1.1) card = side;
-      else top = under;
+    let left = 0, right = W, top = 10 + panel + CAMERA.HEAD_ROOM, bottom = H - menuH * .85;
+    if (cardShowing()) {
+      const f = stageFrameEl.getBoundingClientRect(), c = dinoCardEl.getBoundingClientRect();
+      if (dinoCardEl.classList.contains("bottom")) bottom = c.top - f.top - 10;
+      else if (dinoCardEl.classList.contains("right")) { right = c.left - f.left - 12; top = 10 + CAMERA.HEAD_ROOM; }
+      else { left = c.right - f.left + 12; top = 10 + CAMERA.HEAD_ROOM; }
     }
-    let y = (top + bottom) / 2 - (head + feet) / 2 * z;              // the dino in the middle of it…
-    if (head * z + y < top) y = top - head * z;                      // …with its head clear of the panel
-    const below = CAMERA.BELOW * z;                                  // grass shown past the garden's bottom edge, at most
+    // Only a gentle zoom (FOCUS_ZOOM), less if the dino wouldn't fit the space.
+    const z = Math.max(viewZoom(), Math.min(viewZoom() * CAMERA.FOCUS_ZOOM, (bottom - top) * .9 / dinoHeight()));
+    // Up and down, the dino stays about where it was on screen (camera.anchor,
+    // set by zoomInOn), kept inside the open space.
+    let y = (camera.anchor ?? (top + bottom) / 2 + (feet - head) * z / 2) - feet * z;
+    if (head * z + y < top) y = top - head * z;
+    if (feet * z + y > bottom) y = bottom - feet * z;
+    // grass shown past the garden's bottom edge, at most (more with the card along the bottom, so the dino clears it)
+    const below = Math.max(CAMERA.BELOW * z, H - bottom);
     return {
       zoom: z,
-      x: Math.min(0, Math.max(W - stageEl.clientWidth * z, (W - card) / 2 - cx * z)),
+      x: Math.min(0, Math.max(W - stageEl.clientWidth * z, (left + right) / 2 - cx * z)),
       y: Math.min(0, Math.max(H - stageEl.clientHeight * z - below, y)) - camera.lift
     };
   }
@@ -4741,6 +4849,7 @@
       && Math.abs(camera.x - t.x) < .5 && Math.abs(camera.y - t.y) < .5;
     if (settled) Object.assign(camera, t);
     stageEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
+    if (camera.focus) cardOutOfTheWay(camera.focus);
     fadeAroundFocus();
     camera.running = !settled;
     if (camera.running) requestAnimationFrame(cameraStep);
@@ -4814,6 +4923,22 @@
     return { left: left + x0 * w, right: left + x1 * w, top: top + y0 * h, bottom: top + y1 * h };
   }
 
+  // If the dino you're following wanders in under the card (the camera can't
+  // follow past the garden's edge), the card swaps to the other side.
+  function cardOutOfTheWay(d) {
+    if (!cardShowing() || !dinoCardEl.classList.contains("side") || !d.walker) return;
+    const c = dinoCardEl.getBoundingClientRect(), w = d.walker.getBoundingClientRect();
+    const mid = (w.left + w.right) / 2;
+    if (mid > c.left - 10 && mid < c.right + 10) dinoCardEl.classList.toggle("right");
+  }
+  // Back home from a race, the ring or the shop: the view is just where it
+  // should be, with no slide (a tray's lift is gone).
+  function settleCamera() {
+    camera.lift = 0;
+    Object.assign(camera, cameraTarget());
+    stageEl.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`;
+    startCamera();
+  }
   function startCamera() {
     if (camera.running) return;
     camera.running = true;
@@ -4824,6 +4949,12 @@
   // Zoomed in, the dino's card is open; zooming out closes it (and closing it zooms out).
   function zoomInOn(d) {
     camera.vx = camera.vy = 0;
+    // (keep it at the height it's at on screen: just a sideways drift and a gentle zoom)
+    if (camera.focus !== d && d.walker) {
+      const m = new DOMMatrix(getComputedStyle(d.walker).transform);
+      camera.anchor = camera.y + camera.lift + (stageEl.clientHeight - 20 - floorLift + m.m42) * camera.zoom;
+      dinoCardEl.classList.toggle("right", (d.x ?? 0) < 0);   // the card docks on the side away from the dino
+    }
     camera.focus = d;
     toggleCard(true);
     startCamera();
@@ -7049,8 +7180,10 @@
     PET_EVERY: 700,        // ms between pats while holding
     PET_AFFECTION: 3,      // Affection per pat (a sleeping dino: 1)
     CARRY_AFFECTION: 2,    // Affection for being picked up (dinos like a cuddle)
-    HOLD_AT: .55           // where you hold a carried dino (share of its height up from its feet)
+    HOLD_AT: .55,          // where you hold a carried dino (share of its height up from its feet)
+    DOUBLE_TAP_MS: 350     // a second tap on the same dino this soon zooms in on it (with its card); one tap just pets
   };
+  let lastTap = null;      // { d, at }: the last tap on a dino (for double taps)
   let touch = null;        // what the pointer is doing to a dino right now
   // Moving and letting go are heard page-wide, so a carry or long pet always ends.
   addEventListener("pointermove", onDinoPointerMove);
@@ -7081,15 +7214,27 @@
     clearTimeout(touch.holdTimer);
     const t = touch;
     touch = null;
-    if (t.mode === "press" && e.type === "pointerup") { petDino(t.d); patHand(e, t.d); }
+    if (t.mode === "press" && e.type === "pointerup") {
+      petDino(t.d);
+      patHand(e, t.d);
+      // A double tap: zoom in on it, with its card
+      const now = performance.now();
+      if (lastTap?.d === t.d && now - lastTap.at < TOUCH.DOUBLE_TAP_MS) { focusDino(t.d); lastTap = null; }
+      else lastTap = { d: t.d, at: now };
+    }
     else if (t.mode === "petting") endLongPet(t);
-    else if (t.mode === "carrying") setDown(t.d, e);
+    else if (t.mode === "carrying") {
+      const atStadium = e.type === "pointerup" && overStadium(e);
+      stadiumBtn.hidden = true;
+      setDown(t.d, e);
+      if (atStadium) setTimeout(() => openStadium(t.d));   // (after this tap's click, which would close it)
+    }
   }
 
   function startLongPet() {
     const t = touch, d = t.d;
     t.mode = "petting";
-    petDino(d);                                    // chosen, zoomed in, and a first pet
+    petDino(d);                                    // a first pet
     heartTail(d, Infinity);                        // a heart on its tail until you let go
     t.hand = patHand(t, d, { hold: true });
     // The hand stays on the same spot of the dino while the camera zooms in.
@@ -7146,7 +7291,16 @@
     if (!isAsleep(d)) showPose(d, "happy");
     changeStat(d, "affection", TOUCH.CARRY_AFFECTION);
     sfx("pet");
-    statusEl.textContent = isAsleep(d) ? `You picked up ${d.name}. Still fast asleep… 💤` : `Up you go, ${d.name}! 🫶`;
+    statusEl.textContent = isAsleep(d) ? `You picked up ${d.name}. Still fast asleep… 💤` : `Up you go, ${d.name}! 🫶 (Drop them on the 🏟️ Stadium to race or wrestle.)`;
+    stadiumBtn.hidden = !!d.cocoon;
+    stadiumBtn.classList.remove("over");
+  }
+  // The 🏟️ Stadium: is the pointer over it?
+  const stadiumBtn = document.getElementById("stadiumBtn");
+  function overStadium(e) {
+    if (stadiumBtn.hidden) return false;
+    const r = stadiumBtn.getBoundingClientRect(), pad = 12;
+    return e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad;
   }
   // A carried dino hangs from the pointer (held a bit above its middle).
   function carryTo(e) {
@@ -7158,6 +7312,7 @@
     d.walker.style.transition = "";
     d.walker.style.transform = `translate(${p.x}px, ${-lift}px) scale(${1 - DEPTH.SHRINK * (d.y ?? 0)})`;
     d.walker.style.zIndex = 200;
+    stadiumBtn.classList.toggle("over", overStadium(e));
   }
   // Let go: it drops onto the row below where you let go (over the pond, it goes paddling).
   function setDown(d, e) {
@@ -7237,9 +7392,9 @@
   }
 
   // Petting: tap a dino (it's chosen as well).
+  // A pet (a tap). It doesn't pick the dino or zoom in: a double tap does
+  // that (focusDino), as do the 🦕 Dinos tray and the arrow keys.
   function petDino(d) {
-    selectPet(d);
-    zoomInOn(d);
     markInteraction(d);
     heartPop(d, "💕");
     sfx("pet");
@@ -7261,6 +7416,22 @@
     setMood(d, "happy");
     render();
   }
+
+  // Picks a dino and zooms in on it with its card.
+  function focusDino(d) {
+    if (!d || !pets.includes(d)) return;
+    if (d !== selectedPet) selectPet(d);
+    zoomInOn(d);
+  }
+  // ← and → go to the previous / next dino in the list (and zoom in on it).
+  addEventListener("keydown", e => {
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || homeView.hidden || pets.length < 2) return;
+    if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;   // (typing a new name)
+    e.preventDefault();
+    const i = Math.max(0, pets.indexOf(camera.focus ?? selectedPet));
+    const next = pets[(i + (e.key === "ArrowRight" ? 1 : -1) + pets.length) % pets.length];
+    focusDino(next);
+  });
 
   // =====================================================================
   // ---- Racing ----
@@ -7767,7 +7938,7 @@
 
     raceView.hidden = true;
     homeView.hidden = false;
-    startCamera();
+    settleCamera();
     for (const d of pets) d.lastInteraction = performance.now();
     render();
   }
@@ -8368,7 +8539,7 @@
     setRingButtons(true);
     ringView.hidden = true;
     homeView.hidden = false;
-    startCamera();
+    settleCamera();
     for (const d of pets) d.lastInteraction = performance.now();
     render();
   }
@@ -8834,17 +9005,53 @@
       el.classList.add("two-tone");
       el.style.setProperty("--speck", speckColor(egg.tummyId));
     }
-    el.setAttribute("aria-label", "An egg");
-    el.addEventListener("click", () => {
-      const secs = Math.max(0, Math.ceil((egg.hatchAt - Date.now()) / 1000));
-      statusEl.textContent = secs > 60
-        ? `The egg is warm. It'll hatch in about ${Math.round(secs / 60)} minutes. 🥚`
-        : secs > 0 ? `The egg is wiggling! It'll hatch any moment now. 🥚`
-        : `The egg is about to hatch… 🥚`;
-    });
+    el.setAttribute("aria-label", "An egg (tap to rock it)");
+    el.addEventListener("click", () => rockEgg(egg));
     stageEl.appendChild(el);
     egg.el = el;
   }
+
+  // ---- Rocking eggs ----
+  // Tap an egg to rock it: each rock brings hatching a little
+  // sooner (up to half its time), and the baby hatches a little fonder of
+  // you (extra Affection).
+  const EGG_ROCK = {
+    SOONER_S: 6,           // seconds sooner per rock…
+    MAX_SOONER: .5,        // …up to this share of the egg's hatching time in all
+    AFFECTION: 2,          // the baby's extra Affection per rock…
+    MAX_AFFECTION: 20,     // …up to this much
+    EVERY_MS: 400          // rocks closer together than this count as one
+  };
+  function rockEgg(egg) {
+    if (!eggs.includes(egg)) return;
+    const now = Date.now();
+    if (now - (egg.lastRock ?? 0) < EGG_ROCK.EVERY_MS) return;
+    egg.lastRock = now;
+    egg.rocks = (egg.rocks ?? 0) + 1;
+    const room = EGG_ROCK.MAX_SOONER * BREED.EGG_HATCH_SECONDS * 1000 - (egg.sooner ?? 0);
+    const sooner = Math.max(0, Math.min(EGG_ROCK.SOONER_S * 1000, room));
+    egg.hatchAt -= sooner;
+    egg.sooner = (egg.sooner ?? 0) + sooner;
+    // a rock and a little heart
+    egg.el.classList.remove("rocked");
+    void egg.el.offsetWidth;
+    egg.el.classList.add("rocked");
+    clearTimeout(egg.rockTimer);
+    egg.rockTimer = setTimeout(() => egg.el?.classList.remove("rocked"), 600);   // (then back to its usual wobble)
+    const heart = document.createElement("span");
+    heart.className = "egg-heart";
+    heart.textContent = "💕";
+    heart.setAttribute("aria-hidden", "true");
+    egg.el.appendChild(heart);
+    setTimeout(() => heart.remove(), 1100);
+    sfx("pet");
+    const secs = Math.max(0, Math.ceil((egg.hatchAt - now) / 1000));
+    const when = secs > 60 ? `It'll hatch in about ${Math.round(secs / 60)} minutes.` : secs > 0 ? "It'll hatch any moment now!" : "It's about to hatch…";
+    const fond = Math.min(EGG_ROCK.MAX_AFFECTION, egg.rocks * EGG_ROCK.AFFECTION);
+    statusEl.textContent = (sooner ? "You rocked the egg. It wiggled happily! " : "You rocked the egg. It's cozy and ready! ") + when +
+      (fond >= EGG_ROCK.MAX_AFFECTION ? " 💕 The baby already loves you." : " 💕");
+  }
+  const eggFondness = egg => Math.min(EGG_ROCK.MAX_AFFECTION, (egg.rocks ?? 0) * EGG_ROCK.AFFECTION);
 
   function babyName() {
     const taken = new Set(pets.map(p => p.name));
@@ -8876,7 +9083,7 @@
     Object.assign(d, {
       name: babyName(), parents: egg.parents, parentNames: [pa, pb].filter(Boolean).map(p => p.name),
       bornAt: Date.now(), baby: true, size: BREED.BABY_SIZE,
-      affection: 70, rest: 90, fullness: 60,
+      affection: Math.min(NEED_MAX, 70 + eggFondness(egg)), rest: 90, fullness: 60,   // (rocking the egg: extra Affection)
       tummy: egg.tummyId && COLORS[egg.tummyId] && egg.tummyId !== egg.colorId ? egg.tummyId : null
     });
     for (const stat of STATS) d[stat] = BREED.BABY_STAT;
@@ -8909,6 +9116,7 @@
   // A reborn egg (see Life): the same dino, starting a new life.
   function hatchReborn(egg) {
     const d = rebornDino(egg.reborn);
+    d.affection = Math.min(NEED_MAX, d.affection + eggFondness(egg));   // (rocking the egg)
     pets.push(d);
     createPetView(d);
     applySize(d);
@@ -9365,16 +9573,16 @@
   // ===================================================================
   // ---- Side menu ----
   // Four buttons along the bottom of the garden (the owner's art, from
-  // UI Draft.psd): Settings, Food, Race and Ring. Each pops out a panel just
-  // above it, one at a time.
+  // UI Draft.psd): Dinos, Food, Gardens and Settings. Each pops out a panel
+  // just above it, one at a time.
   // Tap the box again, tap anywhere else, or press Escape to close it.
-  // Race and Ring list what you can enter; picking one opens that screen.
+  // The 🏟️ Stadium (races and the Ring) opens when you drop a dino on the
+  // Stadium, which shows up while you carry one (openStadium); picking a
+  // course or tier there opens that screen.
   // ===================================================================
   function closePops() {
-    for (const b of document.querySelectorAll(".art-btn")) {
-      b.setAttribute("aria-expanded", "false");
-      document.getElementById(b.dataset.pop).hidden = true;
-    }
+    for (const b of document.querySelectorAll(".art-btn")) b.setAttribute("aria-expanded", "false");
+    for (const pop of document.querySelectorAll("#homeView > .pop")) pop.hidden = true;
     if (camera.lift) setPopLift(null);
   }
 
@@ -9383,7 +9591,7 @@
   function setPopLift(pop) {
     const viewY = camera.focus ? camera.y + camera.lift : freeView().y;   // where the view is, without any slide
     camera.lift = 0;
-    if (pop) {
+    if (pop && !cardShowing()) {                      // (with the dino card open, the garden stays put)
       const frame = stageFrameEl.getBoundingClientRect();
       const top = pop.getBoundingClientRect().top - frame.top;          // where the panel starts, in the garden's window
       const bottom = viewY + stageEl.clientHeight * camera.zoom;
@@ -9400,6 +9608,7 @@
     const opening = pop.hidden;
     closePops();
     if (!opening) return;
+    if (cardShowing() && dinoCardEl.classList.contains("bottom")) zoomOut();   // (phones: the card along the bottom makes way)
     renderSideMenus();
     pop.hidden = false;
     btn.setAttribute("aria-expanded", "true");
@@ -9413,12 +9622,32 @@
     const home = homeView.getBoundingClientRect();
     const frame = stageFrameEl.getBoundingClientRect();
     const b = btn.getBoundingClientRect();
-    pop.style.width = frame.width - 24 + "px";
-    pop.style.left = frame.left - home.left + 12 + "px";
+    // Beside the dino card when it's docked on a side, so it doesn't cover it
+    // (if there's too little room beside it, across the whole garden as usual).
+    let from = 0, to = frame.width;                  // (px across the garden)
+    if (cardShowing() && dinoCardEl.classList.contains("side")) {
+      const c = dinoCardEl.getBoundingClientRect();
+      if (dinoCardEl.classList.contains("right")) to = c.left - frame.left;
+      else from = c.right - frame.left;
+      if (to - from < CARD.TRAY_ROOM) { from = 0; to = frame.width; }
+    }
+    pop.style.width = to - from - 24 + "px";
+    pop.style.left = frame.left - home.left + from + 12 + "px";
     pop.style.top = Math.max(0, b.top - home.top - pop.offsetHeight - 2) + "px";
   }
 
   for (const b of document.querySelectorAll(".art-btn")) b.addEventListener("click", () => togglePop(b));
+  // The Stadium tray, for the dino you just dropped there.
+  function openStadium(d) {
+    closePops();
+    if (d !== selectedPet) selectPet(d);
+    renderSideMenus();
+    const pop = document.getElementById("stadiumPop");
+    pop.hidden = false;
+    positionPop(pop, document.querySelector(".art-btn"));
+    setPopLift(pop);
+    statusEl.textContent = `${d.name} is at the Stadium! Pick a race or a Ring tier. 🏟️`;
+  }
   // (composedPath, not closest: tapping a fruit redraws the basket, so the
   // tapped chip is already gone from the page by the time this runs)
   addEventListener("click", e => {
@@ -9430,8 +9659,7 @@
   // Keeps the panels about the selected dino (called from render()).
   function renderSideMenus() {
     const d = selectedPet;
-    document.getElementById("racePopTitle").textContent = d ? `🏁 Race with ${d.name}` : "🏁 Race";
-    document.getElementById("ringPopTitle").textContent = d ? `🤼 Ring: ${d.name}` : "🤼 Ring";
+    document.getElementById("stadiumPopTitle").textContent = d ? `🏟️ Stadium: ${d.name}` : "🏟️ Stadium";
     document.getElementById("feedBtn").disabled = !d;
     renderPassingOn();
     // The courses and tiers (picking one opens that screen)
@@ -9850,7 +10078,7 @@
   function closeShop() {
     shopView.hidden = true;
     homeView.hidden = false;
-    startCamera();
+    settleCamera();
     for (const d of pets) d.lastInteraction = performance.now();
     render();
   }
@@ -10013,7 +10241,7 @@
         ${g.emoji}<span class="garden-name"> ${g.name}</span> <span class="garden-count">${n}/${BREED.MAX_DINOS}</span></button>`;
     }).join("");
     for (const b of gardenSwitchEl.querySelectorAll("button")) {
-      b.addEventListener("click", () => switchGarden(Number(b.dataset.garden)));
+      b.addEventListener("click", () => { closePops(); switchGarden(Number(b.dataset.garden)); });
     }
     stageFrameEl.style.background = GARDENS[currentGarden].sky;
     stageFrameEl.dataset.tint = GARDENS[currentGarden].tint ?? "";
@@ -10230,7 +10458,7 @@
       gardens: gardens.map((g, i) => ({
         selectedId: i === currentGarden ? selectedPet?.id ?? null : g.selectedId,
         pets: g.pets.map(saveDino),
-        eggs: g.eggs.map(({ x, y, colorId, tummyId, parents, hatchAt, pausedAt, reborn }) => ({ x, y, colorId, tummyId, parents, hatchAt, pausedAt, reborn })),
+        eggs: g.eggs.map(({ x, y, colorId, tummyId, parents, hatchAt, pausedAt, reborn, rocks, sooner }) => ({ x, y, colorId, tummyId, parents, hatchAt, pausedAt, reborn, rocks, sooner })),
         memorials: (g.memorials ?? []).map(({ x, y, name, years, color }) => ({ x, y, name, years, color }))
       })),
       affinities: [...affinities],

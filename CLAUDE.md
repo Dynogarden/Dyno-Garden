@@ -166,7 +166,7 @@ save can't write the old one back.
   Needs drain over time (`DRAIN`), with gentler catch-up while away.
 - **Stat levels:** training never adds points directly. It fills exp sections
   (`trainStat`), and 8 sections level the stat up by a random amount set by
-  that stat's grade, E to S (`LEVELING`: 7 to 20 points). Levels cap at
+  that stat's grade, E to S (`LEVELING.GAIN`: E 10–12 … S 20–23 points; raised by 3 from 7–9 … 17–20). Levels cap at
   `LEVELING.MAX_LEVEL` (99), where the meter turns gold. Grades are rolled at
   hatch and saved along with exp and levels. Wings therefore grow in level-up jumps.
 - **Huge fruit** (`HUGE`): each fruit has a `HUGE.CHANCE` (1 in 12) of
@@ -179,10 +179,10 @@ save can't write the old one back.
 - **Favorite fruit:** each dino hatches with one (`d.favorite`). Eating it gives
   `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
 - **One screen, no scrolling** (any window size, phones both ways): home
-  is exactly the window's height (`.home-main`, `100dvh`; under 900 px wide
-  the garden is the drawing's shape but shrinks if the window's short). On
-  phones the top bar is one row (only the chosen garden shows its name,
-  `.garden-name`; 🛒 without "Shop"). Race and ring: on wide windows (≥ 1000
+  is exactly the window's height (`.home-main`, `100dvh`), all garden: there's
+  no top bar (gardens and dinos are picked from the menu trays; coins and 🛒
+  Shop sit in the garden's top-left corner, `.stage-hud .wallet`; 🛒 without
+  "Shop" on phones). Race and ring: on wide windows (≥ 1000
   px), and short ones (≤ 560 px tall), the course / tier tiles sit in a column
   on the left (`.race-main` holds the rest); racers (and the ring's dinos)
   shrink to fit the window (`fitScreen` / `fitRows`, `FIT.MIN_RACER` /
@@ -190,38 +190,51 @@ save can't write the old one back.
   racers' cards drop the stat numbers and lane names sit at the lane's end.
   The shop shrinks its items on small screens.
 - **Home screen layout:** the garden (`.home-main > .dino-stage`) fills the window, full width. Everything about
-  the dinos lives inside the game: at the top (`.stage-hud`) just the name tabs
-  (the needs and Play / Paddle / Fly live in the dino card now: the card's
-  drawn needs, and `.card-actions` just under the card, or a column beside
-  it in short windows, above it when it's a sheet; icons only on phones,
-  `.btn-word`; `CARD.ACTIONS_H` is kept free for them in `sizeCard`; the old
-  `#miniNeeds` row is hidden, `.hud-row[hidden]`) (`#petTabs`; up to
-  six in one row: they shrink to fit and long names trim with "…", the chosen
-  one stays whole; smaller on phones):
-  tapping a tab chooses that dino without zooming (it hops so you can spot
-  it; a tapped tree or button then goes to it), tapping it again zooms in
-  with its card (or back out). Tapping a dino in the garden also chooses it. The dino card
+  the dinos lives inside the game: at the top (`.stage-hud`) just coins and
+  Shop (the needs and Play / Paddle / Fly live in the dino card now; the old
+  `#miniNeeds` row is hidden, `.hud-row[hidden]`). The dinos' name tabs
+  (`#petTabs`, `buildTabs`) are in the 🦕 Dinos tray: tapping one picks that
+  dino and zooms in on it with its card. In the garden, one tap on a dino just
+  pets it (`petDino`, no zoom, doesn't change who's chosen); a double tap
+  (`TOUCH.DOUBLE_TAP_MS`, `lastTap`) picks it and zooms in with its card
+  (`focusDino`); ← / → go to the previous / next dino in the list (also
+  zooming in; not while typing a name). The dino card
   (`#dinoCard`, `toggleCard`) opens whenever the camera zooms in on a dino
-  (`zoomInOn`) and closes when it zooms out; its ✕ and Escape zoom out. It is the owner's drawn
-  stat card (`CARD`, `buildCard` places `UI_ART.card` pieces in cqw, so it all
-  scales with `--card-w`, set on `#stage`). It's tucked in the garden's
-  top-right corner (`sizeCard`: ≤ `CARD.WIDTH`, covering at most
-  `CARD.MAX_AREA`, a quarter, of the garden); the name tabs and needs make
-  room beside it (`#stage.card-open`), and on phones it sits just under the
-  needs instead (`--hud-h`). The camera frames the dino to its left. (A
-  wide card under the needs was tried and dropped.) Only when it would be
-  narrower than `CARD.MIN_WIDTH` is it a sheet along the bottom of the screen
-  (`.sheet`). Picking a dino up (carrying) zooms out, so no card then. The stats page
-  (`renderCard`): the name in the Gaegu font (`--hand-font`, Google Fonts;
-  Chalkboard / Comic Sans offline), needs as icons whose fill empties from the
-  top (pulsing below `CARD.LOW_NEED`), and per stat the value in the drawn
-  digits (4 digits), "Lv" + level digits, the bar filled
-  toward `STAT_MAX`, and the exp boxes filled pink (gold when maxed). Tabs
-  along the bottom (`showCardPage`) flip to 🌱 About (personality, then ⭐
-  Talents: each stat's grade letter, S magenta, A red, B orange, C yellow,
-  D green, E blue, with its gain per level; `renderTalents`), Wearing, Friends &
-  family and Name & home (rename / move / let go); those pages stretch the card
-  (border-image) and scroll if long. The card is see-through with a blur behind. When a dino trains, a small note pops up bottom left above
+  (`zoomInOn`) and closes when it zooms out; its ✕ and Escape zoom out. It's laid out as a stat panel (`CARD`, `buildCard`, from the owner's
+  drawn pieces in `UI_ART.card`: the card frame as a border-image, stat names,
+  digits, "Lv", need icons and the bar fill color; everything measured in
+  `--u`, a size unit sizeCard sets, so it all scales together). Up top the
+  name (Gaegu, `--hand-font`, white with a gold outline; Chalkboard / Comic
+  Sans offline) and the need icons (fill empties from the top, pulsing below
+  `CARD.LOW_NEED`); then a row per stat (`.card-row`, teal):
+  its drawn name, its grade letter (S magenta, A red, B orange, C yellow, D
+  green, E blue; `.row-grade`), its value in the drawn digits (4 digits) on
+  the right; under them "Lv" + level, the stat's bar (`.card-bar`, the drawn
+  fill in a gold CSS frame, toward `STAT_MAX`) and 8 CSS exp boxes
+  (`.exp-box`, pink, gold when maxed). It's a tall card (one column of
+  stats), docked on the side of the garden away from the dino (`.side`,
+  `.right`, chosen in `zoomInOn`; it swaps sides if the dino wanders under
+  it, `cardOutOfTheWay`), clear of the menu buttons, at most
+  `CARD.SIDE_SHARE` of the width; in gardens narrower than
+  `CARD.BOTTOM_BELOW` (phones held upright) it sits along the bottom
+  (`.bottom`, ≤ `SHEET_SHARE` of the height). It slides in and out
+  (`toggleCard`, `.away` / `.leaving`, `CARD.SLIDE_MS`; `cardShowing()` is
+  false while it slides away). The camera only drifts sideways (and up, for
+  the bottom card) to put the dino in the open space, with a gentle zoom
+  (`CAMERA.FOCUS_ZOOM`), keeping the dino at the height it was on screen
+  (`camera.anchor`). Along the card's bottom (`.card-foot`) the page tabs,
+  then Play / Paddle / Fly on their own line. Coins and Shop hide while it's
+  open (`#stage.card-open`). With the card open, trays don't lift the garden
+  and sit beside a side card, on whichever side it isn't (`setPopLift`,
+  `positionPop`; across the whole garden if there's less than
+  `CARD.TRAY_ROOM` beside it); on phones a tray
+  closes the bottom card. The picked dino has a gold ring around its feet
+  (`.dino-walker.selected .dino-shadow`).
+  Picking a dino up (carrying) zooms out, so no card then. Tabs along the
+  bottom (`showCardPage`) flip to 🌱 About (personality, then ⭐ Talents:
+  each stat's grade with its gain per level; `renderTalents`), Wearing,
+  Friends & family and Name & home (rename / move / let go); those pages
+  scroll inside the card. The card is see-through with a blur behind. When a dino trains, a small note pops up bottom left above
   the menu buttons with just the stats it trained (level + exp meter, latest
   glowing) for `EXP_TOAST.SHOW_FOR` (4 s): `trainStat` → `showExpToast`.
   The grass grows with the garden's
@@ -229,8 +242,12 @@ save can't write the old one back.
   Four menu buttons sit along the bottom of the garden (`.stage-menu`,
   `.art-btn`), drawn by the owner in `UI Draft.psd` and cut out by hand into
   `assets/ui/btn_{settings,food,race,ring}.png` plus `btn_open.png` (the white
-  outline shown around the open one; all five share one 300 x 192 canvas so
-  it lines up). Everything on the ground (dinos, eggs, trees, bushes, the
+  outline shown around the open one; all share one 300 x 192 canvas so
+  it lines up). Left to right: 🦕 Dinos, 🍎 Food, 🏡 Gardens, ⚙️ Settings.
+  Dinos and Gardens aren't drawn yet: they use the Ring and Race blobs with
+  the words painted out (`btn_blank_blue.png`, `btn_blank_purple.png`) and
+  the word written over them in the hand font (`.art-btn-word`); replace
+  with drawn buttons when they come. btn_race / btn_ring aren't used now. Everything on the ground (dinos, eggs, trees, bushes, the
   pond, fallen fruit) stands on a raised floor so the buttons don't cover it:
   `updateFloor` sets `--floor` / `floorLift` (garden px) from the buttons'
   size and `DEPTH.MENU_COVERS`; dinos' rows start there. (With the garden
@@ -241,16 +258,26 @@ save can't write the old one back.
   open so the dinos stand above it (`setPopLift`, `camera.lift`,
   `CAMERA.POP_GAP` / `MAX_POP_LIFT`; the grass continues below the garden for
   this):
-  ⚙️ Settings (volume, how-to-play hint, start over), 🍎 Food (fruit basket
-  + Quick feed), 🏁 Race (the Beginner races and Jewel cups; picking one opens
-  the race screen), 🤼 Ring (the four tiers). Coins and Shop sit top right.
+  🦕 Dinos (pick one), 🍎 Food (fruit basket + Quick feed), 🏡 Gardens
+  (`#gardenSwitch`), ⚙️ Settings (volume, how-to-play hint, start over).
+  Races and the Ring are in the 🏟️ Stadium: a round button (`#stadiumBtn`,
+  a placeholder emoji for now) that appears on the right of the garden only
+  while you carry a dino (`startCarry`; `overStadium` lights it up); drop the
+  dino on it (`onDinoPointerUp`) and the Stadium tray opens for that dino
+  (`openStadium`, `#stadiumPop`: the Beginner races and Jewel cups, and the
+  Ring's four tiers; picking one opens that screen). `closePops` closes
+  every tray in `#homeView`.
 - **Trays** are kept slim: the 🍎 Food tray is one row (title, fruit chips
-  scrolling sideways if they don't fit, Quick feed; phones drop the title and
-  "Feed …:" label).
+  with the drawn fruit, `fruitPic`, scrolling sideways if they don't fit,
+  Quick feed; phones drop the title and "Feed …:" label). The Gardens tray
+  closes once you pick one. Calm motion: back from a race, the ring or the
+  shop the view is set at once (`settleCamera`, no slide); the message line
+  under the garden is a fixed two lines (`.home-main > .status`); the
+  empty-garden note floats over the garden (`.empty-garden`).
 - **Napping is automatic** at Rest <= `SLEEPY_AT` (20). There is no Sleep button;
   waking a dino early costs Affection.
 - **Touch** (`TOUCH`, pointer events on `.dino-hitbox`): tap a dino to pet
-  it; press and hold for a long pet (the hand stays on the spot and pats,
+  it, double-tap to zoom in on it (`focusDino`); press and hold for a long pet (the hand stays on the spot and pats,
   Affection each `PET_EVERY`); press and drag to carry it (`d.carried`, which
   `isBusy` respects; the camera holds still meanwhile). Letting go sets it
   down on the row under the drop (`setDown`); over the pond it paddles.
@@ -308,7 +335,7 @@ save can't write the old one back.
   and lets it glide on (`GLIDE`; "Looking around (panning)" in the script;
   the click after a drag is skipped). Panning while zoomed in lets go of
   the dino (`letGoOfFocus`, the card closes). Zooming out keeps looking
-  at the same spot. Tapping a dino (`petDino`) zooms in
+  at the same spot. Double-tapping a dino (`focusDino`) zooms in
   and follows it (`zoomInOn`), framed in the open space between the top
   panel and the menu buttons (and beside the dino card when it's open;
   `cameraTarget`, `CAMERA.HEAD_ROOM` / `BELOW`); a cartoon hand pats where
@@ -470,7 +497,10 @@ save can't write the old one back.
   fills over ~2 h; a heart fruit (`FRUITS.heart`, special: the Feed button
   skips it; you start with 1) fills it and is shared with the nearest
   compatible partner. Two grown, non-family dinos who are at least Friends
-  with full Mate court and lay an egg (`eggs`), which hatches after 2 min
+  with full Mate court and lay an egg (`eggs`; tap an egg to rock it:
+  `rockEgg`, `EGG_ROCK`: each rock hatches it `SOONER_S` sooner, up to
+  `MAX_SOONER` of its time, and gives the baby +`AFFECTION`, up to
+  `MAX_AFFECTION`; saved as the egg's `rocks` / `sooner`), which hatches after 2 min
   into a baby blob (`d.baby`, `d.size` 0.6 → 1 over 60 min; food helps,
   every point of Fullness eaten, bite by bite, moves growing up
   `BREED.FEED_SECONDS` sooner (an apple ~20 s), or for a grown dino adds that
