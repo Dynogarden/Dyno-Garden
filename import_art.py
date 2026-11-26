@@ -52,7 +52,7 @@ MIN_ALPHA = 8
 # Per-species nudge (x, y in canvas pixels) before trimming, for art drawn a
 # little off-center. (Every pose of a species gets the same nudge, so they
 # still line up.)
-SHIFT = {}
+SHIFT = {"swim_dino": (0, 46)}   # the swim dino is drawn a little high: lowered so it rests on the ground like the others
 # Per pose, the same (px on the canvas): the run dino's sleep pose is drawn a
 # little high, so it's lowered to rest on the ground like its standing feet.
 POSE_SHIFT = {}
@@ -66,6 +66,13 @@ CROPS = {"flyno": (140, -86, 1808, 1554),
 # Species whose wings aren't in "Back Wing"/"Front Wing" groups but are the
 # bottom (back) and top (front) layers.
 WINGS_ARE_FIRST_AND_LAST = {"flyno"}
+# Species whose wings are layers named "…Wing…" (not groups):
+# the lowest such layer is the back wing, the highest the front wing, and
+# every other visible layer is body (even ones above the front wing, like
+# the swim dino's head). The swim dino (a plesiosaur) has two "Nub Wings" layers.
+WINGS_BY_NAME = {"swim_dino"}
+# Pose names in file names that mean another pose in the game.
+POSE_ALIASES = {"happy_wag": "wag"}
 STAGES = ["nub", "small", "medium", "big"]
 # Accessories (see the top of this file). Names used in file names for species.
 # Toys (assets/toys): <toy>.psd on the dino canvas, the toy in a group with
@@ -98,7 +105,7 @@ REFERENCE_MIN_MATCH = 0.9
 # (assets/ui/heart_tail.png, from the UI drawing) while the dino is petted.
 # find_tail_tip finds the ball in each pose: the rightmost small, roundish,
 # light shape in the body. Saved as window.TAIL_TIPS in manifest.js.
-HEART_TAIL = {"blob", "triceratops", "run_dino"}
+HEART_TAIL = {"blob", "triceratops", "run_dino", "swim_dino"}
 HEART_VS_BALL = 3.1    # the heart is this many times as wide as the ball (as drawn in the UI drawing)
 BLINK_SKIP = {"bramble"}
 # Species whose poses can be sent as just a body (a file without a wing size,
@@ -122,7 +129,7 @@ def parse_name(stem):
         stage = words[-2]
         words = words[:-2]
     pose = "_".join(words) or "normal"
-    return species, pose, stage
+    return species, POSE_ALIASES.get(pose, pose), stage
 
 
 def import_psd(path):
@@ -200,7 +207,15 @@ def import_psd(path):
 
     species = parse_name(path.stem)[0]
     in_group = {part: [im for _, im, wing in layers if wing == part] for part in WING_GROUPS.values()}
-    if not all(in_group.values()) and species in WINGS_ARE_FIRST_AND_LAST:
+    named = [i for i, (n, _, _) in enumerate(layers) if "wing" in n.lower()]
+    if not all(in_group.values()) and species in WINGS_BY_NAME and len(named) >= 2:
+        back, front = named[0], named[-1]
+        parts = {
+            "back_wing": layers[back][1],
+            "body": merge([im for i, (_, im, _) in enumerate(layers) if i not in (back, front)]),
+            "front_wing": layers[front][1],
+        }
+    elif not all(in_group.values()) and species in WINGS_ARE_FIRST_AND_LAST:
         # Bottom layer is the back wing, top layer the front wing, the rest the body.
         parts = {
             "back_wing": layers[0][1],

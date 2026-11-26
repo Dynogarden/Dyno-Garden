@@ -13,7 +13,13 @@ the art in Procreate and send it as layered PSDs.
   is imported ~11% smaller through a wider `CROPS` window; every pose drawn:
   the standing pose in four wing sizes; bonk, happy, run and wag sent as just
   a body that borrows the standing pose's wings (`WINGS_FROM_NORMAL`); sleep
-  as just a body with no wings; blink made automatically like the others), `bramble` (rival). A species
+  as just a body with no wings; blink made automatically like the others),
+  `swim_dino` (a plesiosaur, placeholder name; normal, happy, wag (from
+  `…_happy_wag.psd`, `POSE_ALIASES`), bonk, sleep, plus the automatic blink;
+  its little nub wings: the lowest and highest layers named "…Wings…"
+  are the back and front wing and everything else is body
+  (`WINGS_BY_NAME`); lowered 46 canvas px to stand on the ground, `SHIFT`; shown ~15% bigger, `displayScale` 1.155;
+  heart tail), `bramble` (rival). A species
   name may contain `_`: import_art.py takes everything before `teal` in the
   file name as the species (`run_dino_teal_big_wings.psd`). Wing sizes: nub, small, medium, big
   (Flyno and Bramble only have nub: Flyno's wings are drawn full size, `fixedWings`,
@@ -176,6 +182,19 @@ save can't write the old one back.
   exp; counts as the favorite of its base kind). The basket shows a ✨ chip
   only when you have one; Quick feed saves them. Code that drops fruit uses
   the fallen element's `dataset.fruit`, not the tree's kind.
+- **Dye fruit** (`DYE`, `FRUITS.dyeRed/Yellow/Blue/White/Black`, special like
+  the heart fruit, so Quick feed skips them): bought in the shop in bundles
+  (`DYE.BUNDLE` for `BUNDLE_PRICE`, one "Dye fruit" tile with a button per
+  dye). Eating one nudges the dino's main color (never the tummy) a step
+  toward that palette color around the color wheel (`dyedHex`: hue turns
+  π / `DYE.STEPS` per fruit, the short way, so ~75 to go from one side to
+  the other; colorfulness `CHROMA_STEP`; white / black change lightness,
+  `LIGHT_STEP`). The new shade is a custom color (`dyedColorId`, "mix-<hex>",
+  saved while in use), the look is redrawn (`refreshLook`), with a puff of
+  the dye's color (`dyePuff`). Each fills `DYE.FULLNESS` (15) and a full dino (`FULL_THRESHOLD`) turns them down, so it's a few at a time. `d.originalColor` remembers its color before
+  any dye (saved). Placeholder fruit drawing: `.dye-fruit` (a CSS fruit in
+  the dye's color) until they're drawn; their own row in the Food tray
+  (`.dye-row`).
 - **Favorite fruit:** each dino hatches with one (`d.favorite`). Eating it gives
   `FAVORITE_FRUIT.STAMINA` extra Stamina sections, and the basket marks it with 💖.
 - **One screen, no scrolling** (any window size, phones both ways): home
@@ -221,7 +240,7 @@ save can't write the old one back.
   (`toggleCard`, `.away` / `.leaving`, `CARD.SLIDE_MS`; `cardShowing()` is
   false while it slides away). The camera only drifts sideways (and up, for
   the bottom card) to put the dino in the open space, with a gentle zoom
-  (`CAMERA.FOCUS_ZOOM`), keeping the dino at the height it was on screen
+  (`CAMERA.FOCUS_ZOOM`, 2.3), keeping the dino at the height it was on screen
   (`camera.anchor`). Along the card's bottom (`.card-foot`) the page tabs,
   then Play / Paddle / Fly on their own line. Coins and Shop hide while it's
   open (`#stage.card-open`). With the card open, trays don't lift the garden
@@ -267,9 +286,17 @@ save can't write the old one back.
   (`openStadium`, `#stadiumPop`: the Beginner races and Jewel cups, and the
   Ring's four tiers; picking one opens that screen). `closePops` closes
   every tray in `#homeView`.
-- **Trays** are kept slim: the 🍎 Food tray is one row (title, fruit chips
-  with the drawn fruit, `fruitPic`, scrolling sideways if they don't fit,
-  Quick feed; phones drop the title and "Feed …:" label). The Gardens tray
+- **Trays** are kept slim: the 🍎 Food tray ("🍎 Feed <name>") shows only the
+  fruit you have, as small tiles (`.fruit-tile`: the drawn fruit, `fruitPic`,
+  with the count on a badge, ✨ for huge, 💖 for the favorite) that wrap
+  onto more rows instead of scrolling. Two rows (`.basket-row`): the
+  everyday fruit (and heart fruit), then the huge ones on their own row
+  (`.huge-row`), on gold tiles with the fruit drawn too big for
+  the tile (poking out over the top) and a gold count (`.fruit-tile.huge`). It's a grid
+  (`#foodPop`: the title with Quick feed under it, the fruit taking the rest
+  of the width; phones: fruit full width, Quick feed below), because as a
+  flex row the fruit could get squeezed into one column. An empty basket
+  says so. The Gardens tray
   closes once you pick one. Calm motion: back from a race, the ring or the
   shop the view is set at once (`settleCamera`, no slide); the message line
   under the garden is a fixed two lines (`.home-main > .status`); the
@@ -499,7 +526,7 @@ save can't write the old one back.
   compatible partner. Two grown, non-family dinos who are at least Friends
   with full Mate court and lay an egg (`eggs`; tap an egg to rock it:
   `rockEgg`, `EGG_ROCK`: each rock hatches it `SOONER_S` sooner, up to
-  `MAX_SOONER` of its time, and gives the baby +`AFFECTION`, up to
+  `MAX_SOONER` of its time (12 s and .95: ~10 rocks and it hatches seconds later), and gives the baby +`AFFECTION`, up to
   `MAX_AFFECTION`; saved as the egg's `rocks` / `sooner`), which hatches after 2 min
   into a baby blob (`d.baby`, `d.size` 0.6 → 1 over 60 min; food helps,
   every point of Fullness eaten, bite by bite, moves growing up
@@ -530,10 +557,10 @@ save can't write the old one back.
   a baby at its start (`holdGrowingUp`, from `catchUp` and on
   visibilitychange; `breedingTick` skips babies while hidden); mostly Power turns a
   blob into a triceratops, mostly Fly into a flyno, mostly Run into the run
-  dino (`EVOLVE.INTO`). Stamina is a background stat
+  dino, mostly Swim into the swim dino (`EVOLVE.INTO`). Stamina is a background stat
   (`EVOLVE.BACKGROUND`): set aside when picking, unless the others are even.
   Growing up raises the grade of the stat trained most a step, even with no
-  evolution for it yet (Swim stays a blob for now); if nothing stood out,
+  evolution for it yet; if nothing stood out,
   the species' specialty (`EVOLVE.GRADE_BONUS`: blob → Stamina).
   Other evolutions go in `INTO` later.
 - **Evolving in a cocoon:** a growing-up baby that evolves curls up in a 💙
@@ -548,7 +575,9 @@ save can't write the old one back.
   share a cake (`showCake`; `UI_ART.cake` if drawn, else an emoji) and get
   closer. Bond (`d.bond`, hidden, 0–100) grows with care (`BOND.EVENTS`, via
   `experience()`, at most `PER_HOUR`) and slips when a need is very low; it
-  sets the lifespan (`lifespanYears`: 4 → 8 years). The last fifth of life
+  sets the lifespan (`lifespanYears`: 4 → 8 years). Grown dinos also grow a little with
+  age (`AGE_GROWTH`: +3% a year, up to +12% at 4 years; `ageGrowth` in
+  `applySize`, refreshed each `lifeTick`). The last fifth of life
   shows age (`d.elderly`: slower walks, sleepier, card says "getting on in
   years", the odd sigh). At the end (`endOfLife`): 💗 pink cocoon and reborn
   if Bond ≥ `REBORN_BOND` and a Good friend (or ⚙️ Settings "Passing on" is
@@ -612,6 +641,15 @@ save can't write the old one back.
 
 ## Open threads
 
+- Swim dino: no walk or run drawn yet (it sways along: `.dino.walking.sway`,
+  added whenever a species has no run/walk art, `hasStride`, and flies
+  flapping in its standing pose: `flyUp`/`flyDown` fall back to
+  `flapUp`/`flapDown`); the sleep pose is a first pass the owner plans to
+  redo. Its nub wings are drawn once (`fixedWings`) and grow gently with Fly
+  (`wingGrowth` .85 → 1 by Fly 300); being nubs (`nubWings`), it needs Fly ≥
+  `FLYING.MIN_FLY` to fly, like a small-winged dino (`canFly`). No accessory
+  art for it yet. It's the top-stage rival of the swim race
+  (`CUPS.TOP_RIVALS.swim`).
 - Missing art: Flyno has normal, happy, wag, bonk, run, sleep, stamina and
   stamina_run (walk borrows another pose until drawn). Its wings are
   its bottom and top layers (not groups), set in `WINGS_ARE_FIRST_AND_LAST`.
