@@ -1,0 +1,1 @@
+Made by import_art.py from run (see STRAIN_POSES); rebuilt every run.

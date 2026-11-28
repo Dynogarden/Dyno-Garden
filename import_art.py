@@ -80,8 +80,19 @@ STAGES = ["nub", "small", "medium", "big"]
 # same scale as the dino art and listed as window.TOY_ART in manifest.js
 # (x, y, w, h: where it sits in the 777 x 764 art, so it's sized like a dino).
 TOYS = {"bouncy_ball": "Bouncy Ball", "trampoline": "Trampoline"}
-ACCESSORIES = {"bandana", "antennae", "party_hat"}   # file names use _ for spaces: blob_party_hat.psd → "Party Hat" layer
+ACCESSORIES = {"bandana", "antennae", "party_hat", "scarf", "earmuffs", "aviator_goggles", "cool_specs"}   # file names use _ for spaces: blob_party_hat.psd → "Party Hat" layer
+# Accessories only drawn on one species so far: every other species wears them
+# where it wears another accessory, moved from that accessory's spot on the
+# drawn species to its spot on theirs (and scaled to it), e.g. the scarf, drawn
+# on the swim dino, sits where each species' bandana does. A species' own
+# drawing (a PSD) replaces this. (accessory: (borrowed spot, drawn on))
+BORROWED_SPOTS = {"scarf": ("bandana", "swim_dino")}
 SPECIES_NAMES = {"trike": "triceratops"}
+# Accessories_….psd: one group per dino (named like these), each with that
+# dino drawn for reference and its accessories on it; every accessory layer
+# switched on in a group is imported for that dino (switched-off ones are skipped).
+GROUP_SPECIES = {"trike": "triceratops", "blob": "blob", "bronto": "bronto", "run dino": "run_dino",
+                 "plessie": "swim_dino", "flyno": "flyno"}
 # Fitting an accessory to each pose: the area around it (px) that has to
 # match, how far (px) it may move, and how well it must match (1 = perfectly)
 # to be worn in that pose. Curled-up sleeping poses come out ~0.7 and don't
@@ -89,6 +100,18 @@ SPECIES_NAMES = {"trike": "triceratops"}
 ACCESSORY_AREA = 70
 ACCESSORY_SEARCH = 90
 ACCESSORY_MIN_MATCH = 0.85
+# Long accessories are fitted by their top part only (the share of their
+# height, from the top): a scarf's tail hangs down over the legs, which move
+# in a running pose and would pull it off the neck; its collar fits true.
+ACCESSORY_FIT_TOP = {"scarf": .45}
+# Accessories worn in the same spot as another take that one's fits on each
+# species that has it (the scarf sits where the bandana does; fitting the
+# collar alone still slid it down the triceratops' neck when running).
+ACCESSORY_FIT_LIKE = {"scarf": "bandana"}
+# Accessories drawn a bit short for a species, stretched sideways on import
+# (times as wide, keeping their front edge): Flyno's scarf stopped before
+# the back of its neck.
+ACCESSORY_STRETCH = {("scarf", "flyno"): 1.18}
 # Poses that never wear accessories: curled-up sleeping looks too different to
 # fit them automatically (a sleeping dino's back can look like the top of its head).
 ACCESSORY_SKIP_POSES = {"sleep"}
@@ -114,6 +137,17 @@ BLINK_SKIP = {"bramble"}
 # gets no wings: they'd be in the wrong place on a curled-up dino).
 WINGS_FROM_NORMAL = {"run_dino"}
 BLINK_PATCH = 22
+# Straining while boosting: species without their own straining poses get
+# them made from Flyno's (its squeezed-shut eye and sweat drop, taken from the
+# difference between its standing and `stamina` faces): the open eye is
+# painted out with the skin around it and Flyno's lines stamped on, sized to
+# that dino's eye. Made poses -> the pose they're made from. A folder made this
+# way has a made_automatically.txt in it and is rebuilt every run; a drawn
+# pose replaces it (and removes the note).
+STRAIN_FROM = ("flyno", "normal", "stamina")
+STRAIN_POSES = {"stamina_run": "run", "stamina": "normal"}
+STRAIN_SIZE = .85      # the stamp's size compared with Flyno's, eye for eye
+STRAIN_NOTE = "made_automatically.txt"
 
 
 def parse_name(stem):
@@ -260,6 +294,7 @@ def import_psd(path):
     out_dir = assets / species / pose / stage
     out_dir.mkdir(parents=True, exist_ok=True)
     window = CROPS.get(species, CROP)
+    (assets / species / pose / STRAIN_NOTE).unlink(missing_ok=True)   # (drawn now, not made automatically)
     for name, im in parts.items():
         im.crop(window).resize(SIZE, Image.LANCZOS).save(out_dir / f"{name}.png", optimize=True)
     print(f"  + {path.name} -> assets/{species}/{pose}/{stage}/")
@@ -282,6 +317,7 @@ def import_body_only(path, layers, size, species, pose):
         return False
     window = CROPS.get(species, CROP)
     body = body.crop(window).resize(SIZE, Image.LANCZOS)
+    (assets / species / pose / STRAIN_NOTE).unlink(missing_ok=True)   # (drawn now, not made automatically)
     for stage in stages:
         out_dir = assets / species / pose / stage
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -354,7 +390,6 @@ def accessory_name(path):
 
 def import_accessory(path, species, accessory):
     from psd_tools import PSDImage
-    from PIL import Image
 
     psd = PSDImage.open(path)
     if psd.size != (1808, 1558):
@@ -367,6 +402,59 @@ def import_accessory(path, species, accessory):
     if layer is None:
         print(f"  ! {path.name}: no switched-on layer with \"{wanted}\" in its name in the switched-on group. Skipped.")
         return False
+    return save_accessory(path, psd, species, accessory, layer, layers)
+
+
+def import_accessory_sheet(path):
+    """<species>_accessories.psd: every accessory drawn on the reference dino in
+    the switched-on group. Each is the layer named like it there or, if it isn't
+    there, a top-level layer named like it (even switched off: the swim dino's
+    scarf)."""
+    from psd_tools import PSDImage
+    species = SPECIES_NAMES.get(path.stem.lower()[: -len("_accessories")], path.stem.lower()[: -len("_accessories")])
+    psd = PSDImage.open(path)
+    group = next((l for l in psd if l.is_group() and l.is_visible()), None)
+    if group is None:
+        print(f"  ! {path.name}: no switched-on group with the {species} in it. Skipped.")
+        return False
+    layers = [l for l in group if not l.is_group() and l.is_visible()]
+    found = 0
+    for accessory in sorted(ACCESSORIES):
+        wanted = accessory.replace("_", " ")
+        layer = (next((l for l in layers if wanted in l.name.lower()), None) or
+                 next((l for l in psd if not l.is_group() and wanted in l.name.lower()), None))
+        if layer is not None and save_accessory(path, psd, species, accessory, layer, layers):
+            found += 1
+    if not found:
+        print(f"  ! {path.name}: no accessory layers (named like {', '.join(sorted(ACCESSORIES))}). Skipped.")
+    return found > 0
+
+
+def import_accessory_groups(path):
+    """Accessories_….psd: see GROUP_SPECIES."""
+    from psd_tools import PSDImage
+    psd = PSDImage.open(path)
+    found = 0
+    for group in (l for l in psd if l.is_group()):
+        species = GROUP_SPECIES.get(group.name.strip().lower())
+        if not species:
+            continue
+        layers = [l for l in group if not l.is_group() and l.visible]   # (switched on in the group, even if the group isn't)
+        for accessory in sorted(ACCESSORIES):
+            wanted = accessory.replace("_", " ")
+            layer = next((l for l in layers if wanted in l.name.lower()), None)
+            if layer is None and not (assets / "accessories" / accessory / f"{species}.png").exists():
+                layer = next((l for l in group if not l.is_group() and wanted in l.name.lower()), None)   # (new to this dino: even if switched off)
+            if layer is not None and save_accessory(path, psd, species, accessory, layer, layers):
+                found += 1
+    if not found:
+        print(f"  ! {path.name}: no groups named like the dinos ({', '.join(GROUP_SPECIES)}) with accessories switched on. Skipped.")
+    return found > 0
+
+
+def save_accessory(path, psd, species, accessory, layer, layers):
+    """Cuts an accessory out (on the dino canvas, like the dino art), lined up with the game's standing pose."""
+    from PIL import Image
     def on_canvas(l):
         c = Image.new("RGBA", psd.size, (0, 0, 0, 0))
         c.alpha_composite(l.topil().convert("RGBA"), (l.left, l.top))
@@ -385,11 +473,70 @@ def import_accessory(path, species, accessory):
             note = f" (moved {dx:+d}, {dy:+d} px to match the game's {species})"
         elif match < REFERENCE_MIN_MATCH:
             note = f" (! the reference {species} doesn't look like the game's standing pose; placed as drawn)"
+    item = stretch_accessory(item, ACCESSORY_STRETCH.get((accessory, species), 1))
     out_dir = assets / "accessories" / accessory
     out_dir.mkdir(parents=True, exist_ok=True)
     item.save(out_dir / f"{species}.png", optimize=True)
-    print(f"  + {path.name} -> assets/accessories/{accessory}/{species}.png{note}")
+    mark_borrowed(accessory, species, False)      # (drawn for this species: not borrowed any more)
+    print(f"  + {path.name} -> assets/accessories/{accessory}/{species}.png ({path.stem}){note}")
     return True
+
+
+def stretch_accessory(item, wider):
+    """See ACCESSORY_STRETCH: the accessory made `wider` times as wide, its left (front) edge kept."""
+    from PIL import Image
+    box = item.getbbox()
+    if wider == 1 or not box:
+        return item
+    l, t, r, b = box
+    out = Image.new("RGBA", item.size, (0, 0, 0, 0))
+    out.alpha_composite(item.crop(box).resize((round((r - l) * wider), b - t), Image.LANCZOS), (l, t))
+    return out
+
+
+def mark_borrowed(accessory, species, borrowed):
+    """Keeps assets/accessories/<accessory>/borrowed.json: species wearing it in a borrowed spot."""
+    listed = assets / "accessories" / accessory / "borrowed.json"
+    names = set(json.loads(listed.read_text())) if listed.exists() else set()
+    names = (names | {species}) if borrowed else (names - {species})
+    if names or listed.exists():
+        listed.parent.mkdir(parents=True, exist_ok=True)
+        listed.write_text(json.dumps(sorted(names)))
+
+
+def borrow_spots():
+    """See BORROWED_SPOTS: an accessory drawn on one species, put where each
+    other species wears the borrowed accessory (centered on it, scaled to its width)."""
+    from PIL import Image
+    for accessory, (spot, drawn_on) in BORROWED_SPOTS.items():
+        folder = assets / "accessories" / accessory
+        src, src_spot = folder / f"{drawn_on}.png", assets / "accessories" / spot / f"{drawn_on}.png"
+        if not (src.exists() and src_spot.exists()):
+            continue
+        listed = folder / "borrowed.json"
+        borrowed = set(json.loads(listed.read_text())) if listed.exists() else set()
+        item, item_spot = Image.open(src).convert("RGBA"), Image.open(src_spot).convert("RGBA")
+        ib, sb = item.getbbox(), item_spot.getbbox()
+        for target in sorted((assets / "accessories" / spot).glob("*.png")):
+            species = target.stem
+            if species == drawn_on or (folder / f"{species}.png").exists() and species not in borrowed:
+                continue                                   # (its own drawing wins)
+            if not (assets / species).exists():
+                continue                                   # (no such dino in the game yet, like the bronto)
+            tb = Image.open(target).convert("RGBA").getbbox()
+            k = (tb[2] - tb[0]) / (sb[2] - sb[0])          # its spot's size compared to the drawn one's
+            piece = item.crop(ib)
+            piece = piece.resize((max(1, round(piece.width * k)), max(1, round(piece.height * k))), Image.LANCZOS)
+            # the item's offset from the spot's middle, scaled, around this species' spot's middle
+            sx, sy = (sb[0] + sb[2]) / 2, (sb[1] + sb[3]) / 2
+            tx, ty = (tb[0] + tb[2]) / 2, (tb[1] + tb[3]) / 2
+            x, y = round(tx + (ib[0] - sx) * k), round(ty + (ib[1] - sy) * k)
+            out = Image.new("RGBA", item.size, (0, 0, 0, 0))
+            out.alpha_composite(piece, (max(0, x), max(0, y)), (max(0, -x), max(0, -y)))
+            folder.mkdir(parents=True, exist_ok=True)
+            out.save(folder / f"{species}.png", optimize=True)
+            mark_borrowed(accessory, species, True)
+            print(f"  · {accessory} on {species}: where its {spot} is (drawn on the {drawn_on})")
 
 
 def line_up(reference, sprite, reach=80):
@@ -413,7 +560,7 @@ def pose_picture(species, pose):
     return pic
 
 
-def fit_accessory(stand, pose, item):
+def fit_accessory(stand, pose, item, top_share=1):
     """How far (dx, dy) to move the accessory from the standing pose onto
     another pose, and how well the dino's shape around it matches there."""
     import numpy as np
@@ -421,6 +568,9 @@ def fit_accessory(stand, pose, item):
     a = np.array(stand.getchannel("A")) > 64
     b = np.array(pose.getchannel("A")) > 64
     ys, xs = np.nonzero(np.array(item.getchannel("A")) > 64)
+    if top_share < 1:                                  # (only its top part: see ACCESSORY_FIT_TOP)
+        keep = ys <= ys.min() + (ys.max() - ys.min()) * top_share
+        ys, xs = ys[keep], xs[keep]
     pad, reach = ACCESSORY_AREA, ACCESSORY_SEARCH
     x0, x1 = max(0, xs.min() - pad), min(a.shape[1], xs.max() + pad)
     y0, y1 = max(0, ys.min() - pad), min(a.shape[0], ys.max() + pad)
@@ -494,7 +644,8 @@ def write_accessories(manifest):
     from PIL import Image
     found = {}
     folder = assets / "accessories"
-    for png in sorted(folder.glob("*/*.png")) if folder.exists() else []:
+    pngs = sorted(folder.glob("*/*.png")) if folder.exists() else []
+    for png in sorted(pngs, key=lambda png: png.parent.name in ACCESSORY_FIT_LIKE):  # (their models first)
         accessory, species = png.parent.name, png.stem
         if accessory == "menu":
             continue                                  # the accessory menu's art, not something to wear
@@ -504,11 +655,15 @@ def write_accessories(manifest):
         item = Image.open(png).convert("RGBA")
         stand = pose_picture(species, "normal" if "normal" in poses else next(iter(poses)))
         fits = {}
+        model = found.get(ACCESSORY_FIT_LIKE.get(accessory), {}).get(species)
         for pose in poses:
+            if model and pose in model["poses"]:
+                fits[pose] = model["poses"][pose]
+                continue
             if pose in ACCESSORY_SKIP_POSES:
                 fits[pose] = None
                 continue
-            dx, dy, match = fit_accessory(stand, pose_picture(species, pose), item)
+            dx, dy, match = fit_accessory(stand, pose_picture(species, pose), item, ACCESSORY_FIT_TOP.get(accessory, 1))
             fits[pose] = [dx, dy] if match >= ACCESSORY_MIN_MATCH else None
         found.setdefault(accessory, {})[species] = {"src": png.relative_to(root).as_posix(), "poses": fits}
         worn = [p for p, f in fits.items() if f]
@@ -584,6 +739,103 @@ def make_blinks():
         made = [s for s in STAGES if make_blink(species_dir.name, s)]
         if not made:
             print(f"  ! {species_dir.name}: couldn't make a blink (no happy pose, or no eye found)")
+
+
+def strain_stamp():
+    """Flyno's straining eye (just its ink lines), and its eye's middle and height, or None."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    species, pose, strained = STRAIN_FROM
+    if not all((assets / species / p / "nub" / "body.png").exists() for p in (pose, strained)):
+        return None
+    calm = Image.open(assets / species / pose / "nub" / "body.png").convert("RGBA")
+    eye = find_eye(calm)
+    if eye is None:
+        return None
+    a = np.array(calm).astype(int)
+    b = np.array(Image.open(assets / species / strained / "nub" / "body.png").convert("RGBA")).astype(int)
+    y0, y1, x0, x1 = eye[0].start, eye[0].stop, eye[1].start, eye[1].stop
+    reach = 70                                          # how far from the eye the drawing changes (the squint and the drop)
+    near = np.zeros(a.shape[:2], bool)
+    near[max(0, y0 - reach):y1 + reach, max(0, x0 - reach):x1 + reach] = True
+    changed = ndimage.binary_dilation(near & (np.abs(a - b).max(-1) > 40), iterations=2)
+    ys, xs = np.nonzero(changed)
+    box = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
+    skin = np.median(a[near & (a[..., 3] > 250)][:, :3].mean(-1))
+    cut = skin * .6                                     # only the ink: darker than this (not the blush or the skin)
+    ink = np.clip((cut - b[..., :3].mean(-1)) / (cut - 30), 0, 1)
+    out = np.zeros(b.shape)
+    out[..., :3] = np.minimum(b[..., :3], 40)
+    out[..., 3] = np.where(changed, b[..., 3] * ink, 0)
+    stamp = Image.fromarray(out[box].astype(np.uint8))
+    return stamp, ((x0 + x1) / 2 - xs.min(), (y0 + y1) / 2 - ys.min()), y1 - y0
+
+
+def make_strained(body, stamp):
+    """A body with its open eye painted out and the straining eye stamped on, or None."""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    picture, (mx, my), eye_h = stamp
+    eye = find_eye(body)
+    if eye is None:
+        return None
+    y0, y1, x0, x1 = eye[0].start, eye[0].stop, eye[1].start, eye[1].stop
+    a = np.array(body).astype(float)
+    hole = np.zeros(a.shape[:2], bool)
+    hole[y0:y1, x0:x1] = ndimage.binary_fill_holes((a[y0:y1, x0:x1, :3].max(-1) < 150) & (a[y0:y1, x0:x1, 3] > 20))
+    hole = ndimage.binary_dilation(hole, iterations=3)  # (with its shine and soft edge)
+    known = ~hole
+    ring = np.ones((3, 3))
+    while not known.all():                              # fill the hole from the skin around it, a ring at a time
+        edge = ndimage.binary_dilation(known) & ~known
+        if not edge.any():
+            break
+        count = ndimage.convolve(known.astype(float), ring, mode="constant")
+        for c in range(3):
+            total = ndimage.convolve(a[..., c] * known, ring, mode="constant")
+            a[..., c] = np.where(edge, total / np.maximum(count, 1), a[..., c])
+        known |= edge
+    out = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    k = (y1 - y0) / eye_h * STRAIN_SIZE
+    picture = picture.resize((max(1, round(picture.width * k)), max(1, round(picture.height * k))), Image.LANCZOS)
+    out.alpha_composite(picture, (round((x0 + x1) / 2 - mx * k), round((y0 + y1) / 2 - my * k)))
+    return out
+
+
+def make_strains():
+    """See STRAIN_POSES."""
+    from PIL import Image
+    stamp = strain_stamp()
+    if stamp is None:
+        print(f"  ! couldn't find {STRAIN_FROM[0]}'s straining face; no straining poses made")
+        return
+    made = []
+    for species_dir in sorted(p for p in assets.iterdir() if p.is_dir() and (p / "normal").exists()):
+        if species_dir.name == STRAIN_FROM[0]:
+            continue                                    # (Flyno's are drawn)
+        for pose, source in STRAIN_POSES.items():
+            out_pose = species_dir / pose
+            if out_pose.exists() and not (out_pose / STRAIN_NOTE).exists():
+                continue                                # drawn: leave it alone
+            shutil.rmtree(out_pose, ignore_errors=True)
+            for stage in STAGES:
+                src = species_dir / source / stage
+                if not all((src / f"{n}.png").exists() for n in ("back_wing", "body", "front_wing")):
+                    continue
+                strained = make_strained(Image.open(src / "body.png").convert("RGBA"), stamp)
+                if strained is None:
+                    continue
+                (out_pose / stage).mkdir(parents=True, exist_ok=True)
+                strained.save(out_pose / stage / "body.png", optimize=True)
+                for name in ("back_wing", "front_wing"):
+                    shutil.copyfile(src / f"{name}.png", out_pose / stage / f"{name}.png")
+            if out_pose.exists():
+                (out_pose / STRAIN_NOTE).write_text(f"Made by import_art.py from {source} (see STRAIN_POSES); rebuilt every run.\n")
+                made.append(f"{species_dir.name} {pose}")
+    if made:
+        print("  Straining faces made for: " + ", ".join(made))
 
 
 def find_tail_tip(body):
@@ -667,7 +919,8 @@ if __name__ == "__main__":
     # Garden drawings (Garden…, UI_Draft…) are for import_garden.py, not dino art.
     psds = sorted(p for p in inbox.glob("*.psd") if not p.name.lower().startswith(("garden", "ui_draft", "ui draft")))
     # Poses with a wing size first (body-only poses borrow their wings), accessories last (fitted to the poses).
-    psds.sort(key=lambda p: (p.stem.lower().endswith("_placement"), not p.stem.lower().endswith("_wings")))
+    psds.sort(key=lambda p: (p.stem.lower().endswith(("_placement", "_accessories")) or p.stem.lower().startswith("accessories"),
+                             not p.stem.lower().endswith("_wings")))
     if psds:
         print(f"Importing {len(psds)} file(s):")
         done = inbox / "done"
@@ -676,6 +929,10 @@ if __name__ == "__main__":
             extra = accessory_name(psd)
             if psd.stem.lower().endswith("_placement"):
                 imported = import_placements(psd)
+            elif psd.stem.lower().endswith("_accessories"):
+                imported = import_accessory_sheet(psd)
+            elif psd.stem.lower().startswith("accessories"):
+                imported = import_accessory_groups(psd)
             elif psd.stem.lower() in TOYS:
                 imported = import_toy(psd, psd.stem.lower())
             elif psd.name.lower().startswith("accessory_color_grid"):
@@ -687,6 +944,8 @@ if __name__ == "__main__":
     else:
         print("No PSDs in psd_inbox; refreshing the art lists only.")
     make_blinks()
+    make_strains()
+    borrow_spots()
     print("Poses in the game:")
     write_manifest()
     write_offline_art()

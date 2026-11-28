@@ -82,8 +82,25 @@ the art in Procreate and send it as layered PSDs.
   off), then fits it to every
   other pose by matching the dino's shape around it (`fit_accessory`,
   `ACCESSORY_MIN_MATCH`, scored on the dino's shape only; sleep poses never
-  wear accessories, `ACCESSORY_SKIP_POSES`) and writes
+  wear accessories, `ACCESSORY_SKIP_POSES`; the scarf copies the bandana's fits,
+  `ACCESSORY_FIT_LIKE`, else fits by its collar, `ACCESSORY_FIT_TOP`; one drawn a bit short
+  for a species is stretched sideways on import, `ACCESSORY_STRETCH`: Flyno's
+  scarf 1.18×, already applied to its PNG) and writes
   `window.ACCESSORY_ART` into manifest.js. bronto.png waits for the bronto.
+  `Accessories….psd` (`import_accessory_groups`, `GROUP_SPECIES`): one group
+  per dino (Trike, Blob, Bronto, Run Dino, Plessie, Flyno) with that dino
+  for reference and its accessories; every accessory layer switched on in a
+  group (even if the group itself is off) is imported for that dino, and an
+  accessory that dino doesn't have yet is imported even if switched off (the
+  Aviator Goggles layers). The Candy Cane layer isn't used yet.
+  `<species>_accessories.psd` (`import_accessory_sheet`) holds every accessory
+  drawn on one reference dino (the switched-on group): each is the layer named
+  like it there, or a top-level layer named like it even if switched off
+  (swim_dino_accessories.psd's "Scarf"). An accessory drawn on only one
+  species (`BORROWED_SPOTS`: scarf ← the swim dino) is placed for every other
+  species where it wears another one (the bandana), centered on that spot and
+  scaled to its width (`borrow_spots`, each run; `borrowed.json` lists those,
+  and a species' own drawing replaces it).
 - Blinking: import_art.py also makes a `blink` pose for each species with
   `normal` and `happy` (not rivals, `BLINK_SKIP`): the standing body with the
   happy pose's closed eye patched over the open one (`find_eye`: the highest
@@ -191,7 +208,20 @@ save can't write the old one back.
   the other; colorfulness `CHROMA_STEP`; white / black change lightness,
   `LIGHT_STEP`). The new shade is a custom color (`dyedColorId`, "mix-<hex>",
   saved while in use), the look is redrawn (`refreshLook`), with a puff of
-  the dye's color (`dyePuff`). Each fills `DYE.FULLNESS` (15) and a full dino (`FULL_THRESHOLD`) turns them down, so it's a few at a time. `d.originalColor` remembers its color before
+  the dye's color (`dyePuff`). Each fills `DYE.FULLNESS` (15) and a full dino (`FULL_THRESHOLD`) turns them down, so it's a few at a time.
+  Too many have side effects ("Too many dye fruit" in the script, `DYE_BUZZ`):
+  each dye fruit adds to a hidden buildup (`d.dyeBuzz`, halving every
+  `HALF_LIFE_MIN` of play in `lifeTick`; saved with `dyeHex`, the last dye's
+  color, and `tummyAcheUntil`). Tiers (`TIERS`, `dyeTier`): a little much →
+  dye burps (a puff of the dye's color) and a fidgety tail; too much → also
+  the zoomies (fast laps, then a crash nap: Rest dropped to `SLEEPY_AT`) and
+  distracted training (`trainStat` loses `DISTRACTED` of the exp; the exp
+  toast says "(distracted…)"); way too much → also tummy aches (won't eat,
+  by hand or on its own, for `TUMMY_MIN`). A quirk may happen every
+  `CHECK_S` (`CHANCE` by tier, at most one per `GAP_S` per dino; not with
+  reduced motion). Nothing lasting. Hints, no spoilers: the card's age pill
+  adds "🎨 feeling a bit… colorful" (more by tier, `dyeNote`), and the shop's
+  dye tile says "Contains artificial colors. Enjoy in moderation." `d.originalColor` remembers its color before
   any dye (saved). Placeholder fruit drawing: `.dye-fruit` (a CSS fruit in
   the dye's color) until they're drawn; their own row in the Food tray
   (`.dye-row`).
@@ -243,11 +273,15 @@ save can't write the old one back.
   (`CAMERA.FOCUS_ZOOM`, 2.3), keeping the dino at the height it was on screen
   (`camera.anchor`). Along the card's bottom (`.card-foot`) the page tabs,
   then Play / Paddle / Fly on their own line. Coins and Shop hide while it's
-  open (`#stage.card-open`). With the card open, trays don't lift the garden
-  and sit beside a side card, on whichever side it isn't (`setPopLift`,
-  `positionPop`; across the whole garden if there's less than
-  `CARD.TRAY_ROOM` beside it); on phones a tray
-  closes the bottom card. The picked dino has a gold ring around its feet
+  open (`#stage.card-open`). With the card open (docked on a side), a menu tray is a tall panel
+  docked on the other side of the garden (`positionPop`, `.pop.docked`,
+  `CARD.TRAY_W`; one column; only if it can be `TRAY_MIN_W` wide while
+  leaving `TRAY_MIDDLE` open, else across the bottom), the garden isn't
+  lifted, and the camera frames the dino in the middle between the two (zoomed to fit that space's height and width). Docks in windows down to ~700 px (`TRAY_MIN_W` 120, `TRAY_MIDDLE` 200). A
+  dino at the garden's edge under the tray trots into the middle
+  (`stepOutFromUnder`, using its drawn bounds, `spriteRect`). The open tray
+  re-docks when the card opens, closes or swaps sides (`repositionOpenPop`).
+  On phones a tray closes the bottom card. The picked dino has a gold ring around its feet
   (`.dino-walker.selected .dino-shadow`).
   Picking a dino up (carrying) zooms out, so no card then. Tabs along the
   bottom (`showCardPage`) flip to 🌱 About (personality, then ⭐ Talents:
@@ -430,7 +464,11 @@ save can't write the old one back.
   a little faster than it empties (`REFILL_VS_DRAIN` 1.1; on trial, was a
   fixed ~9.9 s for a full bar); emptying it leaves the
   dino winded (`WINDED_SPEED`) until it's full again. No passive tiredness.
-  Rivals boost by style (`RACE.AI`, `rivalWantsBoost`). Races give exp in
+  Rivals boost by style (`RACE.AI`, `rivalWantsBoost`). A boosting racer (`.racer.boosting`)
+  glows, leans forward (`BOOST_FX.LEAN_DEG`, half in the water) and trails
+  speed lines (CSS stand-ins in `.racer::after`; a drawing can replace them,
+  `BOOST_FX.LINES_ART` → `--speed-art`). The old 💨 puff is gone (the boost
+  button keeps its 💨). Races give exp in
   their stat plus Stamina; Play and Fly practice give Stamina exp too, so it
   keeps up with Run. There's no difficulty setting: the course you pick sets
   the rivals' scale (`currentScale`, about 20 × scale; `rivalRaceStats`,
@@ -466,7 +504,7 @@ save can't write the old one back.
   `MISS_CHANCE`: misses, stares, wanders off); playful dinos also go bop it
   when it's resting; a little Run exp. Trampoline (`TRAMPOLINE`): a dino
   (playful more; `startTrampoline`, or tap it to send your chosen dino)
-  climbs onto the mat (`matLift`, `MAT_Y`), maybe with a playful friend
+  climbs onto the mat (`matLift`, `MAT_Y`; press and drag the trampoline to move it anywhere on the lawn but the pond, not while someone's on it: `grabToy`; saved per garden as `toySpots`, x as a share of the garden's width), maybe with a playful friend
   (`TWO_CHANCE`); they take turns bouncing (`bounce`: `.dino` lifted with
   CSS `translate`; winged dinos flap with flyUp/flyDown at the top; Power ≥
   `WOBBLE_POWER` wobbles it, else the mat squashes). Two excited dinos may
@@ -594,17 +632,25 @@ save can't write the old one back.
   garden, let go (two taps; never the last dino), and a 👪 family line
   (parents, siblings, babies; `d.parentNames` remembers parents who left).
 - **Accessories** (`ACCESSORIES`, `wardrobe`, `d.accessories`): bandana
-  (neck), party hat and antennae (head). A dino wears one per slot
-  (`d.accessories.neck` / `.head`), drawn on top of each pose in `drawPose`
-  (neck first; cached per combination in `layeredLook`). Items: a kind as
+  and scarf (neck), aviator goggles and cool specs (face: their own slot, so
+  they go with a hat and a scarf; as drawn only, 200 / 225 coins), party
+  hat, antennae and earmuffs (head). The scarf
+  (green stripes, white snowflakes) and earmuffs (green plaid, pale green
+  muffs) are drawn forest green (`drawnAs`), 11 recolors, 175 coins each;
+  drawn for every dino in Accessories_Testing.psd. A dino wears one per slot
+  (`d.accessories.neck` / `.face` / `.head`), drawn on top of each pose in `drawPose`
+  (neck, then face, then head; cached per combination in `layeredLook`). Items: a kind as
   drawn ("bandana" = Bramble's gold; "party_hat" = red stripes, filling the
   red box; "antennae") or recolored "kind:color" (`accessoryLayer`, the dino
-  recolor; `colors` lists each kind's). Bramble's bandana is won once by
+  recolor with `ACCESSORY_TINT`: only the near-black outline is kept, so dark stripes and plaid recolor too; `colors` lists each kind's). Bramble's bandana is won once by
   winning a Jewel cup race Bramble runs in (not Beginner) or a Ring bout
   against him (`bandanaPrize`;
-  it goes on the winner's neck if bare); everything else is sold in the shop,
-  3 unowned items per restock (`shopAccessories`, `ACCESSORY_SHOP_SLOTS`,
-  each kind's `price`). Any dino it fits can wear anything owned: "🧣
+  it goes on the winner's neck if bare); everything else is sold in the
+  shop's 🧣 Accessories tab (`shopTab`, `renderAccessoryShop`):
+  `ACCESSORY_SHOP_SLOTS` (5) accessories you don't own yet, each a kind in
+  one color (`shopAccessories`), swapped for a new pick at each restock, on
+  the same timer as the eggs (shown on both tabs); each kind's `price`.
+  The 🥚 Eggs & treats tab has the heart fruit, dye fruit and eggs. Any dino it fits can wear anything owned: "🧣
   Wearing" in the dino card has a tab per kind (`wearTab`), the item drawn
   big in the worn color (`menuArt`: the owner's bandana menu drawing, or the
   item cropped from a dino's art), and the owner's hand-drawn grid of 12
@@ -655,6 +701,17 @@ save can't write the old one back.
   its bottom and top layers (not groups), set in `WINGS_ARE_FIRST_AND_LAST`.
 - Boost sprint poses: a species drawn with `stamina_run` (+ `stamina`) uses them
   while boosting on foot in races (`boostRun`/`boostStep`, `boostFrames`).
+  Species without them get them made by import_art.py (`make_strains`,
+  `STRAIN_POSES`: run → stamina_run, normal → stamina): the open eye painted
+  out with the skin around it and Flyno's straining eye + sweat drop stamped
+  on (`strain_stamp`, from Flyno's normal vs stamina faces, ink lines only;
+  sized to the eye, `STRAIN_SIZE`). Those folders hold `made_automatically.txt`
+  and are rebuilt every run; a drawn pose replaces one (and removes the note).
+  A species without a run pose (the swim dino) gets just `stamina`.
+  Boosting strains in every race (`boostFramesFor`, per kind of leg): on foot
+  [stamina_run, stamina]; swimming [stamina_run or stamina, stamina]; flying
+  the stamina pose with wings flapping (`strainUp` / `strainDown`, drawn in
+  `layeredLook`). No straining art: the usual frames.
 - Pose folders must be lowercase. macOS treats `Normal` and `normal` as the same
   name, so a hand-made `Normal` folder catches imports and the game can't find it.
 - Small art notes: in `triceratops_teal_run.psd` (nub) there are two copies of

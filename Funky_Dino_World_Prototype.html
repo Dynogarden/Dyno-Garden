@@ -424,7 +424,8 @@
   .toy-ball img { transform-origin: 50% 50%; filter: drop-shadow(0 6px 3px rgba(24,35,33,.16)); touch-action: none; cursor: grab; }
   .toy-ball.held { z-index: 140 !important; }             /* carried: above the dinos */
   .toy-ball.held img { cursor: grabbing; filter: drop-shadow(0 18px 8px rgba(24,35,33,.18)); }
-  .toy-trampoline img { transform-origin: 50% 100%; }
+  .toy-trampoline img { transform-origin: 50% 100%; cursor: grab; touch-action: none; }
+  .toy.dragging img { cursor: grabbing; filter: drop-shadow(0 14px 8px rgba(24,35,33,.2)); }
   .toy-trampoline img.squash { animation: tramp-squash .3s ease-out; }
   .toy-trampoline img.wobble { animation: tramp-wobble .5s ease-out; }
   @keyframes tramp-squash { 35% { transform: scale(1.02, .95); } }
@@ -1085,17 +1086,39 @@
     background: var(--teal);
   }
 
-  /* Speed boost: a puff of dust behind the racer and a warm glow */
+  /* Speed boost (BOOST_FX): a warm glow, a lean forward and speed lines
+     streaking behind the racer. The lines are drawn in CSS until there's a
+     drawing for them (BOOST_FX.LINES_ART, set as --speed-art). */
   .racer.boosting { filter: drop-shadow(0 0 8px rgba(255, 214, 120, .95)); }
-  .racer.boosting::after {
-    content: "💨";
+  .racer img { transform-origin: 50% 85%; transition: rotate .15s ease-out; }
+  .racer.boosting img { rotate: var(--boost-lean, 7deg); }
+  .racer.boosting[data-leg="swim"] img, .track.water .racer.boosting img { rotate: calc(var(--boost-lean, 7deg) / 2); }   /* (gentler in the water) */
+  .racer::after {
+    content: "";
     position: absolute;
-    left: -30px;
-    bottom: 10px;
-    font-size: 30px;
-    animation: puff .3s ease-in-out infinite alternate;
+    right: 82%;                        /* just behind the dino (racers run to the right) */
+    top: 30%;
+    width: 55%;
+    height: 45%;
+    pointer-events: none;
+    opacity: 0;
+    background: var(--speed-art,
+      linear-gradient(to right, transparent, var(--speed-line)) 30% 8% / 70% 13% no-repeat,
+      linear-gradient(to right, transparent, var(--speed-line)) 0 38% / 100% 13% no-repeat,
+      linear-gradient(to right, transparent, var(--speed-line)) 45% 68% / 55% 13% no-repeat,
+      linear-gradient(to right, transparent, var(--speed-line)) 15% 96% / 80% 13% no-repeat);
+    --speed-line: rgba(255, 255, 255, .95);
+    filter: drop-shadow(0 0 1.5px rgba(24, 35, 33, .85));   /* a soft dark edge so white lines show on any background */
   }
-  @keyframes puff { from { transform: translateX(0) scale(1); } to { transform: translateX(-6px) scale(1.15); } }
+  .racer.boosting::after { opacity: 1; animation: speed-lines .22s linear infinite; }
+  @keyframes speed-lines {
+    0%   { translate: 18% 0; scale: .8 1; opacity: .5; }
+    40%  { opacity: 1; }
+    100% { translate: -18% 0; scale: 1.1 1; opacity: .6; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .racer.boosting::after { animation: none; }
+  }
 
   .race-card-form {
     margin-top: 6px;
@@ -1191,6 +1214,11 @@
      the width. (A grid, so the fruit never get squeezed into one narrow column.) */
   #foodPop:not([hidden]) { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "title fruit" "feed fruit";
                            align-items: center; gap: 6px 14px; padding: 10px 14px; }
+  /* Docked as a tall panel beside the open dino card: everything in one column */
+  .pop.docked { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+  #foodPop.docked:not([hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "fruit" "feed"; align-content: start; }
+  .pop.docked :is(.pet-tabs, .garden-switch) { flex-direction: column; align-items: stretch; }
+  .pop.docked .pop-row { flex-wrap: wrap; }
   #foodPop #feedBtn { justify-self: start; align-self: start; }
   #foodPop .pop-title { grid-area: title; }
   #foodPop .basket { grid-area: fruit; }
@@ -1219,6 +1247,19 @@
               background: radial-gradient(circle, var(--dye) 0 35%, transparent 70%); opacity: .7; translate: -50% 0;
               animation: dye-puff .9s ease-out forwards; }
   @keyframes dye-puff { from { scale: .3; opacity: .8; } to { scale: 1.6; opacity: 0; } }
+  .dye-warning { font-size: 10px; opacity: .8; }
+  /* The shop's tabs */
+  .shop-tabs { display: flex; justify-content: center; gap: 8px; margin: 0 0 12px; }
+  .shop-tabs button { padding: 6px 14px; border-radius: 999px; font-size: 14px; box-shadow: 0 3px 0 rgba(24,35,33,.14); }
+  .shop-tabs button[aria-pressed="true"] { background: var(--cream); }
+  @media (max-width: 640px), (max-height: 560px) {   /* small screens: two accessory tiles to a row */
+    #shopItems:has(.acc-shop) { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+    .acc-shop .shop-item-note { display: none; }
+    .acc-shop { gap: 4px; padding-top: 6px; padding-bottom: 8px; }
+    .shop-tabs { margin-bottom: 6px; }
+    .shop-tabs button { padding: 4px 12px; font-size: 13px; }
+  }
+  .toast-distracted { font-weight: 600; font-style: italic; opacity: .65; }
   .dye-shop .dye-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
   .dye-shop .dye-buttons button { padding: 5px 6px; border-radius: 999px; line-height: 0; }
   .dye-shop .dye-buttons .dye-fruit { width: 18px; height: 18px; }
@@ -2015,6 +2056,10 @@
   <section id="shopView" aria-label="Shop" hidden>
     <h2 class="race-title">🛒 Shop</h2>
     <p class="shop-coins" id="shopCoins"></p>
+    <nav class="shop-tabs" aria-label="Shop sections">
+      <button data-shoptab="goods" aria-pressed="true">🥚 Eggs &amp; treats</button>
+      <button data-shoptab="accessories" aria-pressed="false">🧣 Accessories</button>
+    </nav>
     <div class="shop-items" id="shopItems"></div>
     <p class="hint" id="shopRestock"></p>
     <div class="status" id="shopStatus" aria-live="polite"></div>
@@ -2628,6 +2673,11 @@
         frames.normal ??= frames[stand];
         frames.flapUp = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_UP, accessories);
         frames.flapDown = await drawPose(speciesId, colorId, stand, stage, scale, WINGS.FLAP_DOWN, accessories);
+        // Boosting in the air: the straining face, wings flapping
+        if (frames.stamina) {
+          frames.strainUp = await drawPose(speciesId, colorId, "stamina", stage, scale, WINGS.FLAP_UP, accessories);
+          frames.strainDown = await drawPose(speciesId, colorId, "stamina", stage, scale, WINGS.FLAP_DOWN, accessories);
+        }
         // Flying around: the run pose, wings flapping (see Flying around)
         if (SPECIES[speciesId].wings && frames.run) {
           frames.flyUp = await drawPose(speciesId, colorId, "run", stage, scale, WINGS.FLAP_UP, accessories);
@@ -2660,7 +2710,11 @@
       flyDown: f.flyDown ?? f.flapDown ?? n,
       // Sprinting while boosting in a race (only species drawn with it; others keep their run)
       boostRun: f.stamina_run,
-      boostStep: f.stamina ?? n
+      boostStep: f.stamina ?? n,
+      // Straining while boosting in the water and in the air (made by import_art.py if not drawn)
+      strain: f.stamina,
+      strainUp: f.strainUp,
+      strainDown: f.strainDown
     };
   }
 
@@ -3273,6 +3327,12 @@
   // Fills `sections` of a stat's exp meter, leveling it up each time the
   // meter is full. Returns how many points the stat gained.
   function trainStat(d, stat, sections = 1) {
+    if (dyeTier(d) >= 2) {                                 // too many dye fruit: distracted, some exp goes nowhere
+      const kept = Array.from({ length: sections }, () => Math.random() >= DYE_BUZZ.DISTRACTED).filter(Boolean).length;
+      if (kept < sections) d.distractedAt = Date.now();
+      sections = kept;
+      if (!sections) { showExpToast(d, stat); return 0; }
+    }
     noteChildTraining(d, stat, sections);                  // a baby's training shapes what it becomes
     if (d.levels[stat] >= LEVELING.MAX_LEVEL) return 0;   // maxed out: no more exp
     d.exp[stat] += sections;
@@ -3347,7 +3407,9 @@
     BOTTOM_BELOW: 600,     // px: a garden narrower than this gets it along the bottom
     MAX_U: 3.6,            // its size unit at most (px; text and pieces grow with it)
     SLIDE_MS: 280,         // how long it takes to slide in or out
-    TRAY_ROOM: 280,        // px: a menu tray goes beside the card if there's at least this much room
+    TRAY_W: 230,           // px: with the card open, a menu tray is a panel this wide on the other side of the garden…
+    TRAY_MIN_W: 120,       // …if it can be at least this wide (two fruit across)…
+    TRAY_MIDDLE: 200,      // …while leaving this much open space in the middle for the dino (otherwise it goes across the bottom)
     VALUE_DIGITS: 4,       // stats show as 0021
     BAR_MIN: 4,            // % of the bar always showing once a stat is above 0
     LOW_NEED: 25           // a need's icon pulses below this
@@ -3460,6 +3522,7 @@
       : d.baby ? `🍼 grows up in ${Math.max(1, Math.ceil((1 - childhood(d)) * BREED.GROW_UP_MINUTES))} min`
       : `🎂 Age ${ageYears(d)}` + (d.elderly ? " · 🕰️ getting on in years" : "");
     if ((d.lives ?? 1) > 1 && !d.cocoon) pill.textContent += ` · life ${d.lives}`;
+    if (dyeNote(d)) pill.textContent += ` · ${dyeNote(d)}`;   // (too many dye fruit)
     for (const need of NEEDS) {
       const { box, fill } = cardEls.needs[need];
       fill.style.clipPath = `inset(${(1 - d[need] / NEED_MAX) * 100}% 0 0 0)`;   // empties from the top
@@ -3580,6 +3643,7 @@
       }, reduceMotion ? 0 : CARD.SLIDE_MS);
     }
     for (const p of pets) p.tab?.setAttribute("aria-expanded", String(open && p === selectedPet));
+    setTimeout(repositionOpenPop, open ? 0 : (reduceMotion ? 0 : CARD.SLIDE_MS));   // (an open tray docks beside it, or goes back across the bottom)
     if (camera.focus) startCamera();               // zoomed in: make room beside the card (or take it back)
   }
   document.getElementById("cardClose").addEventListener("click", () => zoomOut());
@@ -3631,7 +3695,8 @@
     if (toastPet !== d || expToastEl.hidden) toastStats = [];
     toastPet = d;
     toastStats = [...toastStats.filter(s => s !== stat), stat].slice(-3);
-    expToastEl.innerHTML = `<div class="toast-name">${d.name}</div>` + toastStats.map(st => {
+    const distracted = Date.now() - (d.distractedAt ?? 0) < 1500;   // (too many dye fruit: some exp went nowhere)
+    expToastEl.innerHTML = `<div class="toast-name">${d.name}${distracted ? ` <span class="toast-distracted">(distracted…)</span>` : ""}</div>` + toastStats.map(st => {
       const maxed = d.levels[st] >= LEVELING.MAX_LEVEL;
       const boxes = Array.from({ length: LEVELING.SECTIONS }, (_, i) =>
         `<span class="${maxed || i < d.exp[st] ? "on" : ""}"></span>`).join("");
@@ -4907,9 +4972,17 @@
       if (dinoCardEl.classList.contains("bottom")) bottom = c.top - f.top - 10;
       else if (dinoCardEl.classList.contains("right")) { right = c.left - f.left - 12; top = 10 + CAMERA.HEAD_ROOM; }
       else { left = c.right - f.left + 12; top = 10 + CAMERA.HEAD_ROOM; }
+      // …and a menu tray docked on the other side: the dino goes in the middle between them
+      const tray = document.querySelector("#homeView > .pop.docked:not([hidden])");
+      if (tray) {
+        const t = tray.getBoundingClientRect();
+        if (t.left - f.left > W / 2) right = Math.min(right, t.left - f.left - 12);
+        else left = Math.max(left, t.right - f.left + 12);
+      }
     }
     // Only a gentle zoom (FOCUS_ZOOM), less if the dino wouldn't fit the space.
-    const z = Math.max(viewZoom(), Math.min(viewZoom() * CAMERA.FOCUS_ZOOM, (bottom - top) * .9 / dinoHeight()));
+    const z = Math.max(viewZoom(), Math.min(viewZoom() * CAMERA.FOCUS_ZOOM, (bottom - top) * .9 / dinoHeight(),
+                                            (right - left) * .95 / dinoHeight()));   // (it fits the space, tall and wide)
     // Up and down, the dino stays about where it was on screen (camera.anchor,
     // set by zoomInOn), kept inside the open space.
     let y = (camera.anchor ?? (top + bottom) / 2 + (feet - head) * z / 2) - feet * z;
@@ -5030,7 +5103,7 @@
     if (!cardShowing() || !dinoCardEl.classList.contains("side") || !d.walker) return;
     const c = dinoCardEl.getBoundingClientRect(), w = d.walker.getBoundingClientRect();
     const mid = (w.left + w.right) / 2;
-    if (mid > c.left - 10 && mid < c.right + 10) dinoCardEl.classList.toggle("right");
+    if (mid > c.left - 10 && mid < c.right + 10) { dinoCardEl.classList.toggle("right"); repositionOpenPop(); }
   }
   // Back home from a race, the ring or the shop: the view is just where it
   // should be, with no slide (a tray's lift is gone).
@@ -5377,13 +5450,13 @@
     }
 
     // Peckish, and there's fruit on the grass? Go eat it.
-    if (!reduceMotion && !scenario && groundFruit.size && d.fullness < FALLEN.EAT_BELOW &&
+    if (!reduceMotion && !scenario && groundFruit.size && d.fullness < FALLEN.EAT_BELOW && !hasTummyAche(d) &&
         d.rest > SLEEPY_AT && Math.random() < FALLEN.GRAZE_CHANCE) {
       const fruit = nearestGroundFruit(d);
       if (fruit && startGrazing(d, fruit)) return;
     }
 
-    if (!reduceMotion && !scenario && d.fullness < FORAGE.HUNGRY_AT &&
+    if (!reduceMotion && !scenario && d.fullness < FORAGE.HUNGRY_AT && !hasTummyAche(d) &&
         d.rest > SLEEPY_AT && Math.random() < FORAGE.HUNGRY_BASH_CHANCE) {
       // Sometimes it ransacks a berry bush instead (playful dinos more often),
       // or always, if the trees are bare.
@@ -5848,7 +5921,7 @@
     el.innerHTML = `<img src="${artURL(art.src)}" alt="${TOYS[id].name}" draggable="false"
       style="${where}; width:${width}%">`;
     stageEl.appendChild(el);
-    const [sx, sy] = TOYS[id].spot;
+    const [sx, sy] = gardens[currentGarden].toySpots?.[id] ?? TOYS[id].spot;   // (where you moved it, or its usual spot)
     const toy = { id, el, img: el.querySelector("img"), x: sx * stageEl.clientWidth, y: sy, z: 0 };
     placeToy(toy);
     return toy;
@@ -5870,7 +5943,12 @@
       toys.trampoline = makeToy("trampoline");
       toys.trampoline.riders = [];
       placeToy(toys.trampoline, 1);                       // (just behind a dino on the same row)
-      toys.trampoline.img.addEventListener("click", e => { e.stopPropagation(); tapTrampoline(); });
+      toys.trampoline.img.addEventListener("pointerdown", e => grabToy(e, toys.trampoline));
+      toys.trampoline.img.addEventListener("click", e => {
+        e.stopPropagation();
+        if (toyDragged) { toyDragged = false; return; }   // (that was a move, not a tap)
+        tapTrampoline();
+      });
     }
     if (toyUnlocked("ball")) {
       const b = toys.ball = makeToy("ball");
@@ -5879,6 +5957,57 @@
       b.img.addEventListener("click", e => e.stopPropagation());   // (not a tap on the grass)
     }
   }
+  // Moving the trampoline: press and drag it somewhere else on the lawn (not
+  // while someone's bouncing, and not into the pond). Saved for each garden
+  // (gardens[i].toySpots). A quick tap still sends your dino to bounce.
+  let toyHold = null, toyDragged = false;
+  function grabToy(e, t) {
+    if (e.button > 0 || homeView.hidden) return;
+    e.stopPropagation();
+    toyHold = { t, id: e.pointerId, x: e.clientX, y: e.clientY, from: [t.x, t.y], moving: false };
+    try { e.target.setPointerCapture(e.pointerId); } catch {}
+  }
+  addEventListener("pointermove", e => {
+    const h = toyHold;
+    if (!h || e.pointerId !== h.id) return;
+    if (!h.moving) {
+      if (Math.hypot(e.clientX - h.x, e.clientY - h.y) < TOUCH.DRAG_PX) return;
+      if (h.t.riders?.length) { statusEl.textContent = "Someone's bouncing! Move it once they're done."; toyHold = null; return; }
+      h.moving = true;
+      const p = gardenPoint(h.x, h.y);
+      h.dx = p.x - h.t.x;
+      h.dy = p.y - (stageEl.clientHeight - 20 - floorLift - depthLift(h.t.y));   // (where you grabbed it, from its feet)
+      h.t.el.classList.add("dragging");
+    }
+    const p = gardenPoint(e.clientX, e.clientY);
+    const feet = p.y - h.dy;
+    const reach = stageEl.clientWidth / 2 - h.t.el.offsetWidth * .4;   // (stays within the garden)
+    h.t.x = Math.max(-reach, Math.min(reach, p.x - h.dx));
+    h.t.y = clampY((stageEl.clientHeight - 20 - floorLift - feet) / liftPx());
+    placeToy(h.t, 1);
+    h.t.el.style.zIndex = 200;                       // (above everything while you hold it)
+  });
+  const letGoOfToy = e => {
+    const h = toyHold;
+    if (!h || e.pointerId !== h.id) return;
+    toyHold = null;
+    if (!h.moving) return;
+    toyDragged = true;
+    setTimeout(() => { toyDragged = false; });       // (only the click right after this)
+    h.t.el.classList.remove("dragging");
+    if (document.getElementById("pond") && inPond(h.t.x, h.t.y)) {
+      [h.t.x, h.t.y] = h.from;                       // not in the pond: back where it was
+      statusEl.textContent = `The ${TOYS[h.t.id].name} would sink in the pond! It's back where it was.`;
+    } else {
+      const g = gardens[currentGarden];
+      g.toySpots = { ...(g.toySpots ?? {}), [h.t.id]: [h.t.x / stageEl.clientWidth, h.t.y] };
+      statusEl.textContent = `You moved the ${TOYS[h.t.id].name}. 🛝`;
+    }
+    placeToy(h.t, 1);
+  };
+  addEventListener("pointerup", letGoOfToy);
+  addEventListener("pointercancel", letGoOfToy);
+
   // A cup won for the first time ever: a new toy in the gardens?
   function toyUnlockNote(event) {
     const id = Object.keys(TOYS).find(k => TOYS[k].unlock === event);
@@ -7228,6 +7357,10 @@
     markInteraction(d);
     if (fruitId === "heart") return feedHeartFruit(d);
     if (FRUITS[fruitId].dye) return feedDye(d, fruitId);
+    if (hasTummyAche(d)) {                          // (too many dye fruit)
+      statusEl.textContent = `${d.name} turns away from the ${FRUITS[fruitId].label}, holding their tummy. Maybe later. 🤢`;
+      return;
+    }
     if (d.fullness >= FULL_THRESHOLD) {
       statusEl.textContent = isAsleep(d)
         ? `${d.name} is asleep, and not hungry anyway.`
@@ -7546,6 +7679,11 @@
   // it's gone they slow down by 60% for the rest of the race. Pace wobbles
   // randomly to keep things tense.
   // =====================================================================
+  // How boosting looks (see .racer.boosting in the CSS).
+  const BOOST_FX = {
+    LEAN_DEG: 7,               // the racer tips forward this many degrees (half that in the water)
+    LINES_ART: null,           // a drawing to use for the speed lines instead of the CSS ones, e.g. "assets/ui/speed_lines.png"
+  };
   const RACE = {
     COURSE: 1000,              // meters
     BASE_SPEED: 20,            // m/s at Run 0
@@ -7683,6 +7821,13 @@
       swim: [sp.walk, sp.normal],
       fly:  [sp.flapUp, sp.flapDown]
     });
+    // Boosting: the same flip-books with the straining face, for each kind of leg
+    // (null: no straining art, so it keeps its usual frames).
+    const boostFramesFor = sp => ({
+      run:  sp.boostRun ? [sp.boostRun, sp.boostStep] : null,
+      swim: sp.strain ? [sp.boostRun ?? sp.strain, sp.strain] : null,
+      fly:  sp.strainUp ? [sp.strainUp, sp.strainDown] : null
+    });
     const entrants = [
       // runFrames: sprites the racer flips between while running.
       // winFrames: sprites shown when this dino wins. One frame = a still pose;
@@ -7694,8 +7839,8 @@
                         : [p.run >= RUN_SPRITE_MIN_RUN ? p.sprites.run : p.sprites.walk, p.sprites.normal])
                    .map(f => f ?? p.sprites.normal),
         winFrames: [p.sprites.wag, p.sprites.happy].map(f => f ?? p.sprites.normal),
-        // Sprinting while boosting, if this dino has art for it (sprint and run legs only)
-        boostFrames: p.sprites.boostRun ? [p.sprites.boostRun, p.sprites.boostStep] : null,
+        // Straining while boosting, if this dino has art for it
+        boostFrames: boostFramesFor(p.sprites),
         filter: p.filter,
         care: playerCare,
         // Triathlon: a stat for each kind of leg (the bar uses their average).
@@ -7713,7 +7858,7 @@
                           : [speed >= RUN_SPRITE_MIN_RUN ? sp.run : sp.walk, sp.normal])
                      .map(f => f ?? sp.normal),
           winFrames: [sp.happyWag, sp.happy].map(f => f ?? sp.normal),
-          boostFrames: sp.boostRun ? [sp.boostRun, sp.boostStep] : null,
+          boostFrames: boostFramesFor(sp),
           filter: rv.look.filter,
           care: 0,   // rivals always race in average shape
           ai: RACE.AI[rv.style] ?? RACE.AI["all-rounder"],   // how it boosts
@@ -7803,6 +7948,8 @@
         `<span class="leg-mark" style="left:${at((i + .5) / n)}px" aria-hidden="true">${LEGS[leg].icon}</span>`).join("");
     }
 
+    trackEl.style.setProperty("--boost-lean", `${BOOST_FX.LEAN_DEG}deg`);
+    if (BOOST_FX.LINES_ART) trackEl.style.setProperty("--speed-art", `url("${artURL(BOOST_FX.LINES_ART)}") center / contain no-repeat`);
     trackEl.innerHTML = clouds + legMarks + racers.map(r => `
       <div class="lane">
         <span class="lane-name">${r.name}</span>
@@ -8166,9 +8313,9 @@
         const wasBoosting = r.boosting;
         r.boosting = !r.winded && (r.isPlayer ? boostHeld : rivalWantsBoost(r));
         if (r.boosting !== wasBoosting) r.el.classList.toggle("boosting", r.boosting);
-        // Dinos drawn with a sprint pose use it while boosting on foot (sprints, run legs).
-        const sprinting = r.boosting && r.boostFrames && (raceEvent === "sprint" || r.leg === "run");
-        const frames = sprinting ? r.boostFrames : r.baseFrames;
+        // Boosting: the straining face (sprint poses on foot), if it has that art.
+        const kind = r.leg ?? (raceEvent === "sky" ? "fly" : raceEvent === "swim" ? "swim" : "run");
+        const frames = (r.boosting && r.boostFrames?.[kind]) || r.baseFrames;
         if (frames && r.runFrames !== frames) {
           r.runFrames = frames;
           r.frameIndex = 0;
@@ -9055,12 +9202,15 @@
   function feedDye(d, fruitId) {
     const dye = FRUITS[fruitId].dye;
     if (isAsleep(d)) { statusEl.textContent = `${d.name} is asleep. Try the ${FRUITS[fruitId].label} when they wake up. 💤`; return; }
+    if (hasTummyAche(d)) { statusEl.textContent = `${d.name} turns away, holding their tummy. Maybe later. 🤢`; return; }
     if (d.fullness >= FULL_THRESHOLD) {              // (too full for more: the dye has to wait)
       statusEl.textContent = `${d.name} sniffs the ${FRUITS[fruitId].label} and turns away. They're too full right now. 🎨`;
       return;
     }
     basket[fruitId]--;
     d.originalColor ??= d.color;                     // (kept, in case it's ever wanted back)
+    d.dyeBuzz = (d.dyeBuzz ?? 0) + DYE_BUZZ.PER_FRUIT;   // (too many and there are side effects: see Too many dye fruit)
+    d.dyeHex = dye.hex;
     const before = d.color;
     d.color = dyedColorId(dyedHex(COLORS[d.color].hex, dye), before);
     changeStat(d, "fullness", DYE.FULLNESS);
@@ -9084,6 +9234,82 @@
     d.walker.appendChild(puff);
     setTimeout(() => puff.remove(), 900);
   }
+
+  // ---- Too many dye fruit ----
+  // Each dye fruit adds to a dino's hidden dye buildup (d.dyeBuzz), which
+  // wears off slowly (halving every HALF_LIFE_MIN of play). A few now and then
+  // do nothing; a lot in a short span brings on quirks, more of them the
+  // higher it gets (TIERS). Never anything lasting: it always wears off.
+  //   a little much: dye burps, a fidgety tail
+  //   too much:      + the zoomies (then a crash nap), distracted training
+  //   way too much:  + tummy aches (won't eat for a while)
+  const DYE_BUZZ = {
+    PER_FRUIT: 1,             // buildup per dye fruit
+    HALF_LIFE_MIN: 120,       // it halves every this many minutes of play
+    TIERS: [4, 8, 14],        // buildup for "a little much", "too much" and "way too much"
+    CHECK_S: 20,              // every this many seconds, a quirk may happen…
+    CHANCE: [.3, .4, .5],     // …this likely, by tier…
+    GAP_S: 90,                // …but not within this long of the last one (per dino)
+    DISTRACTED: .5,           // too much or more: this share of training exp goes nowhere
+    ZOOMIE_LAPS: [3, 5],      // the zoomies: this many dashes across the garden…
+    ZOOMIE_SPEED: 340,        // …this fast (px/s; a usual run is ~210)
+    TUMMY_MIN: 3              // a tummy ache: no eating for this many minutes
+  };
+  const dyeTier = d => DYE_BUZZ.TIERS.filter(t => (d.dyeBuzz ?? 0) >= t).length;   // 0 (fine) to 3
+  const hasTummyAche = d => (d.tummyAcheUntil ?? 0) > Date.now();
+  // The vague note on the dino's card ("" when it's fine).
+  const dyeNote = d => ["", "🎨 feeling a bit… colorful", "🎨 feeling very… colorful", "🎨 feeling extremely colorful 😵‍💫"][dyeTier(d)];
+
+  const DYE_QUIRKS = {
+    burp(d) {                                         // a little puff of dye, "hic!"
+      dyePuff(d, d.dyeHex ?? COLORS[d.color].hex);
+      animate(d, "hop", 500);
+      statusEl.textContent = pickRandom([`${d.name} let out a tiny, colorful burp. Hic! 🫧`,
+        `Hic! A little puff of color escaped ${d.name}. 🫧`, `${d.name} hiccuped… in color? 🫧`]);
+      return true;
+    },
+    fidget(d) {                                       // tail going in odd bursts, hopping on the spot
+      wagTail(d, 1800);
+      animate(d, "hop", 600);
+      setTimeout(() => d.walker && !isBusy(d) && animate(d, "hop", 600), 700);
+      statusEl.textContent = pickRandom([`${d.name}'s tail won't stop twitching. 🫨`, `${d.name} is hopping about for no reason at all. 🫨`]);
+      return true;
+    },
+    zoomies(d) {                                      // laps at top speed, then a crash nap
+      if (scenario) return false;
+      return runScript([d], async ctx => {
+        ctx.say(`${d.name} suddenly has the zoomies! 💨`);
+        const laps = randInt(...DYE_BUZZ.ZOOMIE_LAPS), range = walkRange(d);
+        for (let i = 0; i < laps; i++) {
+          const x = (i % 2 ? -1 : 1) * range * randBetween(.6, 1);
+          await ctx.walk(d, clampX(d, x), { y: clampY((d.y ?? 0) + randBetween(-.3, .3)), speed: DYE_BUZZ.ZOOMIE_SPEED, running: true });
+        }
+        ctx.say(`…and ${d.name} crashed. Out cold. 😵💤`);
+        await ctx.wait(500);
+        d.rest = Math.min(d.rest, SLEEPY_AT);         // a long, heavy nap
+        startNap(d, `…and ${d.name} crashed. Out cold. 😵💤`);
+      }), true;
+    },
+    tummy(d) {                                        // won't eat for a while
+      d.tummyAcheUntil = Date.now() + DYE_BUZZ.TUMMY_MIN * 60000;
+      showPose(d, "bonk");
+      animate(d, "bonk", 500);
+      setTimeout(() => d.walker && !isBusy(d) && showPose(d, "normal"), 1400);
+      statusEl.textContent = `${d.name} is holding their tummy. They don't feel like eating right now. 🤢`;
+      return true;
+    }
+  };
+  const QUIRKS_BY_TIER = [[], ["burp", "fidget"], ["burp", "fidget", "zoomies"], ["burp", "fidget", "zoomies", "tummy"]];
+  setInterval(() => {
+    if (homeView.hidden || document.hidden || reduceMotion) return;
+    const now = Date.now();
+    for (const d of pets) {
+      const tier = dyeTier(d);
+      if (!tier || !d.walker || isBusy(d) || d.carried || now - (d.lastQuirk ?? 0) < DYE_BUZZ.GAP_S * 1000) continue;
+      if (Math.random() >= DYE_BUZZ.CHANCE[tier - 1]) continue;
+      if (DYE_QUIRKS[pickRandom(QUIRKS_BY_TIER[tier])](d)) d.lastQuirk = now;
+    }
+  }, DYE_BUZZ.CHECK_S * 1000);
 
   // ---- The heart fruit ----
   // Fills the eater's Mate, and it shares the fruit with the nearest friend
@@ -9550,6 +9776,7 @@
     for (const d of pets) {
       if (d.cocoon) continue;
       d.ageMin = (d.ageMin ?? 0) + minutes;
+      if (d.dyeBuzz) d.dyeBuzz = d.dyeBuzz * .5 ** (minutes / DYE_BUZZ.HALF_LIFE_MIN);   // (dye buildup wears off)
       if (!d.baby) applySize(d);                   // (grown dinos grow a little with age)
       if (NEEDS.some(n => d[n] < BOND.NEGLECT_BELOW)) addBond(d, -BOND.NEGLECT_PER_MIN * minutes);
       if (!d.elderly && d.ageMin >= lifespanYears(d) * LIFE.OLD_FROM * LIFE.YEAR_MINUTES) {
@@ -9798,18 +10025,48 @@
     const home = homeView.getBoundingClientRect();
     const frame = stageFrameEl.getBoundingClientRect();
     const b = btn.getBoundingClientRect();
-    // Beside the dino card when it's docked on a side, so it doesn't cover it
-    // (if there's too little room beside it, across the whole garden as usual).
-    let from = 0, to = frame.width;                  // (px across the garden)
-    if (cardShowing() && dinoCardEl.classList.contains("side")) {
+    // With the dino card docked on a side: a tall panel on the other side of
+    // the garden, so the dino stands in the open middle between them (if
+    // there's room for that; otherwise across the bottom as usual).
+    pop.classList.remove("docked");
+    pop.style.maxHeight = "";
+    if (cardShowing() && dinoCardEl.classList.contains("side") && !matchMedia("(max-width: 640px)").matches) {
       const c = dinoCardEl.getBoundingClientRect();
-      if (dinoCardEl.classList.contains("right")) to = c.left - frame.left;
-      else from = c.right - frame.left;
-      if (to - from < CARD.TRAY_ROOM) { from = 0; to = frame.width; }
+      const room = frame.width - c.width - 36 - CARD.TRAY_MIDDLE;   // (what's left beside the card, keeping the middle open)
+      if (room >= CARD.TRAY_MIN_W) {
+        const w = Math.min(CARD.TRAY_W, room);
+        const right = !dinoCardEl.classList.contains("right");     // (the side the card isn't on)
+        pop.classList.add("docked");
+        pop.style.width = w + "px";
+        pop.style.left = frame.left - home.left + (right ? frame.width - w - 10 : 10) + "px";
+        pop.style.top = frame.top - home.top + 10 + "px";
+        pop.style.maxHeight = Math.max(160, b.top - frame.top - 20) + "px";   // (down to just above the menu buttons)
+        setTimeout(() => stepOutFromUnder(pop), 50);
+        return;
+      }
     }
-    pop.style.width = to - from - 24 + "px";
-    pop.style.left = frame.left - home.left + from + 12 + "px";
+    pop.style.width = frame.width - 24 + "px";
+    pop.style.left = frame.left - home.left + 12 + "px";
     pop.style.top = Math.max(0, b.top - home.top - pop.offsetHeight - 2) + "px";
+  }
+  // A docked tray over the dino you're looking at (it's at the garden's edge,
+  // where the camera can't follow): it trots over into the open middle.
+  function stepOutFromUnder(pop) {
+    const d = camera.focus;
+    if (!d?.walker || pop.hidden || !pop.classList.contains("docked") || isBusy(d) || d.carried) return;
+    const t = pop.getBoundingClientRect(), w = spriteRect(d);   // (its drawing, not its whole box)
+    const fromLeft = t.left < stageFrameEl.getBoundingClientRect().left + stageFrameEl.clientWidth / 2;
+    const over = fromLeft ? t.right + 24 - w.left : w.right - (t.left - 24);   // screen px it's under the tray
+    if (over <= 0) return;
+    walkTo(d, clampX(d, d.x + (fromLeft ? 1 : -1) * over / camera.zoom), { y: d.y, speed: 160 });
+  }
+  // Re-places whichever tray is open (the card opened, closed or swapped sides).
+  function repositionOpenPop() {
+    const btn = document.querySelector('.art-btn[aria-expanded="true"]');
+    if (!btn) return;
+    const pop = document.getElementById(btn.dataset.pop);
+    positionPop(pop, btn);
+    setPopLift(pop);
   }
 
   for (const b of document.querySelectorAll(".art-btn")) b.addEventListener("click", () => togglePop(b));
@@ -9851,7 +10108,7 @@
   // kind as drawn ("bandana": Bramble's gold one; "party_hat": red stripes;
   // "antennae") or a kind recolored ("bandana:blue", "party_hat:teal"). You
   // own each item once (`wardrobe`), and any dino it fits can wear it: one
-  // per slot (`d.accessories.neck`, `d.accessories.head`).
+  // per slot (`d.accessories.neck`, `.face`, `.head`).
   // ===================================================================
   const DINO_COLORS = ["teal", "red", "orange", "yellow", "lightGreen", "forestGreen", "blue", "purple", "pink", "black", "white", "brown"];
   const ACCESSORIES = {
@@ -9874,9 +10131,40 @@
       drawnAs: "#2d2a2a",
       colors: [],                 // only as drawn
       price: 250
+    },
+    // The scarf: drawn on the swim dino (green stripes, white snowflakes); every
+    // other dino wears it where its bandana goes (BORROWED_SPOTS in import_art.py).
+    scarf: {
+      name: "Scarf", noun: "scarf", icon: "🧶", slot: "neck",
+      drawnAs: "forestGreen",     // as drawn it's the forest green one
+      colors: DINO_COLORS.filter(c => c !== "forestGreen"),   // recolors in the shop (the snowflakes stay white)
+      price: 175                  // as drawn and every recolor
+    },
+    earmuffs: {
+      name: "Earmuffs", noun: "earmuffs", icon: "🎧", slot: "head", plural: true,   // "put them on"
+      drawnAs: "forestGreen",     // as drawn: green plaid with pale green muffs
+      colors: DINO_COLORS.filter(c => c !== "forestGreen"),
+      price: 175
+    },
+    // Eyewear goes in its own slot, so it can be worn along with a hat and a scarf.
+    aviator_goggles: {
+      name: "Aviator goggles", noun: "aviator goggles", icon: "🥽", slot: "face", plural: true,
+      drawnAs: "#6b2222",         // dark red-brown leather
+      colors: [],                 // only as drawn (for now)
+      price: 200
+    },
+    cool_specs: {
+      name: "Cool specs", noun: "cool specs", icon: "🕶️", slot: "face", plural: true,
+      drawnAs: "#1a1a1a",         // all black
+      colors: [],                 // only as drawn
+      price: 225
     }
   };
-  const ACCESSORY_SHOP_SLOTS = 3;  // accessories on sale at a time (a new pick at each restock)
+  // Recoloring an accessory: like a dino's, but its darkest shades (the deep
+  // stripes of the scarf, the plaid of the earmuffs) change color too; only
+  // the near-black outline is left alone, and a wider range of its greens counts.
+  const ACCESSORY_TINT = { MIN_LIGHT: .04, LIGHT_FADE: .05, HUE_WINDOW: 40 };
+  const ACCESSORY_SHOP_SLOTS = 5;  // accessories on sale at a time, in the 🧣 Accessories tab (a new pick at each restock, with the eggs)
   const wardrobe = new Set();     // items you own
 
   const accessoryKind = id => id.split(":")[0];
@@ -9904,7 +10192,7 @@
   const accessoryFit = (id, speciesId, pose) => accessoryArt(id, speciesId)?.poses?.[pose] ?? null;
   const canWear = (d, id) => !!accessoryArt(id, d.species);
   // What it's wearing that fits it, neck first (drawn in this order).
-  const wornAccessories = d => ["neck", "head"]
+  const wornAccessories = d => ["neck", "face", "head"]
     .map(slot => slot === "head" && d.partyHat ? "party_hat" : d.accessories?.[slot])   // (a birthday hat over whatever's on its head)
     .filter(id => id && canWear(d, id));
   const wornOfKind = (d, kind) => wornAccessories(d).find(id => accessoryKind(id) === kind) ?? null;
@@ -9919,7 +10207,7 @@
         const colorId = accessoryColor(id);
         if (!colorId) return img;
         const { canvas, ctx, pixels } = readPixels(img);
-        ctx.putImageData(recolorPixels(pixels, findBodyColor(pixels), COLORS[colorId]), 0, 0);
+        ctx.putImageData(recolorPixels(pixels, findBodyColor(pixels, ACCESSORY_TINT), COLORS[colorId], ACCESSORY_TINT), 0, 0);
         return canvas;
       })());
     }
@@ -10004,7 +10292,7 @@
         if (!colorId) return src;
         const img = await loadImage(src);
         const { canvas, ctx, pixels } = readPixels(img);
-        ctx.putImageData(recolorPixels(pixels, findBodyColor(pixels), COLORS[colorId]), 0, 0);
+        ctx.putImageData(recolorPixels(pixels, findBodyColor(pixels, ACCESSORY_TINT), COLORS[colorId], ACCESSORY_TINT), 0, 0);
         return canvas.toDataURL("image/png");
       })());
     }
@@ -10165,8 +10453,46 @@
     shop.restockAt = Date.now() + randBetween(SHOP.RESTOCK_MIN, SHOP.RESTOCK_MAX) * 60000;
   }
 
+  // ---- The shop's 🧣 Accessories tab ----
+  // ACCESSORY_SHOP_SLOTS accessories (each a kind in one color) you don't
+  // have yet, a new pick at each restock (the same timer as the eggs; see
+  // shopAccessories). (The drawn bandana isn't sold: it's won from Bramble.)
+  let shopTab = "goods";
+  function renderAccessoryShop() {
+    // (an older save had fewer for sale: top it up)
+    shop.accessories ??= [];
+    if (shop.accessories.length < ACCESSORY_SHOP_SLOTS) {
+      const have = new Set(shop.accessories.map(a => a.id));
+      const more = shopAccessories().filter(a => !have.has(a.id));
+      shop.accessories.push(...more.slice(0, ACCESSORY_SHOP_SLOTS - shop.accessories.length));
+    }
+    if (!shop.accessories.length) return `<p class="hint acc-none">You have every accessory there is! 🎉</p>`;
+    return shop.accessories.map((a, i) => {
+      const def = accessoryDef(a.id), owned = !a.sold && wardrobe.has(a.id);
+      return `<div class="shop-item acc-shop ${a.sold || owned ? "sold" : ""}">
+        <div class="shop-item-art" aria-hidden="true"><img class="shop-acc" data-acc="${a.id}" alt=""></div>
+        <div class="shop-item-name">${accessoryLabel(a.id)}</div>
+        <div class="shop-item-note">${a.sold ? "" : `${def.icon} Any dino can wear ${def.plural ? "them" : "it"}`}</div>
+        <button data-buy="accessory-${i}" ${a.sold || owned || coins < def.price ? "disabled" : ""}>
+          ${a.sold ? "Sold" : owned ? "Owned ✓" : `Buy · 🪙 ${def.price}`}</button>
+      </div>`;
+    }).join("");
+  }
+  for (const tab of document.querySelectorAll("[data-shoptab]")) {
+    tab.addEventListener("click", () => { shopTab = tab.dataset.shoptab; renderShop(); });
+  }
+
   function renderShop() {
     document.getElementById("shopCoins").textContent = `🪙 ${coins.toLocaleString()} coins`;
+    for (const tab of document.querySelectorAll("[data-shoptab]")) tab.setAttribute("aria-pressed", String(tab.dataset.shoptab === shopTab));
+    if (shopTab === "accessories") {
+      const el = document.getElementById("shopItems");
+      el.innerHTML = renderAccessoryShop();
+      for (const img of el.querySelectorAll("[data-acc]")) accessoryThumb(img.dataset.acc).then(src => { img.src = src; }).catch(() => {});
+      for (const b of el.querySelectorAll("[data-buy]")) b.addEventListener("click", () => buy(b.dataset.buy));
+      renderRestock();
+      return;
+    }
     const item = ({ art, name, note, price, sold, noRoom, action }) => `
       <div class="shop-item ${sold || noRoom ? "sold" : ""}">
         <div class="shop-item-art" aria-hidden="true">${art}</div>
@@ -10183,7 +10509,8 @@
       `<div class="shop-item dye-shop">
         <div class="shop-item-art" aria-hidden="true">🎨</div>
         <div class="shop-item-name">Dye fruit</div>
-        <div class="shop-item-note">Nudges a dino's color · ${DYE.BUNDLE} for 🪙 ${DYE.BUNDLE_PRICE}</div>
+        <div class="shop-item-note">Nudges a dino's color · ${DYE.BUNDLE} for 🪙 ${DYE.BUNDLE_PRICE}<br>
+          <em class="dye-warning">Contains artificial colors. Enjoy in moderation.</em></div>
         <div class="dye-buttons">${Object.entries(DYE.KINDS).map(([id, k]) =>
           `<button data-buy="dye-${id}" title="Buy ${DYE.BUNDLE} ${k.name} dye fruits (${basket[id]} in your basket)"
                    aria-label="Buy ${DYE.BUNDLE} ${k.name} dye fruits" ${coins < DYE.BUNDLE_PRICE ? "disabled" : ""}>
@@ -10198,13 +10525,7 @@
             : [EGG_RARITY[eggRarity(egg.colorId)].label, egg.tummyId ? `🎨 Two-tone: ${COLORS[egg.tummyId].label} tummy` : ""].filter(Boolean).join(" · "),
           price: eggPrice(egg), sold: egg.sold, noRoom: full, action: `egg-${i}`
         });
-      }).join("") +
-      (shop.accessories ?? []).map((a, i) => item({
-        art: `<img class="shop-acc" data-acc="${a.id}" alt="">`,
-        name: accessoryLabel(a.id),
-        note: a.sold ? "" : `${accessoryDef(a.id).icon} Any dino can wear it`,
-        price: accessoryDef(a.id).price, sold: a.sold, action: `accessory-${i}`
-      })).join("");
+      }).join("");   // (accessories: their own tab)
     for (const img of document.querySelectorAll("#shopItems [data-acc]")) {
       accessoryThumb(img.dataset.acc).then(src => { img.src = src; }).catch(() => {});
     }
@@ -10238,7 +10559,7 @@
       coins -= accessoryDef(a.id).price;
       a.sold = true;
       wardrobe.add(a.id);
-      shopStatusEl.textContent = `${accessoryDef(a.id).icon} Bought ${accessoryPhrase(a.id)}! Put ${accessoryDef(a.id).plural ? "them" : "it"} on a dino from its card.`;
+      shopStatusEl.textContent = `${accessoryDef(a.id).icon} Bought ${accessoryPhrase(a.id)}! Put ${accessoryDef(a.id).plural ? "them" : "it"} on a dino from its card (🧣 Wearing).`;
     } else {
       const egg = shop.eggs[Number(what.split("-")[1])];
       if (!egg || egg.sold || coins < eggPrice(egg) || !roomForAnother()) return;
@@ -10631,6 +10952,7 @@
   // they remember when, and whether they were napping.
   const saveDino = d => ({
     id: d.id, species: d.species, color: d.color, originalColor: d.originalColor ?? null, tummy: d.tummy ?? null, name: d.name,
+    dyeBuzz: d.dyeBuzz ?? 0, dyeHex: d.dyeHex ?? null, tummyAcheUntil: d.tummyAcheUntil ?? 0,
     asleep: d.walker ? isAsleep(d) : !!d.wasAsleep, pausedAt: d.walker ? null : d.pausedAt,
     traits: d.traits, lean: d.lean,
     grades: d.grades, exp: d.exp, levels: d.levels, favorite: d.favorite,
@@ -10651,7 +10973,8 @@
         selectedId: i === currentGarden ? selectedPet?.id ?? null : g.selectedId,
         pets: g.pets.map(saveDino),
         eggs: g.eggs.map(({ x, y, colorId, tummyId, parents, hatchAt, pausedAt, reborn, rocks, sooner }) => ({ x, y, colorId, tummyId, parents, hatchAt, pausedAt, reborn, rocks, sooner })),
-        memorials: (g.memorials ?? []).map(({ x, y, name, years, color }) => ({ x, y, name, years, color }))
+        memorials: (g.memorials ?? []).map(({ x, y, name, years, color }) => ({ x, y, name, years, color })),
+        toySpots: g.toySpots ?? null                // (where you moved the toys)
       })),
       affinities: [...affinities],
       firstClears,
@@ -10863,6 +11186,7 @@
     save.gardens.slice(0, gardens.length).forEach((g, gi) => {
     gardens[gi].selectedId = g.selectedId ?? null;
     gardens[gi].memorials = Array.isArray(g.memorials) ? g.memorials : [];
+    if (g.toySpots) gardens[gi].toySpots = g.toySpots;
     for (const e of g.eggs ?? []) {
       if (!COLORS[e.colorId]) continue;
       if (e.tummyId && !COLORS[e.tummyId]) e.tummyId = null;
@@ -10874,6 +11198,7 @@
       const d = createDino(p.species, p.color);
       d.id = p.id;
       if (p.originalColor) d.originalColor = p.originalColor;   // (its color before any dye fruit)
+      Object.assign(d, { dyeBuzz: p.dyeBuzz ?? 0, dyeHex: p.dyeHex ?? null, tummyAcheUntil: p.tummyAcheUntil ?? 0 });   // (too many dye fruit)
       d.name = p.name;
       // Personality (saves from before personalities hatch one now).
       const hatched = hatchPersonality();
