@@ -1,0 +1,170 @@
+class_name Look
+extends RefCounted
+## Materials for the cartoon look: flat toon shading plus a dark ink outline
+## around everything. Shared by every dino and piece of scenery.
+
+static var _cache := {}
+
+
+static func outline(width: float) -> ShaderMaterial:
+	var key := "outline%.2f" % width
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/outline.gdshader")
+		m.set_shader_parameter("width", width)
+		_cache[key] = m
+	return _cache[key]
+
+
+## The dino skin (recolored per dino with instance parameters).
+static func skin() -> ShaderMaterial:
+	if not _cache.has("skin"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/toon_dino.gdshader")
+		m.next_pass = outline(3.2)
+		_cache["skin"] = m
+	return _cache["skin"]
+
+
+static func eye() -> StandardMaterial3D:
+	if not _cache.has("eye"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.05, 0.04, 0.06)
+		m.roughness = 0.3
+		m.metallic_specular = 0.8
+		_cache["eye"] = m
+	return _cache["eye"]
+
+
+static func scenery(line := 3.0) -> ShaderMaterial:
+	var key := "scenery%.2f" % line
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/toon.gdshader")
+		if line > 0.0:
+			m.next_pass = outline(line)
+		_cache[key] = m
+	return _cache[key]
+
+
+static func flat(color: Color, line := 0.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/toon.gdshader")
+	m.set_shader_parameter("albedo", color)
+	m.set_shader_parameter("use_vertex_color", false)
+	if line > 0.0:
+		m.next_pass = outline(line)
+	return m
+
+
+## A soft round shadow lying on the ground under something, so it looks
+## planted (the sun's own shadows fall behind things, out of sight from
+## the usual low camera). radius in meters.
+static func contact_shadow(radius: float, strength := Tune.SHADOW.STRENGTH) -> MeshInstance3D:
+	if not _cache.has("shadow_tex"):
+		var g := Gradient.new()
+		g.set_color(0, Color(0, 0, 0, 1))
+		g.set_color(1, Color(0, 0, 0, 0))
+		g.add_point(0.55, Color(0, 0, 0, 0.75))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 128
+		t.height = 128
+		_cache["shadow_tex"] = t
+	var key := "shadow%.2f" % strength
+	if not _cache.has(key):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_texture = _cache["shadow_tex"]
+		m.albedo_color = Color(Tune.SHADOW.COLOR, strength)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.render_priority = -1
+		_cache[key] = m
+	var q := PlaneMesh.new()
+	q.size = Vector2(radius * 2.0, radius * 2.0)
+	var mi := MeshInstance3D.new()
+	mi.name = "GroundShadow"
+	mi.mesh = q
+	mi.material_override = _cache[key]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position.y = 0.025
+	return mi
+
+
+static func water() -> ShaderMaterial:
+	if not _cache.has("water"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/water.gdshader")
+		_cache["water"] = m
+	return _cache["water"]
+
+
+static func flow_water() -> ShaderMaterial:
+	if not _cache.has("flow"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/flow_water.gdshader")
+		_cache["flow"] = m
+	return _cache["flow"]
+
+
+static func waterfall() -> ShaderMaterial:
+	if not _cache.has("waterfall"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/waterfall.gdshader")
+		_cache["waterfall"] = m
+	return _cache["waterfall"]
+
+
+## Scenery shading with a picture (the bridge's baked wood grain).
+static func textured(path: String, line := 3.0) -> ShaderMaterial:
+	var key := "tex:" + path
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/toon.gdshader")
+		m.set_shader_parameter("use_vertex_color", false)
+		m.set_shader_parameter("use_texture", true)
+		m.set_shader_parameter("albedo_tex", load(path))
+		if line > 0.0:
+			m.next_pass = outline(line)
+		_cache[key] = m
+	return _cache[key]
+
+
+static func glowing(line := 3.0) -> ShaderMaterial:
+	var key := "glow%.2f" % line
+	if not _cache.has(key):
+		var m := scenery(line).duplicate()
+		m.set_shader_parameter("emit", 0.6)
+		_cache[key] = m
+	return _cache[key]
+
+
+## Gives every mesh under `root` the scenery look. By name: "Waterfall_N"
+## falls, "Water_River" / "Water_Creek" / "…_Stream" flow, other "Water…"
+## is still water (the pond, the pool), "Glow_…" shines.
+static func dress(root: Node, line := 3.0) -> void:
+	for mi in meshes(root):
+		var n := String(mi.name)
+		if n.begins_with("Waterfall") and not n.ends_with("Stream"):
+			mi.material_override = waterfall()
+		elif n.ends_with("Stream") or n.begins_with("Water_River") or n.begins_with("Water_Creek"):
+			mi.material_override = flow_water()
+		elif n.begins_with("Water"):
+			mi.material_override = water()
+		elif n.begins_with("Glow"):
+			mi.material_override = glowing(line)
+		else:
+			mi.material_override = scenery(line)
+
+
+static func meshes(root: Node) -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	if root is MeshInstance3D:
+		out.append(root)
+	for c in root.get_children():
+		out.append_array(meshes(c))
+	return out

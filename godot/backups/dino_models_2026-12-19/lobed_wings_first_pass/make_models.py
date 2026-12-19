@@ -1,0 +1,1103 @@
+"""Builds the 3D models for Funky Dino World and saves them as .glb files
+in godot/models/. Run it with Blender (no window opens):
+
+    /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup \
+        --python godot/tools/make_models.py
+
+These are first-pass stand-ins shaped after the owner's 2D drawings (round
+soft blobs, big heads, chunky legs, a ball on the tail). They're built from
+metaballs, so every piece is smooth and round, which is what the toon outline
+shader wants. Each moving part is its own object with its pivot where it
+joins the body (legs at the hip, tail at its base, wings at the shoulder),
+so the game can animate them without a skeleton.
+
+Dino colors: dinos are painted with a hidden mask in the vertex colors
+(red = the pale parts that take the tummy color, green = darker speckles).
+The game's dino shader turns that into any color pair.
+
+Coordinates here are Blender's: Z up, the dino faces -Y (toward the camera
+in the game once exported).
+"""
+
+import json
+import math
+import os
+import random
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+OUT = os.path.dirname(os.path.abspath(__file__))
+
+# A metaball's surface sits at about 0.575 of its radius (stiffness 2,
+# threshold 0.6), so sizes below are the surface radius we want.
+SURFACE = 0.575
+RESOLUTION = 0.035  # metaball mesh detail for dinos (smaller = finer)
+
+
+# ---- Helpers ----
+
+def clear_scene():
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    for coll in (bpy.data.meshes, bpy.data.metaballs, bpy.data.materials):
+        for item in list(coll):
+            coll.remove(item)
+
+
+def meta_object(name, location=(0, 0, 0), resolution=RESOLUTION):
+    mb = bpy.data.metaballs.new(name)
+    mb.resolution = resolution
+    mb.render_resolution = resolution
+    mb.threshold = 0.6
+    obj = bpy.data.objects.new(name, mb)
+    obj.location = location
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def ball(obj, co, r, stiffness=2.0):
+    el = obj.data.elements.new(type="BALL")
+    el.co = co
+    el.radius = r / SURFACE
+    el.stiffness = stiffness
+    return el
+
+
+def ellipsoid(obj, co, radii, stiffness=2.0):
+    """radii = surface radii along x, y, z."""
+    big = max(radii)
+    el = obj.data.elements.new(type="ELLIPSOID")
+    el.co = co
+    el.radius = big / SURFACE
+    el.size_x, el.size_y, el.size_z = (r / big for r in radii)
+    el.stiffness = stiffness
+    return el
+
+
+def chain(obj, points):
+    """A smooth tube through (co, r) points: balls every little step."""
+    for (a, ra), (b, rb) in zip(points, points[1:]):
+        a, b = Vector(a), Vector(b)
+        steps = max(2, int((b - a).length / 0.03))
+        for i in range(steps):
+            t = i / steps
+            ball(obj, a.lerp(b, t), ra + (rb - ra) * t)
+    ball(obj, points[-1][0], points[-1][1])
+
+
+def to_mesh(meta, name=None):
+    """Turns a metaball object into a smooth mesh object (same pivot)."""
+    target = name or meta.name
+    meta.name = target + "_meta"   # free the name, so the mesh isn't called "Body.001"
+    dg = bpy.context.evaluated_depsgraph_get()
+    mesh = bpy.data.meshes.new_from_object(meta.evaluated_get(dg))
+    mesh.name = target
+    obj = bpy.data.objects.new(target, mesh)
+    obj.location = meta.location.copy()
+    bpy.context.scene.collection.objects.link(obj)
+    bpy.data.objects.remove(meta, do_unlink=True)
+    mesh.shade_smooth()
+    return obj
+
+
+def bm_object(name, bm, location=(0, 0, 0), smooth=True):
+    mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = location
+    bpy.context.scene.collection.objects.link(obj)
+    if smooth:
+        mesh.shade_smooth()
+    return obj
+
+
+def cone(name, base, tip, r, location=(0, 0, 0), segments=16):
+    """A rounded horn from base to tip (in the object's space)."""
+    bm = bmesh.new()
+    base, tip = Vector(base), Vector(tip)
+    length = (tip - base).length
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=segments,
+                          radius1=r, radius2=r * 0.12, depth=length)
+    # create_cone is centred on the origin along +Z: move it onto base → tip.
+    axis = (tip - base).normalized()
+    rot = Vector((0, 0, 1)).rotation_difference(axis).to_matrix().to_4x4()
+    for v in bm.verts:
+        v.co = rot @ (v.co + Vector((0, 0, length / 2))) + base
+    return bm_object(name, bm, location)
+
+
+def paint(obj, fn):
+    """Sets each vertex's color from fn(world_position, normal) -> (r,g,b,a)."""
+    mesh = obj.data
+    attr = mesh.color_attributes.new(name="Col", type="FLOAT_COLOR", domain="POINT")
+    mw = obj.matrix_world
+    nw = mw.to_3x3()
+    for v in mesh.vertices:
+        attr.data[v.index].color = fn(mw @ v.co, (nw @ v.normal).normalized())
+    mesh.color_attributes.active_color = attr
+    mesh.color_attributes.render_color_index = mesh.color_attributes.find("Col")
+
+
+def solid(rgb):
+    return lambda p, n: (rgb[0], rgb[1], rgb[2], 1.0)
+
+
+def material(obj, name):
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    obj.data.materials.clear()
+    obj.data.materials.append(mat)
+
+
+def surface_point(target, origin, toward):
+    """Where a ray from origin toward a point first hits the target mesh."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    tree = BVHTree.FromObject(target, dg)
+    inv = target.matrix_world.inverted()
+    o = inv @ Vector(origin)
+    d = (inv @ Vector(toward) - o).normalized()
+    hit, normal, _, _ = tree.ray_cast(o, d)
+    if hit is None:
+        return None, None
+    mw = target.matrix_world
+    return mw @ hit, (mw.to_3x3() @ normal).normalized()
+
+
+def empty(name, location, parent=None):
+    e = bpy.data.objects.new(name, None)
+    e.location = location
+    bpy.context.scene.collection.objects.link(e)
+    if parent:
+        e.parent = parent
+    return e
+
+
+def parent_keep(child, parent):
+    """Parents child to parent without moving it."""
+    child.parent = parent
+    child.matrix_parent_inverse = parent.matrix_world.inverted()
+
+
+def apply_parent_inverse(obj):
+    """Bakes the parent inverse into the local transform so exported
+    positions are plain offsets from the parent."""
+    mw = obj.matrix_world.copy()
+    obj.matrix_parent_inverse.identity()
+    obj.matrix_world = mw
+
+
+def export(root, filename):
+    bpy.ops.object.select_all(action="DESELECT")
+    stack = [root]
+    while stack:
+        o = stack.pop()
+        o.select_set(True)
+        if o.parent:
+            apply_parent_inverse(o)
+        stack.extend(o.children)
+    bpy.context.view_layer.objects.active = root
+    path = os.path.join(OUT, filename)
+    bpy.ops.export_scene.gltf(
+        filepath=path,
+        export_format="GLB",
+        use_selection=True,
+        export_vertex_color="ACTIVE",
+        export_apply=False,
+        export_morph=True,
+        export_yup=True,
+    )
+    print("wrote", path)
+
+
+def near(p, center, r):
+    return (Vector(p) - Vector(center)).length < r
+
+
+# ---- Dinos ----
+#
+# Mask colors: R = pale part (tummy color), G = speckle (a little darker).
+#
+# Evolution hints: the blob's body carries four shape keys ("power", "run",
+# "swim", "fly"), each the blob nudged toward what that stat evolves it into.
+# A baby shows a mix of them by how it's being trained; an evolved stand-in
+# shows its one key at full strength. The head stays put in every key so
+# the eyes still sit right.
+
+HINTS = ("power", "run", "swim", "fly")
+
+
+def body_elements(m, species, hint=None):
+    torso, chest = (0.27, 0.40, 0.25), 0.23
+    if hint == "run":
+        torso, chest = (0.23, 0.44, 0.22), 0.21          # sleek
+    elif hint == "swim":
+        torso = (0.31, 0.42, 0.22)                      # wide and low
+    elif hint == "power":
+        torso, chest = (0.29, 0.40, 0.26), 0.26         # chunky
+    elif hint == "fly":
+        torso = (0.26, 0.38, 0.245)                     # light
+    ellipsoid(m, (0, 0.06, 0.42), torso)               # belly / back
+    ball(m, (0, -0.18, 0.47), chest)                    # chest
+    ball(m, (0, -0.27, 0.66), 0.165)                    # neck
+    if species == "triceratops":
+        ellipsoid(m, (0, -0.34, 0.92), (0.31, 0.30, 0.28))   # big head
+        ellipsoid(m, (0, -0.58, 0.84), (0.17, 0.17, 0.15))   # beak
+        # The frill: a soft rounded shield close behind the head, its edge
+        # gently scalloped by big overlapping bumps (low stiffness = smooth).
+        ellipsoid(m, (0, -0.16, 1.0), (0.29, 0.065, 0.25), stiffness=1.4)
+        for i in range(5):
+            a = math.radians(12 + i * 39)
+            ball(m, (0.26 * math.cos(a), -0.15, 1.0 + 0.22 * math.sin(a)), 0.075, stiffness=1.4)
+        return
+    ellipsoid(m, (0, -0.33, 0.92), (0.26, 0.29, 0.25))       # round head
+    if hint == "run":
+        ellipsoid(m, (0, -0.60, 0.86), (0.155, 0.20, 0.135))  # longer snout
+    else:
+        ellipsoid(m, (0, -0.56, 0.87), (0.17, 0.16, 0.145))   # snout
+    if hint == "power":
+        # A little frill ridge behind the head and two brow nubs.
+        ellipsoid(m, (0, -0.19, 1.0), (0.21, 0.06, 0.16), stiffness=1.4)
+        for i in range(3):
+            a = math.radians(40 + i * 50)
+            ball(m, (0.18 * math.cos(a), -0.18, 1.0 + 0.14 * math.sin(a)), 0.055, stiffness=1.4)
+        for sx in (-1, 1):
+            ball(m, (sx * 0.11, -0.50, 1.10), 0.045)
+    elif hint == "fly":
+        # A soft crest tuft on top of the head.
+        for co, r in (((0, -0.30, 1.17), 0.07), ((0, -0.21, 1.15), 0.06), ((0, -0.13, 1.10), 0.05)):
+            ball(m, co, r)
+    elif hint == "swim":
+        # A fin ridge down the back.
+        for i in range(6):
+            ball(m, (0, -0.06 + i * 0.08, 0.68 - i * 0.012), 0.05 - i * 0.004)
+
+
+def add_hint_keys(body, species):
+    """Shape keys: the body's vertices moved onto each hint's surface."""
+    body.shape_key_add(name="Basis", from_mix=False)
+    dg = bpy.context.evaluated_depsgraph_get()
+    for hint in HINTS:
+        m = meta_object("Hint")
+        body_elements(m, species, hint)
+        target = to_mesh(m, "HintMesh")
+        tree = BVHTree.FromObject(target, bpy.context.evaluated_depsgraph_get())
+        key = body.shape_key_add(name=hint, from_mix=False)
+        for v in body.data.vertices:
+            p, n = v.co.copy(), v.normal.copy()
+            hit = tree.ray_cast(p + n * 0.22, -n, 0.5)[0]
+            if hit is None or (hit - p).length > 0.25:
+                hit = tree.find_nearest(p)[0]
+            key.data[v.index].co = hit
+        bpy.data.objects.remove(target, do_unlink=True)
+    dg.update()
+
+
+def dino_body(species):
+    """Body + neck + head as one smooth piece, returns the mesh object."""
+    m = meta_object("Body")
+    body_elements(m, species)
+    body = to_mesh(m)
+
+    spots = [(sx * 0.24, -0.50, 0.80) for sx in (-1, 1)]          # cheeks
+    spots += [(sx * 0.17, 0.12, 0.62) for sx in (-1, 1)]          # back speckles
+    spots += [(sx * 0.21, 0.26, 0.55) for sx in (-1, 1)]
+
+    def mask(p, n):
+        pale = 0.0
+        # The pale chest bib, from under the chin down between the front legs.
+        if p.y < -0.05 and 0.12 < p.z < 0.70 and abs(p.x) < 0.24 and n.y < -0.25:
+            pale = 1.0
+        speck = 0.0
+        for s in spots:
+            if near(p, s, 0.075 if s[1] < -0.3 else 0.05):
+                speck = 1.0
+        return (pale, speck, 0.0, 1.0)
+
+    paint(body, mask)
+    material(body, "Skin")
+    if species == "blob":
+        add_hint_keys(body, species)
+    return body
+
+
+def dino_leg(name, hip):
+    m = meta_object(name, location=hip)
+    h = hip[2]
+    chain(m, [((0, 0, 0), 0.11), ((0, -0.01, -h + 0.10), 0.10)])
+    ellipsoid(m, (0, -0.03, -h + 0.07), (0.115, 0.13, 0.075))  # foot
+    leg = to_mesh(m)
+    paint(leg, solid((0, 0, 0)))
+    material(leg, "Skin")
+    return leg
+
+
+def dino_tail(base):
+    m = meta_object("Tail", location=base)
+    chain(m, [((0, 0, 0), 0.15), ((0, 0.20, 0.05), 0.11), ((0, 0.35, 0.15), 0.08),
+              ((0, 0.45, 0.29), 0.06), ((0, 0.49, 0.40), 0.045)])
+    tail = to_mesh(m)
+    paint(tail, solid((0, 0, 0)))
+    material(tail, "Skin")
+    # The tail ball (pale): its own object so it can be swapped for a heart.
+    tb = meta_object("TailBall", location=(base[0], base[1] + 0.50, base[2] + 0.47))
+    ball(tb, (0, 0, 0), 0.075)
+    tball = to_mesh(tb)
+    paint(tball, solid((1, 0, 0)))
+    material(tball, "Skin")
+    parent_keep(tball, tail)
+    return tail
+
+
+def oriented(m, center, radii, frame, stiffness=2.0):
+    """An ellipsoid turned to a frame (length, width, thin axes)."""
+    big = max(radii)
+    el = m.data.elements.new(type="ELLIPSOID")
+    el.co = center
+    el.radius = big / SURFACE
+    el.size_x, el.size_y, el.size_z = (r / big for r in radii)
+    el.stiffness = stiffness
+    el.rotation = Matrix(frame).transposed().to_quaternion()
+    return el
+
+
+# Wings, one shape per wing stage: a round stubby nub, then two
+# lobes, then three feathers, then a full fan of five with pale tips.
+# (stage: body (center along the wing, radii), feathers (angles, start, radii), pale from)
+WING_STAGES = {
+    "nub":    ((0.05, (0.07, 0.05, 0.028)), ((), 0, None), None),
+    "small":  ((0.07, (0.09, 0.065, 0.03)), ((-0.35, 0.35), 0.10, (0.06, 0.04, 0.025)), None),
+    "medium": ((0.09, (0.11, 0.08, 0.03)), ((-0.45, 0.0, 0.45), 0.13, (0.085, 0.035, 0.022)), 0.19),
+    "big":    ((0.11, (0.13, 0.10, 0.034)), ((-0.75, -0.4, -0.05, 0.3, 0.62), 0.16, (0.12, 0.034, 0.022)), 0.21),
+}
+
+
+def dino_wings(side, shoulder):
+    s = 1 if side == "R" else -1
+    u = Vector((s * 0.75, 0.30, 0.60)).normalized()          # out, a bit back, up
+    back = Vector((0, 1, 0.1))
+    b = (back - u * back.dot(u)).normalized()
+    n = u.cross(b)
+    wings = []
+    for stage, (core, feathers, pale_from) in WING_STAGES.items():
+        m = meta_object("Wing%s_%s" % (side, stage), location=shoulder, resolution=0.02)
+        oriented(m, u * core[0], core[1], (u, b, n))
+        if stage == "nub":
+            ball(m, u * 0.10, 0.034)
+        angles, start, radii = feathers
+        for a in angles:
+            d = (u * math.cos(a) + b * math.sin(a)).normalized()
+            oriented(m, u * start * 0.8 + d * (radii[0] * 0.9 + start * 0.3), radii, (d, n.cross(d), n))
+        wing = to_mesh(m)
+        sh = Vector(shoulder)
+        if pale_from:
+            paint(wing, lambda p, nn, sh=sh, pf=pale_from: (1.0 if (p - sh).length > pf else 0.0, 0.0, 0.0, 1.0))
+        else:
+            paint(wing, solid((0, 0, 0)))
+        material(wing, "Skin")
+        wings.append(wing)
+    return wings
+
+
+def dino_eyes(body, species):
+    """Two black teardrop eyes on the sides of the head, found by raycast."""
+    eyes = []
+    head = Vector((0, -0.34, 0.92))
+    for side, s in (("L", -1), ("R", 1)):
+        aim = head + Vector((s * 0.6, -0.55, 0.10 if species == "blob" else 0.02))
+        hit, normal = surface_point(body, aim, head)
+        m = meta_object("Eye" + side, location=hit)
+        ellipsoid(m, (0, 0, 0), (0.04, 0.035, 0.065))
+        ball(m, (0, 0, -0.03), 0.035)
+        eye = to_mesh(m)
+        eye.rotation_mode = "QUATERNION"
+        eye.rotation_quaternion = Vector((s, 0, 0)).rotation_difference(normal)
+        eye.location = hit - normal * 0.012
+        paint(eye, solid((0, 0, 0)))
+        material(eye, "Eye")
+        eyes.append(eye)
+    return eyes
+
+
+def dino_horns(body):
+    horns = []
+    head = Vector((0, -0.34, 0.92))
+    for name, aim, tip, r in (
+        ("HornL", (-0.13, -0.9, 1.15), (-0.03, -0.20, 0.17), 0.065),
+        ("HornR", (0.13, -0.9, 1.15), (0.03, -0.20, 0.17), 0.065),
+        ("HornNose", (0, -1.2, 0.95), (0, -0.08, 0.10), 0.05),
+    ):
+        hit, normal = surface_point(body, aim, head + Vector((aim[0], 0, 0)))
+        horn = cone(name, (0, 0, 0), tip, r, location=hit - normal * 0.03)
+        paint(horn, solid((1, 0, 0)))
+        material(horn, "Skin")
+        horns.append(horn)
+    return horns
+
+
+def build_dino(species):
+    clear_scene()
+    root = empty("Dino", (0, 0, 0))
+    body = dino_body(species)
+    parts = [body]
+    hip_z = 0.30
+    for name, x, y in (("LegFL", -0.15, -0.17), ("LegFR", 0.15, -0.17),
+                       ("LegBL", -0.15, 0.27), ("LegBR", 0.15, 0.27)):
+        parts.append(dino_leg(name, (x, y, hip_z)))
+    parts.append(dino_tail((0, 0.40, 0.42)))
+    parts += dino_eyes(body, species)
+    if species == "triceratops":
+        parts += dino_horns(body)
+    for side, s in (("L", -1), ("R", 1)):
+        parts += dino_wings(side, (s * 0.15, 0.03, 0.62))
+    for p in parts:
+        if p.parent is None:
+            parent_keep(p, root)
+    export(root, species + ".glb")
+
+
+# ---- Garden pieces ----
+
+def vary(rgb, p, amount=0.06, seed=0.0):
+    """A soft painted wobble in a color, so big shapes aren't flat."""
+    w = (math.sin(p.x * 3.1 + seed) * math.cos(p.y * 2.7 - seed) + math.sin(p.z * 3.7)) * 0.5
+    return tuple(max(0.0, min(1.0, c * (1 + amount * w))) for c in rgb)
+
+
+def canopy_color(top, bottom, z0, z1):
+    def fn(p, n):
+        t = max(0.0, min(1.0, (p.z - z0) / (z1 - z0)))
+        # Light where the leaves face up, darker underneath.
+        t = max(0.0, min(1.0, t * 0.7 + max(0.0, n.z) * 0.4))
+        c = tuple(b + (a - b) * t for a, b in zip(top, bottom))
+        return vary(c, p) + (1.0,)
+    return fn
+
+
+def fruit_spots(target, root, count, center, radius, seed, front_only=True):
+    """Empties on the canopy's surface where fruit hang."""
+    rnd = random.Random(seed)
+    made = 0
+    tries = 0
+    while made < count and tries < 500:
+        tries += 1
+        a = rnd.uniform(0, math.tau)
+        el = rnd.uniform(-0.5, 0.9)
+        d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
+        if front_only and d.y > 0.25:  # keep fruit on the side facing the camera
+            continue
+        c = Vector(center)
+        hit, normal = surface_point(target, c + d * radius * 3, c)
+        if hit is None:
+            continue
+        spot = empty("Spot_%02d" % made, hit + normal * 0.06)
+        parent_keep(spot, root)
+        made += 1
+
+
+def build_tree(name, seed):
+    clear_scene()
+    rnd = random.Random(seed)
+    root = empty("Tree", (0, 0, 0))
+    m = meta_object("Trunk", resolution=0.06)
+    chain(m, [((0, 0, 0.0), 0.30), ((0, 0, 0.5), 0.24), ((0.05, 0, 1.2), 0.21), ((0, 0, 1.9), 0.2)])
+    for a in (0.3, 2.3, 4.2):  # root flares
+        chain(m, [((0, 0, 0.25), 0.2), ((math.cos(a) * 0.45, math.sin(a) * 0.45, 0.03), 0.1)])
+    trunk = to_mesh(m)
+    paint(trunk, lambda p, n: vary((0.63, 0.45, 0.33), p, 0.12, 1.0) + (1.0,))
+    material(trunk, "Scenery")
+    parent_keep(trunk, root)
+
+    c = meta_object("Canopy", resolution=0.09)
+    center = Vector((0, 0, 2.55))
+    ellipsoid(c, center, (1.15, 1.0, 0.95))
+    for i in range(16):
+        a = rnd.uniform(0, math.tau)
+        el = rnd.uniform(-0.4, 0.9)
+        d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el) * 0.85, math.sin(el) * 0.85))
+        ball(c, center + d * rnd.uniform(0.75, 0.95), rnd.uniform(0.38, 0.55))
+    canopy = to_mesh(c)
+    paint(canopy, canopy_color((0.40, 0.80, 0.46), (0.20, 0.55, 0.33), 1.6, 3.6))
+    material(canopy, "Scenery")
+    parent_keep(canopy, root)
+    fruit_spots(canopy, root, 5, center, 1.4, seed)
+    export(root, name + ".glb")
+
+
+def build_bush(name, seed, leaf_top, leaf_bottom):
+    clear_scene()
+    rnd = random.Random(seed)
+    root = empty("Bush", (0, 0, 0))
+    c = meta_object("Leaves", resolution=0.06)
+    center = Vector((0, 0, 0.45))
+    ellipsoid(c, center, (0.85, 0.6, 0.45))
+    for i in range(10):
+        a = rnd.uniform(0, math.tau)
+        el = rnd.uniform(0.0, 0.9)
+        d = Vector((math.cos(a) * math.cos(el) * 0.9, math.sin(a) * math.cos(el) * 0.6, math.sin(el) * 0.55))
+        ball(c, center + d, rnd.uniform(0.24, 0.36))
+    leaves = to_mesh(c)
+    paint(leaves, canopy_color(leaf_top, leaf_bottom, 0.0, 1.0))
+    material(leaves, "Scenery")
+    parent_keep(leaves, root)
+    fruit_spots(leaves, root, 3, center + Vector((0, 0, 0.15)), 0.9, seed)
+    export(root, name + ".glb")
+
+
+def build_fruit(name, kind):
+    clear_scene()
+    root = empty("Fruit", (0, 0, 0))
+    m = meta_object("Fruit", resolution=0.012)
+    if kind == "apple":
+        ellipsoid(m, (0, 0, 0.0), (0.13, 0.13, 0.115))
+        color = (0.88, 0.20, 0.20)
+    elif kind == "peach":
+        ball(m, (0.03, 0, 0.0), 0.11)
+        ball(m, (-0.03, 0, 0.0), 0.11)
+        color = (1.0, 0.65, 0.45)
+    elif kind == "blueberry":
+        for x, z in ((-0.045, 0), (0.045, 0), (0, 0.06)):
+            ball(m, (x, 0, z), 0.055)
+        color = (0.30, 0.38, 0.78)
+    else:  # raspberry: a clump of little drupelets
+        for i in range(14):
+            a = i * 2.4
+            z = -0.06 + 0.012 * i
+            r = 0.05 * math.sqrt(max(0.0, 1 - (z / 0.1) ** 2)) + 0.02
+            ball(m, (math.cos(a) * r, math.sin(a) * r, z), 0.04)
+        color = (0.88, 0.25, 0.40)
+    fruit = to_mesh(m)
+    paint(fruit, lambda p, n: tuple(min(1.0, c * (1.0 + 0.25 * max(0.0, n.z))) for c in color) + (1.0,))
+    material(fruit, "Fruit")
+    parent_keep(fruit, root)
+    if kind in ("apple", "peach"):
+        stem = cone("Stem", (0, 0, 0.08), (0.02, 0, 0.17), 0.015)
+        paint(stem, solid((0.45, 0.30, 0.2)))
+        material(stem, "Fruit")
+        parent_keep(stem, root)
+        lm = meta_object("Leaf", resolution=0.012)
+        ellipsoid(lm, (0.06, 0, 0.15), (0.06, 0.012, 0.025))
+        leaf = to_mesh(lm)
+        paint(leaf, solid((0.30, 0.70, 0.35)))
+        material(leaf, "Fruit")
+        parent_keep(leaf, root)
+    export(root, "fruit_" + name + ".glb")
+
+
+def build_pond():
+    clear_scene()
+    root = empty("Pond", (0, 0, 0))
+    rnd = random.Random(7)
+    rx, ry = 2.6, 1.5
+    rim = meta_object("Rim", resolution=0.05)
+    n = 26
+    for i in range(n):
+        a = i / n * math.tau + rnd.uniform(-0.05, 0.05)
+        ellipsoid(rim, (math.cos(a) * rx, math.sin(a) * ry, 0.02),
+                  (rnd.uniform(0.22, 0.32), rnd.uniform(0.2, 0.28), rnd.uniform(0.08, 0.13)))
+    rim_obj = to_mesh(rim)
+    paint(rim_obj, lambda p, n: vary((0.72, 0.74, 0.76), p, 0.15, 2.0) + (1.0,))
+    material(rim_obj, "Scenery")
+    parent_keep(rim_obj, root)
+    # The water: a flat oval the game gives a water shader.
+    bm = bmesh.new()
+    bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=1.0)
+    for v in bm.verts:
+        v.co.x *= rx
+        v.co.y *= ry
+        v.co.z = 0.04
+    water = bm_object("Water", bm, smooth=False)
+    paint(water, solid((0.45, 0.75, 0.95)))
+    material(water, "Water")
+    parent_keep(water, root)
+    export(root, "pond.glb")
+
+
+def build_fence():
+    clear_scene()
+    root = empty("Fence", (0, 0, 0))
+    m = meta_object("Posts", resolution=0.03)
+    for x in (-1.0, 0.0, 1.0):
+        chain(m, [((x, 0, 0), 0.08), ((x, 0, 0.75), 0.075)])
+    for z in (0.32, 0.62):
+        ellipsoid(m, (0, 0.02, z), (1.05, 0.035, 0.06))
+    posts = to_mesh(m)
+    paint(posts, lambda p, n: vary((0.93, 0.85, 0.70), p, 0.08, 3.0) + (1.0,))
+    material(posts, "Scenery")
+    parent_keep(posts, root)
+    export(root, "fence.glb")
+
+
+def build_hills():
+    """Rolling hills for the back of the garden, like the drawing's."""
+    clear_scene()
+    root = empty("Hills", (0, 0, 0))
+    m = meta_object("Hills", resolution=0.4)
+    for x, h, w in ((-16, 4.0, 5), (-9, 5.0, 5), (-2, 4.2, 5.5), (5, 7.0, 4.5), (11, 4.5, 5), (17, 5.5, 5)):
+        ellipsoid(m, (x, 0, 0), (w, 3.0, h))
+    hills = to_mesh(m)
+    paint(hills, lambda p, n: vary((0.29, 0.61, 0.42), p, 0.10, 4.0) + (1.0,))
+    material(hills, "Scenery")
+    parent_keep(hills, root)
+    export(root, "hills.glb")
+
+
+# ---- The garden's land: cliffs, waterfalls, river, island ----
+#
+# A lawn ringed by tall layered cliffs, open at the
+# front. A waterfall pours off the back cliff into a pool that feeds a river;
+# the river runs forward and curls right into a cave in the side cliff,
+# cutting off a little island (reached by the owner's wooden bridge). A
+# second, thinner waterfall feeds the pond through a creek.
+#
+# Positions here are the game's (x right, z toward the camera, y up); they
+# are saved to garden_layout.json so the game knows where the water and the
+# lawn are. In Blender, game (x, y, z) is (x, -z, y).
+
+LAYOUT = {
+    # The foot of the cliffs, from the front left round the back to the front right.
+    "cliff": [(-16, 14), (-16, -3), (-14.8, -9.5), (-11, -12.8), (-5, -13.6), (1, -13.2),
+              (5.5, -13.8), (9, -13.4), (13, -12), (15.6, -8), (16.4, -2), (16.4, 14)],
+    "cliff_height": 9.5,
+    # Where dinos may walk (a bit in from the cliffs; water is left out
+    # separately). The strip in front of the river's bend is left out, so a
+    # straight walk on the main lawn never has to cross the river.
+    "roam": [(-14.6, 7.5), (-14.6, -3), (-13.6, -8.6), (-10.4, -11.4), (-5, -12.2), (1, -11.9),
+             (5.5, -12.4), (12.2, -10.8), (14.4, -7.6), (15.1, -2), (15.1, 4.6), (11.0, 4.6),
+             (8.6, 3.5), (6.5, 3.8), (6.5, 7.5)],
+    "river": [(8.8, -12.6), (8.6, -9.8), (7.8, -6.5), (7.1, -3.0), (7.0, -0.5), (7.6, 2.4),
+              (9.4, 4.6), (12.4, 5.7), (18.5, 6.0)],
+    "river_half": 1.1,          # half the river's width
+    "pool": [8.8, -11.0, 2.0],  # the plunge pool under the big waterfall: x, z, radius
+    "creek": [(-5.6, -14.2), (-5.5, -11.4), (-5.4, -9.4)],
+    "creek_half": 0.45,
+    "falls": [{"x": 8.9, "width": 2.2, "into": [8.9, -11.4]},
+              {"x": -5.6, "width": 1.0, "into": [-5.6, -12.6]}],
+    "water_y": -0.28,           # the river's surface
+    "bridge": {"x": 7.0, "z": -0.5, "half_length": 1.78, "rise": 0.2},
+    "cave_z": 6.0,
+}
+BANK = 0.65      # river bank width
+BED = -0.75      # river bed depth
+
+
+def seg_dist(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+    return (p - (a + ab * t)).length
+
+
+def path_dist(p, pts):
+    return min(seg_dist(p, Vector(a), Vector(b)) for a, b in zip(pts, pts[1:]))
+
+
+def water_dist(x, z):
+    """How far (x, z) is outside the river, pool or creek (negative inside)."""
+    p = Vector((x, z))
+    L = LAYOUT
+    d = path_dist(p, L["river"]) - L["river_half"]
+    px, pz, pr = L["pool"]
+    d = min(d, (p - Vector((px, pz))).length - pr)
+    d = min(d, path_dist(p, L["creek"]) - L["creek_half"])
+    return d
+
+
+def noise2(x, z, seed=0.0):
+    return (math.sin(x * 0.9 + seed) * math.cos(z * 0.7 - seed * 1.3) +
+            0.5 * math.sin(x * 2.3 - z * 1.9 + seed * 2.1) +
+            0.25 * math.sin(x * 5.1 + z * 4.7 + seed)) / 1.75
+
+
+def g2b(x, y, z):
+    return Vector((x, -z, y))
+
+
+def ground_height(x, z):
+    d = water_dist(x, z)
+    if d >= BANK:
+        return 0.0
+    if d <= 0:
+        return BED + 0.04 * noise2(x * 3, z * 3)
+    t = d / BANK
+    return BED * (1 - t * t * (3 - 2 * t))
+
+
+def build_ground():
+    bm = bmesh.new()
+    x0, x1, z0, z1, step = -22.0, 22.0, -16.0, 30.0, 0.35
+    nx, nz = int((x1 - x0) / step) + 1, int((z1 - z0) / step) + 1
+    grid = []
+    for j in range(nz):
+        row = []
+        for i in range(nx):
+            x, z = x0 + i * step, z0 + j * step
+            row.append(bm.verts.new(g2b(x, ground_height(x, z), z)))
+        grid.append(row)
+    for j in range(nz - 1):
+        for i in range(nx - 1):
+            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+    ground = bm_object("Ground", bm)
+    cliff = [Vector(c) for c in LAYOUT["cliff"]]
+
+    def color(p, n):
+        x, z = p.x, -p.y
+        d = water_dist(x, z)
+        grass = (0.56, 0.83, 0.49)
+        patch = noise2(x * 0.45, z * 0.45, 3.0)
+        c = tuple(g * (1.0 + 0.07 * patch) for g in grass)
+        if patch > 0.55:   # a few lighter patches, like sunlit clover
+            c = (0.64, 0.88, 0.52)
+        # Darker, lusher grass at the foot of the cliffs.
+        near = path_dist(Vector((x, z)), cliff)
+        if near < 2.5:
+            k = 1 - near / 2.5
+            c = tuple(a * (1 - 0.25 * k) for a in c)
+        if d < BANK * 0.95:
+            sand = (0.86, 0.78, 0.60)
+            if d < 0.05:
+                sand = (0.55, 0.62, 0.66)   # pebbly river bed
+            k = min(1.0, (BANK * 0.95 - d) / 0.25)
+            c = tuple(a + (b - a) * k for a, b in zip(c, sand))
+        return c + (1.0,)
+
+    paint(ground, color)
+    material(ground, "Scenery")
+    return ground
+
+
+def cliff_height(s, x, z):
+    """The cliff's height along it: rolling, a dip where each waterfall pours."""
+    h = LAYOUT["cliff_height"] + 1.2 * math.sin(s * 0.21) + 0.6 * math.sin(s * 0.57 + 1.0)
+    for f in LAYOUT["falls"]:
+        if z < -10 and abs(x - f["x"]) < f["width"] * 0.9:
+            h -= 0.6
+    return h
+
+
+def cliff_samples(step=0.35):
+    """Points every `step` m along the foot of the cliffs, with inward normals."""
+    pts = [Vector(c) for c in LAYOUT["cliff"]]
+    # Smooth the corners a little (Chaikin) so the wall curves round.
+    for _ in range(3):
+        new = [pts[0]]
+        for a, b in zip(pts, pts[1:]):
+            new += [a.lerp(b, 0.25), a.lerp(b, 0.75)]
+        new.append(pts[-1])
+        pts = new
+    out = []
+    s = 0.0
+    for a, b in zip(pts, pts[1:]):
+        seg = b - a
+        n = max(1, int(seg.length / step))
+        d = seg.normalized()
+        inward = Vector((-d.y, d.x))
+        for i in range(n):
+            out.append((s + seg.length * i / n, a.lerp(b, i / n), inward))
+        s += seg.length
+    out.append((s, pts[-1], inward))
+    return out
+
+
+ROCK_BANDS = [(0.86, 0.72, 0.55), (0.80, 0.64, 0.49), (0.90, 0.78, 0.60), (0.76, 0.60, 0.47)]
+BAND = 1.25      # strata height
+
+
+def build_cliffs():
+    rnd = random.Random(21)
+    band_push = [rnd.uniform(0.0, 0.55) for _ in range(20)]
+    samples = cliff_samples()
+    bm = bmesh.new()
+    cave_layer_bm = bm.verts.layers.float.new("cave")
+    cols = []
+    tops = []
+    cave_z = LAYOUT["cave_z"]
+    half = LAYOUT["river_half"] + 0.4
+    for s, p, n in samples:
+        H = cliff_height(s, p.x, p.y)
+        col = []
+        rows = int((H + 0.6) / 0.25) + 1
+        for r in range(rows + 1):
+            y = -0.6 + (H + 0.6) * r / rows
+            b = int(max(0.0, y) / BAND)
+            f = (max(0.0, y) % BAND) / BAND
+            # Each stratum sticks out its own amount, rounded at its top edge.
+            push = band_push[b % 20] * (1 - max(0.0, f - 0.8) * 3) + 0.25 * noise2(s * 0.6, y * 0.8, 5.0)
+            push += 0.35 * noise2(s * 0.25, 0.0, 9.0)
+            # The river's cave: a dark round-topped hole pushed back into the wall.
+            cave = 0.0
+            if p.x > 15 and abs(p.y - cave_z) < half:
+                arch = 1.9 * math.sqrt(max(0.0, 1 - ((p.y - cave_z) / half) ** 2))
+                if y < arch:
+                    cave = 1.0
+            q = p + n * push - n * (1.6 * cave)
+            v = bm.verts.new(g2b(q.x, y, q.y))
+            v[cave_layer_bm] = cave
+            col.append(v)
+        cols.append(col)
+        tops.append((col[-1], p, n, H))
+    for a, b in zip(cols, cols[1:]):
+        for r in range(min(len(a), len(b)) - 1):
+            bm.faces.new((a[r], b[r], b[r + 1], a[r + 1]))
+    cliffs = bm_object("Cliffs", bm)
+    cave_layer = cliffs.data.attributes.get("cave")
+
+    def color(p, nn):
+        y = p.z
+        b = int(max(0.0, y) / BAND)
+        f = (max(0.0, y) % BAND) / BAND
+        c = ROCK_BANDS[b % len(ROCK_BANDS)]
+        if f < 0.1:            # a darker crease under each stratum
+            c = tuple(x * 0.82 for x in c)
+        c = vary(c, p, 0.06, 1.0)
+        return c + (1.0,)
+
+    paint(cliffs, color)
+    # Darken the cave and grow grass on the topmost rows.
+    col_attr = cliffs.data.color_attributes["Col"]
+    for v in cliffs.data.vertices:
+        if cave_layer and cave_layer.data[v.index].value > 0.5:
+            col_attr.data[v.index].color = (0.10, 0.12, 0.16, 1.0)
+    material(cliffs, "Scenery")
+
+    # The grassy plateau on top, reaching far back.
+    bm = bmesh.new()
+    rings = []
+    for top, p, n, H in tops:
+        ring = []
+        for d, lift in ((-0.25, -0.15), (0.0, 0.0), (0.8, 0.12), (3.0, 0.25), (9.0, 0.4), (30.0, 0.8)):
+            q = p - n * d
+            ring.append(bm.verts.new(g2b(q.x, H + lift + (0.3 * noise2(q.x * 0.3, q.y * 0.3) if d > 2 else 0), q.y)))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for r in range(len(a) - 1):
+            bm.faces.new((a[r], a[r + 1], b[r + 1], b[r]))
+    top = bm_object("CliffTop", bm)
+    paint(top, lambda p, n: vary((0.50, 0.78, 0.45), p, 0.08, 2.0) + (1.0,))
+    material(top, "Scenery")
+    return [cliffs, top]
+
+
+def ribbon(name, centers, half_widths, ys, uv_len=1.0):
+    """A strip of water along points (game x, z), with UVs: u along, v across."""
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    rows = []
+    dist = [0.0]
+    for a, b in zip(centers, centers[1:]):
+        dist.append(dist[-1] + (Vector(b) - Vector(a)).length)
+    for i, c in enumerate(centers):
+        a = Vector(centers[max(0, i - 1)])
+        b = Vector(centers[min(len(centers) - 1, i + 1)])
+        d = (b - a).normalized()
+        side = Vector((-d.y, d.x))
+        c = Vector(c)
+        edge = [c + side * k * half_widths[i] for k in (-1, 1)]
+        rows.append([bm.verts.new(g2b(q.x, ys[i], q.y)) for q in edge])
+    for i in range(len(rows) - 1):
+        f = bm.faces.new((rows[i][0], rows[i + 1][0], rows[i + 1][1], rows[i][1]))
+        for loop, (u, v) in zip(f.loops, ((dist[i], 0), (dist[i + 1], 0), (dist[i + 1], 1), (dist[i], 1))):
+            loop[uv].uv = (u / uv_len, v)
+    obj = bm_object(name, bm, smooth=False)
+    paint(obj, solid((0.45, 0.75, 0.95)))
+    material(obj, "Water")
+    return obj
+
+
+def resample(pts, step=0.5):
+    pts = [Vector(p) for p in pts]
+    out = [pts[0]]
+    for a, b in zip(pts, pts[1:]):
+        n = max(1, int((b - a).length / step))
+        out += [a.lerp(b, (i + 1) / n) for i in range(n)]
+    # Soften the bends.
+    for _ in range(2):
+        out = [out[0]] + [(out[i - 1] + out[i] * 2 + out[i + 1]) / 4 for i in range(1, len(out) - 1)] + [out[-1]]
+    return [tuple(p) for p in out]
+
+
+def build_waterfall(name, f, H):
+    """A curtain of water from the cliff's lip down into the water below."""
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    x, w = f["x"], f["width"]
+    tz = f["into"][1]
+    # Find the lip: the cliff's foot behind the landing spot.
+    lip_z = min(LAYOUT["cliff"], key=lambda c: abs(c[0] - x) if c[1] < -10 else 99)[1] - 0.4
+    lip_z = max(lip_z, tz - 2.6)
+    rows = []
+    n = 24
+    for i in range(n + 1):
+        t = i / n
+        y = (H - 0.6) * (1 - t) + LAYOUT["water_y"] * t
+        z = lip_z + 0.9 * math.sin(min(1.0, t * 3) * math.pi / 2) + (tz - lip_z - 0.9) * t * t
+        spread = w * 0.5 * (1 + 0.25 * t)
+        rows.append([bm.verts.new(g2b(x + k * spread, y, z)) for k in (-1, 1)])
+    for i in range(n):
+        f2 = bm.faces.new((rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]))
+        for loop, (u, v) in zip(f2.loops, ((0, i / n), (1, i / n), (1, (i + 1) / n), (0, (i + 1) / n))):
+            loop[uv].uv = (u, v)
+    obj = bm_object(name, bm)
+    paint(obj, solid((0.8, 0.9, 1.0)))
+    material(obj, "Water")
+    # The stream on the plateau that feeds it.
+    stream = ribbon(name + "_Stream", [(x, lip_z - 9), (x, lip_z - 0.2)], [w * 0.45, w * 0.5], [H - 0.45, H - 0.55], uv_len=4.0)
+    return [obj, stream]
+
+
+def build_terrain():
+    clear_scene()
+    root = empty("Terrain", (0, 0, 0))
+    parts = [build_ground()]
+    parts += build_cliffs()
+    L = LAYOUT
+    wy = L["water_y"]
+    river = resample(L["river"])
+    parts.append(ribbon("Water_River", river, [L["river_half"] + 0.35] * len(river), [wy] * len(river), uv_len=4.0))
+    creek = resample(L["creek"], 0.3)
+    parts.append(ribbon("Water_Creek", creek, [L["creek_half"] + 0.25] * len(creek), [-0.06] * len(creek), uv_len=2.0))
+    # The plunge pool: a round water disc.
+    bm = bmesh.new()
+    bmesh.ops.create_circle(bm, cap_ends=True, segments=40, radius=L["pool"][2] + 0.35)
+    for v in bm.verts:
+        v.co = g2b(v.co.x + L["pool"][0], wy + 0.005, -v.co.y + L["pool"][1])
+    pool = bm_object("Water_Pool", bm, smooth=False)
+    material(pool, "Water")
+    parts.append(pool)
+    samples = cliff_samples()
+    for i, f in enumerate(L["falls"]):
+        s, p, n = min(samples, key=lambda q: (q[1] - Vector((f["x"], -14))).length)
+        parts += build_waterfall("Waterfall_%d" % i, f, cliff_height(s, p.x, p.y))
+    for p in parts:
+        parent_keep(p, root)
+    export(root, "terrain.glb")
+    with open(os.path.join(OUT, "garden_layout.json"), "w") as fh:
+        json.dump(LAYOUT, fh, indent=1)
+
+
+# ---- Decor ----
+
+def build_flowers():
+    """A little clump of white daisies with yellow middles."""
+    clear_scene()
+    rnd = random.Random(4)
+    root = empty("Decor", (0, 0, 0))
+    leaves = meta_object("Leaves", resolution=0.03)
+    for i in range(7):
+        a = rnd.uniform(0, math.tau)
+        r = rnd.uniform(0.05, 0.28)
+        ellipsoid(leaves, (math.cos(a) * r, math.sin(a) * r, 0.05), (0.16, 0.07, 0.05))
+    lv = to_mesh(leaves)
+    paint(lv, lambda p, n: vary((0.36, 0.70, 0.36), p, 0.1) + (1.0,))
+    material(lv, "Scenery")
+    parent_keep(lv, root)
+    for i in range(5):
+        a = i / 5 * math.tau + rnd.uniform(-0.3, 0.3)
+        r = rnd.uniform(0.08, 0.3)
+        base = Vector((math.cos(a) * r, math.sin(a) * r, 0))
+        top = base + Vector((rnd.uniform(-0.05, 0.05), rnd.uniform(-0.05, 0.05), rnd.uniform(0.28, 0.45)))
+        st = meta_object("Stem%d" % i, resolution=0.015)
+        chain(st, [(tuple(base), 0.018), (tuple(top), 0.015)])
+        stem = to_mesh(st)
+        paint(stem, solid((0.32, 0.62, 0.32)))
+        material(stem, "Scenery")
+        parent_keep(stem, root)
+        fl = meta_object("Flower%d" % i, resolution=0.012)
+        for k in range(7):
+            b = k / 7 * math.tau
+            ellipsoid(fl, tuple(top + Vector((math.cos(b) * 0.06, math.sin(b) * 0.06, 0))), (0.045, 0.045, 0.012))
+        ball(fl, tuple(top + Vector((0, 0, 0.012))), 0.03)
+        flower = to_mesh(fl)
+        paint(flower, lambda p, n, c=top: ((1.0, 0.85, 0.3) if (p - c).length < 0.036 else (0.98, 0.98, 0.95)) + (1.0,))
+        material(flower, "Scenery")
+        parent_keep(flower, root)
+    export(root, "flowers.glb")
+
+
+def build_rock():
+    clear_scene()
+    root = empty("Decor", (0, 0, 0))
+    m = meta_object("Rock", resolution=0.05)
+    ellipsoid(m, (0, 0, 0.3), (0.65, 0.5, 0.42))
+    ellipsoid(m, (0.35, 0.1, 0.18), (0.35, 0.35, 0.25))
+    ellipsoid(m, (-0.3, -0.15, 0.15), (0.3, 0.3, 0.2))
+    rock = to_mesh(m)
+
+    def color(p, n):
+        c = vary((0.70, 0.70, 0.72), p, 0.12, 4.0)
+        if n.z > 0.55 and p.z > 0.35:   # moss on top
+            c = vary((0.42, 0.68, 0.36), p, 0.12, 2.0)
+        return c + (1.0,)
+
+    paint(rock, color)
+    material(rock, "Scenery")
+    parent_keep(rock, root)
+    export(root, "rock.glb")
+
+
+def build_lantern():
+    clear_scene()
+    root = empty("Decor", (0, 0, 0))
+    m = meta_object("Post", resolution=0.02)
+    chain(m, [((0, 0, 0), 0.06), ((0, 0, 1.25), 0.05)])
+    chain(m, [((0, 0, 1.2), 0.035), ((0.3, 0, 1.25), 0.03)])
+    post = to_mesh(m)
+    paint(post, lambda p, n: vary((0.62, 0.44, 0.30), p, 0.1) + (1.0,))
+    material(post, "Scenery")
+    parent_keep(post, root)
+    lm = meta_object("Glow_Lantern", resolution=0.015)
+    ellipsoid(lm, (0.3, 0, 1.0), (0.13, 0.13, 0.16))
+    lan = to_mesh(lm)
+    paint(lan, solid((1.0, 0.86, 0.55)))
+    material(lan, "Scenery")
+    parent_keep(lan, root)
+    export(root, "lantern.glb")
+
+
+def build_nest():
+    """A cozy straw nest with a soft cushion: sleepy dinos nap here."""
+    clear_scene()
+    root = empty("Decor", (0, 0, 0))
+    m = meta_object("Nest", resolution=0.035)
+    for i in range(22):
+        a = i / 22 * math.tau
+        ellipsoid(m, (math.cos(a) * 0.75, math.sin(a) * 0.62, 0.14), (0.22, 0.22, 0.15))
+    nest = to_mesh(m)
+    paint(nest, lambda p, n: vary((0.86, 0.72, 0.44), p, 0.15, 6.0) + (1.0,))
+    material(nest, "Scenery")
+    parent_keep(nest, root)
+    c = meta_object("Cushion", resolution=0.03)
+    ellipsoid(c, (0, 0, 0.1), (0.62, 0.5, 0.1))
+    cushion = to_mesh(c)
+    paint(cushion, lambda p, n: vary((0.97, 0.75, 0.80), p, 0.05) + (1.0,))
+    material(cushion, "Scenery")
+    parent_keep(cushion, root)
+    export(root, "nest.glb")
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    build_dino("blob")
+    build_dino("triceratops")
+    if "--dinos-only" in sys.argv:
+        return
+    build_terrain()
+    build_flowers()
+    build_rock()
+    build_lantern()
+    build_nest()
+    if "--land-only" in sys.argv:
+        return
+    build_tree("apple_tree", 3)
+    build_tree("peach_tree", 11)
+    build_bush("blueberry_bush", 5, (0.33, 0.70, 0.42), (0.17, 0.47, 0.30))
+    build_bush("raspberry_bush", 9, (0.38, 0.74, 0.40), (0.20, 0.50, 0.28))
+    for kind in ("blueberry", "raspberry"):   # apples and peaches: the owner's models (import_models.py)
+        build_fruit(kind, kind)
+    build_pond()
+    build_fence()
+
+
+main()

@@ -141,6 +141,57 @@ the art in Procreate and send it as layered PSDs.
   `<species>_teal_<pose>_<size>_wings.psd` (e.g. `flyno_teal_happy.psd`). It crops
   the 1808x1558 canvas to (183, 26, 1737, 1554) and halves it to 777x764 so every
   layer lines up. After changing art, always run it.
+- `godot/`: the 3D version in Godot 4.8 (`~/Downloads/Godot.app`; see
+  `godot/README.md`). First slice of the design doc's build order: one garden, blob and
+  triceratops, petting/carrying/feeding/bashing/paddling/play/fly, needs,
+  stats with grades and exp, the card from the owner's card pieces,
+  saving. Models are built from metaballs by
+  `godot/tools/make_models.py` (Blender 5.2, run headless): each moving part
+  is its own object with its pivot where it joins (legs, tail, tail ball,
+  eyes, wings) and animated in code, no skeleton. Part names must match
+  exactly (a leftover object made them "Body_001" once). Dino colors: vertex
+  color mask (red = pale/tummy parts, green = speckles) recolored by
+  `shaders/toon_dino.gdshader` with instance uniforms. Tuning lives in
+  `scripts/tune.gd` (same values as the prototype). Test with
+  `Godot --path godot -- --shot=PATH --wait=3` plus flags in the README; a
+  test run saves to Godot's user folder, so delete
+  `~/Library/Application Support/Godot/app_userdata/Funky Dino World 3D/test_save.json`
+  after (test runs use their own save; the real one is `save.json`). The
+  stat card is drawn in code (`scripts/card.gd`), not from the card pieces.
+  Wings come in four modeled stages (nub → fan of feathers), shown
+  by Fly stage. Every dino is built on the baby model, made from the
+  owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`,
+  `BABY_WINGS` in make_models.py): a grown blob is the same model, just
+  bigger (`blob.glb`); the triceratops is the baby with the power hint
+  built in plus a frill and horns (`TRIKE`). Babies (⚙️ "Hatch a baby
+  blob", "Fast growing") lean toward
+  their evolution with the blob's shape keys (power, run, swim, fly) and
+  evolve in a blue cocoon (`Tune.EVOLVE`); flyno / run dino / swim dino are
+  the blob model at full hint until they get models. See godot/README.md.
+  Garden: a lawn ringed by layered cliffs with two
+  waterfalls, a river cutting off an island reached by the owner's wooden
+  bridge, the pond fed by a creek (`terrain.glb` + `garden_layout.json` from
+  make_models.py; `scripts/garden_map.gd`). The owner's .blend models live in
+  `godot/blender_src/` and are converted by `tools/import_models.py`. Decor
+  and fruit plants are bought in the 🛒 Shop (`Tune.DECOR`), placed, moved by
+  holding, put away on 📦. Camera turns, tilts and zooms. Dinos follow the
+  owner's baby paintover; the tail ball pops into a pink heart. Earlier dino
+  models are kept in `godot/backups/`. Wings and tail ball are a pale shade of the
+  dino's own color (`Tune.ACCENT_PALE`). Asleep, the head and neck tip down
+  to the side as one piece (a "curl" shape key on the body, split from it
+  by a slanted line through the neck: `CURL` in make_models.py and
+  `Tune.CURL`, kept in step). `--profile` makes a clean teal model shot; paintover
+  references go in `paintover_refs/`. Races: 🏁 Races on the card opens cups
+  (Beginner run/swim/fly/power, Intermediate + Mixed; five races each, the
+  5th gives a prize the first time; `scripts/race.gd`, `cups.gd`,
+  `Tune.CUPS`); the shop's 🥚 tab sells heart fruit and eggs (rarity,
+  two-tone, shiny/jewel finishes; `eggs.gd`, `Tune.EGGS`) that sit in the
+  garden until they hatch (`egg.gd`). See the README's test flags. Accessories (bandana, scarf,
+  party hat, earmuffs, aviator goggles, sunglasses, sweater) in every dino
+  color: shop 🧣 tab, card 🧣 Wear page; modeled over each body inside the
+  dino glbs (`Acc_<kind>`, `build_accessories`), shown by `scripts/gear.gd`.
+  Soft contact shadows under everything (`Tune.SHADOW`); the sun shines from
+  the front so things don't look like they float.
 
 ## Running
 

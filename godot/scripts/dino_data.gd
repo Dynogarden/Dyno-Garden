@@ -1,0 +1,228 @@
+class_name DinoData
+extends RefCounted
+## Everything saved about one dino: who it is, its needs, stats, talents
+## and personality. The 3D dino (dino.gd) reads and changes this; saving is
+## just to_dict / from_dict. Fields match the prototype's save so the old
+## save can be imported later.
+
+var id := ""
+var name := "Dino"
+var species := "blob"
+var color := "#80a8a0"        # main color (hex)
+var tummy := ""               # second color for the pale parts, "" = the usual pale
+var finish := "plain"         # plain, shiny or jewel (from its egg)
+var cups := {}                # races won per cup: "beginner_run" -> 0 to 5
+var accessories := {}         # what it wears: slot -> "kind:color" (Gear)
+var favorite := "apple"
+
+# Needs, 0 to 100
+var affection := 70.0
+var rest := 90.0
+var fullness := 60.0
+
+# Stats (points), talent grades, exp sections (0-7) and levels per stat
+var stats := {}
+var grades := {}
+var exp := {}
+var levels := {}
+
+var traits := {}              # personality: social, curious, playful, shy, brave (0 to 1)
+var bond := 30.0              # hidden: how cared for it feels (0 to 100)
+var age_min := 0.0            # minutes of play lived
+var pos := Vector2.ZERO       # where it stands in the garden (x, z)
+var asleep := false
+
+# Growing up
+var baby := false
+var grow := 1.0               # 0 just hatched → 1 grown up
+var late_training := {}       # exp sections trained per stat over its childhood
+var cocoon_left := 0.0        # seconds left in its evolving cocoon
+
+
+static func roll_grade() -> String:
+	var odds: Dictionary = Tune.LEVELING.ODDS
+	var total := 0
+	for g in odds:
+		total += odds[g]
+	var roll := randi() % total
+	for g in odds:
+		roll -= odds[g]
+		if roll < 0:
+			return g
+	return "E"
+
+
+## A newly hatched dino with fresh grades and a small personality lean.
+static func hatch(species_id: String, color_hex: String, dino_name: String) -> DinoData:
+	var d := DinoData.new()
+	d.id = "d%d%04d" % [Time.get_unix_time_from_system(), randi() % 10000]
+	d.species = species_id
+	d.color = color_hex
+	d.name = dino_name
+	d.favorite = Tune.FRUITS.keys().filter(func(k): return not Tune.FRUITS[k].get("special", false)).pick_random()
+	for s in Tune.STATS:
+		d.stats[s] = 0
+		d.grades[s] = roll_grade()
+		d.exp[s] = 0
+		d.levels[s] = 0
+	for t in Tune.TRAITS:
+		d.traits[t] = randf_range(0.2, 0.6)
+	return d
+
+
+func clamp_need(need: String, value: float) -> void:
+	set(need, clampf(value, 0.0, Tune.NEED_MAX))
+
+
+func change(need: String, amount: float) -> void:
+	clamp_need(need, get(need) + amount)
+
+
+## Fills `sections` of a stat's exp meter; each full meter (8 sections) is a
+## level up worth a random number of points set by the stat's grade.
+## Returns how many levels it gained.
+func train(stat: String, sections: int) -> int:
+	var leveled := 0
+	if levels[stat] >= Tune.LEVELING.MAX_LEVEL:
+		return 0
+	exp[stat] += sections
+	if baby:
+		late_training[stat] = late_training.get(stat, 0) + sections
+	while exp[stat] >= Tune.LEVELING.SECTIONS and levels[stat] < Tune.LEVELING.MAX_LEVEL:
+		exp[stat] -= Tune.LEVELING.SECTIONS
+		levels[stat] += 1
+		var gain: Array = Tune.LEVELING.GAIN[grades[stat]]
+		stats[stat] = mini(Tune.STAT_MAX, stats[stat] + randi_range(gain[0], gain[1]))
+		leveled += 1
+	if levels[stat] >= Tune.LEVELING.MAX_LEVEL:
+		exp[stat] = 0
+	return leveled
+
+
+## Which wing stage its Fly has reached, and how far through it (0 to 1).
+func wing_stage() -> Array:
+	var fly: int = stats.get("fly", 0)
+	var stages: Array = Tune.WING_STAGES
+	var i := 0
+	for k in stages.size():
+		if fly >= stages[k][1]:
+			i = k
+	var start: int = stages[i][1]
+	var end: int = stages[i + 1][1] if i + 1 < stages.size() else Tune.WINGS.FULL_AT
+	var t := clampf(float(fly - start) / maxf(1.0, end - start), 0.0, 1.0)
+	return [stages[i][0], t]
+
+
+## How big it is: babies grow from START_SIZE to full size.
+func size() -> float:
+	return lerpf(Tune.EVOLVE.START_SIZE, 1.0, grow) if baby else 1.0
+
+
+## Moves growing up along by some seconds of childhood. True once grown.
+func grow_by(seconds: float, fast: bool) -> bool:
+	var childhood: float = (Tune.EVOLVE.FAST_CHILDHOOD_MIN if fast else Tune.EVOLVE.CHILDHOOD_MIN) * 60.0
+	grow = minf(1.0, grow + seconds / childhood)
+	return grow >= 1.0
+
+
+## The hint shapes to show (0 to 1 each): the species' own, or for a baby
+## a mix by how its training is split, stronger as it grows.
+func shape_weights() -> Dictionary:
+	var w := {}
+	var sp: Dictionary = Tune.SPECIES.get(species, {})
+	var own: Dictionary = sp.get("shape", {})
+	for k in own:
+		w[k] = own[k]
+	if baby:
+		var total := 0.0
+		for k in Tune.EVOLVE.INTO:
+			total += late_training.get(k, 0)
+		if total > 0.0:
+			var lean := lerpf(Tune.EVOLVE.BABY_LEAN[0], Tune.EVOLVE.BABY_LEAN[1], grow)
+			for k in Tune.EVOLVE.INTO:
+				w[k] = lean * pow(late_training.get(k, 0) / total, 0.7)   # the leader shows most
+	return w
+
+
+## What it'll evolve into: the species for the stat it trained most as a
+## baby (Stamina is set aside), or "" if nothing stood out (a tie, or too little).
+func evolution_target() -> String:
+	var best := ""
+	var best_v := 0
+	var second := 0
+	for k in Tune.EVOLVE.INTO:
+		var v: int = late_training.get(k, 0)
+		if v > best_v:
+			second = best_v
+			best_v = v
+			best = k
+		elif v > second:
+			second = v
+	if best == "" or best_v < Tune.EVOLVE.MIN_SECTIONS or best_v == second:
+		return ""
+	return Tune.EVOLVE.INTO[best]
+
+
+## The stat trained most over its childhood (all five), "" if none stood out.
+func most_trained() -> String:
+	var best := ""
+	var best_v := 0
+	var tie := false
+	for k in Tune.STATS:
+		var v: int = late_training.get(k, 0)
+		if v > best_v:
+			best_v = v
+			best = k
+			tie = false
+		elif v == best_v and v > 0:
+			tie = true
+	return "" if tie else best
+
+
+func grade_up(stat: String) -> void:
+	var i: int = Tune.GRADE_ORDER.find(grades[stat])
+	grades[stat] = Tune.GRADE_ORDER[mini(i + 1, Tune.GRADE_ORDER.size() - 1)]
+
+
+func to_dict() -> Dictionary:
+	return {
+		"id": id, "name": name, "species": species, "color": color, "tummy": tummy, "finish": finish, "cups": cups, "accessories": accessories,
+		"favorite": favorite, "affection": affection, "rest": rest, "fullness": fullness,
+		"stats": stats, "grades": grades, "exp": exp, "levels": levels, "traits": traits,
+		"bond": bond, "ageMin": age_min, "x": pos.x, "z": pos.y, "asleep": asleep,
+		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left,
+	}
+
+
+## Reads a saved dino; anything missing (an older save) gets a sensible default.
+static func from_dict(src: Dictionary) -> DinoData:
+	var d := DinoData.hatch(src.get("species", "blob"), src.get("color", "#80a8a0"), src.get("name", "Dino"))
+	d.id = src.get("id", d.id)
+	d.tummy = src.get("tummy", "")
+	d.finish = src.get("finish", "plain")
+	var worn: Dictionary = src.get("accessories", {})
+	for k in worn:
+		d.accessories[k] = String(worn[k])
+	var cups: Dictionary = src.get("cups", {})
+	for k in cups:
+		d.cups[k] = int(cups[k])
+	d.favorite = src.get("favorite", d.favorite)
+	d.affection = float(src.get("affection", 70))
+	d.rest = float(src.get("rest", 90))
+	d.fullness = float(src.get("fullness", 60))
+	for key in ["stats", "grades", "exp", "levels", "traits"]:
+		var saved: Dictionary = src.get(key, {})
+		var mine: Dictionary = d.get(key)
+		for k in saved:
+			mine[k] = saved[k] if key == "grades" or key == "traits" else int(saved[k])
+	d.bond = float(src.get("bond", 30))
+	d.age_min = float(src.get("ageMin", 0))
+	d.pos = Vector2(float(src.get("x", 0)), float(src.get("z", 0)))
+	d.asleep = bool(src.get("asleep", false))
+	d.baby = bool(src.get("baby", false))
+	d.grow = float(src.get("grow", 1.0))
+	var lt: Dictionary = src.get("lateTraining", {})
+	for k in lt:
+		d.late_training[k] = int(lt[k])
+	d.cocoon_left = float(src.get("cocoonLeft", 0.0))
+	return d

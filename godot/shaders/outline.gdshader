@@ -1,0 +1,24 @@
+// The thick dark ink line around everything (an "inverted hull": the model
+// drawn again, a little fatter, back faces only). Its width is in screen
+// pixels, so it stays the same however far away the camera is.
+shader_type spatial;
+render_mode unshaded, cull_front, depth_draw_opaque;
+
+uniform float width = 3.0;                    // line width in pixels (at 720 px tall)
+uniform vec4 color : source_color = vec4(0.06, 0.05, 0.06, 1.0);
+
+void vertex() {
+	vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+	vec3 n = mat3(MODELVIEW_MATRIX) * NORMAL;
+	vec2 dir = (PROJECTION_MATRIX * vec4(n, 0.0)).xy;
+	if (length(dir) > 0.0001) {
+		dir = normalize(dir);
+		dir.x *= VIEWPORT_SIZE.y / VIEWPORT_SIZE.x;
+		clip.xy += dir * width * (VIEWPORT_SIZE.y / 720.0) * 2.0 / VIEWPORT_SIZE.y * clip.w;
+	}
+	POSITION = clip;
+}
+
+void fragment() {
+	ALBEDO = color.rgb;
+}
