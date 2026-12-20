@@ -38,6 +38,11 @@ var grow := 1.0               # 0 just hatched → 1 grown up
 var late_training := {}       # exp sections trained per stat over its childhood
 var cocoon_left := 0.0        # seconds left in its evolving cocoon
 
+# Friends and family
+var friends := {}             # other dino's id -> friendship (-100 to 100)
+var mate := 0.0               # hidden: fills over time once grown; full → ready to court
+var parents := []             # its parents: [{"id", "name"}]
+
 
 static func roll_grade() -> String:
 	var odds: Dictionary = Tune.LEVELING.ODDS
@@ -191,6 +196,7 @@ func to_dict() -> Dictionary:
 		"stats": stats, "grades": grades, "exp": exp, "levels": levels, "traits": traits,
 		"bond": bond, "ageMin": age_min, "x": pos.x, "z": pos.y, "asleep": asleep,
 		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left,
+		"friends": friends, "mate": mate, "parents": parents,
 	}
 
 
@@ -225,4 +231,75 @@ static func from_dict(src: Dictionary) -> DinoData:
 	for k in lt:
 		d.late_training[k] = int(lt[k])
 	d.cocoon_left = float(src.get("cocoonLeft", 0.0))
+	var fr: Dictionary = src.get("friends", {})
+	for k in fr:
+		d.friends[k] = float(fr[k])
+	d.mate = float(src.get("mate", 0.0))
+	d.parents = src.get("parents", [])
 	return d
+
+
+# ---- Friends and family ----
+
+func friendship(other: DinoData) -> float:
+	return float(friends.get(other.id, Tune.FRIENDS.START))
+
+
+## Changes the friendship both ways (it's always shared). Returns the new
+## level's name if it crossed into another level, else "".
+func befriend(other: DinoData, amount: float) -> String:
+	var before := friend_level(friendship(other))
+	var v := clampf(friendship(other) + amount, -100.0, 100.0)
+	friends[other.id] = v
+	other.friends[id] = v
+	var after := friend_level(v)
+	return after if after != before else ""
+
+
+static func friend_level(v: float) -> String:
+	var name_now: String = Tune.FRIENDS.LEVELS[0][1]
+	for lv in Tune.FRIENDS.LEVELS:
+		if v >= lv[0]:
+			name_now = lv[1]
+	return name_now
+
+
+## Parent and child, or brothers and sisters: never a couple.
+func family_of(other: DinoData) -> bool:
+	var mine: Array = parents.map(func(p): return p.get("id", ""))
+	var theirs: Array = other.parents.map(func(p): return p.get("id", ""))
+	if other.id in mine or id in theirs:
+		return true
+	for pid in mine:
+		if pid != "" and pid in theirs:
+			return true
+	return false
+
+
+## The egg two dinos lay: its color from one parent, the other or a mix,
+## a tummy color maybe passed on, and each stat's grade from either parent.
+static func breed_egg(a: DinoData, b: DinoData) -> Dictionary:
+	var odds: Dictionary = Tune.BREED.COLOR_ODDS
+	var r := randf()
+	var e := {"tummy": "", "finish": "plain", "mix": false, "rarity": "bred"}
+	if r < odds.parent_a:
+		e.color = a.color
+	elif r < odds.parent_a + odds.parent_b:
+		e.color = b.color
+	else:
+		e.color = Eggs.mix_colors(Color(a.color), Color(b.color))
+		e.mix = true
+	var tummies := [a.tummy, b.tummy].filter(func(x): return x != "")
+	if not tummies.is_empty() and randf() < Tune.BREED.TUMMY_INHERIT:
+		e.tummy = tummies.pick_random()
+	if a.finish != "plain" or b.finish != "plain":
+		e.finish = [a.finish, b.finish].pick_random()   # a shiny parent may pass its gleam on
+	var g := {}
+	for s in Tune.STATS:
+		if randf() < Tune.BREED.GRADE_MUTATION:
+			g[s] = roll_grade()
+		else:
+			g[s] = [a.grades[s], b.grades[s]].pick_random()
+	e.grades = g
+	e.parents = [{"id": a.id, "name": a.name}, {"id": b.id, "name": b.name}]
+	return e

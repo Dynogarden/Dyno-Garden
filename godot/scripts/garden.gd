@@ -42,11 +42,20 @@ var _last_tap := {"dino": null, "at": -10.0}
 var _edge_wait := 0.0
 var _clouds: Array[Sprite3D] = []
 var _save_tick := 0.0
+var _friend_tick := 0.0
+var _breed_tick := 0.0
+var _courting := false
+var _share_tick := 0.0
+var _bonked := {}        # "idA|idB" -> time they last bonked
+var _world_env: WorldEnvironment   # space round the garden (set aside during races: they have their own sky)
+var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
+var _bell: Node3D                    # the temple garden's bell (it swings when rung)
+var _bell_swing := 0.0
 
 
 func _ready() -> void:
-	GardenMap.load_layout()
+	GardenMap.load_layout(Game.garden_id)
 	_build_world()
 	for e in Game.decor:
 		_add_item(e)
@@ -68,7 +77,11 @@ func _ready() -> void:
 	Game.trained.connect(_on_trained)
 	home_view(true)
 	_read_test_args()
-	Game.say("Welcome back to the garden! Tap a dino to pet it, double-tap to see its card.")
+	var gi: Dictionary = Tune.GARDENS[Game.garden_id]
+	if dinos.is_empty():
+		Game.say("%s %s: no dinos here yet. Move one here from its card (🏡 Home), or bring one out of the Dino Box (🏡 Gardens)." % [gi.icon, gi.label])
+	else:
+		Game.say("%s Welcome to the %s! Tap a dino to pet it, double-tap to see its card." % [gi.icon, gi.label])
 
 
 func _spawn(d: DinoData) -> Dino:
@@ -111,12 +124,8 @@ func items() -> Array[Node3D]:
 func _build_world() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#6fb6ec")
-	sky_mat.sky_horizon_color = Color("#dff1fb")
-	sky_mat.ground_bottom_color = Color("#8fd987")
-	sky_mat.ground_horizon_color = Color("#dff1fb")
-	sky_mat.sun_angle_max = 0.0
+	var sky_mat := ShaderMaterial.new()   # deep space round the floating garden
+	sky_mat.shader = load("res://shaders/space_sky.gdshader")
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env.sky = sky
@@ -125,13 +134,13 @@ func _build_world() -> void:
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	# A soft haze so the far cliffs sit back.
-	env.fog_enabled = true
+	env.fog_enabled = false
 	env.fog_light_color = Color("#dcecf6")
 	env.fog_density = 0.0018
 	env.fog_sky_affect = 0.0
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
+	_world_env = WorldEnvironment.new()
+	_world_env.environment = env
+	add_child(_world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-64, 152, 0)   # high and from the front, so shadows fall behind things
@@ -139,7 +148,8 @@ func _build_world() -> void:
 	sun.light_energy = 0.75
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.55
-	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_max_distance = 45.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS   # (lighter than 4)
 	add_child(sun)
 
 	camera = Camera3D.new()
@@ -148,17 +158,11 @@ func _build_world() -> void:
 	add_child(camera)
 	camera.current = true
 
-	# Far grass under everything (beyond the land model's edges).
-	var lawn := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(160, 160)
-	lawn.mesh = plane
-	lawn.position = Vector3(0, -0.9, 0)
-	lawn.material_override = Look.flat(Color("#8fd987"))
-	add_child(lawn)
 
 	# The land: lawn, cliffs, waterfalls, river, creek and pool.
-	var land: Node3D = load("res://models/terrain.glb").instantiate()
+	var gid := Game.garden_id
+	var land: Node3D = load("res://models/terrain.glb" if gid == "orchard" else "res://models/terrain_%s.glb" % gid).instantiate()
+	_set_water_colors(Tune.GARDENS[gid].get("water"))   # (before dress: the pond copies the water material)
 	Look.dress(land, 2.5)
 	for mi in Look.meshes(land):
 		var n := String(mi.name)
@@ -166,21 +170,42 @@ func _build_world() -> void:
 			mi.material_overlay = null
 			if mi.material_override is ShaderMaterial and n in ["Ground", "CliffTop"]:
 				mi.material_override = Look.scenery(0.0)   # no ink line round the ground itself
+		# The land doesn't cast sun shadows (the sun is in front, so they'd
+		# fall behind it, out of sight), which saves the graphics chip a lot.
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if n == "Cliffs" or n == "CliffTop" or n == "DiskSide":
+			mi.material_override = Look.cliff()   # phases out where it would block the view
+			mi.material_overlay = null
 	add_child(land)
 
-	# The owner's wooden bridge over the river.
-	var b: Dictionary = GardenMap.bridge
-	var bridge: Node3D = load("res://models/bridge.glb").instantiate()
-	for mi in Look.meshes(bridge):
-		mi.material_override = Look.textured("res://models/bridge_wood.png", 2.5)
-	bridge.position = Vector3(float(b.x), 0.02, float(b.z))
-	bridge.rotation.y = PI / 2
-	add_child(bridge)
+	# The bridges: the owner's wooden bridge, or the temple garden's stone
+	# overpasses (their decks run along the model's z).
+	for b in GardenMap.bridges:
+		var wood: bool = b.get("model", "bridge") == "bridge"
+		var bridge: Node3D = load("res://models/%s.glb" % b.get("model", "bridge")).instantiate()
+		if wood:
+			for mi in Look.meshes(bridge):
+				mi.material_override = Look.textured("res://models/bridge_wood.png", 2.5)
+		else:
+			Look.dress(bridge, 2.5)
+		bridge.position = Vector3(float(b.x), 0.02 if wood else 0.0, float(b.z))
+		bridge.rotation.y = PI / 2 - deg_to_rad(float(b.get("angle", 0.0)))
+		add_child(bridge)
 
-	var pond: Node3D = load("res://models/pond.glb").instantiate()
-	pond.position = Tune.POND.CENTER
-	Look.dress(pond, 2.5)
-	add_child(pond)
+	# The temple garden's bell: tap it to ring it.
+	_bell = land.find_child("Bell", true, false)
+	if _bell:
+		var body := StaticBody3D.new()
+		body.collision_layer = 16
+		body.collision_mask = 0
+		var shape := CollisionShape3D.new()
+		var s := SphereShape3D.new()
+		s.radius = 0.7
+		shape.shape = s
+		shape.position = Vector3(0, -0.5, 0)
+		body.add_child(shape)
+		body.set_meta("bell", true)
+		_bell.add_child(body)
 
 	# Spray where each waterfall lands.
 	for f in GardenMap.L.falls:
@@ -196,6 +221,32 @@ func _build_world() -> void:
 		c.set_meta("speed", randf_range(0.25, 0.5))
 		add_child(c)
 		_clouds.append(c)
+
+
+## Each garden's water colors (Tune.GARDENS "water"; null: the usual).
+func _set_water_colors(w) -> void:
+	for m in [Look.water(), Look.flow_water()]:
+		for k in ["shallow", "deep", "ripple"]:
+			if w:
+				m.set_shader_parameter(k, w[k])
+			else:
+				m.set_shader_parameter(k, null)   # (back to the shader's own color)
+
+
+## Rings the temple garden's bell: it swings and dongs, and dinos nearby
+## look up (and the playful ones hop).
+func ring_bell() -> void:
+	if not _bell:
+		return
+	_bell_swing = 1.0
+	for i in Tune.BELL.RINGS:
+		get_tree().create_timer(i * 0.55).timeout.connect(func(): Sfx.play("bell", 1.0 - i * 0.04))
+	for d in dinos:
+		if not d.is_asleep() and d.position.distance_to(_bell.global_position) < 14.0 and d.is_free():
+			d._face_toward(_bell.global_position)
+			if d.data.traits.get("playful", 0.4) > 0.45:
+				d.hop(2.4)
+	Game.say("Ding dong! 🔔")
 
 
 ## White spray and foam bubbling up where a waterfall hits the water.
@@ -248,6 +299,9 @@ func _process(delta: float) -> void:
 	_update_touch(delta)
 	_update_camera(delta)
 	_fade_around_focus(delta)
+	if _bell and _bell_swing > 0.0:
+		_bell_swing = maxf(0.0, _bell_swing - delta * 0.45)
+		_bell.rotation.x = sin(_bell_swing * 26.0) * Tune.BELL.SWING * _bell_swing
 	for c in _clouds:
 		c.position.x += c.get_meta("speed") * delta
 		if c.position.x > 60:
@@ -264,6 +318,19 @@ func _process(delta: float) -> void:
 		_save_tick = 0.0
 		for p in plants:
 			p.save_state()
+	_friend_tick += delta
+	if _friend_tick >= 1.0:
+		_time_together(_friend_tick)
+		_friend_tick = 0.0
+	_share_tick += delta
+	if _share_tick >= Tune.TOGETHER.SHARE_CHECK_S:
+		_share_tick = 0.0
+		_look_for_sharing()
+	_check_bonks()
+	_breed_tick += delta
+	if _breed_tick >= Tune.BREED.CHECK_S:
+		_breed_tick = 0.0
+		_look_for_couple()
 	if not _shot.is_empty():
 		_run_test(delta)
 
@@ -299,6 +366,7 @@ func _cam_forward() -> Vector3:
 func _update_camera(delta: float) -> void:
 	var c := Tune.CAMERA
 	_steer(delta)
+	Look.set_cliff_target(focus.global_position if focus and is_instance_valid(focus) else _target)
 	var pos: Vector3
 	var look: Vector3
 	if focus and is_instance_valid(focus):
@@ -392,6 +460,8 @@ func _fade_around_focus(delta: float) -> void:
 			var b := camera.unproject_position(focus.global_position + Vector3(0, 0.6, 0))
 			if nearer and a.distance_to(b) < 420.0:
 				goal = 0.88
+		if _shot.has("fade") and d == dinos[0]:   # testing: --fade=0.5 holds dino 0 part faded
+			goal = float(_shot.fade)
 		d.set_fade(move_toward(d._fade, goal, delta * 3.0))
 
 
@@ -512,9 +582,10 @@ func route(a: Vector3, b: Vector3, wade := false) -> Array[Vector3]:
 	var path: Array[Vector3] = []
 	var sa := GardenMap.side(a)
 	var sb := GardenMap.side(b)
-	if sa != sb and not wade:
-		var ea := GardenMap.bridge_end(sa)
-		var eb := GardenMap.bridge_end(sb)
+	if sa != sb and not wade and not GardenMap.bridges.is_empty():
+		var ends: Array = GardenMap.bridge_ends(sa, a, b)
+		var ea: Vector3 = ends[0]
+		var eb: Vector3 = ends[1]
 		path.append_array(_route_on_side(a, ea, false))
 		path.append(eb)
 		path.append_array(_route_on_side(eb, b, false))
@@ -527,8 +598,8 @@ func _route_on_side(a: Vector3, b: Vector3, wade: bool) -> Array[Vector3]:
 	if wade or not _crosses_pond(a, b):
 		path.append(b)
 		return path
-	var c: Vector3 = Tune.POND.CENTER
-	var r: Vector2 = Tune.POND.RADIUS
+	var c: Vector3 = GardenMap.pond_center()
+	var r: Vector2 = GardenMap.pond_radius()
 	var m := 0.8
 	var sa := -1.0 if a.x < c.x else 1.0
 	var sb := -1.0 if b.x < c.x else 1.0
@@ -679,33 +750,41 @@ func nearest_ground_fruit(from: Vector3) -> Node3D:
 func drop_fruit(plant: Plant, fruit: Array) -> Array:
 	var out := []
 	for pair in fruit:
-		var id: String = pair[0]
-		var f := FruitLook.make(Game.base_fruit(id), id.begins_with("huge"))
-		f.set_meta("fruit", id)
-		f.set_meta("time", Tune.FALLEN.LIE_FOR)
-		add_child(f)
-		f.global_position = pair[1]
 		var toward := (camera.global_position - plant.position) * Vector3(1, 0, 1)
 		toward = toward.normalized() if toward.length() > 0.1 else Vector3.BACK
-		var land := plant.position + toward * randf_range(1.0, 2.0) + _cam_right() * randf_range(-1.3, 1.3)
-		if in_water(land, 0.4) or not GardenMap.on_lawn(land):
-			land = GardenMap.nearest_dry(land, 0.4)
-		land.y = 0.12
-		var body := StaticBody3D.new()
-		body.collision_layer = 8
-		body.collision_mask = 0
-		var shape := CollisionShape3D.new()
-		var s := SphereShape3D.new()
-		s.radius = 0.35
-		shape.shape = s
-		body.add_child(shape)
-		f.add_child(body)
-		var tw := create_tween()
-		var start := f.position
-		tw.tween_method(_fly_fruit.bind(f, start, land), 0.0, 1.0, 0.6 + randf() * 0.25)
-		ground_fruit.append(f)
-		out.append(f)
+		var land: Vector3 = plant.position + toward * randf_range(1.0, 2.0) + _cam_right() * randf_range(-1.3, 1.3)
+		out.append(_ground_fruit(pair[0], pair[1], land))
 	return out
+
+
+## A fruit set down on the grass (a dino had nobody to give it to).
+func drop_loose_fruit(id: String, from: Vector3) -> void:
+	_ground_fruit(id, from, from + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4)))
+
+
+func _ground_fruit(id: String, from: Vector3, land: Vector3) -> Node3D:
+	var f := FruitLook.make(Game.base_fruit(id), id.begins_with("huge"))
+	f.set_meta("fruit", id)
+	f.set_meta("time", Tune.FALLEN.LIE_FOR)
+	add_child(f)
+	f.global_position = from
+	if in_water(land, 0.4) or not GardenMap.on_lawn(land):
+		land = GardenMap.nearest_dry(land, 0.4)
+	land.y = 0.12
+	var body := StaticBody3D.new()
+	body.collision_layer = 8
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var s := SphereShape3D.new()
+	s.radius = 0.35
+	shape.shape = s
+	body.add_child(shape)
+	f.add_child(body)
+	var tw := f.create_tween()   # (stops if the fruit is gone mid-air)
+	var start := f.position
+	tw.tween_method(_fly_fruit.bind(f, start, land), 0.0, 1.0, 0.6 + randf() * 0.25)
+	ground_fruit.append(f)
+	return f
 
 
 func _fly_fruit(t: float, f: Node3D, start: Vector3, land: Vector3) -> void:
@@ -758,6 +837,228 @@ func _on_trained(d: DinoData, stat: String, leveled: int) -> void:
 	hud.show_exp(d, stat)
 
 
+## Races are run on Earth, under the old blue sky (the garden floats in space).
+func _race_env() -> Environment:
+	var env: Environment = _garden_env.duplicate()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#6fb6ec")
+	sky_mat.sky_horizon_color = Color("#dff1fb")
+	sky_mat.ground_bottom_color = Color("#8fd987")
+	sky_mat.ground_horizon_color = Color("#dff1fb")
+	sky_mat.sun_angle_max = 0.0
+	env.sky = Sky.new()
+	env.sky.sky_material = sky_mat
+	env.fog_enabled = true   # the soft haze down the course
+	return env
+
+
+# ---- Friends and breeding ----
+
+## Dinos near each other, both awake, slowly become friends.
+func _time_together(seconds: float) -> void:
+	for i in dinos.size():
+		for j in range(i + 1, dinos.size()):
+			var a: Dino = dinos[i]
+			var b: Dino = dinos[j]
+			if a.is_asleep() or b.is_asleep() or a.action == "cocoon" or b.action == "cocoon":
+				continue
+			if a.position.distance_to(b.position) <= Tune.FRIENDS.NEAR:
+				var level := a.data.befriend(b.data, Tune.FRIENDS.NEAR_PER_MIN * seconds / 60.0)
+				if level != "":
+					Game.say("%s and %s: %s now. 💛" % [a.data.name, b.data.name, level])
+
+
+## Two dinos walking into each other bonk (now and then, not the same two
+## over and over).
+func _check_bonks() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	for i in dinos.size():
+		for j in range(i + 1, dinos.size()):
+			var a: Dino = dinos[i]
+			var b: Dino = dinos[j]
+			if not (a._walking or b._walking):
+				continue
+			if not (a.action == "walk" or b.action == "walk") or not (a.is_free() and b.is_free()):
+				continue
+			var near: float = Tune.TOGETHER.BONK_DIST * (a.data.size() + b.data.size()) * 0.5
+			if a.position.distance_to(b.position) > near:
+				continue
+			var key := a.data.id + "|" + b.data.id
+			if now - float(_bonked.get(key, -999.0)) < Tune.TOGETHER.BONK_COOLDOWN:
+				continue
+			_bonked[key] = now
+			if randf() < Tune.TOGETHER.BONK_CHANCE:
+				a.bonk_into(b)
+
+
+## A friend to play tag with: awake, free, not too tired or hungry.
+func play_partner(d: Dino) -> Dino:
+	var best: Dino = null
+	for o in dinos:
+		if o == d or o.is_asleep() or not o.is_free() or o.data.rest < 30.0 or o.data.fullness < 25.0:
+			continue
+		if d.data.friendship(o.data) < Tune.TOGETHER.PLAY_FRIENDS_AT:
+			continue
+		if best == null or d.position.distance_to(o.position) < d.position.distance_to(best.position):
+			best = o
+	return best
+
+
+## A hungry dino and a friend who isn't: the friend brings it a fruit.
+func _look_for_sharing() -> void:
+	var T: Dictionary = Tune.TOGETHER
+	for h in dinos:
+		if h.is_asleep() or not h.is_free() or h.data.fullness >= T.SHARE_HUNGRY or h.action == "cocoon":
+			continue
+		for g in dinos:
+			if g == h or g.is_asleep() or not g.is_free() or g.data.fullness < T.SHARE_GIVER_FULL:
+				continue
+			var need: float = T.SHARE_SHY_AT if g.data.traits.get("shy", 0.4) > 0.6 else T.SHARE_FRIENDS_AT
+			if g.data.friendship(h.data) < need:
+				continue
+			var fruit: Node3D = nearest_ground_fruit(g.position)
+			if fruit and fruit.has_meta("claimed"):
+				fruit = null
+			var plant: Plant = null
+			if fruit == null:
+				for p in plants:
+					if p.ripe_count() > 0 and (plant == null or g.position.distance_to(p.position) < g.position.distance_to(plant.position)):
+						plant = p
+			if fruit == null and plant == null:
+				return   # nothing to share right now
+			g.share_fruit(h, fruit, plant)
+			return
+
+
+## A Good friend asleep near `d`, without a snuggle partner yet.
+func sleeping_good_friend(d: Dino) -> Dino:
+	for o in dinos:
+		if o != d and o.is_asleep() and o.action != "cocoon" and (o.snuggle_with == null or not is_instance_valid(o.snuggle_with)) \
+				and d.data.friendship(o.data) >= Tune.TOGETHER.SNUGGLE_AT and d.position.distance_to(o.position) < 14.0:
+			return o
+	return null
+
+
+## `d` just fell asleep: a sleepy-ish Good friend may come and curl up beside it.
+func invite_snuggle(d: Dino) -> void:
+	for o in dinos:
+		if o == d or o.is_asleep() or not o.is_free():
+			continue
+		if d.data.friendship(o.data) >= Tune.TOGETHER.SNUGGLE_AT and o.data.rest < Tune.TOGETHER.SNUGGLE_REST:
+			o.nap_beside(d)
+			return
+
+
+## Someone for `d` to go and say hi to: nearer ones more likely.
+func hello_target(d: Dino) -> Dino:
+	var best: Dino = null
+	var best_score := 0.0
+	for o in dinos:
+		if o == d or o.is_asleep() or not o.is_free():
+			continue
+		var score := randf() / (1.0 + d.position.distance_to(o.position) * 0.2)
+		if score > best_score:
+			best_score = score
+			best = o
+	return best
+
+
+## Two grown dinos who aren't family and could court.
+func _can_pair(a: Dino, b: Dino) -> bool:
+	if a == b or a.data.baby or b.data.baby or a.action == "cocoon" or b.action == "cocoon":
+		return false
+	return not a.data.family_of(b.data)
+
+
+## A heart fruit puts a grown dino in the mood, and its best friend that
+## could court it too, so they court right away if they're Friends.
+## Each way it can't happen gets a hint about what's needed.
+func heart_fruit_eaten(d: Dino) -> void:
+	var n := d.data.name
+	if d.data.baby:
+		Game.say("%s loved the heart fruit! 💗 (Heart fruit sparks love in grown dinos: babies are too young.)" % n)
+		return
+	d.data.mate = Tune.BREED.MATE_MAX
+	float_text(d, "💗", Color("#f06292"))
+	var best: Dino = null
+	for o in dinos:
+		if _can_pair(d, o) and (best == null or d.data.friendship(o.data) > d.data.friendship(best.data)):
+			best = o
+	if best == null:
+		var grown := dinos.filter(func(o): return o != d and not o.data.baby)
+		if grown.is_empty():
+			Game.say("%s is feeling lovey… but there's no other grown dino in this garden. 💗 (It takes two grown dinos who are Friends.)" % n)
+		else:
+			Game.say("%s is feeling lovey… but everyone grown here is family. 💗 (A dino can't court its parents, babies or siblings.)" % n)
+		return
+	if d.data.friendship(best.data) < Tune.BREED.FRIENDS_AT:
+		Game.say("%s is feeling lovey… but isn't close enough friends with anyone yet. 💗 (They need to be Friends: time together, playing and sharing help. %s and %s are %s.)" \
+			% [n, n, best.data.name, DinoData.friend_level(d.data.friendship(best.data))])
+		return
+	if not Game.garden_has_room():
+		Game.say("%s and %s are feeling lovey… but this garden has no room for an egg. 💗 (%d dinos and eggs at most: move someone to another garden.)" \
+			% [n, best.data.name, 6])
+		return
+	best.data.mate = Tune.BREED.MATE_MAX
+	_breed_tick = Tune.BREED.CHECK_S   # look right away
+
+
+## Two grown, awake, free dinos with full Mate who are at least Friends
+## court and lay an egg (if the garden has room).
+func _look_for_couple() -> void:
+	if _courting or race or not Game.garden_has_room():
+		return
+	for i in dinos.size():
+		for j in range(i + 1, dinos.size()):
+			var a: Dino = dinos[i]
+			var b: Dino = dinos[j]
+			if not _can_pair(a, b):
+				continue
+			if a.data.mate < Tune.BREED.MATE_MAX or b.data.mate < Tune.BREED.MATE_MAX:
+				continue
+			if a.data.friendship(b.data) < Tune.BREED.FRIENDS_AT:
+				continue
+			if a.is_asleep() or b.is_asleep() or a.action == "carried" or b.action == "carried":
+				continue
+			if not (a.is_free() and b.is_free()):
+				continue
+			_court(a, b)
+			return
+
+
+func _court(a: Dino, b: Dino) -> void:
+	_courting = true
+	var mid := clamp_to_lawn((a.position + b.position) * 0.5)
+	if GardenMap.in_water(mid, 0.8):
+		mid = GardenMap.nearest_dry(mid, 1.0)
+	var side := (b.position - a.position) * Vector3(1, 0, 1)
+	side = side.normalized() if side.length() > 0.1 else Vector3.RIGHT
+	Game.say("%s and %s are courting… 💕" % [a.data.name, b.data.name])
+	b.court(a, clamp_to_lawn(mid + side * 0.7))
+	var ok: bool = await a.court(b, clamp_to_lawn(mid - side * 0.7))
+	_courting = false
+	if not ok or not is_instance_valid(b) or b.action != "court" and b.action != "idle":
+		return
+	if not Game.garden_has_room():
+		Game.say("%s and %s would lay an egg, but the garden is full (6). 🏡" % [a.data.name, b.data.name])
+		return
+	var e := DinoData.breed_egg(a.data, b.data)
+	if not Game.add_egg(e):
+		return
+	# Set it down between them (Game.add_egg picked a random spot).
+	var egg_entry: Dictionary = Game.eggs[-1]
+	egg_entry.x = mid.x
+	egg_entry.z = mid.z
+	_spawn_egg(egg_entry)
+	a.data.mate = Tune.BREED.MATE_AFTER
+	b.data.mate = Tune.BREED.MATE_AFTER
+	a.data.befriend(b.data, Tune.BREED.FRIENDS_AFTER)
+	Sfx.play("level")
+	float_text(a, "💕🥚", Color("#f06292"))
+	Game.say("%s and %s laid an egg! 🥚💕 Tap it to rock it." % [a.data.name, b.data.name])
+	Game.save_game()
+
+
 # ---- Eggs ----
 
 func _spawn_egg(e: Dictionary) -> void:
@@ -776,6 +1077,8 @@ func _spawn_egg(e: Dictionary) -> void:
 ## New eggs (bought or won) appear in the garden.
 func _sync_eggs() -> void:
 	for e in Game.eggs:
+		if e.has("parents"):
+			continue   # a laid egg: _court sets it down between its parents
 		if not eggs.any(func(x): return x.entry == e):
 			var p := random_lawn_point(Vector3(0, 0, 0), 3.0)   # out front, where you will see it
 			e.x = p.x
@@ -789,6 +1092,14 @@ func _hatch(egg: Egg) -> void:
 	var d := DinoData.hatch("blob", e.color, names.pick_random())
 	d.tummy = e.get("tummy", "")
 	d.finish = e.get("finish", "plain")
+	var g: Dictionary = e.get("grades", {})   # a laid egg: grades from its parents
+	for s in g:
+		d.grades[s] = g[s]
+	d.parents = e.get("parents", [])
+	for pa in d.parents:   # babies start out fond of their parents
+		for o in Game.dinos:
+			if o.id == pa.get("id", ""):
+				d.befriend(o, 40.0)
 	d.baby = true
 	d.grow = 0.0
 	d.affection = minf(100.0, 50.0 + float(e.get("sooner", 0.0)) / 4.0)   # rocked eggs hatch friendlier babies
@@ -805,6 +1116,53 @@ func _hatch(egg: Egg) -> void:
 
 
 ## Testing: a new baby blob in a random color.
+## A cocoon is open in this garden (gardens can't be switched until it opens).
+func cocoon_busy() -> bool:
+	for d in dinos:
+		if d.action == "cocoon":
+			return true
+	return false
+
+
+## Takes a dino out of this garden (moved, stored or let go): it puffs
+## away. Friends busy with it stop what they're doing first; it's freed a
+## few seconds later, once their scripts have noticed.
+func send_away(d: Dino, text: String) -> void:
+	if focus == d:
+		zoom_out()
+	for o in dinos:
+		if o == d:
+			continue
+		if o.snuggle_with == d:
+			o.snuggle_with = null
+		if o.action not in ["sleep", "carried", "cocoon"]:
+			o.cancel()
+	d.cancel()
+	dinos.erase(d)
+	if chosen == d:
+		choose(dinos[0] if not dinos.is_empty() else null)
+	Sfx.play("pop")
+	float_text(d, text, Color.WHITE)
+	d.set_process(false)
+	var tw := d.create_tween()
+	tw.tween_property(d, "scale", d.scale * 0.05, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func(): d.visible = false)
+	get_tree().create_timer(4.0).timeout.connect(func():
+		if is_instance_valid(d):
+			d.queue_free())
+
+
+## A dino brought out of the Dino Box.
+func bring_out(data: DinoData) -> void:
+	var p := random_lawn_point(Vector3(data.pos.x, 0, data.pos.y))
+	data.pos = Vector2(p.x, p.z)
+	var dino := _spawn(data)
+	Sfx.play("pop")
+	float_text(dino, "✨", Color.WHITE)
+	if not chosen:
+		choose(dino)
+
+
 func add_baby() -> void:
 	if dinos.size() >= 6:
 		Game.say("The garden is full (6 dinos). 🏡")
@@ -851,6 +1209,8 @@ func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> void:
 	Game.save_game()
 	race = Race.new()
 	get_tree().root.add_child(race)
+	_garden_env = _world_env.environment
+	_world_env.environment = _race_env()
 	race.setup(d.data, level_id, event_id, tier, hud.theme_of())
 	race.done.connect(_end_race.bind(d, level_id, event_id))
 	visible = false
@@ -862,6 +1222,8 @@ func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> void:
 func _end_race(next: Dictionary, d: Dino, level_id: String, event_id: String) -> void:
 	race.queue_free()
 	race = null
+	if _garden_env:
+		_world_env.environment = _garden_env
 	visible = true
 	hud.visible = true
 	process_mode = Node.PROCESS_MODE_INHERIT
@@ -886,23 +1248,90 @@ func dino_of(d: DinoData) -> Dino:
 func _pick(screen: Vector2) -> Dictionary:
 	var from := camera.project_ray_origin(screen)
 	var dir := camera.project_ray_normal(screen)
+	# Everything along the ray (nearest first), so a flat nest or rug in
+	# front doesn't steal a click meant for the fruit or bush behind it.
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 300.0, 2 | 4 | 8 | 16 | 32)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var out := {"kind": "ground", "node": null, "screen": screen}
-	if not hit.is_empty():
+	var hits: Array = []
+	var space := get_world_3d().direct_space_state
+	for i in 5:
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			break
+		hits.append(hit)
+		q.exclude = q.exclude + [hit.rid]
+	var best := {"kind": "ground", "node": null, "screen": screen}
+	var best_rank := 99
+	for hit in hits:
 		var body: CollisionObject3D = hit.collider
-		var owner_node := body.get_parent()
+		var kind := "decor"
 		if body.collision_layer & 2:
-			out = {"kind": "dino", "node": owner_node, "screen": screen}
+			kind = "dino"
 		elif body.collision_layer & 8:
-			out = {"kind": "fruit", "node": owner_node, "screen": screen}
+			kind = "fruit"
 		elif body.collision_layer & 4:
-			out = {"kind": "plant", "node": owner_node, "screen": screen}
-		elif body.collision_layer & 16:
-			out = {"kind": "decor", "node": owner_node, "screen": screen}
+			kind = "plant"
 		elif body.collision_layer & 32:
-			out = {"kind": "egg", "node": owner_node, "screen": screen}
-	return out
+			kind = "egg"
+		if body.has_meta("bell"):
+			kind = "bell"
+		var rank: int = Tune.TOUCH.PICK_RANK.get(kind, 9)
+		if rank < best_rank:
+			best_rank = rank
+			best = {"kind": kind, "node": body.get_parent(), "screen": screen}
+	return best
+
+
+# ---- Hover: what a click would touch glows, with a hint by the pointer ----
+
+var _hover_node: Node = null
+
+
+func _update_hover(pos: Vector2) -> void:
+	var p := {"kind": "ground", "node": null}
+	if _touch.is_empty() and _placing.is_empty() and not hud.pointer_over_ui(pos):
+		p = _pick(pos)
+	var node: Node = p.node
+	if _hover_node != null and not is_instance_valid(_hover_node):
+		_hover_node = null   # it's gone (a fruit picked up or eaten, an egg hatched)
+	if node != _hover_node:
+		_set_glow(_hover_node, false)
+		_hover_node = node
+		_set_glow(node, true)
+	hud.hover_hint(_hover_text(p), pos)
+
+
+func _set_glow(node: Variant, on: bool) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	for mi in Look.meshes(node):
+		if not mi.has_meta("no_glow"):   # (ground shadows, the chosen dino's ring)
+			mi.material_overlay = Look.hover_glow() if on else null
+
+
+func _hover_text(p: Dictionary) -> String:
+	var who := chosen.data.name if chosen else ""
+	match p.kind:
+		"dino":
+			return "Pet %s · double-click for its card" % p.node.data.name
+		"fruit":
+			var id: String = p.node.get_meta("fruit", "apple")
+			return "Pick up the %s" % Tune.FRUITS.get(Game.base_fruit(id), {"label": "fruit"}).label
+		"egg":
+			return "Rock the egg"
+		"bell":
+			return "Ring the bell 🔔"
+		"plant":
+			var pl: Plant = p.node
+			var nm: String = pl.info.model.replace("_", " ")
+			if who == "":
+				return nm.capitalize() + " · hold to move"
+			return "Send %s to %s the %s" % [who, "bash" if pl.info.kind == "tree" else "forage", nm]
+		"decor":
+			var dc: Decor = p.node
+			if dc.info.get("use", "") == "nap" and who != "":
+				return "Send %s for a nap · hold to move" % who
+			return "%s · hold to move" % dc.info.label
+	return ""
 
 
 func ground_point(screen: Vector2) -> Vector3:
@@ -961,6 +1390,8 @@ func _input(e: InputEvent) -> void:
 	if not _placing.is_empty() and e is InputEventMouseMotion:
 		_place_follow(e.position)
 		return
+	if e is InputEventMouseMotion:
+		_update_hover(e.position)
 	if _touch.is_empty():
 		return
 	if e is InputEventMouseMotion:
@@ -1079,6 +1510,8 @@ func _tap(t: Dictionary) -> void:
 				_last_tap = {"dino": d, "at": now}
 		"fruit":
 			collect_ground_fruit(t.node)
+		"bell":
+			ring_bell()
 		"egg":
 			t.node.rock()
 			var left := ceili(float(t.node.entry.left))
@@ -1202,6 +1635,37 @@ func _run_test(delta: float) -> void:
 			race.start_now()
 		if race and _shot.has("fast"):
 			Engine.time_scale = float(_shot.fast)
+	# --perf: prints, each second, the time a frame takes on the graphics
+	# chip (gpu) and on the processor (cpu: drawing setup and game code),
+	# with how many things were drawn.
+	if _shot.has("perf"):
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+		if fmod(_shot.t, 1.0) < delta and _shot.t > 1.5:
+			var rid := get_viewport().get_viewport_rid()
+			print("perf fps=%d gpu=%.1fms cpu=%.1fms game=%.1fms draws=%d tris=%dk" % [
+				Engine.get_frames_per_second(),
+				RenderingServer.viewport_get_measured_render_time_gpu(rid),
+				RenderingServer.viewport_get_measured_render_time_cpu(rid),
+				Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0])
+	# --breed: dinos 0 and 1 are made Friends and dino 0 eats a heart fruit
+	# (they court and lay an egg; add --hatch to hatch it soon after).
+	if _shot.has("breed") and not _shot.has("bred") and _shot.t > 0.5 and dinos.size() > 1:
+		_shot["bred"] = true
+		dinos[0].data.befriend(dinos[1].data, 40.0)
+		dinos[1].data.fullness = 70.0
+		dinos[0].data.fullness = 50.0
+		dinos[0].data.rest = 80.0
+		dinos[1].data.rest = 80.0
+		Game.add_fruit("heart")
+		dinos[0].feed("heart")
+	if _shot.has("breed") and _shot.has("hatch") and not _shot.has("hatched") and Game.eggs.any(func(e): return e.has("parents")):
+		_shot["hatched"] = true
+		for e in Game.eggs:
+			if e.has("parents"):
+				e.left = 2.0
+				print("bred egg: ", e)
 	if _shot.has("hidebody"):
 		for d in dinos:
 			if d._body_mesh:
@@ -1235,6 +1699,8 @@ func _run_test(delta: float) -> void:
 	if _shot.has("focus") and not _shot.has("focused") and _shot.t > 0.5:
 		_shot["focused"] = true
 		focus_dino(dinos[int(_shot.focus) if _shot.focus is String else 0])
+		if _shot.has("page"):   # --page=about|wear|home: open that page of the card
+			hud.card._show_page(String(_shot.page))
 	if _shot.has("turn") and _shot.t < 0.6:
 		for d in dinos:
 			d.set_meta("test_turn", deg_to_rad(float(_shot.turn)))
@@ -1278,10 +1744,109 @@ func _run_test(delta: float) -> void:
 		dinos[0].paddle(false)
 	if _shot.has("island") and not _shot.has("sent") and _shot.t > 0.5:
 		_shot["sent"] = true
-		dinos[0].walk_to_test(Vector3(12.0, 0, -2.0))
+		var to := Vector3(12.0, 0, -2.0)
+		if _shot.island is String:   # --island=x,z: somewhere else across the water
+			var xz := String(_shot.island).split(",")
+			to = Vector3(float(xz[0]), 0, float(xz[1]))
+		print("route: ", route(dinos[0].position, to))
+		dinos[0].walk_to_test(to)
+	# --bell: rings the temple garden's bell. --switch=id: goes to that garden.
+	if _shot.has("bell") and not _shot.has("belled") and _shot.t > 0.8:
+		_shot["belled"] = true
+		Game.message.connect(func(m): print("say: ", m))
+		ring_bell()
+	if _shot.has("switch") and Game.garden_id != String(_shot.switch) and _shot.t > 0.8 and not _shot.has("switched"):
+		_shot["switched"] = true
+		print("switching from ", Game.garden_id)
+		Game.switch_garden(String(_shot.switch))
+	# --heart: dino 0 eats a heart fruit (to see the hints).
+	if _shot.has("heart") and not _shot.has("hearted") and _shot.t > 0.6 and dinos.size() > 0:
+		_shot["hearted"] = true
+		Game.message.connect(func(m): print("say: ", m))
+		heart_fruit_eaten(dinos[0])
+	# --homes: stores dino 0 in the Dino Box, brings it back out, moves dino 1
+	# to the beach, tries to let the last one go, and prints what happened.
+	if _shot.has("homes") and not _shot.has("homed") and _shot.t > 0.6 and dinos.size() > 1:
+		_shot["homed"] = true
+		var a: Dino = dinos[0]
+		var b: Dino = dinos[1]
+		Game.store_dino(a.data)
+		send_away(a, "📦")
+		print("stored: box=%d here=%d" % [Game.box.size(), Game.dinos.size()])
+		Game.take_out(Game.box[0])
+		bring_out(Game.dinos[-1])
+		print("brought out: box=%d here=%d scene=%d" % [Game.box.size(), Game.dinos.size(), dinos.size()])
+		Game.move_dino(b.data, "beach")
+		send_away(b, "👋")
+		print("moved: here=%d beach=%d scene=%d" % [Game.dinos.size(), Game.gardens.beach.dinos.size(), dinos.size()])
+		print("release ok: %s (total %d)" % [Game.release_dino(Game.dinos[0]) if Game.all_dino_count() > 1 else "skipped", Game.all_dino_count()])
+		print("release last refused: %s" % (not Game.release_dino(Game.gardens.beach.dinos[0])))
+	# --together=play|share|bonk|snuggle: dinos 0 and 1 (made Good friends)
+	# play tag, share a fruit, bump into each other, or nap side by side.
+	if _shot.has("together") and not _shot.has("togethered") and _shot.t > 0.6 and dinos.size() > 1:
+		_shot["togethered"] = true
+		Game.message.connect(func(m): print("say: ", m))
+		var a: Dino = dinos[0]
+		var b: Dino = dinos[1]
+		a.data.befriend(b.data, 70.0 - a.data.friendship(b.data))
+		for d in [a, b]:
+			d.data.rest = 80.0
+			d.data.fullness = 70.0
+		match String(_shot.together):
+			"play":
+				a.play_with(b)
+			"share":
+				b.data.fullness = 10.0
+				_look_for_sharing()
+			"bonk":
+				b.position = a.position + Vector3(3.0, 0, 0)
+				a.walk_to_test(b.position)
+				b.walk_to_test(a.position)
+			"snuggle":
+				a.data.rest = 5.0
+				b.data.rest = 40.0
+				a.nap()
+	# --glowstorm: flicks the hover glow on every dino and drops fruit, fast
+	# (to catch parts losing their colors).
+	if _shot.has("glowstorm") and _shot.t > 0.5:
+		for d in dinos:
+			_set_glow(d, randf() < 0.5)
+		if randf() < 0.3:
+			drop_loose_fruit("apple", Vector3(randf_range(-3, 3), 0.5, randf_range(-2, 2)))
+		if ground_fruit.size() > 6:
+			var f: Node3D = ground_fruit.pop_front()
+			f.queue_free()
+		if _shot.t > float(_shot.wait) - 0.4:
+			for d in dinos:
+				_set_glow(d, false)
+	# --decor=id,x,z;id,x,z sets decor straight down (e.g. lanterns).
+	if _shot.has("decor") and not _shot.has("decored"):
+		_shot["decored"] = true
+		for one in String(_shot.decor).split(";"):
+			var a := one.split(",")
+			var e := {"id": a[0], "x": float(a[1]), "z": float(a[2]), "rot": 0.0}
+			Game.decor.append(e)
+			_add_item(e)
 	if _shot.has("place") and not _shot.has("placed") and _shot.t > 0.5:
 		_shot["placed"] = true
 		start_placing({"id": _shot.place})
+	if _shot.has("hover") and _shot.t > 0.8:
+		# Testing: --hover=dino|plant|decor|fruit points at the first one.
+		var target: Node3D = null
+		match String(_shot.hover):
+			"dino": target = dinos[0]
+			"plant": target = plants[0]
+			"decor": target = items().filter(func(x): return x is Decor)[0]
+			"fruit": target = ground_fruit[0] if not ground_fruit.is_empty() else null
+		if target:
+			_update_hover(camera.unproject_position(target.global_position + Vector3(0, 0.5, 0)))
+	if _shot.has("species") and not _shot.has("speciesed"):
+		# Testing: --species=run_dino,swim_dino turns the dinos into these.
+		_shot["speciesed"] = true
+		var list: PackedStringArray = String(_shot.species).split(",")
+		for i in mini(list.size(), dinos.size()):
+			dinos[i].data.species = list[i]
+			dinos[i]._build_model()
 	if _shot.has("fly") and not _shot.has("flown"):
 		_shot["flown"] = true
 		for d in dinos:
@@ -1308,7 +1873,7 @@ func _run_test(delta: float) -> void:
 	if _shot.has("carry") and _shot.t > 0.8 and not _shot.has("carried"):
 		_shot["carried"] = true
 		var from := camera.unproject_position(dinos[0].global_position + Vector3(0, 0.6, 0))
-		var to := camera.unproject_position(Tune.POND.CENTER)
+		var to := camera.unproject_position(GardenMap.pond_center())
 		_mouse(from, true)
 		for i in 11:
 			_mouse(from.lerp(to, i / 10.0), true, true)

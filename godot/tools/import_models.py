@@ -17,6 +17,7 @@ Pieces are joined, sized for the garden, set on their base and saved as .glb.
 """
 
 import os
+import sys
 
 import bmesh
 import bpy
@@ -54,6 +55,16 @@ def real_mesh(obj):
     dg = bpy.context.evaluated_depsgraph_get()
     mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
     mesh.transform(obj.matrix_world)
+    if obj.matrix_world.determinant() < 0:
+        mesh.flip_normals()   # a mirrored piece (the pine trunks) would come out inside out
+    if "ine" in obj.name or "trunk" in obj.name:
+        # The pine's tiers were drawn inside out (you saw the far inside of
+        # each cone, so they looked flat): turn every face outward.
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(mesh)
+        bm.free()
     copy = bpy.data.objects.new(obj.name + "_baked", mesh)
     bpy.context.scene.collection.objects.link(copy)
     return copy
@@ -135,7 +146,10 @@ def finish(objs, filename, size, axis, flat):
 
 def main():
     setup_cycles()
+    only = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")]   # e.g. --only=pine_tree.blend
     for blend, jobs in JOBS.items():
+        if only and blend not in only[0].split(","):
+            continue
         for filename, names, size, axis in jobs:
             bpy.ops.wm.open_mainfile(filepath=os.path.join(SRC, blend))
             setup_cycles()
@@ -147,7 +161,7 @@ def main():
                 bake_texture(objs, "bridge_wood")
             else:
                 bake_vertex_colors(objs)
-            finish(objs, filename, size, axis, flat=filename in ("pine_tree", "little_pine"))
+            finish(objs, filename, size, axis, flat=False)   # (pines too: faceted, they read as flat cut-outs)
 
 
 main()

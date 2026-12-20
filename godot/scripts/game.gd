@@ -15,7 +15,10 @@ const BACKUP_DIR := "user://backups"
 
 var coins := 0
 var basket := {"apple": 2, "peach": 1}   # fruit id -> how many ("hugeApple" for huge ones)
-var dinos: Array[DinoData] = []
+var garden_id := "orchard"               # the garden you're in (Tune.GARDENS)
+var gardens := {}                        # id -> {"dinos": Array[DinoData], "decor": [...], "eggs": [...]}
+var box: Array[DinoData] = []            # the Dino Box: dinos stored away, in no garden
+var dinos: Array[DinoData] = []          # (the shown garden's: these three point into gardens[garden_id])
 var decor := []                          # placed things: {"id", "x", "z", "rot"} (+ "growth", "huge" for plants)
 var storage := []                        # bought or put away, not placed (same entries)
 var wardrobe: Array = []           # accessories owned: "kind:color" (Gear)
@@ -35,7 +38,24 @@ func _ready() -> void:
 		if a.begins_with("--shot"):
 			save_path = "user://test_save.json"
 			DirAccess.remove_absolute(save_path)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--load=") and save_path.ends_with("test_save.json"):
+			# Testing: start from a copy of a save file (it saves to the test save).
+			DirAccess.copy_absolute(a.trim_prefix("--load="), ProjectSettings.globalize_path(save_path))
 	load_game()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--garden=") and save_path.ends_with("test_save.json"):
+			# Testing: start in this garden (its dinos; --bring=N moves the first N orchard dinos there).
+			var id := a.trim_prefix("--garden=")
+			if Tune.GARDENS.has(id) and id != garden_id:
+				var n := 0
+				for b in OS.get_cmdline_user_args():
+					if b.begins_with("--bring="):
+						n = int(b.trim_prefix("--bring="))
+				for d in dinos.duplicate().slice(0, n):
+					move_dino(d, id)
+				garden_id = id
+				_bind()
 
 
 func _process(delta: float) -> void:
@@ -90,8 +110,85 @@ func add_egg(e: Dictionary) -> bool:
 	return true
 
 
-func garden_has_room() -> bool:
-	return dinos.size() + eggs.size() < 6
+func garden_has_room(id := "") -> bool:
+	var g: Dictionary = gardens.get(id if id != "" else garden_id, {})
+	if g.is_empty():
+		return true
+	return g.dinos.size() + g.eggs.size() < Tune.GARDEN_MAX
+
+
+## Points dinos / decor / eggs at the shown garden's.
+func _bind() -> void:
+	for id in Tune.GARDEN_ORDER:
+		if not gardens.has(id):
+			var empty_dinos: Array[DinoData] = []
+			gardens[id] = {"dinos": empty_dinos, "decor": Tune.GARDENS[id].decor.map(func(e): return e.duplicate()), "eggs": []}
+	dinos = gardens[garden_id].dinos
+	decor = gardens[garden_id].decor
+	eggs = gardens[garden_id].eggs
+
+
+## Goes to another garden (the scene is rebuilt for it). Time there picks
+## up where it left off.
+func switch_garden(id: String) -> void:
+	if id == garden_id or not Tune.GARDENS.has(id):
+		return
+	save_game()
+	garden_id = id
+	_bind()
+	loaded_away = 0.0
+	save_game()
+	get_tree().reload_current_scene()
+
+
+func all_dino_count() -> int:
+	var n := box.size()
+	for id in gardens:
+		n += gardens[id].dinos.size()
+	return n
+
+
+## Moves a dino from the shown garden to another (if it has room).
+func move_dino(d: DinoData, to: String) -> bool:
+	if to == garden_id or not garden_has_room(to):
+		return false
+	dinos.erase(d)
+	var s: Vector2 = Tune.GARDENS[to].spawn
+	d.pos = s + Vector2(randf_range(-1.5, 1.5), randf_range(-1.0, 1.0))
+	d.asleep = false
+	gardens[to].dinos.append(d)
+	save_game()
+	return true
+
+
+## Puts a dino from the shown garden in the Dino Box.
+func store_dino(d: DinoData) -> void:
+	dinos.erase(d)
+	d.asleep = false
+	box.append(d)
+	save_game()
+
+
+## Brings a dino out of the Dino Box into the shown garden.
+func take_out(d: DinoData) -> bool:
+	if not garden_has_room():
+		return false
+	box.erase(d)
+	var s: Vector2 = Tune.GARDENS[garden_id].spawn
+	d.pos = s + Vector2(randf_range(-1.5, 1.5), randf_range(-1.0, 1.0))
+	dinos.append(d)
+	save_game()
+	return true
+
+
+## Lets a dino go for good (never the very last one).
+func release_dino(d: DinoData) -> bool:
+	if all_dino_count() <= 1:
+		return false
+	dinos.erase(d)
+	box.erase(d)
+	save_game()
+	return true
 
 
 ## The shop's eggs, restocked every few minutes.
@@ -120,10 +217,12 @@ static func base_fruit(id: String) -> String:
 func new_game() -> void:
 	coins = Tune.SHOP.START_COINS
 	basket = {"apple": 2, "peach": 1}
-	decor = Tune.STARTING_DECOR.map(func(e): return e.duplicate())
+	gardens = {}
+	box = []
+	garden_id = "orchard"
+	_bind()   # (every garden fresh, with its starting decorations)
 	storage = []
 	wardrobe = []
-	eggs = []
 	shop = {"eggs": [], "restock_at": 0.0}
 	var colors := Tune.COLORS.keys()
 	colors.erase("teal")
@@ -131,21 +230,24 @@ func new_game() -> void:
 	colors.erase(c1)
 	var c2: String = colors.pick_random()
 	# The prototype's starters: one blob and one triceratops, for practice.
-	dinos = [
-		DinoData.hatch("blob", Tune.COLORS[c1].hex, "Pip"),
-		DinoData.hatch("triceratops", Tune.COLORS[c2].hex, "Clover"),
-	]
+	dinos.append(DinoData.hatch("blob", Tune.COLORS[c1].hex, "Pip"))
+	dinos.append(DinoData.hatch("triceratops", Tune.COLORS[c2].hex, "Clover"))
 	dinos[0].pos = Vector2(-1.6, 1.2)
 	dinos[1].pos = Vector2(1.8, 0.8)
 
 
 func save_game() -> void:
 	saved_at = Time.get_unix_time_from_system()
+	var gs := {}
+	for id in gardens:
+		gs[id] = {"dinos": gardens[id].dinos.map(func(d): return d.to_dict()),
+			"decor": gardens[id].decor, "eggs": gardens[id].eggs}
 	var data := {
-		"version": 2, "savedAt": saved_at, "coins": coins, "basket": basket,
-		"decor": decor, "storage": storage, "muted": muted, "fastGrow": fast_grow,
-		"eggs": eggs, "shop": shop, "wardrobe": wardrobe,
-		"dinos": dinos.map(func(d): return d.to_dict()),
+		"version": 3, "savedAt": saved_at, "coins": coins, "basket": basket,
+		"storage": storage, "muted": muted, "fastGrow": fast_grow,
+		"shop": shop, "wardrobe": wardrobe,
+		"garden": garden_id, "gardens": gs,
+		"box": box.map(func(d): return d.to_dict()),
 	}
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
@@ -158,7 +260,7 @@ func load_game() -> void:
 		return
 	var text := FileAccess.get_file_as_string(save_path)
 	var data = JSON.parse_string(text)
-	if typeof(data) != TYPE_DICTIONARY or not data.has("dinos"):
+	if typeof(data) != TYPE_DICTIONARY or not (data.has("dinos") or data.has("gardens")):
 		# Keep the broken save safe before starting fresh over it.
 		_backup(text, "unreadable")
 		new_game()
@@ -168,15 +270,40 @@ func load_game() -> void:
 	basket = {}
 	for k in data.get("basket", {}):
 		basket[k] = int(data.basket[k])
-	decor = data.get("decor", [])
 	storage = data.get("storage", [])
 	wardrobe = data.get("wardrobe", [])
-	eggs = data.get("eggs", [])
 	shop = data.get("shop", {"eggs": [], "restock_at": 0.0})
-	if not data.has("decor"):
+	gardens = {}
+	box = []
+	for src in data.get("box", []):
+		box.append(DinoData.from_dict(src))
+	if data.has("gardens"):
+		for id in data.gardens:
+			if not Tune.GARDENS.has(id):
+				continue
+			var g: Dictionary = data.gardens[id]
+			var ds: Array[DinoData] = []
+			for src in g.get("dinos", []):
+				ds.append(DinoData.from_dict(src))
+			gardens[id] = {"dinos": ds, "decor": g.get("decor", []), "eggs": g.get("eggs", [])}
+		garden_id = data.get("garden", "orchard")
+		if not Tune.GARDENS.has(garden_id):
+			garden_id = "orchard"
+		_bind()
+	else:
+		# A save from before there were several gardens: it all goes in the
+		# Orchard (the garden it was).
+		var ds: Array[DinoData] = []
+		for src in data.get("dinos", []):
+			ds.append(DinoData.from_dict(src))
+		gardens["orchard"] = {"dinos": ds, "decor": data.get("decor", []), "eggs": data.get("eggs", [])}
+		garden_id = "orchard"
+		_bind()
+	if not data.has("decor") and not data.has("gardens"):
 		# A save from before the shop: the starting garden, keeping the fruit
 		# that was growing on the four plants.
-		decor = Tune.STARTING_DECOR.map(func(e): return e.duplicate())
+		gardens.orchard.decor = Tune.STARTING_DECOR.map(func(e): return e.duplicate())
+		_bind()
 		var old: Array = data.get("plants", [])
 		for i in mini(4, old.size()):
 			decor[i].merge(old[i], true)
@@ -185,10 +312,7 @@ func load_game() -> void:
 		coins = maxi(coins, Tune.SHOP.START_COINS)
 	muted = bool(data.get("muted", false))
 	fast_grow = bool(data.get("fastGrow", false))
-	dinos = []
-	for src in data.get("dinos", []):
-		dinos.append(DinoData.from_dict(src))
-	if dinos.is_empty():
+	if all_dino_count() == 0:
 		new_game()
 	saved_at = float(data.get("savedAt", Time.get_unix_time_from_system()))
 	loaded_away = maxf(0.0, Time.get_unix_time_from_system() - saved_at)

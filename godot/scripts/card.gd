@@ -41,6 +41,9 @@ var _stats_page: VBoxContainer
 var _about_page: ScrollContainer
 var _wear_page: ScrollContainer
 var _wear_box: VBoxContainer
+var _home_page: ScrollContainer
+var _home_box: VBoxContainer
+var _release_armed := false   # "Let go" needs a second tap
 var _about_text: RichTextLabel
 var _tabs := {}
 var _tick := 0.0
@@ -162,15 +165,26 @@ func _init() -> void:
 	_wear_box.add_theme_constant_override("separation", 6)
 	_wear_page.add_child(_wear_box)
 
+	# Where it lives: move to another garden, store in the Dino Box, let go.
+	_home_page = ScrollContainer.new()
+	_home_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_home_page.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_home_page.visible = false
+	col.add_child(_home_page)
+	_home_box = VBoxContainer.new()
+	_home_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_home_box.add_theme_constant_override("separation", 6)
+	_home_page.add_child(_home_box)
+
 	# Page tabs: a two-part switch.
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 0)
 	col.add_child(tabs)
-	for t in [["📊 Stats", "stats"], ["🌱 About", "about"], ["🧣 Wear", "wear"]]:
+	for t in [["📊 Stats", "stats"], ["🌱 About", "about"], ["🧣 Wear", "wear"], ["🏡 Home", "home"]]:
 		var b := Button.new()
 		b.text = t[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 13)
 		b.pressed.connect(_show_page.bind(t[1]))
 		tabs.add_child(b)
 		_tabs[t[1]] = b
@@ -305,16 +319,20 @@ func _show_page(page: String) -> void:
 	_stats_page.visible = page == "stats"
 	_about_page.visible = page == "about"
 	_wear_page.visible = page == "wear"
+	_home_page.visible = page == "home"
 	if page == "wear":
 		_fill_wear()
+	if page == "home":
+		_release_armed = false
+		_fill_home()
 	for k in _tabs:
 		var on: bool = k == page
 		var b: Button = _tabs[k]
 		var s := box(RIM if on else Color(1, 1, 1, 0.1), 12)
 		s.corner_radius_top_left = 12 if k == "stats" else 0
 		s.corner_radius_bottom_left = 12 if k == "stats" else 0
-		s.corner_radius_top_right = 12 if k == "wear" else 0
-		s.corner_radius_bottom_right = 12 if k == "wear" else 0
+		s.corner_radius_top_right = 12 if k == "home" else 0
+		s.corner_radius_bottom_right = 12 if k == "home" else 0
 		s.content_margin_top = 3
 		s.content_margin_bottom = 4
 		for st in ["normal", "hover", "pressed"]:
@@ -419,6 +437,77 @@ func refresh() -> void:
 
 
 ## The Wear page: a row of owned accessories per slot.
+func _home_label(text: String, size := 15, color := TEXT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_font_size_override("font_size", size)
+	return l
+
+
+## 🏡 Home: which garden it lives in; move it to another (with room),
+## store it in the Dino Box, or let it go (two taps; never the last dino).
+func _fill_home() -> void:
+	for c in _home_box.get_children():
+		c.queue_free()
+	if not dino:
+		return
+	var d := dino.data
+	var g = dino.garden
+	var here: Dictionary = Tune.GARDENS[Game.garden_id]
+	_home_box.add_child(_home_label("%s lives in the %s %s." % [d.name, here.icon, here.label], 16))
+	var busy := dino.action in ["cocoon", "carried"]
+	if busy:
+		_home_box.add_child(_home_label("(Not while it's %s.)" % ("in its cocoon" if dino.action == "cocoon" else "being carried"), 14, SOFT))
+	_home_box.add_child(_home_label("Move to:", 15, SOFT))
+	for id in Tune.GARDEN_ORDER:
+		if id == Game.garden_id:
+			continue
+		var info: Dictionary = Tune.GARDENS[id]
+		var b := Button.new()
+		var room: bool = Game.garden_has_room(id)
+		b.text = "%s %s%s" % [info.icon, info.label, "" if room else "  (full)"]
+		b.disabled = busy or not room
+		b.add_theme_font_size_override("font_size", 15)
+		b.pressed.connect(func():
+			var who := dino
+			if Game.move_dino(who.data, id):
+				Game.say("%s went off to the %s %s! 👋" % [who.data.name, info.icon, info.label])
+				g.send_away(who, "👋 " + info.icon))
+		_home_box.add_child(b)
+	var store := Button.new()
+	store.text = "📦 Store in the Dino Box"
+	store.tooltip_text = "Stored dinos don't get hungry or older. Bring them out from 🏡 Gardens."
+	store.disabled = busy
+	store.add_theme_font_size_override("font_size", 15)
+	store.pressed.connect(func():
+		var who := dino
+		Game.store_dino(who.data)
+		Game.say("%s is resting in the Dino Box. Bring it out from 🏡 Gardens. 📦" % who.data.name)
+		g.send_away(who, "📦"))
+	_home_box.add_child(store)
+	var last: bool = Game.all_dino_count() <= 1
+	var rel := Button.new()
+	rel.text = "Tap again to say goodbye to %s for good" % d.name if _release_armed else "🌸 Let %s go…" % d.name
+	rel.disabled = busy or last
+	rel.add_theme_font_size_override("font_size", 15)
+	if _release_armed:
+		rel.add_theme_color_override("font_color", Color("#ff8a8a"))
+	rel.pressed.connect(func():
+		if not _release_armed:
+			_release_armed = true
+			_fill_home()
+			return
+		var who := dino
+		if Game.release_dino(who.data):
+			Game.say("%s waved goodbye and wandered off to new adventures. 🌸" % who.data.name)
+			g.send_away(who, "👋🌸"))
+	_home_box.add_child(rel)
+	if last:
+		_home_box.add_child(_home_label("(%s is your only dino, so it stays.)" % d.name, 14, SOFT))
+
+
 func _fill_wear() -> void:
 	for c in _wear_box.get_children():
 		c.queue_free()
@@ -477,5 +566,20 @@ func _about(d: DinoData) -> String:
 		var gain: Array = Tune.LEVELING.GAIN[g]
 		t += "%s %s  [color=#%s][b]%s[/b][/color]  [color=#a9cfdc]+%d–%d a level[/color]\n" % [
 			STAT_INFO[stat][0], STAT_INFO[stat][1], Tune.GRADE_COLORS[g].to_html(false), g, gain[0], gain[1]]
-	t += "\n💖 Favorite fruit: %s" % Tune.FRUITS[d.favorite].label
+	t += "\n💖 Favorite fruit: %s\n" % Tune.FRUITS[d.favorite].label
+	t += "\n[b]💛 Friends & family[/b]\n"
+	if not d.parents.is_empty():
+		t += "Parents: %s\n" % " & ".join(d.parents.map(func(p): return p.get("name", "?")))
+	var kids := Game.dinos.filter(func(o): return o.parents.any(func(p): return p.get("id", "") == d.id))
+	if not kids.is_empty():
+		t += "Babies: %s\n" % ", ".join(kids.map(func(o): return o.name))
+	var others := Game.dinos.filter(func(o): return o != d)
+	others.sort_custom(func(x, y): return d.friendship(x) > d.friendship(y))
+	for o in others:
+		var v := d.friendship(o)
+		var hearts := clampi(roundi((v + 20.0) / 24.0), 0, 5)
+		t += "%s  [color=#f06292]%s[/color][color=#4a6f7c]%s[/color]  [color=#a9cfdc]%s[/color]\n" % [
+			o.name, "♥".repeat(hearts), "♥".repeat(5 - hearts), DinoData.friend_level(v)]
+	if others.is_empty():
+		t += "[color=#a9cfdc]No one else in the garden yet.[/color]\n"
 	return t

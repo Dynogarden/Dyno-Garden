@@ -34,23 +34,28 @@ folder's `project.godot`, then press ▶ (or F5).
   (add `-- --dinos-only` to rebuild just the dinos), then
   `Godot --headless --path godot --import`.
   - Every dino is built on the baby, from the owner's baby paintover and 3D
-    mock-up (`paintover_refs/Baby_paintover.png`; the
-    shape is `BABY` in the script): big round head, thick short neck, a
-    short body on fat stubby legs, a cream shield down the chest, a short
-    upturned tail with a ball, plump petal wings, a rosy cheek and hip
-    speckles. `blob.glb` is that model: babies and grown blobs both wear
-    it (a grown blob is just bigger). `triceratops.glb` is the baby with
-    the power hint built in plus a bumpy frill and three cream horns
-    (`TRIKE`).
+	mock-up (`paintover_refs/Baby_paintover.png`; the
+	shape is `BABY` in the script): big round head, thick short neck, a
+	short body on fat stubby legs, a cream shield down the chest, a short
+	upturned tail with a ball, plump petal wings, a rosy cheek and hip
+	speckles. `blob.glb` is that model: babies and grown blobs both wear
+	it (a grown blob is just bigger). `triceratops.glb` is the baby with
+	the power hint built in plus a bumpy frill and three cream horns
+	(`TRIKE`). `run_dino.glb` (`RUN`: an upright little T. rex, two big
+	legs, tiny arms as its front legs, cream spikes from head to tail) and
+	`swim_dino.glb` (`SWIM`: a plesiosaur, long neck, fin ears, four
+	flippers as its legs) are built the same way from the owner's drawings.
+	`-- --only=run_dino,swim_dino` rebuilds just those.
   - Wings: four shapes per side (`WingL_nub/_small/_medium/_big`,
-    `BABY_WINGS` in the script): two plump petals, then bigger, then three,
-    then a fan of five. The game shows the one for the dino's Fly stage.
+	`BABY_WINGS` in the script): soft and plump at every stage, rounded
+	lobes filled in by one soft wing body (`WING_FILL`): two petals, then
+	bigger, then a three- and a four-lobed puffy wing. The game shows the one for the dino's Fly stage.
   - The blob's Body has four shape keys, `power` / `run` / `swim` / `fly`:
-    hints of what it evolves into (`body_elements(..., hint)`), smoothed so
-    no specks show.
+	hints of what it evolves into (`body_elements(..., hint)`), smoothed so
+	no specks show.
   - Asleep, the head and neck tip down to the side as one piece, chin on the
-    ground (the `curl` shape key; `CURL` in the script and `Tune.CURL`, kept
-    in step).
+	ground (the `curl` shape key; `CURL` in the script and `Tune.CURL`, kept
+	in step).
 
 ## Growing up and evolving
 
@@ -61,12 +66,14 @@ trained in most (Power, Run, Swim, Fly) by mixing the shape keys, plus longer
 or stubbier legs, a paddle tail, bigger wings. At grown-up the most-trained
 stat's grade goes up a step, and if one of those four stood out the baby
 spends 15 s in a blue cocoon and comes out evolved, with that shape in full:
-triceratops (its own model, built on the baby), or the flyno / run dino /
-swim dino stand-ins (the blob model at full hint, `Tune.SPECIES`).
+triceratops, run dino or swim dino (their own models), or the flyno
+stand-in (the blob model at full hint, `Tune.SPECIES`). Each species can
+have its own sleepy curl (`Tune.SPECIES` "curl", `CURLS` in the script).
 
 Test flags: `--baby=power|run|swim|fly|none` (adds a leaning baby; `none`:
 no lean), `--grow=0.9`,
-`--evolve`, `--cocoon=SECONDS`, `--fly=N` (sets every dino's Fly). Test runs
+`--evolve`, `--cocoon=SECONDS`, `--fly=N` (sets every dino's Fly),
+`--species=run_dino,swim_dino` (turns the dinos into these). Test runs
 use their own save (`test_save.json`), never your real one.
 - `art/`: the owner's 2D drawings the 3D game uses (card pieces, buttons,
   hand, clouds, fruit icons), copied by `python3 godot/tools/sync_art.py`.
@@ -76,6 +83,44 @@ use their own save (`test_save.json`), never your real one.
 `Godot --path godot -- --shot=/tmp/a.png --wait=3` saves a screenshot and
 quits. Extras: `--focus=0` (zoom in on a dino), `--about`, `--tray=food`,
 `--feed`, `--paddle`, `--bash`, `--carry`, `--dbl`, `--turn=90`.
+
+## Four gardens, moving and storing dinos
+
+- Orchard (the first one), Beach, Frostlands and the Temple Garden
+  (`Tune.GARDENS`, `GARDEN_ORDER`). make_models.py's `LAYOUTS` / `THEMES`
+  build each one's land: `terrain.glb` + `garden_layout.json` for the
+  Orchard, `terrain_<id>.glb` + `garden_layout_<id>.json` for the others
+  (`--only=terrain,beach,frost,hero`). The river, creek, pool, falls,
+  caves and bridges are optional per garden; each garden's pond is built
+  into its land (`garden_pond`), and its fixed props too (`PROPS`: palms,
+  umbrella, sand castle, starfish, shells; snowy pines, snowman, ice;
+  Greek pillars and the bell). Props in `blocks` are walked round.
+  - Frostlands is the Orchard flipped left to right (`mirrored`), under snow.
+  - Beach: low dunes, sand, a big turquoise lagoon, no river.
+  - Temple Garden: a long pond from cave to cave, two marble overpasses
+    (`stone_bridge.glb`, `build_stone_bridge`) to a back terrace with
+    pillars and a bell (tap it: `ring_bell`, `Tune.BELL`), a fountain
+    basin in front for paddling.
+  - Water colors per garden (`Tune.GARDENS[id].water`).
+- `GardenMap.load_layout(id)` reads one garden's map. Bridges are a list,
+  each at its own angle; walks pick the bridge that makes the shortest trip.
+- Game keeps every garden (`Game.gardens`: dinos, decor, eggs) and the Dino
+  Box (`Game.box`); save version 3 (`garden`, `gardens`, `box`). Older saves
+  go into the Orchard. `Game.dinos` / `decor` / `eggs` point at the shown
+  garden's. Switching (🏡 Gardens tray) saves and rebuilds the scene; time
+  only passes in the garden you're in, and not in the box.
+- The dino card's 🏡 Home page: move to a garden with room (6 dinos and
+  eggs each, `Tune.GARDEN_MAX`), store in the Dino Box, or let go (two taps;
+  never your very last dino). Not while it's in a cocoon or carried.
+  `garden.send_away` stops friends' games with it first, then frees it.
+- Tests: `--garden=beach --bring=2` (start there, bringing 2 orchard dinos),
+  `--homes` (store / bring out / move / let go, printed), `--switch=frost`,
+  `--bell`, `--island=x,z` (walk dino 0 there, prints the route),
+  `--focus=0 --page=home`.
+
+Legs blend into the body through a rounded haunch over each leg
+(`BABY["haunch"]`), so they don't look like balloon-animal tubes. Nests
+have a soft drooping straw edge (`build_nest`).
 
 ## The garden (land, water, decor)
 
@@ -97,9 +142,102 @@ quits. Extras: `--focus=0` (zoom in on a dino), `--about`, `--tray=food`,
   heart when petted or very happy (`Tune.TAIL`). Backups of earlier dino
   models: `backups/` (with the script that made each).
 
+- The whole garden is a round disk floating in space, a diorama on top
+  (`LAYOUT["disk"]`: center and radius; `build_disk_side` makes the
+  floating-island underside; the sky is `shaders/space_sky.gdshader`).
+  Races keep the old blue sky (`_race_env` in garden.gd).
+- The cliffs ring the whole disk (lower round the front) and phase out
+  wherever they'd block the view of the spot the camera looks at
+  (`shaders/cliff.gdshader`, `fade_near.gdshaderinc`: a soft dither over
+  `fade_over` m; the island under the lawn never fades).
+- Water (`shaders/water_toon.gdshaderinc`, used by the pond and the river):
+  drifting ripple lines, blinking sparkles, foam where it meets the shore
+  or anything standing in it, paler in the shallows. The pond and river sit
+  below the lawn (`water_y`), with sloping banks; the creek runs down into
+  the pond. Wading dinos sink to match (`Tune.POND.WATER_DROP`).
+- Pines: `tools/import_models.py` fixes their inside-out faces (that was
+  the "flattening") and they have the ink outline like the other decor.
+- Hovering the pointer over anything you can use makes it glow
+  (`shaders/hover_glow.gdshader`) with a hint saying what a click will do;
+  when things overlap, fruit wins, then dinos and eggs, then plants, then
+  decor (`Tune.TOUCH.PICK_RANK`).
+- The petting hand is drawn by `tools/make_hand.py` (the owner's own hand
+  is kept in `backups/ui/hand_owner.png`).
+
 More test flags: `--yaw= --pitch= --dist= --at=x,z` (camera), `--place=id`,
 `--hold` / `--hold=drop` (move the apple tree), `--island` (walk dino 0 over
-the bridge), `--pet`, `--debug` (prints dino 0's state).
+the bridge), `--pet`, `--debug` (prints dino 0's state), `--hover=dino|plant|decor|fruit`
+(hover the pointer over one), `--fade=F` (dino 0 held part faded),
+`--load=FILE` (start the test run from a copy of a save file),
+`--breed` (dinos 0 and 1 become Friends and dino 0 eats a heart fruit; add
+`--hatch` to hatch their egg), `--decor=id,x,z;id,x,z` (set decor down),
+`--perf` (prints frame timings). Pieces of the land can be rebuilt alone:
+`-- --only=pond,terrain,lantern,nest,apple_tree,peach_tree,flyno`.
+- The plunge pool, river and creek are one sheet of water
+  (`build_water_sheet`): it knows where the real waterline is, so the foam
+  follows the shore and the pool runs smoothly into the river. The banks are
+  damp, darker grass.
+- Fruit trees (`TREES` in make_models.py): a curved trunk forking into
+  branches under a crown of bumpy leaf clumps; earlier ones are in
+  `backups/trees_before_revamp/`. Fruit shine like the owner's models: a
+  crisp highlight (`gloss`) and a soft rim (`sheen`), per fruit in
+  `Tune.FRUIT_SHINE`.
+- Flyno (`FLY` in make_models.py, from the owner's concept): the baby's
+  body with less forehead and a slimmer muzzle, a crest of feather leaves
+  swept back (`fly_crest`, `feather_bm`), angel wings (`ANGEL`,
+  `angel_wing`: an arched edge with long flight feathers) and a puffball
+  tail (`tail_puff`). Wings fold back along the body asleep
+  (`Tune.CURL.WING_FOLD`).
+- Nests (`NEST`): a hay bed with a jagged straw edge, loose straws and
+  clover leaves; the old one is in `backups/nest_before_straw/`.
+- Lanterns glow (`Tune.LANTERN`): a warm light on the grass and nearby
+  dinos, a soft halo and a candle flicker. The cartoon shaders light lamps
+  softly (no hard edge like the sun's).
+
+## Dinos together
+
+`Tune.TOGETHER`, in dino.gd's "Together" section and garden.gd's checks:
+- **Tag:** an idle (playful) dino asks a friend (Pals or more) to play; they
+  take turns chasing each other ("Tag! ✋"). Run and Stamina exp, friendship.
+- **Sharing:** a friend who isn't hungry brings a hungry dino a fruit, off
+  the grass or shaken from a ripe tree or bush; double friendship if it's
+  the friend's favorite. Shy dinos only share with Good friends.
+- **Bonks:** two dinos walking into each other bonk (💫), then laugh it off
+  (😆, more likely as friends and when playful) or one is cross (💢, more
+  likely when grumpy or shy).
+- **Napping together:** a sleepy Good friend curls up beside a napping
+  dino (💞); they rest faster and grow closer.
+
+Test with `--together=play|share|bonk|snuggle`. `--heart` has dino 0 eat
+a heart fruit (it explains why no egg is coming, if one isn't).
+
+## Per-object shader settings
+
+Dino colors, fading, petting glow, fruit shine and water settings are set
+with `Look.param(mesh, name, value)`, which gives that mesh its own copy
+of its material. Don't use Godot's `instance uniform`: its shared pool
+got scrambled as fruit and glows came and went, which turned dino parts
+black and trees the wrong colors. `--glowstorm` stress-tests this
+(flicks hover glows and drops fruit fast; colors must hold). Faded dinos
+(in front of the one you're looking at) drop pixels in a fine dot pattern
+(`shaders/dither_fade.gdshaderinc`) so their ink outline can't show
+through.
+
+## Friends and breeding
+
+Every pair of dinos has a friendship (`DinoData.friends`, -100 to 100;
+levels in `Tune.FRIENDS.LEVELS`: Strangers, Pals, Friends, Good friends,
+Best friends). It grows while they're near each other and when one goes
+over to say hi (`say_hello`); a grumpy dino (hungry or very tired) may
+squabble instead (💢), which sours it. Grown dinos have a hidden Mate
+meter that fills over `Tune.BREED.MATE_FILL_MIN`; a heart fruit fills it
+at once, and its best friend's too. Two grown dinos with full Mate who are
+at least Friends and not family court (`court`) and lay an egg between them
+(if the garden has room). The egg (`DinoData.breed_egg`) takes one parent's
+color, the other's, or a mix (`COLOR_ODDS`), maybe a two-tone parent's
+tummy, and each stat's grade from one parent or the other (now and then a
+fresh roll, `GRADE_MUTATION`). The card's 🌱 About page shows parents,
+babies and each friendship.
 
 
 ## Races, cups and the egg shop

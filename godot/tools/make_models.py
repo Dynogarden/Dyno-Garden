@@ -289,7 +289,16 @@ def add_hint_keys(body, smooth=16):
 # horns and wings the same way (Tune.CURL and dino.gd's _curled, same
 # numbers: keep them in step).
 CURL = {"turn": 0.9, "out": 0.22, "drop": 0.40, "pivot_y": -0.25,
-        "plane": (-0.10, 0.82, -0.406, 0.914, -0.05, 0.12)}
+        "plane": (-0.10, 0.82, -0.406, 0.914, -0.05, 0.12),
+        "pitch": 0.0, "pitch_at": (0.0, 0.0)}   # (a long neck also tips forward and down round pitch_at (y, z))
+CURL_BABY = CURL
+# Per species (each dino's own curl; the game's Tune.SPECIES "curl" has the same numbers).
+CURLS = {
+    "run_dino": {"turn": 0.85, "out": 0.24, "drop": 0.52, "pivot_y": -0.25,
+                 "plane": (-0.20, 0.96, -0.406, 0.914, -0.06, 0.12), "pitch": 0.0, "pitch_at": (0.0, 0.0)},
+    "swim_dino": {"turn": 0.95, "out": 0.10, "drop": 0.02, "pivot_y": -0.25,
+                  "plane": (-0.28, 0.58, -0.30, 0.954, -0.02, 0.45), "pitch": 1.25, "pitch_at": (-0.28, 0.52)},
+}
 
 
 def smoothstep(e0, e1, x):
@@ -300,10 +309,17 @@ def smoothstep(e0, e1, x):
 def curled(p):
     y0, z0, ny, nz, lo, hi = CURL["plane"]
     w = smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz)
+    py, pz = p.y, p.z
+    if CURL["pitch"]:
+        # The neck tips forward and down (more toward the head), round its base.
+        b = CURL["pitch"] * w
+        cy, cz = CURL["pitch_at"]
+        dy, dz = py - cy, pz - cz
+        py, pz = cy + dy * math.cos(b) - dz * math.sin(b), cz + dy * math.sin(b) + dz * math.cos(b)
     a = CURL["turn"] * w
     c, s_ = math.cos(a), math.sin(a)
-    y = p.y - CURL["pivot_y"]
-    return Vector((p.x * c - y * s_ + CURL["out"] * w, p.x * s_ + y * c + CURL["pivot_y"], p.z - CURL["drop"] * w))
+    y = py - CURL["pivot_y"]
+    return Vector((p.x * c - y * s_ + CURL["out"] * w, p.x * s_ + y * c + CURL["pivot_y"], pz - CURL["drop"] * w))
 
 
 def add_curl_key(body):
@@ -381,7 +397,8 @@ BABY = {
     "shoulders": ((0, -0.10, 0.64), (0.19, 0.20, 0.17)),  # the back rising into the neck, where the wings sit
     "hip_z": 0.30,                                    # where the legs join
     "legs": {"FL": (-0.235, -0.19), "FR": (0.235, -0.19), "BL": (-0.235, 0.30), "BR": (0.235, 0.30)},
-    "leg_r": 0.13,                                    # fat stubby legs...
+    "haunch": (0.15, 0.17, 0.16),                     # the body swelling over each leg's top (radii)
+    "leg_r": 0.13,                                    # fat stubby legs (flaring a little at the top)...
     "foot": (0.135, 0.165, 0.105),                    # ...with round bottoms (radii x, y, z)
     "tail_base": (0, 0.36, 0.49),                     # the tail's wag pivot
     "tail_tip": (0, 0.77, 0.80),                      # tilted up, the ball sits just past here
@@ -395,15 +412,18 @@ BABY = {
     "wing_up": (0.68, 0.10, 0.73),                    # the wings' main direction: out, back, up
 }
 
-# Wing stages: (angle from "up and out" toward the back, length, width,
-# thickness) per petal. A new baby has the two plump petals of the drawing.
+# Wing stages, soft and plump at every size (no thin spokes): rounded
+# lobes fanned between two angles (from "up and out" toward the back), all
+# filled in by one soft wing body, so a grown wing reads as one puffy wing
+# with a scalloped edge. (first angle, last angle, lobes, length, lobe
+# radius, thickness). A new baby has the two plump petals of the drawing.
 BABY_WINGS = {
-    "nub":    ((0.22, 0.46, 0.235, 0.13), (1.20, 0.45, 0.235, 0.13)),
-    "small":  ((0.30, 0.49, 0.25, 0.13), (1.20, 0.51, 0.25, 0.13)),
-    "medium": ((-0.15, 0.50, 0.22, 0.12), (0.55, 0.55, 0.23, 0.12), (1.25, 0.52, 0.22, 0.12)),
-    "big":    ((-0.45, 0.50, 0.19, 0.11), (0.05, 0.57, 0.20, 0.11), (0.55, 0.60, 0.20, 0.11),
-               (1.05, 0.58, 0.20, 0.11), (1.50, 0.50, 0.19, 0.11)),
+    "nub":    (0.22, 1.20, 2, 0.46, 0.118, 0.13),
+    "small":  (0.25, 1.15, 2, 0.52, 0.128, 0.13),
+    "medium": (0.05, 1.12, 3, 0.57, 0.132, 0.125),
+    "big":    (-0.15, 1.18, 4, 0.63, 0.138, 0.12),
 }
+WING_FILL = 0.62   # how much of each stage's fan the soft wing body fills (0: separate petals)
 EDGE = 12.0   # how sharp painted edges are: the mask is a smooth ramp, so edges come out round, not stair-stepped
 
 # The triceratops: the baby's body with the power hint built in (chunky),
@@ -423,6 +443,8 @@ def body_elements(m, hint=None, species="blob"):
     trike = species == "triceratops"
     if trike:
         hint = "power"
+    if species == "flyno":
+        hint = "fly"
     torso, chest = BABY["torso"][1], BABY["chest"][1]
     if hint == "run":
         torso = (0.25, 0.42, 0.20)                       # sleek
@@ -433,12 +455,22 @@ def body_elements(m, hint=None, species="blob"):
     elif hint == "fly":
         torso = (0.27, 0.36, 0.215)                      # light
     ellipsoid(m, BABY["torso"][0], torso)
+    # Haunches and shoulders swelling down over the top of each leg, so
+    # the legs grow out of the body instead of hanging under it.
+    hx, hy, hz = BABY["haunch"]
+    for k, (x, y) in BABY["legs"].items():
+        ellipsoid(m, (x * 0.93, y, BABY["hip_z"] + 0.07), (hx, hy, hz), stiffness=1.8)
     ellipsoid(m, *BABY["shoulders"])
     ellipsoid(m, BABY["chest"][0], chest)
     ellipsoid(m, *BABY["chest_low"])
     ellipsoid(m, *BABY["rump_low"])
     for co, radii in BABY["neck"]:
         ellipsoid(m, co, radii)
+    if species == "flyno":
+        for k in ("skull", "dome", "snout", "nose"):
+            ellipsoid(m, *FLY[k])
+        ellipsoid(m, *BABY["cheeks"])
+        return
     ellipsoid(m, *BABY["skull"])
     ellipsoid(m, *BABY["cheeks"])
     ellipsoid(m, *BABY["dome"])
@@ -530,7 +562,7 @@ def dino_leg(name, hip):
     m = meta_object(name, location=hip)
     h, r = hip[2], BABY["leg_r"]
     fx, fy, fz = BABY["foot"]
-    chain(m, [((0, 0, 0), r), ((0, -0.005, -h + fz + 0.02), r)])
+    chain(m, [((0, 0, 0.05), r * 1.18), ((0, -0.003, -h * 0.4), r * 1.02), ((0, -0.005, -h + fz + 0.02), r * 0.96)])
     ellipsoid(m, (0, -0.008, -h + fz), (fx, fy, fz))
     leg = to_mesh(m)
     paint(leg, solid((0, 0, 0)))
@@ -538,20 +570,35 @@ def dino_leg(name, hip):
     return leg
 
 
-def dino_tail():
-    base = Vector(BABY["tail_base"])
-    tip = Vector(BABY["tail_tip"]) - base
+def dino_tail(spec=None):
+    spec = spec or BABY
+    base = Vector(spec["tail_base"])
+    tip = Vector(spec["tail_tip"]) - base
+    bend = Vector(spec.get("tail_bend", (0, 0, 0)))   # pushes the middle of the tail (a gentle curve)
     m = meta_object("Tail", location=base)
-    rs = BABY["tail_r"]
-    chain(m, [((0, -0.04, -0.02), rs[0]), (tuple(tip * 0.33), rs[1]), (tuple(tip * 0.62), rs[2]),
-              (tuple(tip * 0.86), rs[3]), (tuple(tip), rs[4])])
+    rs = spec["tail_r"]
+    pts = [Vector((0, -0.04, -0.02))] + [tip * t + bend * math.sin(math.pi * t) for t in (0.33, 0.62, 0.86, 1.0)]
+    chain(m, [(tuple(p), r) for p, r in zip(pts, rs)])
     tail = to_mesh(m)
-    paint(tail, solid((0, 0, 0)))
+    pale = spec.get("tail_pale")   # a pale underside (run dino)
+
+    def mask(p, n):
+        if pale and n.z < -0.25:
+            return (ramp((-n.z - 0.25) * 0.35), 0.0, 0.0, 1.0)
+        return (0.0, 0.0, 0.0, 1.0)
+    paint(tail, mask)
     material(tail, "Skin")
     # The tail ball (pale): its own object so it can bounce and swap for the heart.
-    r = BABY["tail_ball"]
-    tb = meta_object("TailBall", location=base + tip + tip.normalized() * (r * 0.6), resolution=0.015)
+    r = spec["tail_ball"]
+    d = (pts[-1] - pts[-2]).normalized()
+    tb = meta_object("TailBall", location=base + pts[-1] + d * (r * 0.6), resolution=0.015)
     ball(tb, (0, 0, 0), r)
+    if spec.get("tail_puff"):   # a puffball: little tufts all round it
+        for i in range(14):
+            a = i * 2.39996        # golden angle: evenly spread
+            zc = 1.0 - 2.0 * (i + 0.5) / 14
+            rr = math.sqrt(1 - zc * zc)
+            ball(tb, (r * 0.72 * rr * math.cos(a), r * 0.72 * rr * math.sin(a), r * 0.72 * zc), r * 0.42, stiffness=2.6)
     tball = to_mesh(tb)
     paint(tball, solid(ACCENT))
     material(tball, "Skin")
@@ -561,28 +608,42 @@ def dino_tail():
     return tail
 
 
-def dino_wings(side, body):
-    """Plump teardrop petals (fat round tips, thin where they join) on the
-    shoulder, one shape per wing stage."""
+def dino_wings(side, body, spec=None):
+    """Soft, plump wings on the shoulder, one shape per wing stage: rounded
+    lobes fanned out and filled in by a soft wing body (BABY_WINGS)."""
+    spec = spec or BABY
     s = 1 if side == "R" else -1
-    sy, sz = BABY["shoulder"]
-    hit, normal = surface_point(body, (s * 0.8, sy, sz), (0, sy, sz))
+    sy, sz = spec["shoulder"]
+    hit, normal = surface_point(body, (s * 0.9, sy, sz), (0, sy, sz))
     root = hit - normal * 0.025
-    ux, uy, uz = BABY["wing_up"]
+    ux, uy, uz = spec["wing_up"]
     u = Vector((s * ux, uy, uz)).normalized()
     back = Vector((0, 1, 0.1))
     b = (back - u * back.dot(u)).normalized()
     n = u.cross(b)
+    k = spec.get("wing_size", 1.0)
     wings = []
-    for stage, petals in BABY_WINGS.items():
+    if spec.get("angel"):
+        for stage, grow in ANGEL_STAGES.items():
+            wings.append(angel_wing("Wing%s_%s" % (side, stage), root, u, b, n, k * grow))
+        return wings
+    for stage, (a0, a1, count, length, r, thick) in BABY_WINGS.items():
+        length, r, thick = length * k, r * k, thick * k
         m = meta_object("Wing%s_%s" % (side, stage), location=root, resolution=0.012)
-        ball(m, (0, 0, 0), 0.045)                              # where the petals join
-        for a, length, width, thick in petals:
+        ball(m, (0, 0, 0), 0.045 * k)                          # where it joins
+        am = (a0 + a1) / 2
+        dm = (u * math.cos(am) + b * math.sin(am)).normalized()
+        # The soft wing body filling the fan (thin at the root, full near the edge).
+        span = (length - r) * math.sin((a1 - a0) / 2) * WING_FILL
+        if span > 0.01:
+            oriented(m, dm * length * 0.52, (length * 0.40, span + r * 0.35, thick * 0.42), (dm, n.cross(dm), n), stiffness=1.5)
+        for i in range(count):
+            a = a0 + (a1 - a0) * i / max(1, count - 1)
             d = (u * math.cos(a) + b * math.sin(a)).normalized()
             w = n.cross(d)
-            stem = length * 0.38
-            oriented(m, d * stem, (stem, width * 0.30, thick * 0.40), (d, w, n))
-            oriented(m, d * (length - width * 0.5), (width * 0.5, width * 0.5, thick * 0.55), (d, w, n))
+            stem = length * 0.40
+            oriented(m, d * stem, (stem, r * 0.62, thick * 0.42), (d, w, n), stiffness=1.6)
+            oriented(m, d * (length - r), (r * 1.05, r, thick * 0.55), (d, w, n), stiffness=1.6)
         wing = to_mesh(m)
         paint(wing, solid(ACCENT))
         material(wing, "Skin")
@@ -590,16 +651,118 @@ def dino_wings(side, body):
     return wings
 
 
-def dino_eyes(body):
+# Angel wings (Flyno): an arched leading edge rising off the shoulder and
+# sweeping back, with a row of long rounded flight feathers hanging from
+# it (longest at the tip) over a soft layer of short covert feathers.
+ANGEL_STAGES = {"nub": 0.55, "small": 0.7, "medium": 0.85, "big": 1.0}   # (the flyno always shows "big")
+ANGEL = {
+    "arm": ((0.0, 0.0), (0.34, 0.00), (0.58, 0.10), (0.68, 0.30)),   # leading edge: (up, back) along the wing
+    "arm_r": (0.060, 0.056, 0.050, 0.040),
+    # Flight feathers, from nearest the body to the tip: where along the
+    # leading edge (0..1), angle down from "back" (radians), length, width.
+    "feathers": ((0.15, 1.45, 0.30, 0.10), (0.32, 1.25, 0.38, 0.105), (0.48, 1.05, 0.44, 0.11),
+                 (0.62, 0.85, 0.50, 0.11), (0.75, 0.62, 0.52, 0.105), (0.87, 0.40, 0.50, 0.10),
+                 (0.97, 0.18, 0.44, 0.09)),
+    "coverts": 5,                  # the short soft feathers along the top
+}
+
+
+def angel_wing(name, root, u, b, n, k):
+    A = ANGEL
+    m = meta_object(name, location=root, resolution=0.011)
+    arm = [u * (a * k) + b * (c * k) for a, c in A["arm"]]
+    chain(m, [(tuple(p), r * k) for p, r in zip(arm, A["arm_r"])])
+
+    def along(t):   # a point on the leading edge, t from 0 (shoulder) to 1 (tip)
+        s = t * (len(arm) - 1)
+        i = min(int(s), len(arm) - 2)
+        return arm[i].lerp(arm[i + 1], s - i)
+    # Coverts: a soft scalloped layer just under the leading edge.
+    nc = A["coverts"]
+    for i in range(nc):
+        t = 0.12 + 0.85 * i / (nc - 1)
+        d = (b * 0.55 - u * 0.85).normalized()
+        w = n.cross(d).normalized()
+        oriented(m, tuple(along(t) + d * 0.07 * k), (0.10 * k, 0.075 * k, 0.045 * k), (d, w, n), stiffness=2.0)
+    wing = to_mesh(m)
+    paint(wing, solid(ACCENT))
+    material(wing, "Skin")
+    # Flight feathers: long rounded leaves hanging from the leading edge,
+    # each a little in front of the last so they overlap like shingles.
+    spots = []
+    for i, (t, ang, L, W) in enumerate(A["feathers"]):
+        d = (b * math.cos(ang) - u * math.sin(ang)).normalized()
+        start = root + along(t) - d * 0.03 * k + n * (0.012 * k * (i - 3))
+        spots.append((start, d, L * k, W * k, n.cross(d)))
+    add_feathers(wing, spots, color=ACCENT + (1.0,))
+    return wing
+
+
+def feather_bm(bm, root, d, L, W, T, sweep):
+    """One soft leaf-shaped feather from `root` along `d`: broad across
+    `sweep` (the way its tip curls), round-bellied, to a soft point."""
+    d = d.normalized()
+    sweep = sweep - d * sweep.dot(d)
+    if sweep.length < 0.2:                 # (too close to `d`: pick any side)
+        sweep = d.cross(Vector((1, 0, 0)))
+    sweep.normalize()
+    thin = d.cross(sweep).normalized()
+    res = bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=12, radius=1.0)
+    for v in res["verts"]:
+        x, y, z = v.co        # x: along, y: across, z: thickness
+        t = (x + 1.0) * 0.5   # 0 root .. 1 tip
+        prof = math.sin(math.pi * min(0.999, max(0.001, t)) ** 0.8) ** 0.6   # widest past the middle, round
+        w = W * prof
+        v.co = (root + d * (L * t) + sweep * (y * w + 0.30 * L * t * t)
+                + thin * (z * T * (0.35 + 0.65 * prof)))
+
+
+def add_feathers(obj, spots, color=(0.0, 0.0, 1.0, 1.0)):
+    """Feathers (accent color) added into an object's own mesh, so they bend
+    with it (the sleepy curl). spots: (root, dir, length, width, sweep)."""
+    bpy.context.view_layer.update()   # (so matrix_world below is current)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    col = bm.verts.layers.float_color.get("Col")
+    before = set(bm.verts)
+    inv = obj.matrix_world.inverted()
+    rot = inv.to_3x3()
+    for root, d, L, W, sweep in spots:
+        feather_bm(bm, inv @ root, rot @ d, L, W, W * 0.38, rot @ sweep)
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    for v in bm.verts:   # (built facing out: no normal recalculation, which can flip thin shapes)
+        if v not in before:
+            v[col] = color
+    bm.to_mesh(obj.data)
+    bm.free()
+    for f in obj.data.polygons:
+        f.use_smooth = True
+
+
+def fly_crest(body):
+    spots = []
+    for (x, y), d, L, W in FLY["crest"]:
+        hit, nrm = surface_point(body, (x, y, 2.0), (x, y, 0.5))
+        if hit is None:
+            continue
+        d = Vector(d).normalized()
+        spots.append((hit - nrm * 0.05, d, L, W, Vector((0, 0.4, -1.0)) if abs(d.x) < 0.3 else Vector((0, 0, -1.0))))
+    add_feathers(body, spots)
+
+
+def dino_eyes(body, spec=None):
     """Two black teardrop eyes (point up) on the sides of the head."""
+    spec = spec or BABY
     radii, top_h, top_r = BABY["eye"]
+    k = spec.get("eye_size", 1.0)
     eyes = []
     for side, s in (("L", -1), ("R", 1)):
-        ax, ay, az = BABY["eye_aim"]
+        ax, ay, az = spec["eye_aim"]
         hit, normal = surface_point(body, HEAD + Vector((s * ax, ay, az)), HEAD)
         m = meta_object("Eye" + side, location=hit, resolution=0.01)
-        ellipsoid(m, (0, 0, -0.015), radii)
-        ball(m, (0, 0, top_h), top_r)
+        ellipsoid(m, (0, 0, -0.015 * k), tuple(x * k for x in radii))
+        ball(m, (0, 0, top_h * k), top_r * k)
         eye = to_mesh(m)
         eye.rotation_mode = "QUATERNION"
         eye.rotation_quaternion = Vector((s, 0, 0)).rotation_difference(normal)
@@ -622,21 +785,359 @@ def dino_horns(body):
     return horns
 
 
+# ---- The run dino and the swim dino ----
+# From the owner's drawings (run_dino_teal_nub_wings.psd, swim_dino_teal.psd),
+# built the baby's way (metaballs, the same parts and mask colors) so they
+# pet, wag, wear things and curl up like every other dino.
+#
+# Run dino: a chunky little T. rex standing up on two big legs, a big round
+# head with a long rounded snout, tiny arms (the game's front legs), a pale
+# tummy, and soft cream spikes from the top of its head down its back and
+# tail (tummy color, like the trike's horns). Nub wings that grow with Fly.
+RUN = {
+    "head": (0, -0.47, 1.22),
+    "skull": ((0, -0.40, 1.24), (0.34, 0.33, 0.31)),
+    "dome": ((0, -0.27, 1.25), (0.28, 0.26, 0.27)),
+    "snout": ((0, -0.76, 1.14), (0.27, 0.25, 0.19)),
+    "jaw": ((0, -0.60, 1.03), (0.29, 0.25, 0.15)),
+    "neck": (((0, -0.24, 0.90), 0.21), ((0, -0.30, 1.08), 0.21)),
+    "chest": ((0, -0.20, 0.72), (0.25, 0.22, 0.27)),
+    "belly": ((0, -0.07, 0.52), (0.29, 0.29, 0.27)),
+    "hips": ((0, 0.14, 0.52), (0.27, 0.27, 0.23)),
+    "back": ((0, 0.06, 0.76), (0.22, 0.24, 0.20)),
+    "legs": {"BL": (-0.20, 0.10, 0.44), "BR": (0.20, 0.10, 0.44)},   # two big legs (hip)
+    "thigh": (0.15, 0.20, 0.21),
+    "leg_r": 0.12,
+    "foot": (0.14, 0.21, 0.10),
+    "arms": {"FL": (-0.21, -0.33, 0.74), "FR": (0.21, -0.33, 0.74)},  # tiny arms (shoulder)
+    "tail_base": (0, 0.36, 0.52),
+    "tail_tip": (0, 1.12, 0.80),
+    "tail_bend": (0, 0.0, -0.10),
+    "tail_r": (0.21, 0.15, 0.10, 0.062, 0.04),
+    "tail_ball": 0.10,
+    "tail_pale": True,
+    "eye_aim": (0.62, -0.42, 0.10),
+    "eye_size": 1.05,
+    "cheek": ((0.58, -0.18, -0.10), (0.065, 0.08, 0.045)),
+    "speckles": ((0.06, 0.86, 0.034), (0.18, 0.80, 0.042), (0.26, 0.70, 0.024)),   # high on each side of the back: y, z, radius
+    "shoulder": (0.02, 0.86),
+    "wing_up": (0.62, 0.30, 0.73),
+    "wing_size": 0.85,
+    # The spikes: (y, z) on the middle line, from the top of the head back,
+    # where a ray from above / behind meets the skin; then their height.
+    "spikes": ((-0.52, 1.50, 0.13), (-0.36, 1.53, 0.16), (-0.19, 1.47, 0.16), (-0.07, 1.33, 0.14),
+               (0.00, 1.15, 0.12), (0.06, 0.98, 0.11), (0.17, 0.86, 0.10), (0.30, 0.76, 0.09)),
+    "tail_spikes": (0.22, 0.42, 0.60, 0.78),   # where along the tail (0 base, 1 tip)
+}
+
+# Swim dino: a plesiosaur. A wide, low body on four flippers (the game's
+# legs), a long neck curving up to a small round head with two fin ears,
+# a pale stripe down the front of its neck, and a tail rising to its ball.
+SWIM = {
+    "head": (0, -0.50, 1.40),
+    "skull": ((0, -0.47, 1.42), (0.22, 0.21, 0.20)),
+    "snout": ((0, -0.66, 1.36), (0.17, 0.16, 0.13)),
+    "jaw": ((0, -0.57, 1.31), (0.19, 0.17, 0.12)),
+    "neck": (((0, -0.22, 0.56), 0.19), ((0, -0.33, 0.82), 0.145), ((0, -0.39, 1.06), 0.13), ((0, -0.42, 1.28), 0.14)),
+    "torso": ((0, 0.14, 0.41), (0.37, 0.52, 0.28)),
+    "chest": ((0, -0.20, 0.44), (0.25, 0.22, 0.25)),
+    "back": ((0, 0.04, 0.55), (0.24, 0.30, 0.16)),
+    "rump": ((0, 0.52, 0.40), (0.22, 0.22, 0.18)),
+    "ears": ((0.13, -0.42, 1.60), (0.55, 0.25, 1.0), (0.21, 0.085, 0.03)),   # where, pointing (out, back, up), radii
+    "flippers": {"FL": ((-0.26, -0.14, 0.28), (-0.56, 0.04, 0.05)), "FR": ((0.26, -0.14, 0.28), (0.56, 0.04, 0.05)),
+                 "BL": ((-0.25, 0.46, 0.27), (-0.50, 0.66, 0.05)), "BR": ((0.25, 0.46, 0.27), (0.50, 0.66, 0.05))},
+    "flipper_w": (0.17, 0.05),    # flipper width and thickness (wide paddles)
+    "tail_base": (0, 0.62, 0.42),
+    "tail_tip": (0, 1.12, 0.78),
+    "tail_bend": (0, 0.06, -0.10),
+    "tail_r": (0.19, 0.12, 0.08, 0.05, 0.032),
+    "tail_ball": 0.095,
+    "eye_aim": (0.70, -0.40, 0.08),
+    "eye_size": 0.82,
+    "cheek": ((0.62, -0.22, -0.18), (0.05, 0.06, 0.035)),
+    "speckles": ((0.20, 0.62, 0.032), (0.42, 0.56, 0.040), (0.56, 0.50, 0.026)),
+    "shoulder": (-0.02, 0.62),
+    "wing_up": (0.55, 0.35, 0.76),
+    "wing_size": 0.8,
+}
+# Flyno: from the owner's concept (flyno_teal.psd): the baby's four-legged
+# body, a bit lighter, with less forehead, a slimmer, slightly pointed
+# muzzle, a crest of pale feathers swept back over the head, big angelic
+# feathered wings (fixed: they grow gently with Fly), a long tail and a
+# puffball at its tip.
+FLY = {
+    "skull": ((0, -0.45, 1.00), (0.35, 0.28, 0.245)),   # flatter on top: less forehead
+    "dome": ((0, -0.37, 1.02), (0.30, 0.23, 0.20)),
+    "snout": ((0, -0.76, 0.925), (0.215, 0.21, 0.165)),  # slimmer...
+    "nose": ((0, -0.92, 0.905), (0.12, 0.10, 0.10)),     # ...coming to a soft point
+    # Crest feathers: where on the head (x, y; a ray from above finds the
+    # skin), which way they sweep (x, y, z), length, width.
+    # Crest feathers (big rounded leaves, like the drawing): where on the
+    # head (x, y; a ray from above finds the skin), which way they sweep
+    # (x, y, z), length, width.
+    "crest": (((0.0, -0.52), (0, 0.45, 0.89), 0.24, 0.11),
+              ((0.0, -0.38), (0, 0.80, 0.60), 0.33, 0.13),
+              ((0.0, -0.22), (0, 1.0, 0.18), 0.31, 0.12),
+              ((-0.16, -0.32), (-0.45, 0.85, 0.15), 0.25, 0.105),
+              ((0.16, -0.32), (0.45, 0.85, 0.15), 0.25, 0.105)),
+    "tail_base": (0, 0.36, 0.49),
+    "tail_tip": (0, 0.98, 0.74),
+    "tail_bend": (0, 0.0, -0.10),
+    "tail_r": (0.18, 0.12, 0.075, 0.05, 0.035),
+    "tail_ball": 0.12,
+    "tail_puff": True,             # a fluffy puffball, not a smooth ball
+    "head": (0, -0.42, 1.0),
+    "eye_aim": BABY["eye_aim"],
+    "shoulder": (-0.04, 0.70),
+    "wing_up": (0.34, 0.10, 0.93),  # standing up high off the back
+    "wing_size": 1.0,
+    "angel": True,                  # feathered angel wings (angel_wing)
+}
+SPECS = {"run_dino": RUN, "swim_dino": SWIM, "flyno": FLY}
+
+
+def spec_cheeks_and_speckles(body, spec):
+    head = Vector(spec["head"])
+    ovals, spots = [], []
+    for s in (-1, 1):
+        aim, radii = spec["cheek"]
+        hit, _ = surface_point(body, head + Vector((s * aim[0], aim[1], aim[2])), head)
+        if hit:
+            ovals.append((hit, Vector(radii)))
+        for y, z, r in spec["speckles"]:
+            hit, _ = surface_point(body, (s * 0.9, y, z + 0.1), (0, y, z - 0.1))
+            if hit:
+                spots.append((hit, r))
+    return ovals, spots
+
+
+def speckle_amount(p, ovals, spots):
+    speck = 0.0
+    for c, radii in ovals:
+        q = p - c
+        d = math.sqrt((q.x / radii.x) ** 2 + (q.y / radii.y) ** 2 + (q.z / radii.z) ** 2)
+        speck = max(speck, ramp((1.0 - d) * radii.z))
+    for c, r in spots:
+        speck = max(speck, ramp(r - (p - c).length))
+    return speck
+
+
+def run_body():
+    m = meta_object("Body", resolution=BABY["res"])
+    S = RUN
+    for k in ("skull", "dome", "snout", "jaw", "chest", "belly", "hips", "back"):
+        ellipsoid(m, *S[k])
+    chain(m, [(co, r) for co, r in S["neck"]])
+    body = to_mesh(m)
+    ovals, spots = spec_cheeks_and_speckles(body, S)
+
+    def shield(z):
+        """Half-width of the pale tummy: round under the jaw, widest at the belly."""
+        if z > 0.62:
+            return 0.20 * math.sqrt(max(0.0, 1.0 - ((z - 0.62) / 0.38) ** 2))
+        return 0.20 * max(0.0, (z - 0.22) / 0.40) ** 0.6
+
+    def mask(p, n):
+        pale = 0.0
+        if p.y < 0.12 and n.y < -0.12:
+            pale = ramp(min(shield(p.z) - abs(p.x), 0.99 - p.z) * 0.8)
+        if -0.2 < p.y < 0.3 and n.z < -0.5:
+            pale = max(pale, ramp(min(0.40 - p.z, 0.17 - abs(p.x))))
+        return (pale, speckle_amount(p, ovals, spots), 0.0, 1.0)
+    paint(body, mask)
+    material(body, "Skin")
+    return body
+
+
+def swim_body():
+    m = meta_object("Body", resolution=BABY["res"])
+    S = SWIM
+    for k in ("skull", "snout", "jaw", "torso", "chest", "back", "rump"):
+        ellipsoid(m, *S[k])
+    chain(m, [(co, r) for co, r in S["neck"]])
+    # The two fin ears: flat leaves standing up off the top of the head.
+    (ex, ey, ez), (ox, oy, oz), radii = S["ears"]
+    for s in (-1, 1):
+        d = Vector((s * ox, oy, oz)).normalized()
+        side = Vector((0, -1, 0)).cross(d).normalized()
+        thin = d.cross(side).normalized()
+        oriented(m, (s * ex, ey, ez), radii, (d, side, thin), stiffness=1.8)
+    body = to_mesh(m)
+    ovals, spots = spec_cheeks_and_speckles(body, S)
+    head = Vector(S["head"])
+
+    def mask(p, n):
+        pale = 0.0
+        # The pale stripe down the front of the neck, widening onto the chest.
+        if p.y < -0.05 and n.y < -0.2 and p.z < 1.30:
+            half = 0.075 + 0.08 * max(0.0, 0.7 - p.z)
+            pale = ramp((half - abs(p.x)) * 0.8)
+        if n.z < -0.55 and p.z < 0.32:
+            pale = max(pale, ramp((0.30 - abs(p.x)) * 0.5))   # the tummy, underneath
+        speck = speckle_amount(p, ovals, spots)
+        # A darker patch on each fin ear.
+        if p.z > head.z + 0.12 and abs(p.x) > 0.13:
+            speck = max(speck, ramp((p.z - head.z - 0.20) * 0.6))
+        return (pale, speck, 0.0, 1.0)
+    paint(body, mask)
+    material(body, "Skin")
+    return body
+
+
+def run_leg(name, hip):
+    """A big strong leg: a round thigh, a thick shin and a long foot."""
+    S = RUN
+    m = meta_object(name, location=hip)
+    h = hip[2]
+    fx, fy, fz = S["foot"]
+    ellipsoid(m, (0, 0, -0.02), S["thigh"])
+    chain(m, [((0, 0.02, -0.10), S["leg_r"] * 1.1), ((0, 0.0, -h + fz + 0.02), S["leg_r"])])
+    ellipsoid(m, (0, -0.05, -h + fz), (fx, fy, fz))
+    leg = to_mesh(m)
+    paint(leg, solid((0, 0, 0)))
+    material(leg, "Skin")
+    return leg
+
+
+def run_arm(name, shoulder):
+    """A tiny arm hanging forward off the chest."""
+    m = meta_object(name, location=shoulder, resolution=0.016)
+    chain(m, [((0, 0, 0), 0.07), ((0, -0.07, -0.10), 0.058), ((0, -0.12, -0.16), 0.052)])
+    ball(m, (0, -0.13, -0.18), 0.058)
+    arm = to_mesh(m)
+    paint(arm, solid((0, 0, 0)))
+    material(arm, "Skin")
+    return arm
+
+
+def swim_flipper(name, root, tip):
+    """A flat, rounded paddle from the side of the body out to the ground."""
+    w, th = SWIM["flipper_w"]
+    root, tip = Vector(root), Vector(tip)
+    m = meta_object(name, location=root, resolution=0.016)
+    d = (tip - root)
+    L = d.length
+    d.normalize()
+    side = Vector((0, 0, 1)).cross(d).normalized()
+    flat = d.cross(side).normalized()
+    ball(m, (0, 0, 0), 0.10)
+    oriented(m, d * (L * 0.30), (L * 0.32, w * 0.75, th * 1.6), (d, side, flat), stiffness=1.6)
+    oriented(m, d * (L * 0.68), (L * 0.36, w, th), (d, side, flat), stiffness=1.6)
+    fl = to_mesh(m)
+    paint(fl, solid((0, 0, 0)))
+    material(fl, "Skin")
+    return fl
+
+
+def spike_bm(bm, base, up, back, height, width):
+    """One soft spike: a flattened cone, tip leaning back, rounded off."""
+    up = up.normalized()
+    side = up.cross(back).normalized()
+    fwd = side.cross(up).normalized()        # along the back, toward the tail
+    tip = base + up * height + fwd * height * 0.35
+    rings = [(0.0, 1.0), (0.35, 0.80), (0.65, 0.52), (0.85, 0.28), (0.96, 0.10)]
+    segs = 12
+    loops = []
+    for t, r in rings:
+        c = base.lerp(tip, t) - up * height * 0.12 * (1 - t)
+        loops.append([bm.verts.new(c + side * math.cos(math.tau * k / segs) * width * 0.42 * r
+                                   + fwd * math.sin(math.tau * k / segs) * width * r) for k in range(segs)])
+    for a, b2 in zip(loops, loops[1:]):
+        for k in range(segs):
+            bm.faces.new((a[k], a[(k + 1) % segs], b2[(k + 1) % segs], b2[k]))
+    top = bm.verts.new(tip)
+    for k in range(segs):
+        bm.faces.new((loops[-1][k], loops[-1][(k + 1) % segs], top))
+    bottom = bm.verts.new(base - up * height * 0.15)
+    for k in range(segs):
+        bm.faces.new((loops[0][(k + 1) % segs], loops[0][k], bottom))
+
+
+def add_spikes(obj, spots, color=(1.0, 0.0, 0.0, 1.0)):
+    """Adds spikes (painted the tummy color) into an object's own mesh, so
+    they bend with it (the sleepy curl). spots: (base, up, height, width),
+    in world space."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    col = bm.verts.layers.float_color.get("Col")
+    first = len(bm.verts)
+    first_face = len(bm.faces)
+    inv = obj.matrix_world.inverted()
+    rot = inv.to_3x3()
+    for base, up, h, w in spots:
+        spike_bm(bm, inv @ base, rot @ up, rot @ Vector((0, 1, 0)), h, w)
+    bm.verts.ensure_lookup_table()
+    bm.faces.ensure_lookup_table()
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces[first_face:]))
+    for v in bm.verts[first:]:
+        v[col] = color
+    bm.to_mesh(obj.data)
+    bm.free()
+    for f in obj.data.polygons:
+        f.use_smooth = True
+
+
+def run_spikes(body, tail):
+    spots = []
+    for y, z, h in RUN["spikes"]:
+        hit, n = surface_point(body, (0, y, z + 0.6), (0, y, z - 0.6))
+        if hit is None:
+            continue
+        up = (n + Vector((0, 0.15, 0.6))).normalized()
+        spots.append((hit - n * 0.03, up, h, h * 0.85))
+    add_spikes(body, spots)
+    # Along the tail (in the tail's own space, so they wag with it).
+    base = Vector(RUN["tail_base"])
+    tip = Vector(RUN["tail_tip"]) - base
+    bend = Vector(RUN["tail_bend"])
+    tspots = []
+    for i, t in enumerate(RUN["tail_spikes"]):
+        p = base + tip * t + bend * math.sin(math.pi * t)
+        hit, n = surface_point(tail, p + Vector((0, 0, 0.6)), p)
+        if hit is None:
+            continue
+        h = 0.10 - 0.016 * i
+        tspots.append((hit - n * 0.025, (n + Vector((0, 0, 0.5))).normalized(), h, h * 0.85))
+    add_spikes(tail, tspots)
+
+
 def build_dino(species):
+    global HEAD, CURL
     clear_scene()
+    spec = SPECS.get(species)
+    HEAD = Vector(spec["head"]) if spec else Vector((0, -0.42, 1.05))
+    CURL = CURLS.get(species, CURL_BABY)
     root = empty("Dino", (0, 0, 0))
-    body = dino_body(species)
-    parts = [body]
-    for k, (x, y) in BABY["legs"].items():
-        parts.append(dino_leg("Leg" + k, (x, y, BABY["hip_z"])))
-    parts.append(dino_tail())
-    parts += dino_eyes(body)
+    if species == "run_dino":
+        body = run_body()
+        parts = [body]
+        for k, hip in RUN["legs"].items():
+            parts.append(run_leg("Leg" + k, hip))
+        for k, sh in RUN["arms"].items():
+            parts.append(run_arm("Leg" + k, sh))
+    elif species == "swim_dino":
+        body = swim_body()
+        parts = [body]
+        for k, (r0, r1) in SWIM["flippers"].items():
+            parts.append(swim_flipper("Leg" + k, r0, r1))
+    else:
+        body = dino_body(species)
+        parts = [body]
+        for k, (x, y) in BABY["legs"].items():
+            parts.append(dino_leg("Leg" + k, (x, y, BABY["hip_z"])))
+    tail = dino_tail(spec)
+    parts.append(tail)
+    parts += dino_eyes(body, spec)
     if species == "triceratops":
         parts += dino_horns(body)
     for side in ("L", "R"):
-        parts += dino_wings(side, body)
+        parts += dino_wings(side, body, spec)
     gear = build_accessories(body, species)
     parts += gear
+    if species == "run_dino":
+        run_spikes(body, tail)   # after the accessories, so they sit on the skin, not the spikes
+    if species == "flyno":
+        fly_crest(body)
     add_curl_key(body)   # last: raycasts onto the body see the evaluated mesh
     for g in gear:
         follow_body_keys(g, body)
@@ -664,7 +1165,31 @@ ACC = {
              "eye_aim": BABY["eye_aim"], "strap_back": 9.0},   # all the way round
     "triceratops": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.44,
                     "eye_aim": BABY["eye_aim"], "strap_back": 0.18},  # stops at the frill
+    "run_dino": {"neck": ((0, -0.25, 0.90), (0, -0.31, 1.08)), "muff_y": 0.10, "hat_y": -0.62,   # hat on the forehead, in front of the spikes
+                 "eye_aim": RUN["eye_aim"], "strap_back": 9.0},
+    "flyno": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.50,   # hat in front of the crest
+              "eye_aim": BABY["eye_aim"], "strap_back": 9.0},
+    "swim_dino": {"neck": ((0, -0.35, 0.84), (0, -0.385, 1.00)), "muff_y": 0.04, "hat_y": -0.50,
+                  "eye_aim": SWIM["eye_aim"], "strap_back": 9.0},
 }
+# The sweater's shape on each body: which skin it covers, the ribbed edges
+# (trim), the zigzag band (its axis, middle and how far along), knit lines.
+SWEATER = {
+    "blob": {"inside": lambda p: 0.2 < p.z < 0.80 and -0.62 < p.y < 0.40 and (p.z < 0.62 or p.y > -0.12),
+             "trim": lambda p: p.y > 0.33 or (p.y < -0.12 and p.z > 0.56) or (p.y >= -0.12 and p.z > 0.74),
+             "band": lambda p: (math.atan2(p.z - 0.46, p.x), p.y - 0.05), "knit": lambda p: p.y,
+             "middle": lambda c: Vector((0, c.y, 0.48))},
+    "run_dino": {"inside": lambda p: 0.30 < p.z < 0.98 and p.y > -0.52 and p.y < 0.40 and not (p.y < -0.36 and p.z > 0.86),
+                 "trim": lambda p: p.z > 0.90 or p.z < 0.37 or p.y > 0.34 or (p.y < -0.30 and p.z > 0.82),
+                 "band": lambda p: (math.atan2(p.y, p.x), p.z - 0.60), "knit": lambda p: p.z,
+                 "middle": lambda c: Vector((0, 0.0, c.z))},
+    "swim_dino": {"inside": lambda p: 0.17 < p.z < 0.74 and -0.44 < p.y < 0.62,
+                  "trim": lambda p: (p.y < -0.12 and p.z > 0.64) or p.y > 0.55 or p.z < 0.22,
+                  "band": lambda p: (math.atan2(p.z - 0.40, p.x), p.y - 0.14), "knit": lambda p: p.y,
+                  "middle": lambda c: Vector((0, c.y, 0.40))},
+}
+SWEATER["triceratops"] = SWEATER["blob"]
+SWEATER["flyno"] = SWEATER["blob"]
 MAIN, TRIM, PART, KNIT = (0.0, 0.0, 0.0, 1.0), (1.0, 0.0, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0), (0.0, 1.0, 0.0, 1.0)
 
 
@@ -982,8 +1507,8 @@ def acc_sweater(body, species):
     bm.transform(body.matrix_world)
     bm.normal_update()
 
-    def inside(p):
-        return 0.2 < p.z < 0.80 and -0.62 < p.y < 0.40 and (p.z < 0.62 or p.y > -0.12)
+    sw = SWEATER[species]
+    inside = sw["inside"]
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if not inside(f.calc_center_median())], context="FACES")
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
     # One layer floating off the skin, turned to face outward (checked
@@ -993,17 +1518,18 @@ def acc_sweater(body, species):
         v.co += v.normal * 0.045
     for f in bm.faces:
         c = f.calc_center_median()
-        if f.normal.dot(c - Vector((0, c.y, 0.48))) < 0:
+        if f.normal.dot(c - sw["middle"](c)) < 0:
             f.normal_flip()
     bm2 = bm
+
     def mask(p, n):
-        if p.y > 0.33 or (p.y < -0.12 and p.z > 0.56) or (p.y >= -0.12 and p.z > 0.74):
+        if sw["trim"](p):
             return TRIM                                   # ribbed cuffs and collar
-        a = math.atan2(p.z - 0.46, p.x)
+        a, along = sw["band"](p)
         zig = 0.035 * abs(((a * 6 / math.pi) % 2) - 1)
-        if abs(p.y - (0.05 + zig)) < 0.022:
+        if abs(along - zig) < 0.022:
             return TRIM                                   # a zigzag band round the middle
-        return KNIT if math.sin(p.y * 90) > 0.82 else MAIN
+        return KNIT if math.sin(sw["knit"](p) * 90) > 0.82 else MAIN
     return acc_object("Acc_sweater", bm2, mask, recalc=False)
 
 
@@ -1053,32 +1579,83 @@ def fruit_spots(target, root, count, center, radius, seed, front_only=True):
         made += 1
 
 
+# The fruit trees: a curved trunk that forks into branches, under a crown
+# of round, scalloped leaf clumps (each a big puff ringed with little
+# lobes, so the outline is bumpy like a cartoon tree), lighter on top and
+# darker underneath. Apple: a deep green round crown; peach: a sunnier,
+# wider and flatter one.
+TREES = {
+    "apple_tree": {"leaf_top": (0.42, 0.82, 0.44), "leaf_bottom": (0.16, 0.50, 0.30),
+                   "bark": (0.60, 0.42, 0.30), "crown": (2.6, 1.0), "lean": 0.08},
+    "peach_tree": {"leaf_top": (0.62, 0.86, 0.42), "leaf_bottom": (0.27, 0.56, 0.30),
+                   "bark": (0.66, 0.46, 0.34), "crown": (2.45, 1.18), "lean": -0.1},
+}
+
+
 def build_tree(name, seed):
     clear_scene()
+    spec = TREES[name]
     rnd = random.Random(seed)
     root = empty("Tree", (0, 0, 0))
-    m = meta_object("Trunk", resolution=0.06)
-    chain(m, [((0, 0, 0.0), 0.30), ((0, 0, 0.5), 0.24), ((0.05, 0, 1.2), 0.21), ((0, 0, 1.9), 0.2)])
+    crown_z, wide = spec["crown"]
+    lean = spec["lean"]
+
+    # Trunk: thick at the foot, gently curved, forking into three branches.
+    m = meta_object("Trunk", resolution=0.05)
+    fork = Vector((lean * 0.5, 0.0, 1.45))
+    chain(m, [((0, 0, 0.0), 0.32), ((lean * 0.2, 0, 0.6), 0.25), ((lean * 0.45, 0, 1.1), 0.22), (tuple(fork), 0.21)])
+    branch_ends = []
+    for k, a in enumerate((0.4, 2.5, 4.4)):
+        reach = 0.75 * wide
+        end = fork + Vector((math.cos(a) * reach, math.sin(a) * reach * 0.6, 0.75 + 0.15 * k))
+        mid = fork.lerp(end, 0.5) + Vector((0, 0, 0.12))
+        chain(m, [(tuple(fork), 0.17), (tuple(mid), 0.12), (tuple(end), 0.08)])
+        branch_ends.append(end)
     for a in (0.3, 2.3, 4.2):  # root flares
-        chain(m, [((0, 0, 0.25), 0.2), ((math.cos(a) * 0.45, math.sin(a) * 0.45, 0.03), 0.1)])
+        chain(m, [((0, 0, 0.28), 0.2), ((math.cos(a) * 0.5, math.sin(a) * 0.5, 0.03), 0.1)])
     trunk = to_mesh(m)
-    paint(trunk, lambda p, n: vary((0.63, 0.45, 0.33), p, 0.12, 1.0) + (1.0,))
+
+    def bark(p, n):
+        # Darker at the foot, with soft vertical streaks.
+        k = min(1.0, p.z / 1.4)
+        c = tuple(x * (0.82 + 0.18 * k) for x in spec["bark"])
+        c = tuple(x * (1.0 + 0.07 * math.sin(math.atan2(p.y, p.x) * 7.0 + p.z * 1.5)) for x in c)
+        return vary(c, p, 0.08, 1.0) + (1.0,)
+    paint(trunk, bark)
     material(trunk, "Scenery")
     parent_keep(trunk, root)
 
-    c = meta_object("Canopy", resolution=0.09)
-    center = Vector((0, 0, 2.55))
-    ellipsoid(c, center, (1.15, 1.0, 0.95))
-    for i in range(16):
-        a = rnd.uniform(0, math.tau)
-        el = rnd.uniform(-0.4, 0.9)
-        d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el) * 0.85, math.sin(el) * 0.85))
-        ball(c, center + d * rnd.uniform(0.75, 0.95), rnd.uniform(0.38, 0.55))
+    # Crown: a big middle puff on top, four around it a little lower.
+    c = meta_object("Canopy", resolution=0.075)
+    center = Vector((lean * 0.5, 0, crown_z))
+    puffs = [(center + Vector((0, 0, 0.62)), 0.78)]
+    for k in range(5):
+        a = k * math.tau / 5 + 0.3 + rnd.uniform(-0.2, 0.2)
+        puffs.append((center + Vector((math.cos(a) * 1.0 * wide, math.sin(a) * 0.72, rnd.uniform(-0.25, 0.1))),
+                      rnd.uniform(0.56, 0.66)))
+    for pc, r in puffs:
+        ball(c, pc, r, stiffness=1.2)
+        # Scalloped edge: little lobes poking out round each puff.
+        n = 6
+        for i in range(n):
+            a = i * math.tau / n + rnd.uniform(-0.25, 0.25)
+            el = rnd.uniform(-0.2, 0.7)
+            d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
+            ball(c, pc + d * r * 0.92, r * rnd.uniform(0.34, 0.42), stiffness=1.2)
+    for e in branch_ends:   # the branches tuck up into the leaves
+        ball(c, e + Vector((0, 0, 0.2)), 0.4, stiffness=1.2)
     canopy = to_mesh(c)
-    paint(canopy, canopy_color((0.40, 0.80, 0.46), (0.20, 0.55, 0.33), 1.6, 3.6))
+
+    lo, hi = crown_z - 0.9, crown_z + 1.3
+    def leaves(p, nn):
+        t = max(0.0, min(1.0, (p.z - lo) / (hi - lo)))
+        t = max(0.0, min(1.0, t * 0.6 + max(0.0, nn.z) * 0.5))
+        col = tuple(b + (a - b) * t for a, b in zip(spec["leaf_top"], spec["leaf_bottom"]))
+        return vary(col, p, 0.07, 2.0) + (1.0,)
+    paint(canopy, leaves)
     material(canopy, "Scenery")
     parent_keep(canopy, root)
-    fruit_spots(canopy, root, 5, center, 1.4, seed)
+    fruit_spots(canopy, root, 5, center + Vector((0, 0, 0.1)), 1.5, seed)
     export(root, name + ".glb")
 
 
@@ -1158,7 +1735,7 @@ def build_pond():
     n = 26
     for i in range(n):
         a = i / n * math.tau + rnd.uniform(-0.05, 0.05)
-        ellipsoid(rim, (math.cos(a) * rx, math.sin(a) * ry, 0.02),
+        ellipsoid(rim, (math.cos(a) * rx, math.sin(a) * ry, -0.06),   # dipping into the water (foam round them)
                   (rnd.uniform(0.22, 0.32), rnd.uniform(0.2, 0.28), rnd.uniform(0.08, 0.13)))
     rim_obj = to_mesh(rim)
     paint(rim_obj, lambda p, n: vary((0.72, 0.74, 0.76), p, 0.15, 2.0) + (1.0,))
@@ -1170,7 +1747,7 @@ def build_pond():
     for v in bm.verts:
         v.co.x *= rx
         v.co.y *= ry
-        v.co.z = 0.04
+        v.co.z = LAYOUT["water_y"]   # level with the river, below the grass
     water = bm_object("Water", bm, smooth=False)
     paint(water, solid((0.45, 0.75, 0.95)))
     material(water, "Water")
@@ -1220,10 +1797,17 @@ def build_hills():
 # lawn are. In Blender, game (x, y, z) is (x, -z, y).
 
 LAYOUT = {
-    # The foot of the cliffs, from the front left round the back to the front right.
+    # The foot of the cliffs, from the front left round the back to the front
+    # right and on round the front (lower there; those phase out of the
+    # camera's way in the game) back to the start.
     "cliff": [(-16, 14), (-16, -3), (-14.8, -9.5), (-11, -12.8), (-5, -13.6), (1, -13.2),
-              (5.5, -13.8), (9, -13.4), (13, -12), (15.6, -8), (16.4, -2), (16.4, 14)],
+              (5.5, -13.8), (9, -13.4), (13, -12), (15.6, -8), (16.4, -2), (16.4, 14),
+              (15.0, 17.2), (11.2, 19.6), (5, 20.6), (-2, 20.8), (-8.8, 19.8), (-13.6, 17.4), (-16, 14)],
     "cliff_height": 9.5,
+    # The whole garden is a round disk floating in space, a diorama on top:
+    # center (x, z) and radius; everything is cut to it, and under it hangs
+    # an island of soil and rock (build_disk_side).
+    "disk": [0.0, 1.0, 22.0],
     # Where dinos may walk (a bit in from the cliffs; water is left out
     # separately). The strip in front of the river's bend is left out, so a
     # straight walk on the main lawn never has to cross the river.
@@ -1236,12 +1820,116 @@ LAYOUT = {
     "pool": [8.8, -11.0, 2.0],  # the plunge pool under the big waterfall: x, z, radius
     "creek": [(-5.6, -14.2), (-5.5, -11.4), (-5.4, -9.4)],
     "creek_half": 0.45,
+    # The pond (Tune.POND.CENTER), carved into the lawn like the river: its
+    # water sits at water_y with a sloping bank inside the rim stones.
+    "pond": [-5.5, -8.3, 2.6, 1.5],   # x, z, half width, half depth (the rim stones' oval)
     "falls": [{"x": 8.9, "width": 2.2, "into": [8.9, -11.4]},
               {"x": -5.6, "width": 1.0, "into": [-5.6, -12.6]}],
     "water_y": -0.28,           # the river's surface
-    "bridge": {"x": 7.0, "z": -0.5, "half_length": 1.78, "rise": 0.2},
-    "cave_z": 6.0,
+    # Bridges: middle (x, z), half its length, how high it arches, which way
+    # its deck runs (degrees: 0 along x, 90 along z) and its model.
+    "bridges": [{"x": 7.0, "z": -0.5, "half_length": 1.78, "rise": 0.2, "angle": 0, "model": "bridge"}],
+    "caves": [[1, 6.0]],        # where the river runs into the cliffs: side (+1 right, -1 left), z
+    "island_sign": -1,          # which side of the river is the island (see GardenMap.side)
+    "theme": "orchard",
+    "blocks": [],               # props dinos walk round: x, z, radius
+    "props": [],                # the garden's own fixed props (build_props)
 }
+ORCHARD = LAYOUT
+
+
+def mirrored(L):
+    """A layout flipped left to right."""
+    fx = lambda pts: [(-x, z) for x, z in pts]
+    M = dict(L)
+    M["cliff"] = fx(L["cliff"])[::-1]   # (reversed, so the cliffs still face inward)
+    M["roam"] = fx(L["roam"])[::-1]
+    M["river"] = fx(L["river"])
+    M["creek"] = fx(L["creek"])
+    M["pool"] = [-L["pool"][0], L["pool"][1], L["pool"][2]]
+    M["pond"] = [-L["pond"][0], L["pond"][1], L["pond"][2], L["pond"][3]]
+    M["falls"] = [dict(f, x=-f["x"], into=[-f["into"][0], f["into"][1]]) for f in L["falls"]]
+    M["bridges"] = [dict(b, x=-b["x"]) for b in L["bridges"]]
+    M["caves"] = [[-s, z] for s, z in L["caves"]]
+    M["island_sign"] = -L["island_sign"]
+    return M
+
+
+# Frostlands: the orchard's shape flipped (the river and island on the
+# left), under snow: icy cliffs, a cold blue river and pond, snowy pines,
+# ice crystals and a snowman.
+FROST = mirrored(ORCHARD)
+FROST.update({
+    "theme": "frost",
+    "props": [("snow_pine", 13.5, -8.0, 1.0), ("snow_pine", 11.0, -10.2, 0.8), ("snow_pine", -2.5, -11.6, 0.9),
+              ("snow_pine", 14.2, 2.5, 0.75), ("snowman", 9.5, 1.5, 1.0), ("ice", 2.5, -10.8, 1.0),
+              ("ice", 12.8, -4.2, 0.7), ("ice", -13.2, 3.8, 0.8)],
+})
+
+# The beach: sand all round low rocky dunes, a big blue lagoon at the back
+# (the pond: dinos paddle in it), palm trees, a beach umbrella, a sand
+# castle, starfish and shells. No river or waterfalls.
+BEACH = dict(ORCHARD)
+BEACH.update({
+    "theme": "beach",
+    "cliff_height": 3.2,
+    "roam": [(-14.6, 9.0), (-14.6, -3), (-13.6, -8.6), (-10.4, -11.4), (-5, -12.2), (1, -11.9),
+             (5.5, -12.4), (12.2, -10.8), (14.4, -7.6), (15.1, -2), (15.1, 9.0), (10.0, 12.6),
+             (0.0, 13.6), (-10.0, 12.6)],
+    "river": [], "creek": [], "pool": None, "falls": [], "bridges": [], "caves": [],
+    "pond": [3.0, -7.4, 6.2, 2.6],
+    "props": [("palm", -12.0, -6.5, 1.0), ("palm", -9.6, -9.6, 0.85), ("palm", 12.8, -1.5, 1.05),
+              ("palm", 13.4, 6.0, 0.9), ("umbrella", -6.0, 2.5, 1.0), ("castle", 7.5, 3.0, 1.0),
+              ("starfish", -3.0, 5.5, 1.0), ("starfish", 10.5, -2.5, 0.8), ("shell", 1.5, 6.2, 1.0),
+              ("shell", -9.5, 5.0, 0.9), ("shell", 4.5, -3.0, 0.8)],
+})
+
+# The hero garden: a long, wide pond
+# right across the garden (water from cave to cave), two stone overpasses
+# to a marble terrace at the back with Greek pillars and a bell on a
+# pedestal (tap it to ring it), and a round fountain basin at the front
+# for paddling. Pale marble cliffs.
+HERO = dict(ORCHARD)
+HERO.update({
+    "theme": "hero",
+    "cliff_height": 7.5,
+    "roam": [(-14.6, 7.5), (-14.6, -3), (-13.6, -8.6), (-10.4, -11.4), (-5, -12.2), (1, -11.9),
+             (5.5, -12.4), (12.2, -10.8), (14.4, -7.6), (15.1, -2), (15.1, 7.5)],
+    "river": [(-18.5, -5.0), (-10.0, -5.4), (0.0, -5.6), (10.0, -5.4), (18.5, -5.0)],
+    "river_half": 1.9,
+    "creek": [], "pool": None, "falls": [],
+    "caves": [[1, -5.0], [-1, -5.0]],
+    "bridges": [{"x": -5.0, "z": -5.5, "half_length": 2.9, "rise": 0.55, "angle": 90, "model": "stone_bridge"},
+                {"x": 5.0, "z": -5.5, "half_length": 2.9, "rise": 0.55, "angle": 90, "model": "stone_bridge"}],
+    "island_sign": -1,
+    "pond": [-8.0, 3.6, 2.3, 1.5],
+    "props": [("bell", 0.0, -10.2, 1.0),
+              ("pillar", -12.0, -9.0, 1.0), ("pillar", -8.5, -10.8, 1.0), ("pillar", 8.5, -10.8, 1.0), ("pillar", 12.0, -9.0, 1.0),
+              ("pillar", -3.4, -8.2, 0.75), ("pillar", 3.4, -8.2, 0.75),
+              ("broken_pillar", 11.5, 4.5, 1.0), ("broken_pillar", -13.0, 0.8, 0.9), ("pillar", 13.6, -2.5, 0.9)],
+})
+LAYOUTS = {"orchard": ORCHARD, "frost": FROST, "beach": BEACH, "hero": HERO}
+
+# Each garden's colors.
+THEMES = {
+    "orchard": {"grass": (0.56, 0.83, 0.49), "damp": (0.42, 0.66, 0.40), "bed": (0.40, 0.50, 0.46),
+                "top": (0.50, 0.78, 0.45), "lip": (0.50, 0.80, 0.45),
+                "rock": [(0.86, 0.72, 0.55), (0.80, 0.64, 0.49), (0.90, 0.78, 0.60), (0.76, 0.60, 0.47)],
+                "rim": (0.72, 0.74, 0.76)},
+    "frost": {"grass": (0.93, 0.96, 1.0), "damp": (0.80, 0.88, 0.96), "bed": (0.56, 0.66, 0.74),
+              "top": (0.95, 0.97, 1.0), "lip": (0.95, 0.97, 1.0),
+              "rock": [(0.74, 0.80, 0.90), (0.66, 0.73, 0.85), (0.82, 0.87, 0.95), (0.62, 0.68, 0.80)],
+              "rim": (0.80, 0.86, 0.94)},
+    "beach": {"grass": (0.97, 0.89, 0.67), "damp": (0.88, 0.77, 0.56), "bed": (0.80, 0.86, 0.80),
+              "top": (0.74, 0.80, 0.46), "lip": (0.97, 0.89, 0.67),
+              "rock": [(0.86, 0.76, 0.60), (0.80, 0.70, 0.56), (0.90, 0.82, 0.66), (0.76, 0.66, 0.54)],
+              "rim": (0.84, 0.78, 0.68)},
+    "hero": {"grass": (0.52, 0.84, 0.50), "damp": (0.44, 0.70, 0.46), "bed": (0.62, 0.72, 0.74),
+             "top": (0.50, 0.80, 0.48), "lip": (0.50, 0.80, 0.45),
+             "rock": [(0.96, 0.94, 0.89), (0.90, 0.88, 0.84), (0.98, 0.96, 0.92), (0.86, 0.84, 0.80)],
+             "rim": (0.97, 0.95, 0.90)},
+}
+THEME = THEMES["orchard"]
 BANK = 0.65      # river bank width
 BED = -0.75      # river bed depth
 
@@ -1260,10 +1948,19 @@ def water_dist(x, z):
     """How far (x, z) is outside the river, pool or creek (negative inside)."""
     p = Vector((x, z))
     L = LAYOUT
-    d = path_dist(p, L["river"]) - L["river_half"]
-    px, pz, pr = L["pool"]
-    d = min(d, (p - Vector((px, pz))).length - pr)
-    d = min(d, path_dist(p, L["creek"]) - L["creek_half"])
+    d = 1e9
+    if len(L["river"]) > 1:
+        d = path_dist(p, L["river"]) - L["river_half"]
+    if L["pool"]:
+        px, pz, pr = L["pool"]
+        d = min(d, (p - Vector((px, pz))).length - pr)
+    if len(L["creek"]) > 1:
+        d = min(d, path_dist(p, L["creek"]) - L["creek_half"])
+    # The pond's bowl: its bank ends at the rim stones (so the grass outside them stays flat).
+    ox, oz, rx, rz = L["pond"]
+    rx, rz = rx - BANK * 1.3, rz - BANK * 1.0   # (a gentle bank under the water's edge)
+    k = math.sqrt(((x - ox) / rx) ** 2 + ((z - oz) / rz) ** 2)
+    d = min(d, (k - 1.0) * rz)
     return d
 
 
@@ -1275,6 +1972,21 @@ def noise2(x, z, seed=0.0):
 
 def g2b(x, y, z):
     return Vector((x, -z, y))
+
+
+def in_disk(x, z, margin=0.0):
+    cx, cz, R = LAYOUT["disk"]
+    return math.hypot(x - cx, z - cz) <= R - margin
+
+
+def onto_disk(x, z, margin=0.0):
+    """(x, z), pulled in to the disk's edge if it's outside."""
+    cx, cz, R = LAYOUT["disk"]
+    d = math.hypot(x - cx, z - cz)
+    if d <= R - margin:
+        return x, z
+    k = (R - margin) / d
+    return cx + (x - cx) * k, cz + (z - cz) * k
 
 
 def ground_height(x, z):
@@ -1289,25 +2001,40 @@ def ground_height(x, z):
 
 def build_ground():
     bm = bmesh.new()
-    x0, x1, z0, z1, step = -22.0, 22.0, -16.0, 30.0, 0.35
+    cx, cz, R = LAYOUT["disk"]
+    step = 0.35
+    x0, x1, z0, z1 = cx - R - step, cx + R + step, cz - R - step, cz + R + step
     nx, nz = int((x1 - x0) / step) + 1, int((z1 - z0) / step) + 1
     grid = []
     for j in range(nz):
         row = []
         for i in range(nx):
             x, z = x0 + i * step, z0 + j * step
-            row.append(bm.verts.new(g2b(x, ground_height(x, z), z)))
+            # Cut round: points just past the disk's edge are pulled onto it.
+            if in_disk(x, z, -step * 1.5):
+                x, z = onto_disk(x, z)
+                row.append(bm.verts.new(g2b(x, ground_height(x, z), z)))
+            else:
+                row.append(None)
         grid.append(row)
     for j in range(nz - 1):
         for i in range(nx - 1):
-            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+            q = (grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+            if all(q) and len({v.co.to_tuple(4) for v in q}) == 4:
+                bm.faces.new(q)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.01)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.normal_update()
+    for f in bm.faces:   # (all facing up)
+        if f.normal.z < 0:
+            f.normal_flip()
     ground = bm_object("Ground", bm)
     cliff = [Vector(c) for c in LAYOUT["cliff"]]
 
     def color(p, n):
         x, z = p.x, -p.y
         d = water_dist(x, z)
-        grass = (0.56, 0.83, 0.49)
+        grass = THEME["grass"]
         # Gentle, broad shading only: darker or hard-edged patches read
         # as shadows that came loose from things.
         patch = noise2(x * 0.18, z * 0.18, 3.0)
@@ -1316,13 +2043,18 @@ def build_ground():
         near = path_dist(Vector((x, z)), cliff)
         if near < 2.5:
             k = 1 - near / 2.5
-            c = tuple(a * (1 - 0.25 * k) for a in c)
-        if d < BANK * 0.95:
-            sand = (0.86, 0.78, 0.60)
-            if d < 0.05:
-                sand = (0.55, 0.62, 0.66)   # pebbly river bed
-            k = min(1.0, (BANK * 0.95 - d) / 0.25)
-            c = tuple(a + (b - a) * k for a, b in zip(c, sand))
+            c = tuple(a * (1 - (0.12 if THEME is not THEMES["orchard"] else 0.25) * k) for a in c)
+        if d < BANK:
+            # The bank: damp, deeper green grass sloping down to a muddy
+            # bed (no pale sand: on the coarse ground grid it smeared into a
+            # glowing halo round the water).
+            damp = THEME["damp"]
+            k = min(1.0, (BANK - d) / 0.35)
+            c = tuple(a + (b - a) * k for a, b in zip(c, damp))
+            if d < 0.2:
+                bed = THEME["bed"]   # under the water
+                k = min(1.0, (0.2 - d) / 0.3)
+                c = tuple(a + (b - a) * k for a, b in zip(c, bed))
         return c + (1.0,)
 
     paint(ground, color)
@@ -1332,7 +2064,10 @@ def build_ground():
 
 def cliff_height(s, x, z):
     """The cliff's height along it: rolling, a dip where each waterfall pours."""
-    h = LAYOUT["cliff_height"] + 1.2 * math.sin(s * 0.21) + 0.6 * math.sin(s * 0.57 + 1.0)
+    H0 = LAYOUT["cliff_height"]
+    h = H0 + 1.2 * math.sin(s * 0.21) * H0 / 9.5 + 0.6 * math.sin(s * 0.57 + 1.0) * H0 / 9.5
+    if z > 12:   # lower round the front
+        h -= min(4.0 * H0 / 9.5, (z - 12) * 0.8)
     for f in LAYOUT["falls"]:
         if z < -10 and abs(x - f["x"]) < f["width"] * 0.9:
             h -= 0.6
@@ -1375,7 +2110,7 @@ def build_cliffs():
     cave_layer_bm = bm.verts.layers.float.new("cave")
     cols = []
     tops = []
-    cave_z = LAYOUT["cave_z"]
+    caves = LAYOUT["caves"]
     half = LAYOUT["river_half"] + 0.4
     for s, p, n in samples:
         H = cliff_height(s, p.x, p.y)
@@ -1390,10 +2125,11 @@ def build_cliffs():
             push += 0.35 * noise2(s * 0.25, 0.0, 9.0)
             # The river's cave: a dark round-topped hole pushed back into the wall.
             cave = 0.0
-            if p.x > 15 and abs(p.y - cave_z) < half:
-                arch = 1.9 * math.sqrt(max(0.0, 1 - ((p.y - cave_z) / half) ** 2))
-                if y < arch:
-                    cave = 1.0
+            for cs, cz_ in caves:
+                if p.x * cs > 15 and abs(p.y - cz_) < half:
+                    arch = 1.9 * math.sqrt(max(0.0, 1 - ((p.y - cz_) / half) ** 2))
+                    if y < arch:
+                        cave = 1.0
             q = p + n * push - n * (1.6 * cave)
             v = bm.verts.new(g2b(q.x, y, q.y))
             v[cave_layer_bm] = cave
@@ -1410,7 +2146,7 @@ def build_cliffs():
         y = p.z
         b = int(max(0.0, y) / BAND)
         f = (max(0.0, y) % BAND) / BAND
-        c = ROCK_BANDS[b % len(ROCK_BANDS)]
+        c = THEME["rock"][b % len(THEME["rock"])]
         if f < 0.1:            # a darker crease under each stratum
             c = tuple(x * 0.82 for x in c)
         c = vary(c, p, 0.06, 1.0)
@@ -1431,13 +2167,18 @@ def build_cliffs():
         ring = []
         for d, lift in ((-0.25, -0.15), (0.0, 0.0), (0.8, 0.12), (3.0, 0.25), (9.0, 0.4), (30.0, 0.8)):
             q = p - n * d
+            q = Vector(onto_disk(q.x, q.y))   # (it ends at the disk's edge)
             ring.append(bm.verts.new(g2b(q.x, H + lift + (0.3 * noise2(q.x * 0.3, q.y * 0.3) if d > 2 else 0), q.y)))
         rings.append(ring)
     for a, b in zip(rings, rings[1:]):
         for r in range(len(a) - 1):
             bm.faces.new((a[r], a[r + 1], b[r + 1], b[r]))
+    bm.normal_update()
+    for f in bm.faces:   # (all facing up)
+        if f.normal.z < 0:
+            f.normal_flip()
     top = bm_object("CliffTop", bm)
-    paint(top, lambda p, n: vary((0.50, 0.78, 0.45), p, 0.08, 2.0) + (1.0,))
+    paint(top, lambda p, n: vary(THEME["top"], p, 0.08, 2.0) + (1.0,))
     material(top, "Scenery")
     return [cliffs, top]
 
@@ -1505,38 +2246,551 @@ def build_waterfall(name, f, H):
     paint(obj, solid((0.8, 0.9, 1.0)))
     material(obj, "Water")
     # The stream on the plateau that feeds it.
-    stream = ribbon(name + "_Stream", [(x, lip_z - 9), (x, lip_z - 0.2)], [w * 0.45, w * 0.5], [H - 0.45, H - 0.55], uv_len=4.0)
+    cx, cz, R = LAYOUT["disk"]
+    start = max(lip_z - 9, cz - math.sqrt(max(0.0, (R - 0.8) ** 2 - (x - cx) ** 2)))   # from inside the disk's edge
+    stream = ribbon(name + "_Stream", [(x, start), (x, lip_z - 0.2)], [w * 0.45, w * 0.5], [H - 0.45, H - 0.55], uv_len=4.0)
     return [obj, stream]
 
 
-def build_terrain():
+def build_terrain(gid="orchard"):
+    """One garden's land (terrain[_<gid>].glb) and its map for the game
+    (garden_layout[_<gid>].json)."""
+    global LAYOUT, THEME
+    LAYOUT = LAYOUTS[gid]
+    THEME = THEMES[LAYOUT["theme"]]
     clear_scene()
     root = empty("Terrain", (0, 0, 0))
     parts = [build_ground()]
     parts += build_cliffs()
     L = LAYOUT
-    wy = L["water_y"]
-    river = resample(L["river"])
-    parts.append(ribbon("Water_River", river, [L["river_half"] + 0.35] * len(river), [wy] * len(river), uv_len=4.0))
-    creek = resample(L["creek"], 0.3)
-    parts.append(ribbon("Water_Creek", creek, [L["creek_half"] + 0.25] * len(creek), [-0.06] * len(creek), uv_len=2.0))
-    # The plunge pool: a round water disc.
-    bm = bmesh.new()
-    bmesh.ops.create_circle(bm, cap_ends=True, segments=40, radius=L["pool"][2] + 0.35)
-    for v in bm.verts:
-        v.co = g2b(v.co.x + L["pool"][0], wy + 0.005, -v.co.y + L["pool"][1])
-    pool = bm_object("Water_Pool", bm, smooth=False)
-    material(pool, "Water")
-    parts.append(pool)
+    sheet = build_water_sheet()
+    if sheet:
+        parts.append(sheet)
+    parts.append(build_disk_side(parts[:3]))
     samples = cliff_samples()
     for i, f in enumerate(L["falls"]):
         s, p, n = min(samples, key=lambda q: (q[1] - Vector((f["x"], -14))).length)
         parts += build_waterfall("Waterfall_%d" % i, f, cliff_height(s, p.x, p.y))
+    parts += garden_pond()
+    blocks = []
+    for kind, x, z, k in L["props"]:
+        objs, r = PROPS[kind](x, z, k)
+        parts += objs
+        if r > 0:
+            blocks.append([x, z, round(r, 2)])
     for p in parts:
-        parent_keep(p, root)
-    export(root, "terrain.glb")
-    with open(os.path.join(OUT, "garden_layout.json"), "w") as fh:
-        json.dump(LAYOUT, fh, indent=1)
+        if p.parent is None:
+            parent_keep(p, root)
+    suffix = "" if gid == "orchard" else "_" + gid
+    export(root, "terrain%s.glb" % suffix)
+    out = dict(LAYOUT)
+    out["blocks"] = blocks
+    out["props"] = [list(p) for p in L["props"]]
+    with open(os.path.join(OUT, "garden_layout%s.json" % suffix), "w") as fh:
+        json.dump(out, fh, indent=1)
+
+
+def garden_pond():
+    """The garden's pond: rim stones (or marble, or snowy rocks) round a
+    flat oval of water the game gives its water shader."""
+    rnd = random.Random(7)
+    ox, oz, rx, ry = LAYOUT["pond"]
+    theme = LAYOUT["theme"]
+    rim = meta_object("Rim", location=g2b(ox, 0, oz), resolution=0.05)
+    if theme == "hero":   # a smooth marble basin edge
+        n = 40
+        for i in range(n):
+            a = i / n * math.tau
+            ellipsoid(rim, (math.cos(a) * rx, math.sin(a) * ry, 0.0), (0.26, 0.26, 0.14), stiffness=1.6)
+    else:
+        n = int(26 * (rx + ry) / 4.1)
+        for i in range(n):
+            if theme == "beach" and rnd.random() < 0.55:
+                continue   # a few rocks along the lagoon's sandy shore
+            a = i / n * math.tau + rnd.uniform(-0.05, 0.05)
+            ellipsoid(rim, (math.cos(a) * rx, math.sin(a) * ry, -0.06),
+                      (rnd.uniform(0.22, 0.32), rnd.uniform(0.2, 0.28), rnd.uniform(0.08, 0.13)))
+    rim_obj = to_mesh(rim)
+    paint(rim_obj, lambda p, n: vary(THEME["rim"], p, 0.12, 2.0) + (1.0,))
+    material(rim_obj, "Scenery")
+    bm = bmesh.new()
+    bmesh.ops.create_circle(bm, cap_ends=True, segments=64, radius=1.0)
+    for v in bm.verts:
+        v.co.x *= rx
+        v.co.y *= ry
+        v.co.z = LAYOUT["water_y"]
+    water = bm_object("Water", bm, location=g2b(ox, 0, oz), smooth=False)
+    paint(water, solid((0.45, 0.75, 0.95)))
+    material(water, "Water")
+    return [rim_obj, water]
+
+
+# ---- Garden props (fixed, built into each garden's land) ----
+# Each returns (objects, radius dinos keep away from; 0 = walk over).
+
+def prop_object(name, meta_fn, color_fn, x, z, res=0.03):
+    m = meta_object(name, location=g2b(x, 0, z), resolution=res)
+    meta_fn(m)
+    o = to_mesh(m)
+    paint(o, color_fn)
+    material(o, "Scenery")
+    return o
+
+
+def prop_palm(x, z, k):
+    rnd = random.Random(int(x * 10 + z))
+    lean = Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.1), 0))
+    H = 4.2 * k
+    pts = [Vector((0, 0, 0)) + lean * (H * t * t) + Vector((0, 0, H * t)) for t in (0, 0.25, 0.5, 0.75, 1.0)]
+
+    def trunk(m):
+        chain(m, [(tuple(p), (0.24 - 0.08 * i / 4) * k) for i, p in enumerate(pts)])
+        for i in range(12):   # rings
+            t = (i + 0.5) / 12
+            p = Vector((0, 0, 0)) + lean * (H * t * t) + Vector((0, 0, H * t))
+            ellipsoid(m, tuple(p), ((0.24 - 0.08 * t) * k * 1.12,) * 2 + (0.06 * k,), stiffness=2.4)
+        for a in range(3):   # coconuts
+            ang = a * 2.1
+            ball(m, tuple(pts[-1] + Vector((math.cos(ang) * 0.2, math.sin(ang) * 0.2, -0.22)) * k), 0.13 * k, stiffness=2.6)
+    top = pts[-1]
+    o = prop_object("Prop_Palm", trunk, lambda p, n: (vary((0.62, 0.46, 0.30), p, 0.1, 2.0) if p.z - 0 < H - 0.15 * k
+                                                     else (0.45, 0.33, 0.20)) + (1.0,), x, z)
+    # Fronds: long leaves arching out and drooping.
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    base = Vector(g2b(x, 0, z)) + top
+    for i in range(8):
+        a = i / 8 * math.tau + rnd.uniform(-0.15, 0.15)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        before = set(bm.verts)
+        feather_bm(bm, base, (out + Vector((0, 0, 0.35))).normalized(), 2.1 * k, 0.34 * k, 0.06 * k, Vector((0, 0, -1)))
+        shade = rnd.uniform(0.9, 1.08)
+        for v in bm.verts:
+            if v not in before:
+                # droop: the further out, the lower
+                q = v.co - base
+                v.co.z -= 0.28 * (q.x * q.x + q.y * q.y) / k
+                v[col] = (0.30 * shade, 0.66 * shade, 0.28 * shade, 1.0)
+    fr = bm_object("Prop_Fronds", bm)
+    fr.data.color_attributes.active_color = fr.data.color_attributes["Col"]
+    fr.data.color_attributes.render_color_index = fr.data.color_attributes.find("Col")
+    material(fr, "Scenery")
+    return [o, fr], 0.55 * k
+
+
+def prop_umbrella(x, z, k):
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    base = Vector(g2b(x, 0, z))
+    H = 2.4 * k
+    res = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.05 * k, radius2=0.05 * k, depth=H)
+    for v in res["verts"]:
+        v.co = v.co + base + Vector((0, 0, H / 2))
+        v[col] = (0.95, 0.95, 0.92, 1.0)
+    segs = 16
+    top = bm.verts.new(base + Vector((0, 0, H + 0.12 * k)))
+    top[col] = (0.95, 0.95, 0.92, 1.0)
+    ring = []
+    for i in range(segs):
+        a = i / segs * math.tau
+        v = bm.verts.new(base + Vector((math.cos(a) * 1.5 * k, math.sin(a) * 1.5 * k, H - 0.45 * k)))
+        ring.append(v)
+    for i in range(segs):
+        f = bm.faces.new((top, ring[i], ring[(i + 1) % segs]))
+    # Stripes: color each canopy vertex by its wedge (faces share verts, so
+    # split the canopy into its own wedges).
+    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if top in e.verts])
+    for f in bm.faces:
+        if any(v.co.z > base.z + H - 0.5 * k for v in f.verts) and len(f.verts) == 3:
+            c = f.calc_center_median()
+            a = math.atan2(c.y - base.y, c.x - base.x)
+            red = int((a + math.pi) / math.tau * segs) % 2 == 0
+            for v in f.verts:
+                v[col] = (0.93, 0.35, 0.33, 1.0) if red else (0.98, 0.96, 0.90, 1.0)
+    bm.normal_update()
+    for f in bm.faces:
+        if f.calc_center_median().z > base.z + H - 0.5 * k and f.normal.z < 0:
+            f.normal_flip()
+    o = bm_object("Prop_Umbrella", bm, smooth=False)
+    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
+    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
+    material(o, "Scenery")
+    return [o], 0.25 * k
+
+
+def prop_castle(x, z, k):
+    def build(m):
+        ellipsoid(m, (0, 0, 0.18 * k), (0.55 * k, 0.45 * k, 0.24 * k), stiffness=1.4)   # the mound
+        for (dx, dy, h) in ((-0.4, -0.3, 0.75), (0.4, -0.3, 0.75), (-0.4, 0.3, 0.6), (0.4, 0.3, 0.6), (0, 0, 1.0)):
+            chain(m, [((dx * k, dy * k, 0.1 * k), 0.17 * k), ((dx * k, dy * k, h * k), 0.15 * k)])
+            for i in range(5):   # bumpy top
+                a = i / 5 * math.tau
+                ball(m, ((dx + 0.11 * math.cos(a)) * k, (dy + 0.11 * math.sin(a)) * k, (h + 0.1) * k), 0.06 * k, stiffness=2.6)
+    return [prop_object("Prop_Castle", build, lambda p, n: vary((0.93, 0.80, 0.56), p, 0.1, 1.0) + (1.0,), x, z, 0.022)], 0.7 * k
+
+
+def prop_starfish(x, z, k):
+    rnd = random.Random(int(x * 7))
+    turn = rnd.uniform(0, 1)
+
+    def build(m):
+        ball(m, (0, 0, 0.03), 0.08 * k)
+        for i in range(5):
+            a = i / 5 * math.tau + turn
+            chain(m, [((0, 0, 0.03), 0.07 * k), ((math.cos(a) * 0.24 * k, math.sin(a) * 0.24 * k, 0.02), 0.035 * k)])
+    return [prop_object("Prop_Starfish", build, lambda p, n: (0.96, 0.55, 0.42, 1.0), x, z, 0.012)], 0.0
+
+
+def prop_shell(x, z, k):
+    def build(m):
+        for i in range(5):
+            a = (i - 2) * 0.32
+            oriented(m, (math.sin(a) * 0.08 * k, math.cos(a) * 0.08 * k, 0.03 * k),
+                     (0.1 * k, 0.03 * k, 0.03 * k), (Vector((math.sin(a), math.cos(a), 0)), Vector((math.cos(a), -math.sin(a), 0)), Vector((0, 0, 1))))
+    return [prop_object("Prop_Shell", build, lambda p, n: (0.98, 0.82, 0.80, 1.0), x, z, 0.012)], 0.0
+
+
+def prop_snow_pine(x, z, k):
+    def build(m):
+        chain(m, [((0, 0, 0), 0.16 * k), ((0, 0, 1.0 * k), 0.13 * k)])
+    trunk = prop_object("Prop_PineTrunk", build, lambda p, n: (0.45, 0.32, 0.22, 1.0), x, z)
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    base = Vector(g2b(x, 0, z))
+    for i, (r, h, zz) in enumerate(((1.35, 1.4, 0.7), (1.05, 1.25, 1.55), (0.75, 1.1, 2.35), (0.42, 0.9, 3.05))):
+        res = bmesh.ops.create_cone(bm, cap_ends=True, segments=14, radius1=r * k, radius2=0.02, depth=h * k)
+        for v in res["verts"]:
+            v.co = v.co + base + Vector((0, 0, zz * k + h * k / 2))
+            up = v.co.z - base.z - zz * k
+            snow = up > h * k * 0.55 or (v.co - base).xy.length > r * k * 0.95
+            v[col] = (0.95, 0.97, 1.0, 1.0) if snow else (0.22, 0.48, 0.36, 1.0)
+    o = bm_object("Prop_SnowPine", bm, smooth=False)
+    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
+    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
+    material(o, "Scenery")
+    return [trunk, o], 0.8 * k
+
+
+def prop_snowman(x, z, k):
+    def build(m):
+        ball(m, (0, 0, 0.42 * k), 0.45 * k)
+        ball(m, (0, 0, 1.05 * k), 0.33 * k)
+        ball(m, (0, 0, 1.55 * k), 0.24 * k)
+    body = prop_object("Prop_Snowman", build, lambda p, n: (0.96, 0.98, 1.0, 1.0), x, z)
+    nose = cone("Prop_Carrot", (0, -0.2 * k, 1.56 * k), (0, -0.5 * k, 1.54 * k), 0.06 * k, location=g2b(x, 0, z))
+    paint(nose, solid((0.98, 0.55, 0.2)))
+    material(nose, "Scenery")
+    coal = []
+    for sx in (-0.09, 0.09):
+        c = prop_object("Prop_Coal", lambda m: ball(m, (sx * k, -0.21 * k, 1.64 * k), 0.035 * k),
+                        lambda p, n: (0.1, 0.1, 0.12, 1.0), x, z, 0.01)
+        coal.append(c)
+    return [body, nose] + coal, 0.5 * k
+
+
+def prop_ice(x, z, k):
+    rnd = random.Random(int(x * 13 + z))
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    base = Vector(g2b(x, 0, z))
+    for i in range(5):
+        a = rnd.uniform(0, math.tau)
+        tilt = Vector((math.cos(a) * rnd.uniform(0.1, 0.5), math.sin(a) * rnd.uniform(0.1, 0.5), 1)).normalized()
+        L = rnd.uniform(0.6, 1.3) * k
+        res = bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=rnd.uniform(0.12, 0.2) * k, radius2=0.01, depth=L)
+        rot = Vector((0, 0, 1)).rotation_difference(tilt).to_matrix()
+        off = Vector((math.cos(a) * 0.15, math.sin(a) * 0.15, 0)) * k
+        for v in res["verts"]:
+            v.co = base + off + rot @ (v.co + Vector((0, 0, L / 2)))
+            v[col] = (0.70, 0.90, 0.98, 1.0)
+    o = bm_object("Prop_Ice", bm, smooth=False)
+    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
+    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
+    material(o, "Scenery")
+    return [o], 0.45 * k
+
+
+def column_bm(bm, col, base, H, r, broken=False):
+    """A Greek column: a square base, a fluted shaft, a square capital."""
+    marble = (0.97, 0.95, 0.90, 1.0)
+
+    def block(c, sx, sz):
+        res = bmesh.ops.create_cube(bm, size=1.0)
+        for v in res["verts"]:
+            v.co = Vector((v.co.x * sx, v.co.y * sx, v.co.z * sz)) + c
+            v[col] = marble
+    block(base + Vector((0, 0, 0.12)), r * 2.6, 0.24)
+    shaft_h = H * (0.55 if broken else 1.0)
+    segs = 24
+    res = bmesh.ops.create_cone(bm, cap_ends=True, segments=segs, radius1=r, radius2=r * 0.9, depth=shaft_h)
+    for v in res["verts"]:
+        a = math.atan2(v.co.y, v.co.x)
+        flute = 1.0 - 0.06 * (0.5 + 0.5 * math.cos(a * 12))   # the grooves
+        top = v.co.z > 0
+        jag = (0.12 * math.sin(a * 3.0) if (broken and top) else 0.0)
+        v.co = Vector((v.co.x * flute, v.co.y * flute, v.co.z + jag)) + base + Vector((0, 0, 0.24 + shaft_h / 2))
+        v[col] = marble
+    if not broken:
+        block(base + Vector((0, 0, 0.24 + shaft_h + 0.1)), r * 2.5, 0.2)
+
+
+def prop_pillar(x, z, k, broken=False):
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    column_bm(bm, col, Vector(g2b(x, 0, z)), 3.6 * k, 0.3 * k, broken)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = bm_object("Prop_Pillar", bm, smooth=False)
+    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
+    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
+    material(o, "Scenery")
+    return [o], 0.55 * k
+
+
+def prop_bell(x, z, k):
+    """A bell hanging between two columns on a round marble platform. The
+    bell is its own object ("Bell", pivot at the top) so the game can
+    swing it when it's tapped."""
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    base = Vector(g2b(x, 0, z))
+    marble = (0.97, 0.95, 0.90, 1.0)
+    res = bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=1.5 * k, radius2=1.4 * k, depth=0.22)
+    for v in res["verts"]:
+        v.co = v.co + base + Vector((0, 0, 0.11))
+        v[col] = marble
+    H = 3.0 * k
+    for sx in (-1, 1):
+        column_bm(bm, col, base + Vector((sx * 0.95 * k, 0, 0.18)), H, 0.2 * k)
+    res = bmesh.ops.create_cube(bm, size=1.0)
+    for v in res["verts"]:   # the beam across the top
+        v.co = Vector((v.co.x * 2.6 * k, v.co.y * 0.45 * k, v.co.z * 0.3 * k)) + base + Vector((0, 0, 0.18 + H + 0.6 * k))
+        v[col] = marble
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    frame = bm_object("Prop_BellFrame", bm, smooth=False)
+    frame.data.color_attributes.active_color = frame.data.color_attributes["Col"]
+    frame.data.color_attributes.render_color_index = frame.data.color_attributes.find("Col")
+    material(frame, "Scenery")
+    hang = base + Vector((0, 0, 0.18 + H + 0.45 * k))
+
+    def bell(m):
+        # A rounded bell: narrow top widening to a flared lip, and a clapper.
+        for zz, r in ((-0.05, 0.16), (-0.25, 0.26), (-0.5, 0.36), (-0.72, 0.46)):
+            ellipsoid(m, (0, 0, zz * k), (r * k, r * k, 0.16 * k), stiffness=1.6)
+        ball(m, (0, 0, -0.85 * k), 0.09 * k, stiffness=2.5)
+    b = meta_object("Bell", location=hang, resolution=0.02)
+    bell(b)
+    bo = to_mesh(b)
+    paint(bo, lambda p, n: vary((0.98, 0.80, 0.30), p, 0.08, 1.0) + (1.0,))
+    material(bo, "Scenery")
+    return [frame, bo], 1.5 * k
+
+
+PROPS = {"palm": prop_palm, "umbrella": prop_umbrella, "castle": prop_castle, "starfish": prop_starfish,
+         "shell": prop_shell, "snow_pine": prop_snow_pine, "snowman": prop_snowman, "ice": prop_ice,
+         "pillar": prop_pillar, "broken_pillar": lambda x, z, k: prop_pillar(x, z, k, True), "bell": prop_bell}
+
+
+def build_stone_bridge():
+    """A marble overpass (the hero garden): a deck arching over the water
+    with low parapets, along its z (the game turns it), matching
+    GardenMap.ground_height's arch (HERO's bridges)."""
+    clear_scene()
+    root = empty("Bridge", (0, 0, 0))
+    b = HERO["bridges"][0]
+    L, rise = b["half_length"] + 0.3, b["rise"]
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    n = 24
+    W = 0.95
+
+    def deck_y(u):
+        return rise * (1 - u * u) + 0.06
+    rows = []
+    for i in range(n + 1):
+        u = -1 + 2 * i / n
+        zz = u * L
+        y = deck_y(max(-1.0, min(1.0, zz / b["half_length"])))
+        # cross-section: parapet out, top, parapet in, deck, (mirror), underside
+        sec = [(-W - 0.18, y - 0.35), (-W - 0.18, y + 0.32), (-W, y + 0.32), (-W, y), (W, y), (W, y + 0.32),
+               (W + 0.18, y + 0.32), (W + 0.18, y - 0.35)]
+        rows.append([bm.verts.new((sx, zz, sy)) for sx, sy in sec])
+    for i in range(n):
+        a, c = rows[i], rows[i + 1]
+        for k in range(len(a) - 1):
+            bm.faces.new((a[k], a[k + 1], c[k + 1], c[k]))
+        bm.faces.new((a[-1], a[0], c[0], c[-1]))   # underside
+    bm.faces.new(list(reversed(rows[0])))
+    bm.faces.new(rows[-1])
+    for v in bm.verts:
+        v[col] = (0.96, 0.94, 0.89, 1.0)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = bm_object("StoneBridge", bm, smooth=False)
+    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
+    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
+    material(o, "Scenery")
+    parent_keep(o, root)
+    export(root, "stone_bridge.glb")
+
+
+def creek_water_y(x, z):
+    """The creek's surface: from just under the lawn at the little waterfall
+    down to the pond's level where it runs in."""
+    creek = [Vector(c) for c in LAYOUT["creek"]]
+    total = sum((b - a).length for a, b in zip(creek, creek[1:]))
+    s = along(Vector((x, z)), creek)
+    wy = LAYOUT["water_y"]
+    return -0.06 + (wy + 0.06) * min(1.0, max(0.0, s / total))
+
+
+def along(p, pts):
+    """How far along the path `pts` the point nearest `p` is (metres)."""
+    best, best_s, s = 1e9, 0.0, 0.0
+    for a, b in zip(pts, pts[1:]):
+        ab = b - a
+        t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+        d = (p - (a + ab * t)).length
+        if d < best:
+            best, best_s = d, s + ab.length * t
+        s += ab.length
+    return best_s
+
+
+def build_water_sheet():
+    """The plunge pool, the river and the creek as one sheet of water, so
+    the pool runs smoothly into the river. Each point knows:
+    UV: how far along the flow it is (metres) and across it, for ripples
+    drifting downstream; UV2.x: how near the shore (0 open water, 1 right
+    at the waterline, from the real depth of the bed below), for foam."""
+    L = LAYOUT
+    wy = L["water_y"]
+    river = [Vector(c) for c in L["river"]]
+    creek = [Vector(c) for c in L["creek"]]
+    ox, oz, orx, orz = L["pond"]
+    step = 0.2
+    pool = L["pool"] or [0.0, 0.0, -99.0]
+    pts = river + creek + ([Vector((pool[0], pool[1]))] if L["pool"] else [])
+    if not pts:
+        return None
+    x0 = min(q.x for q in pts) - 3.0
+    x1 = max(q.x for q in pts) + 3.0
+    z0 = min(q.y for q in pts) - 3.0
+    z1 = max(q.y for q in pts) + 3.0
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    uv2 = bm.loops.layers.uv.new("UV2")
+    nx, nz = int((x1 - x0) / step) + 1, int((z1 - z0) / step) + 1
+    grid, info = [], {}
+    for j in range(nz):
+        row = []
+        for i in range(nx):
+            x, z = x0 + i * step, z0 + j * step
+            if water_dist(x, z) > BANK - 0.02 or not in_disk(x, z, 0.5):
+                row.append(None)
+                continue
+            # (The pond has its own water: leave the bit of creek inside it out.)
+            if ((x - ox) / (orx - 0.3)) ** 2 + ((z - oz) / (orz - 0.3)) ** 2 < 1.0:
+                row.append(None)
+                continue
+            p = Vector((x, z))
+            in_creek = len(creek) > 1 and path_dist(p, creek) - L["creek_half"] < min(
+                path_dist(p, river) - L["river_half"] if len(river) > 1 else 1e9,
+                (p - Vector((pool[0], pool[1]))).length - pool[2])
+            y = creek_water_y(x, z) if in_creek else wy
+            depth = y - ground_height(x, z)
+            shore = 1.0 - max(0.0, min(1.0, depth / 0.32))
+            shore = shore * shore * (3 - 2 * shore)
+            flow = creek if in_creek else river
+            s = along(p, flow) if len(flow) > 1 else 0.0
+            across = path_dist(p, flow) if len(flow) > 1 else 0.0
+            v = bm.verts.new(g2b(x, y, z))
+            info[v] = ((s, across), (shore, 0.0))
+            row.append(v)
+        grid.append(row)
+    for j in range(nz - 1):
+        for i in range(nx - 1):
+            q = (grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+            if all(q):
+                f = bm.faces.new(q)
+                for loop in f.loops:
+                    a, b = info[loop.vert]
+                    loop[uv].uv = a
+                    loop[uv2].uv = b
+    bm.normal_update()
+    for f in bm.faces:   # (all facing up)
+        if f.normal.z < 0:
+            f.normal_flip()
+    obj = bm_object("Water_Flow", bm, smooth=False)
+    paint(obj, solid((0.45, 0.75, 0.95)))
+    material(obj, "Water")
+    return obj
+
+
+def build_disk_side(land):
+    """Under the garden disk: a grassy lip, a band of soil and then rock
+    tapering down to a point, lumpy, like a floating island."""
+    cx, cz, R = LAYOUT["disk"]
+    dg = bpy.context.evaluated_depsgraph_get()
+    trees = [BVHTree.FromObject(o, dg) for o in land]
+    rnd = random.Random(33)
+    n = 160
+    # (radius share, depth below the rim) down to the point at the bottom.
+    shape = [(1.0, 0.0), (1.0, 0.25), (0.995, 0.9), (0.97, 1.6), (0.92, 2.6), (0.82, 3.8),
+             (0.68, 5.0), (0.50, 6.3), (0.32, 7.6), (0.16, 8.8), (0.05, 9.8)]
+    bm = bmesh.new()
+    rings = []
+    for k, (share, down) in enumerate(shape):
+        ring = []
+        for i in range(n):
+            a = math.tau * i / n
+            x, z = cx + math.cos(a) * R, cz + math.sin(a) * R
+            top = 0.0
+            o = g2b(x - math.cos(a) * 0.05, 40.0, z - math.sin(a) * 0.05)
+            hits = [tr.ray_cast(o, Vector((0, 0, -1)))[0] for tr in trees]
+            hits = [h for h in hits if h is not None]
+            if hits:
+                top = max(h.z for h in hits)
+            lump = 0.0 if k < 2 else 0.35 * noise2(a * 4.0, k * 0.7, 7.0) + rnd.uniform(-0.08, 0.08)
+            rr = R * share + lump * (1.0 if k < len(shape) - 1 else 0.2)
+            y = (top - down) if k < 2 else min(top, 0.0) - down - 0.25 * noise2(a * 3.0, k, 2.0)
+            ring.append(bm.verts.new(g2b(cx + math.cos(a) * rr, y, cz + math.sin(a) * rr)))
+        rings.append(ring)
+    tip = bm.verts.new(g2b(cx, -11.0, cz))
+    for ra, rb in zip(rings, rings[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((ra[j], ra[i], rb[i], rb[j]))
+    for i in range(n):
+        bm.faces.new((rings[-1][(i + 1) % n], rings[-1][i], tip))
+    # Every face points outward, away from the disk's middle line.
+    bm.normal_update()
+    for f in bm.faces:
+        c = f.calc_center_median()
+        out = Vector((c.x - cx, c.y + cz, 0.0))
+        if out.length < 0.01:
+            out = Vector((0, 0, -1))
+        if f.normal.dot(out) < 0:
+            f.normal_flip()
+    side = bm_object("DiskSide", bm)
+
+    def color(p, nn):
+        x, z, y = p.x, -p.y, p.z
+        ang = math.atan2(z - cz, x - cx)
+        rim = max(0.0, 0.0)
+        # The rim's own top (grass lip), then soil, then banded rock.
+        d = -y
+        if y > 0.05:   # the plateau's outer side, above the lawn: rock like the cliffs
+            c = THEME["rock"][int(y / BAND) % len(THEME["rock"])]
+            return vary(c, p, 0.06, 1.0) + (1.0,)
+        if d < 0.3 and nn.z > -0.2:
+            return vary(THEME["lip"], p, 0.06, 3.0) + (1.0,)
+        if d < 1.4:
+            return vary((0.55, 0.38, 0.27), p, 0.08, 4.0) + (1.0,)
+        band = int((d - 1.4 + 0.3 * noise2(ang * 5, 0, 1.0)) / 1.1)
+        c = ((0.62, 0.52, 0.46), (0.54, 0.45, 0.42), (0.66, 0.56, 0.48), (0.48, 0.41, 0.40))[band % 4]
+        return vary(c, p, 0.06, 5.0) + (1.0,)
+    paint(side, color)
+    material(side, "Scenery")
+    return side
 
 
 # ---- Decor ----
@@ -1612,30 +2866,110 @@ def build_lantern():
     lm = meta_object("Glow_Lantern", resolution=0.015)
     ellipsoid(lm, (0.3, 0, 1.0), (0.13, 0.13, 0.16))
     lan = to_mesh(lm)
-    paint(lan, solid((1.0, 0.86, 0.55)))
+    paint(lan, solid((1.0, 0.74, 0.40)))   # warm paper
     material(lan, "Scenery")
     parent_keep(lan, root)
     export(root, "lantern.glb")
 
 
+# The cozy nest (the owner's reference picture): a low golden hay bed with
+# a jagged straw edge, darker straw strokes, loose straws on top and little
+# clover leaves poking out round the rim.
+NEST = {
+    "size": (0.95, 0.80, 0.28),       # the hay mound's half width, depth and height
+    "hay": (0.98, 0.80, 0.33),
+    "hay_dark": (0.86, 0.58, 0.16),   # the straw strokes
+    "edge_straws": 44,                # poking out round the rim
+    "top_straws": 16,                 # lying loose on top
+    "leaf": (0.26, 0.58, 0.24),
+    "leaf_spots": (0.35, 1.5, 2.6, 3.7, 5.0),   # where round the rim leaves poke out (angles)
+}
+
+
 def build_nest():
-    """A cozy straw nest with a soft cushion: sleepy dinos nap here."""
     clear_scene()
     root = empty("Decor", (0, 0, 0))
-    m = meta_object("Nest", resolution=0.035)
-    for i in range(22):
-        a = i / 22 * math.tau
-        ellipsoid(m, (math.cos(a) * 0.75, math.sin(a) * 0.62, 0.14), (0.22, 0.22, 0.15))
-    nest = to_mesh(m)
-    paint(nest, lambda p, n: vary((0.86, 0.72, 0.44), p, 0.15, 6.0) + (1.0,))
-    material(nest, "Scenery")
-    parent_keep(nest, root)
-    c = meta_object("Cushion", resolution=0.03)
-    ellipsoid(c, (0, 0, 0.1), (0.62, 0.5, 0.1))
-    cushion = to_mesh(c)
-    paint(cushion, lambda p, n: vary((0.97, 0.75, 0.80), p, 0.05) + (1.0,))
-    material(cushion, "Scenery")
-    parent_keep(cushion, root)
+    N = NEST
+    sx, sy, sz = N["size"]
+    rnd = random.Random(7)
+    m = meta_object("Nest", resolution=0.03)
+    ellipsoid(m, (0, 0, 0.0), (sx, sy, sz))
+    for i in range(12):   # lumpy, not a perfect dome
+        a = i / 12 * math.tau + rnd.uniform(-0.2, 0.2)
+        ball(m, (math.cos(a) * sx * 0.68, math.sin(a) * sy * 0.68, 0.02), rnd.uniform(0.24, 0.32))
+    for i in range(20):   # a soft, uneven skirt of hay round the bottom
+        a = i / 20 * math.tau + rnd.uniform(-0.1, 0.1)
+        ball(m, (math.cos(a) * sx * 0.92, math.sin(a) * sy * 0.92, 0.0), rnd.uniform(0.13, 0.19), stiffness=1.6)
+    hay = to_mesh(m)
+
+    def hay_color(p, n):
+        a = math.atan2(p.y, p.x)
+        r = math.hypot(p.x / sx, p.y / sy)
+        stroke = math.sin(a * 23.0 + r * 9.0 + math.sin(a * 5.0) * 2.0) * math.sin(a * 11.0 - r * 6.0)
+        dark = smoothstep(0.55, 0.8, stroke)
+        c = [h + (d - h) * dark for h, d in zip(N["hay"], N["hay_dark"])]
+        return vary(c, p, 0.08, 3.0) + (1.0,)
+    paint(hay, hay_color)
+    material(hay, "Scenery")
+    parent_keep(hay, root)
+
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+
+    def colored(fn, rgb):
+        before = set(bm.verts)
+        f0 = len(bm.faces)
+        fn()
+        for v in bm.verts:   # (new verts aren't always at the end)
+            if v not in before:
+                v[col] = tuple(rgb) + (1.0,)
+        return f0
+
+    def surface_z(x, y):
+        q = 1.0 - (x / sx) ** 2 - (y / sy) ** 2
+        return sz * math.sqrt(max(0.0, q)) - 0.01
+
+    spike_faces = []
+    gold = lambda: [h + (d - h) * rnd.uniform(0.0, 0.7) for h, d in zip(N["hay"], N["hay_dark"])]
+    for i in range(N["edge_straws"]):
+        a = i / N["edge_straws"] * math.tau + rnd.uniform(-0.05, 0.05)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        # Soft rounded tufts drooping out onto the grass (no sharp points).
+        k = rnd.uniform(0.86, 0.96)
+        base = Vector((math.cos(a) * sx * k, math.sin(a) * sy * k, rnd.uniform(0.06, 0.12)))
+        d = (out + Vector((0, 0, 0)) + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), 0)) * 1.0).normalized()
+        d = (d + Vector((0, 0, -0.18))).normalized()
+        side = Vector((0, 0, 1)).cross(d)
+        colored(lambda: feather_bm(bm, base, d, rnd.uniform(0.20, 0.30), rnd.uniform(0.08, 0.11), 0.03,
+                                   Vector((0, 0, 1)) if rnd.random() < 0.5 else side), gold())
+    for i in range(N["top_straws"]):
+        a, r = rnd.uniform(0, math.tau), math.sqrt(rnd.uniform(0.0, 0.7))
+        x, y = math.cos(a) * sx * r, math.sin(a) * sy * r
+        d = rnd.uniform(0, math.tau)
+        up = Vector((math.cos(d), math.sin(d), 0.12)).normalized()
+        base = Vector((x, y, surface_z(x, y) - 0.01))
+        f0 = colored(lambda: spike_bm(bm, base, up, Vector((0, 0, 1)), rnd.uniform(0.20, 0.30), 0.06), gold())
+        spike_faces.append(f0)
+    nf = len(bm.faces)
+    bm.faces.ensure_lookup_table()
+    if spike_faces:
+        bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces[spike_faces[0]:nf]))
+    # Clover leaves poking out from under the rim (built facing out).
+    for a in N["leaf_spots"]:
+        out = Vector((math.cos(a), math.sin(a), 0))
+        side = Vector((0, 0, 1)).cross(out)
+        base = Vector((math.cos(a) * sx * 0.95, math.sin(a) * sy * 0.95, 0.10))
+        for k, turn in enumerate((-0.6, 0.0, 0.6)):
+            d = (out * math.cos(turn) + side * math.sin(turn) + Vector((0, 0, 0.2))).normalized()
+            L = 0.28 if k == 1 else 0.23
+            shade = 1.0 + rnd.uniform(-0.08, 0.06)
+            colored(lambda: feather_bm(bm, base, d, L, 0.16, 0.05, Vector((0, 0, 1)).cross(d)),
+                    [c * shade for c in N["leaf"]])
+    bits = bm_object("Straw", bm)
+    bits.data.color_attributes.active_color = bits.data.color_attributes["Col"]
+    bits.data.color_attributes.render_color_index = bits.data.color_attributes.find("Col")
+    material(bits, "Scenery")
+    parent_keep(bits, root)
     export(root, "nest.glb")
 
 
@@ -1664,13 +2998,30 @@ def build_egg():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    build_dino("blob")          # babies and grown blobs (and the flyno / run dino / swim dino stand-ins)
+    only = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")]
+    if only:   # just these dinos, e.g. --only=run_dino,swim_dino
+        pieces = {"nest": build_nest, "pond": build_pond, "terrain": build_terrain,
+                  "beach": lambda: build_terrain("beach"), "frost": lambda: build_terrain("frost"),
+                  "hero": lambda: build_terrain("hero"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg,
+                  "lantern": build_lantern, "apple_tree": lambda: build_tree("apple_tree", 3), "peach_tree": lambda: build_tree("peach_tree", 11)}
+        for sp in only[0].split(","):
+            if sp in pieces:
+                pieces[sp]()
+            else:
+                build_dino(sp)
+        return
+    build_dino("blob")          # babies and grown blobs
     build_dino("triceratops")
+    build_dino("flyno")
+    build_dino("run_dino")
+    build_dino("swim_dino")
     build_egg()
     build_fruit("heart", "heart")
     if "--dinos-only" in sys.argv:
         return
-    build_terrain()
+    for gid in LAYOUTS:
+        build_terrain(gid)
+    build_stone_bridge()
     build_flowers()
     build_rock()
     build_lantern()

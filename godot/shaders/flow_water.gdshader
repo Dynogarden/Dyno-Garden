@@ -1,18 +1,21 @@
-// The river, the creek and the streams above the waterfalls: water that
-// flows along the strip (UV.x runs downstream), with light ripples drifting
-// with the current and a pale edge where it meets the bank.
+// The river, the creek, the plunge pool and the streams above the
+// waterfalls: cartoon water (water_toon.gdshaderinc) whose ripples drift
+// downstream (UV.x runs along the strip, in metres x uv_len).
 shader_type spatial;
-render_mode cull_disabled, unshaded;
+#include "res://shaders/water_toon.gdshaderinc"
 
-uniform vec4 deep : source_color = vec4(0.36, 0.68, 0.90, 1.0);
-uniform vec4 shine : source_color = vec4(0.88, 0.96, 1.0, 1.0);
-uniform float speed = 0.9;      // how fast the ripples drift downstream
+uniform float uv_len = 1.0;    // metres per UV unit along the strip (set per strip)
+uniform float shore_from_uv2 = 0.0;   // 1: the mesh says how near the shore each point is (UV2.x)
 
 void fragment() {
-	vec2 uv = UV;
-	float along = uv.x * 6.0 - TIME * speed;
-	float w = sin(along * 3.0 + sin(uv.y * 9.0 + uv.x * 2.0) * 1.2) * sin(uv.y * 14.0 + along * 0.7);
-	float lines = smoothstep(0.72, 0.9, w);
-	float edge = smoothstep(0.14, 0.0, min(uv.y, 1.0 - uv.y));
-	ALBEDO = mix(deep.rgb, shine.rgb, max(lines * 0.7, edge * 0.75));
+	float a;
+	float depth = water_depth(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX);
+	vec2 p = vec2(UV.x * uv_len - TIME * speed * 0.8, UV.y * 2.5);
+	float shore = 1.0 - min(UV.y, 1.0 - UV.y) / 0.34;   // a strip's two banks (its outer edge hides under the grass)
+	if (shore_from_uv2 > 0.5) {
+		shore = UV2.x;              // the sheet: the real waterline
+		p = vec2(UV.x - TIME * speed * 0.8, UV.y * 1.2);
+	}
+	ALBEDO = water_color(p, depth, TIME * speed, shore, a);
+	ALPHA = a;
 }

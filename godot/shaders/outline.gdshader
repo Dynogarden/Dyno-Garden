@@ -3,6 +3,7 @@
 // pixels, so it stays the same however far away the camera is.
 shader_type spatial;
 render_mode unshaded, cull_front, depth_draw_opaque;
+#include "res://shaders/dither_fade.gdshaderinc"
 
 uniform float width = 3.0;                    // line width in pixels (at 720 px tall)
 uniform vec4 color : source_color = vec4(0.06, 0.05, 0.06, 1.0);
@@ -20,5 +21,6 @@ void vertex() {
 }
 
 void fragment() {
+	dither_fade(FRAGCOORD.xy);
 	ALBEDO = color.rgb;
 }

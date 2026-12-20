@@ -20,6 +20,7 @@ var _toast: PanelContainer
 var _toast_box: VBoxContainer
 var _toast_items := {}         # "dinoId:stat" -> seconds left
 var _hand: TextureRect
+var _hint: Label
 var _start_over_armed := 0.0
 var _put_away: PanelContainer
 var _cam_pad: HBoxContainer
@@ -161,13 +162,33 @@ func setup(g: Node) -> void:
 	card.closed.connect(func(): garden.zoom_out())
 	_root.add_child(card)
 
-	# The owner's petting hand.
+	# The petting hand.
 	_hand = TextureRect.new()
-	_hand.texture = load("res://art/ui/hand.png")
+	_hand.texture = load("res://art/ui/hand.png")   # (tools/make_hand.py; the owner's is in backups/ui)
+	_hand.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hand.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hand.modulate.a = 0.0
 	_root.add_child(_hand)
 	Input.set_custom_mouse_cursor(null)
+
+	# The hint by the pointer: what a click there would do.
+	_hint = Label.new()
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.add_theme_font_size_override("font_size", 15)
+	_hint.add_theme_color_override("font_color", Color("#3b2f2a"))
+	var hs := StyleBoxFlat.new()
+	hs.bg_color = Color(1.0, 0.98, 0.92, 0.92)
+	hs.border_color = Color("#3b2f2a")
+	hs.set_border_width_all(2)
+	hs.set_corner_radius_all(10)
+	hs.content_margin_left = 9
+	hs.content_margin_right = 9
+	hs.content_margin_top = 3
+	hs.content_margin_bottom = 3
+	_hint.add_theme_stylebox_override("normal", hs)
+	_hint.visible = false
+	_root.add_child(_hint)
 
 
 func theme_of() -> Theme:
@@ -274,6 +295,69 @@ func _title(text: String) -> Label:
 	return l
 
 
+## The Gardens tray: every garden (tap to go there) and the Dino Box
+## (dinos stored away; bring one out into this garden).
+func _fill_gardens() -> void:
+	_tray_box.add_child(_title("🏡 Gardens"))
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 6)
+	_tray_box.add_child(row)
+	for id in Tune.GARDEN_ORDER:
+		var info: Dictionary = Tune.GARDENS[id]
+		var g: Dictionary = Game.gardens[id]
+		var b := Button.new()
+		var here: bool = id == Game.garden_id
+		b.text = "%s %s · %d🦕%s" % [info.icon, info.label, g.dinos.size(), "  (here)" if here else ""]
+		b.tooltip_text = info.about
+		b.add_theme_font_size_override("font_size", 19)
+		b.disabled = here
+		b.pressed.connect(func():
+			if garden.cocoon_busy():
+				_say("Wait for the cocoon to open first. 💙")
+				return
+			close_tray()
+			Game.switch_garden(id))
+		row.add_child(b)
+	var deco := Button.new()
+	deco.text = "🛒 Decorate: the garden shop"
+	deco.pressed.connect(toggle_tray.bind("shop"))
+	_tray_box.add_child(deco)
+	# The Dino Box.
+	_tray_box.add_child(_title("📦 Dino Box (%d)" % Game.box.size()))
+	if Game.box.is_empty():
+		var l := Label.new()
+		l.text = "Dinos you store from their card (🏡 Home) wait here, not getting hungry or older, until you bring them out."
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_size_override("font_size", 15)
+		_tray_box.add_child(l)
+		return
+	var brow := HFlowContainer.new()
+	brow.add_theme_constant_override("h_separation", 8)
+	_tray_box.add_child(brow)
+	for d in Game.box:
+		var b := Button.new()
+		b.text = "  %s ↗  " % d.name
+		b.tooltip_text = "Bring %s out into this garden" % d.name
+		b.add_theme_font_size_override("font_size", 19)
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(d.color).lightened(0.25)
+		s.border_color = Color("#2b2b2b")
+		s.set_border_width_all(3)
+		s.set_corner_radius_all(12)
+		s.content_margin_left = 10
+		s.content_margin_right = 10
+		b.add_theme_stylebox_override("normal", s)
+		b.pressed.connect(func():
+			if Game.take_out(d):
+				garden.bring_out(d)
+				_say("%s is back in the garden! 🦕" % d.name)
+				_fill_tray("gardens")
+			else:
+				_say("This garden is full (%d dinos and eggs at most)." % Tune.GARDEN_MAX))
+		brow.add_child(b)
+
+
 func _fill_tray(id: String) -> void:
 	_clear_tray()
 	var who: Dino = garden.chosen
@@ -324,14 +408,7 @@ func _fill_tray(id: String) -> void:
 				hint.add_theme_font_size_override("font_size", 14)
 				_tray_box.add_child(hint)
 		"gardens":
-			_tray_box.add_child(_title("🏡 Gardens"))
-			var l := Label.new()
-			l.text = "🌼 Meadow (you're here). Orchard, Hilltop and Frostfield come next!"
-			_tray_box.add_child(l)
-			var go := Button.new()
-			go.text = "🛒 Decorate: the garden shop"
-			go.pressed.connect(toggle_tray.bind("shop"))
-			_tray_box.add_child(go)
+			_fill_gardens()
 		"shop":
 			_fill_shop()
 		"races":
@@ -734,6 +811,25 @@ func show_put_away(on: bool) -> void:
 	_put_away.visible = on
 
 
+## The hint by the pointer (empty hides it).
+func hover_hint(text: String, screen: Vector2) -> void:
+	_hint.visible = text != ""
+	if not _hint.visible:
+		return
+	_hint.text = text
+	_hint.size = Vector2.ZERO
+	var at := screen + Vector2(18, 20)
+	var vp := get_viewport().get_visible_rect().size
+	at.x = minf(at.x, vp.x - _hint.get_combined_minimum_size().x - 6)
+	at.y = minf(at.y, vp.y - _hint.get_combined_minimum_size().y - 6)
+	_hint.position = at
+
+
+## Whether the pointer is over a button or panel (not the garden).
+func pointer_over_ui(_screen: Vector2) -> bool:
+	return get_viewport().gui_get_hovered_control() != null
+
+
 func over_put_away(screen: Vector2) -> bool:
 	return _put_away.visible and _put_away.get_global_rect().grow(10).has_point(screen)
 
@@ -874,7 +970,7 @@ func _redraw_toast() -> void:
 
 
 func pat_hand(screen: Vector2) -> void:
-	var size := Vector2(84, 60)
+	var size := Vector2(84, 64)
 	_hand.size = size
 	_hand.position = screen - Vector2(size.x * 0.5, size.y * 0.9)
 	_hand.modulate.a = 1.0

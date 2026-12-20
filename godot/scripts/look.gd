@@ -6,6 +6,35 @@ extends RefCounted
 static var _cache := {}
 
 
+## Sets one shader setting on just this mesh: each mesh that needs its own
+## settings (dino colors, fading, fruit shine) gets its own copy of its
+## material. (Godot's shared "instance uniform" pool did this before, but it
+## got scrambled when things came and went quickly: dinos flashed black and
+## scenery took the wrong colors.) `outline_too` also sets it on the ink line.
+static func param(mi: GeometryInstance3D, name: String, value: Variant, outline_too := false) -> void:
+	var m := own(mi)
+	if m == null:
+		return
+	m.set_shader_parameter(name, value)
+	if outline_too and m.next_pass is ShaderMaterial:
+		m.next_pass.set_shader_parameter(name, value)
+
+
+## This mesh's own copy of its material (made the first time it's needed,
+## and again if its material was swapped since).
+static func own(mi: GeometryInstance3D) -> ShaderMaterial:
+	var m: Material = mi.material_override
+	if not (m is ShaderMaterial):
+		return null
+	if not mi.has_meta("own_mat") or mi.get_meta("own_mat") != m:
+		m = m.duplicate()
+		if m.next_pass:
+			m.next_pass = m.next_pass.duplicate()
+		mi.material_override = m
+		mi.set_meta("own_mat", m)
+	return m
+
+
 static func outline(width: float) -> ShaderMaterial:
 	var key := "outline%.2f" % width
 	if not _cache.has(key):
@@ -24,6 +53,35 @@ static func skin() -> ShaderMaterial:
 		m.next_pass = outline(3.2)
 		_cache["skin"] = m
 	return _cache["skin"]
+
+
+## The cliffs (they phase out where they'd block the view; the garden
+## sets look_target every frame with set_cliff_target).
+static func cliff(line := 2.5) -> ShaderMaterial:
+	if not _cache.has("cliff"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/cliff.gdshader")
+		var o := ShaderMaterial.new()
+		o.shader = load("res://shaders/outline_fade.gdshader")
+		o.set_shader_parameter("width", line)
+		m.next_pass = o
+		_cache["cliff"] = m
+	return _cache["cliff"]
+
+
+static func set_cliff_target(p: Vector3) -> void:
+	var m := cliff()
+	m.set_shader_parameter("look_target", p)
+	m.next_pass.set_shader_parameter("look_target", p)
+
+
+## The glow on whatever the pointer is over.
+static func hover_glow() -> ShaderMaterial:
+	if not _cache.has("hover"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/hover_glow.gdshader")
+		_cache["hover"] = m
+	return _cache["hover"]
 
 
 static func eye() -> StandardMaterial3D:
@@ -88,6 +146,7 @@ static func contact_shadow(radius: float, strength := Tune.SHADOW.STRENGTH) -> M
 	q.size = Vector2(radius * 2.0, radius * 2.0)
 	var mi := MeshInstance3D.new()
 	mi.name = "GroundShadow"
+	mi.set_meta("no_glow", true)
 	mi.mesh = q
 	mi.material_override = _cache[key]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -138,23 +197,30 @@ static func glowing(line := 3.0) -> ShaderMaterial:
 	var key := "glow%.2f" % line
 	if not _cache.has(key):
 		var m := scenery(line).duplicate()
-		m.set_shader_parameter("emit", 0.6)
+		m.set_shader_parameter("emit", 0.55)   # (the lantern's paper, lit from inside)
 		_cache[key] = m
 	return _cache[key]
 
 
 ## Gives every mesh under `root` the scenery look. By name: "Waterfall_N"
-## falls, "Water_River" / "Water_Creek" / "…_Stream" flow, other "Water…"
+## falls, "Water_Flow" (pool, river, creek) / "…_Stream" flow, other "Water…"
 ## is still water (the pond, the pool), "Glow_…" shines.
 static func dress(root: Node, line := 3.0) -> void:
 	for mi in meshes(root):
 		var n := String(mi.name)
 		if n.begins_with("Waterfall") and not n.ends_with("Stream"):
 			mi.material_override = waterfall()
-		elif n.ends_with("Stream") or n.begins_with("Water_River") or n.begins_with("Water_Creek"):
+		elif n.ends_with("Stream"):
 			mi.material_override = flow_water()
+			Look.param(mi, "uv_len", 4.0)   # (make_models.py's ribbons)
+		elif n.begins_with("Water_Flow"):   # the pool, river and creek as one sheet
+			mi.material_override = flow_water()
+			Look.param(mi, "uv_len", 1.0)
+			Look.param(mi, "shore_from_uv2", 1.0)
 		elif n.begins_with("Water"):
 			mi.material_override = water()
+			if n == "Water" and not GardenMap.L.is_empty():   # the pond (make_models.py's garden_pond): foam inside its rim
+				Look.param(mi, "oval", Vector2(float(GardenMap.L.pond[2]), float(GardenMap.L.pond[3])))
 		elif n.begins_with("Glow"):
 			mi.material_override = glowing(line)
 		else:

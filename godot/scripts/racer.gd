@@ -55,10 +55,10 @@ func setup(d: DinoData) -> void:
 		_parts.TailHeart.visible = false
 	var main := Color(d.color)
 	for mi in _skin:
-		mi.set_instance_shader_parameter("main_color", main)
-		mi.set_instance_shader_parameter("tummy_color", Color(d.tummy if d.tummy != "" else Tune.DEFAULT_TUMMY))
-		mi.set_instance_shader_parameter("accent_color", main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE))
-		mi.set_instance_shader_parameter("finish", Tune.FINISH_IDS.get(d.finish, 0.0))
+		Look.param(mi, "main_color", main)
+		Look.param(mi, "tummy_color", Color(d.tummy if d.tummy != "" else Tune.DEFAULT_TUMMY))
+		Look.param(mi, "accent_color", main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE))
+		Look.param(mi, "finish", Tune.FINISH_IDS.get(d.finish, 0.0))
 	# Body shape (babies lean toward their evolution; stand-in species show theirs).
 	var body := _parts.get("Body") as MeshInstance3D
 	var shape := d.shape_weights()
@@ -177,7 +177,7 @@ func _process(delta: float) -> void:
 		_set_part(e, Basis.from_scale(Vector3(1, 0.15 if closed else 1.0, 1)))
 	var glow := 0.25 + 0.15 * sin(_t * 18.0) if boosting else 0.0
 	for mi in _skin:
-		mi.set_instance_shader_parameter("flash", glow)
+		Look.param(mi, "flash", glow)
 	_sweat.visible = winded
 	if winded:
 		_sweat.position.y = 1.6 + fmod(_t, 0.8) * 0.3

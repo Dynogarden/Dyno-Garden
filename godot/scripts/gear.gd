@@ -79,10 +79,10 @@ static func dress(model: Node, worn: Dictionary) -> Array[MeshInstance3D]:
 		var info: Dictionary = Tune.ACCESSORIES[kind]
 		var cid: String = wearing[kind]
 		mi.material_override = material(info.get("wrap", false))
-		mi.set_instance_shader_parameter("main_color", color(cid))
-		mi.set_instance_shader_parameter("trim_color", trim(kind, cid))
-		mi.set_instance_shader_parameter("part_color", Color(info.get("part", "#ffffff")))
-		mi.set_instance_shader_parameter("part_glass", 1.0 if info.get("glass", false) else 0.0)
+		Look.param(mi, "main_color", color(cid))
+		Look.param(mi, "trim_color", trim(kind, cid))
+		Look.param(mi, "part_color", Color(info.get("part", "#ffffff")))
+		Look.param(mi, "part_glass", 1.0 if info.get("glass", false) else 0.0)
 	return all
 
 

@@ -23,10 +23,10 @@ func setup(e: Dictionary) -> void:
 	add_child(Look.contact_shadow(Tune.SHADOW.EGG))
 	for mi in Look.meshes(_model):
 		mi.material_override = Look.skin()
-		mi.set_instance_shader_parameter("main_color", Color(e.color))
+		Look.param(mi, "main_color", Color(e.color))
 		var speck: String = e.get("tummy", "")
-		mi.set_instance_shader_parameter("tummy_color", Color(speck) if speck != "" else Color(e.color).lightened(0.55))
-		mi.set_instance_shader_parameter("finish", Tune.FINISH_IDS.get(e.get("finish", "plain"), 0.0))
+		Look.param(mi, "tummy_color", Color(speck) if speck != "" else Color(e.color).lightened(0.55))
+		Look.param(mi, "finish", Tune.FINISH_IDS.get(e.get("finish", "plain"), 0.0))
 		_skin.append(mi)
 	# Something to tap.
 	var body := StaticBody3D.new()

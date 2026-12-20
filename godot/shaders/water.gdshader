@@ -1,13 +1,21 @@
-// The pond: pale blue with gently moving light ripples.
+// The pond: cartoon water (water_toon.gdshaderinc), ripples drifting slowly
+// in place, foam round the inside of its rim stones.
 shader_type spatial;
-render_mode cull_disabled, unshaded;
+#include "res://shaders/water_toon.gdshaderinc"
 
-uniform vec4 deep : source_color = vec4(0.42, 0.72, 0.93, 1.0);
-uniform vec4 shine : source_color = vec4(0.86, 0.95, 1.0, 1.0);
+uniform vec2 oval = vec2(0.0);   // the pond's half width and depth (set by Look.dress; 0: no shore foam)
+varying vec3 world;
+varying vec3 local;
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	local = VERTEX;
+}
 
 void fragment() {
-	vec2 p = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xz;
-	float r = sin(p.x * 3.0 + TIME * 1.2) * sin(p.y * 4.0 - TIME * 0.9);
-	float lines = smoothstep(0.82, 0.92, r);
-	ALBEDO = mix(deep.rgb, shine.rgb, lines * 0.8);
+	float a;
+	float depth = water_depth(SCREEN_UV, VERTEX, INV_PROJECTION_MATRIX);
+	float shore = oval.x > 0.0 ? length(local.xz / oval) / 0.92 : 0.0;   // 1 just inside the stones
+	ALBEDO = water_color(world.xz, depth, TIME * speed * 0.6, shore, a);
+	ALPHA = a;
 }

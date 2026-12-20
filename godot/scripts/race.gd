@@ -458,7 +458,7 @@ func _prop(name: String, pos: Vector3, scale := 1.0, line := 2.5) -> void:
 	m.scale = Vector3.ONE * scale
 	m.rotation.y = _rng.randf() * TAU
 	add_child(m)
-	Look.dress(m, 0.0 if name.contains("pine") else line)
+	Look.dress(m, line)
 
 
 func _ball(color: Color) -> Node3D:
@@ -556,6 +556,7 @@ func _pool(from: float, length: float, width: float) -> void:
 	water.mesh = w
 	water.rotation.y = -PI / 2.0
 	water.material_override = Look.flow_water()
+	Look.param(water, "uv_len", length)
 	water.position = Vector3(0, -0.08, -from - length * 0.5)
 	add_child(water)
 	_box(Vector3(width, 0.1, length), Vector3(0, -1.2, -from - length * 0.5), Color("#3f7fbf"), 0.0)
@@ -695,6 +696,8 @@ func _scatter(width: float) -> void:
 	while z < _len + 12.0:
 		for side in [-1, 1]:
 			var x: float = side * (width * 0.5 + _rng.randf_range(2.5, 9.0))
+			if side > 0:   # the camera's side: past it, so nothing stands between it and the racers
+				x = maxf(x, 11.5 + _rng.randf_range(0.0, 3.0))
 			var y := 0.0
 			if event_id == "fly" and (z < 0.0 or z > _len):
 				y = 6.2

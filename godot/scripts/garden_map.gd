@@ -10,20 +10,34 @@ static var L := {}
 static var roam := PackedVector2Array()
 static var river := PackedVector2Array()
 static var creek := PackedVector2Array()
-static var bridge := {}
+static var bridges: Array = []   # each: x, z, half_length, rise, angle (degrees: 0 along x), model
+static var loaded := ""
 
 const MAIN := 0
 const ISLAND := 1
 
 
-static func load_layout() -> void:
-	if not L.is_empty():
+## Reads a garden's map (models/garden_layout[_<id>].json, from
+## make_models.py). Each garden has its own.
+static func load_layout(id := "orchard") -> void:
+	if loaded == id:
 		return
-	L = JSON.parse_string(FileAccess.get_file_as_string("res://models/garden_layout.json"))
+	loaded = id
+	var path := "res://models/garden_layout.json" if id == "orchard" else "res://models/garden_layout_%s.json" % id
+	L = JSON.parse_string(FileAccess.get_file_as_string(path))
 	roam = _pts(L.roam)
-	river = _pts(L.river)
-	creek = _pts(L.creek)
-	bridge = L.bridge
+	river = _pts(L.get("river", []))
+	creek = _pts(L.get("creek", []))
+	bridges = L.get("bridges", [])
+
+
+## The pond: its middle, and its water's half width (x) and depth (z).
+static func pond_center() -> Vector3:
+	return Vector3(float(L.pond[0]), 0, float(L.pond[1]))
+
+
+static func pond_radius() -> Vector2:
+	return Vector2(float(L.pond[2]) + 0.2, float(L.pond[3]) + 0.1)   # (the water reaches a little under the rim)
 
 
 static func _pts(a: Array) -> PackedVector2Array:
@@ -57,61 +71,112 @@ static func _path_info(p: Vector2, pts: PackedVector2Array) -> Array:
 # ---- Water ----
 
 static func in_pond(p: Vector3, margin := 0.0) -> bool:
-	var c: Vector3 = Tune.POND.CENTER
-	var r: Vector2 = Tune.POND.RADIUS
+	var c := pond_center()
+	var r := pond_radius()
 	var dx := (p.x - c.x) / (r.x + margin)
 	var dz := (p.z - c.z) / (r.y + margin)
 	return dx * dx + dz * dz < 1.0
 
 
-## In the river, its pool or the creek (but not on the bridge).
+## In the river, its pool or the creek (but not on a bridge).
 static func in_stream(p: Vector3, margin := 0.0) -> bool:
 	if on_bridge(p):
 		return false
 	var q := _flat(p)
-	if _path_info(q, river)[0] < float(L.river_half) + margin:
+	if river.size() > 1 and _path_info(q, river)[0] < float(L.river_half) + margin:
 		return true
-	var pool: Array = L.pool
-	if q.distance_to(Vector2(pool[0], pool[1])) < float(pool[2]) + margin:
+	var pool = L.get("pool")
+	if pool and q.distance_to(Vector2(pool[0], pool[1])) < float(pool[2]) + margin:
 		return true
-	return _path_info(q, creek)[0] < float(L.creek_half) + margin
+	return creek.size() > 1 and _path_info(q, creek)[0] < float(L.creek_half) + margin
 
 
 static func in_water(p: Vector3, margin := 0.0) -> bool:
 	return in_pond(p, margin) or in_stream(p, margin)
 
 
-# ---- The bridge and the island ----
+# ---- Bridges and the island ----
+
+## Where p is along a bridge (x: along the deck, -1..1 end to end; y: across, metres).
+static func _on(b: Dictionary, p: Vector3) -> Vector2:
+	var a := deg_to_rad(float(b.get("angle", 0.0)))
+	var d := Vector2(p.x - float(b.x), p.z - float(b.z))
+	var along := d.dot(Vector2(cos(a), sin(a)))
+	var across := d.dot(Vector2(-sin(a), cos(a)))
+	return Vector2(along / float(b.half_length), across)
+
+
+static func bridge_at(p: Vector3, margin := 0.0) -> Dictionary:
+	for b in bridges:
+		var q := _on(b, p)
+		if absf(q.y) < 0.95 + margin and absf(q.x) * float(b.half_length) < float(b.half_length) + margin:
+			return b
+	return {}
+
 
 static func on_bridge(p: Vector3, margin := 0.0) -> bool:
-	return absf(p.z - float(bridge.z)) < 0.95 + margin and absf(p.x - float(bridge.x)) < float(bridge.half_length) + margin
+	return not bridge_at(p, margin).is_empty()
 
 
-## How high the ground is: the bridge arches up over the river.
+## How high the ground is: bridges arch up over the water.
 static func ground_height(p: Vector3) -> float:
-	if not on_bridge(p):
+	var b := bridge_at(p)
+	if b.is_empty():
 		return 0.0
-	var u := (p.x - float(bridge.x)) / float(bridge.half_length)
-	return float(bridge.rise) * (1.0 - u * u) + 0.06
+	var u := clampf(_on(b, p).x, -1.0, 1.0)
+	return float(b.rise) * (1.0 - u * u) + 0.06
 
 
-## Which side of the river: the main lawn or the island.
+## Which side of the river: the main lawn or the island (the back terrace
+## in the hero garden). Gardens with no river are all main lawn.
 static func side(p: Vector3) -> int:
-	if on_bridge(p):
-		return ISLAND if p.x > float(bridge.x) else MAIN
-	return ISLAND if _path_info(_flat(p), river)[1] < 0.0 else MAIN
+	if river.size() < 2:
+		return MAIN
+	var b := bridge_at(p)
+	if not b.is_empty():
+		return side(_end(b, 1 if _on(b, p).x > 0.0 else -1))   # the side of the end it's nearer
+	var s: float = _path_info(_flat(p), river)[1]
+	return ISLAND if s * float(L.get("island_sign", -1)) > 0.0 else MAIN
 
 
-## Where a dino steps onto the bridge from each side.
-static func bridge_end(s: int) -> Vector3:
-	var off := float(bridge.half_length) + 0.35
-	return Vector3(float(bridge.x) + (off if s == ISLAND else -off), 0, float(bridge.z))
+static func _end(b: Dictionary, s: int) -> Vector3:
+	var a := deg_to_rad(float(b.get("angle", 0.0)))
+	var off := float(b.half_length) + 0.35
+	return Vector3(float(b.x) + cos(a) * off * s, 0, float(b.z) + sin(a) * off * s)
+
+
+## Where a dino steps onto a bridge from side `s`: the bridge whose ends
+## make the shortest walk from `from` to `to`.
+static func bridge_ends(s: int, from: Vector3, to: Vector3) -> Array:
+	var best: Array = []
+	var best_d := INF
+	for b in bridges:
+		var e0 := _end(b, 1)
+		var e1 := _end(b, -1)
+		if side(e0) == s:
+			var t := e0
+			e0 = e1
+			e1 = t
+		# e1 is on side s, e0 on the other.
+		var d := from.distance_to(e1) + to.distance_to(e0)
+		if d < best_d:
+			best_d = d
+			best = [e1, e0]
+	return best
+
+
+## Props dinos walk round (pillars, palms, the bell...).
+static func in_block(p: Vector3, margin := 0.0) -> bool:
+	for b in L.get("blocks", []):
+		if Vector2(p.x - float(b[0]), p.z - float(b[1])).length() < float(b[2]) + margin:
+			return true
+	return false
 
 
 # ---- The lawn ----
 
 static func on_lawn(p: Vector3) -> bool:
-	return Geometry2D.is_point_in_polygon(_flat(p), roam)
+	return Geometry2D.is_point_in_polygon(_flat(p), roam) and not in_block(p)
 
 
 ## The nearest point inside the lawn's edge.

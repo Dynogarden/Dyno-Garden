@@ -60,6 +60,8 @@ static func price(e: Dictionary) -> int:
 
 ## "Rare jewel two-tone egg" and the like.
 static func describe(e: Dictionary) -> String:
+	if e.has("parents"):
+		return "%s and %s's egg" % [e.parents[0].name, e.parents[1].name]
 	var bits := []
 	var f: Dictionary = Tune.EGGS.FINISHES[e.get("finish", "plain")]
 	if f.label != "":
@@ -78,7 +80,7 @@ static func color_name(e: Dictionary) -> String:
 	if e.get("mix", false):
 		return "Rare mix"
 	for id in Tune.COLORS:
-		if Tune.COLORS[id].hex == e.color:
+		if Tune.COLORS[id].hex == e.color and e.has("rarity") and Tune.EGGS.RARITY.has(e.rarity):
 			return "%s %s" % [Tune.EGGS.RARITY[e.rarity].label, Tune.COLORS[id].label]
 	return "Egg"
 

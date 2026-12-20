@@ -11,6 +11,10 @@ static func make(base: String, huge := false) -> Node3D:
 	var m: Node3D = load(path).instantiate()
 	holder.add_child(m)
 	Look.dress(m, 2.2)
+	var shine: Dictionary = Tune.FRUIT_SHINE.get(base, {})
+	for mi in Look.meshes(m):
+		Look.param(mi, "gloss", shine.get("gloss", 0.0))
+		Look.param(mi, "sheen", shine.get("sheen", 0.0))
 	if huge:
 		m.scale = Vector3.ONE * Tune.HUGE.SCALE
 		set_glow(holder, 0.35)
@@ -19,9 +23,9 @@ static func make(base: String, huge := false) -> Node3D:
 
 static func set_tint(root: Node, tint: Color) -> void:
 	for mi in Look.meshes(root):
-		mi.set_instance_shader_parameter("tint", tint)
+		Look.param(mi, "tint", tint)
 
 
 static func set_glow(root: Node, glow: float) -> void:
 	for mi in Look.meshes(root):
-		mi.set_instance_shader_parameter("glow", glow)
+		Look.param(mi, "glow", glow)

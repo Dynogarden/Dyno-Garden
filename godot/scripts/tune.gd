@@ -48,8 +48,8 @@ const WINGS := {
 # ---- Care actions ----
 const PLAY := {"RUN": 1, "STAMINA": 1, "AFFECTION": 5, "REST": 5, "FULLNESS": 8}
 const POND := {
-	"CENTER": Vector3(-5.5, 0, -8.3),  # back left, fed by the thin waterfall's creek
-	"RADIUS": Vector2(2.8, 1.6),    # the water's half width (x) and half depth (z), metres
+	# (Where each garden's pond is comes from its map: GardenMap.pond_center / pond_radius.)
+	"WATER_DROP": 0.32,             # how far the water's surface sits below the grass (make_models.py's water_y)
 	"LAPS": 3,                      # little laps back and forth per paddle
 	"SWIM_EXP": 2,                  # Swim exp sections for a paddle you ask for...
 	"STAMINA_EXP": 1,               # ...plus Stamina (swimming is hard work)
@@ -62,6 +62,7 @@ const BASH := {"POWER_EXP": 2, "UNRIPE_POWER_EXP": 1}
 
 # ---- Touch ----
 const TOUCH := {
+	"PICK_RANK": {"fruit": 0, "dino": 1, "egg": 1, "plant": 2, "decor": 3, "bell": 3},   # what a click prefers when several things are under the pointer (lower wins)
 	"DRAG_PX": 8.0,          # moving this far while pressing picks a dino up (or drags fruit)
 	"HOLD_MS": 350,          # pressing this long without moving starts a long pet
 	"PET_EVERY": 0.7,        # seconds between pats while holding
@@ -105,18 +106,19 @@ const GARDEN := {
 # pick it up and move it; drop it on 📦 to put it away (it's kept in "Your
 # things"). radius: how much room it needs; plant: fruit trees and bushes
 # grow fruit; walk_over: dinos don't walk around it; line: ink outline width
-# (0 for the faceted low-poly pines, where an outline would cover them).
+# (0: none).
 const DECOR := {
 	"apple_tree": {"label": "Apple tree", "price": 400, "icon": "🍎", "plant": "tree", "fruit": "apple", "radius": 1.3, "about": "Grows apples. Tap it to send your dino to bash it."},
 	"peach_tree": {"label": "Peach tree", "price": 400, "icon": "🍑", "plant": "tree", "fruit": "peach", "radius": 1.3, "about": "Grows peaches."},
 	"blueberry_bush": {"label": "Blueberry bush", "price": 250, "icon": "🫐", "plant": "bush", "fruit": "blueberry", "radius": 0.9, "about": "Grows blueberries."},
 	"raspberry_bush": {"label": "Raspberry bush", "price": 250, "icon": "🍓", "plant": "bush", "fruit": "raspberry", "radius": 0.9, "about": "Grows raspberries."},
-	"nest": {"label": "Cozy nest", "price": 300, "icon": "🪺", "radius": 0.9, "use": "nap", "walk_over": true, "about": "Sleepy dinos curl up here and rest faster."},
-	"pine_tree": {"label": "Pine tree", "price": 150, "icon": "🌲", "radius": 1.5, "line": 0.0, "about": "A big pine (the owner's model)."},
-	"little_pine": {"label": "Little pine", "price": 80, "icon": "🌲", "radius": 0.9, "line": 0.0, "about": "A small pine."},
+	"nest": {"label": "Cozy nest", "price": 300, "icon": "🪺", "radius": 0.9, "use": "nap", "walk_over": true, "line": 1.4, "about": "Sleepy dinos curl up here and rest faster."},   # (line: a thin ink line, the straws are fine)
+	"pine_tree": {"label": "Pine tree", "price": 150, "icon": "🌲", "radius": 1.5, "line": 3.0, "about": "A big pine (the owner's model)."},
+	"little_pine": {"label": "Little pine", "price": 80, "icon": "🌲", "radius": 0.9, "line": 3.0, "about": "A small pine."},
 	"flowers": {"label": "Daisies", "price": 50, "icon": "🌼", "radius": 0.45, "walk_over": true, "about": "A clump of daisies."},
 	"rock": {"label": "Mossy rock", "price": 90, "icon": "🪨", "radius": 0.8, "about": "A round boulder with moss on top."},
-	"lantern": {"label": "Lantern", "price": 120, "icon": "🏮", "radius": 0.45, "about": "A glowing paper lantern on a post."},
+	"lantern": {"label": "Lantern", "price": 120, "icon": "🏮", "radius": 0.9, "scale": 2.25,   # scale: about 3/4 of a fruit tree's height
+		"about": "A glowing paper lantern on a post."},
 	"fence": {"label": "Fence", "price": 40, "icon": "🪵", "radius": 1.1, "about": "A short piece of picket fence."},
 }
 const NEST_REST_BONUS := 1.6     # napping in a nest fills Rest this much faster
@@ -141,6 +143,34 @@ const STARTING_DECOR := [
 	{"id": "rock", "x": -12.6, "z": 4.0},
 ]
 
+# The gardens (make_models.py's LAYOUTS: each has its own land, map and
+# props). Each keeps its own dinos, eggs and decorations; time only passes
+# in the one you're in. decor: what a new garden starts with. water: its
+# water colors (null: the usual). spawn: where a dino moved here arrives.
+const GARDEN_ORDER := ["orchard", "beach", "frost", "hero"]
+const GARDENS := {
+	"orchard": {"label": "Orchard", "icon": "🍎", "decor": STARTING_DECOR, "water": null, "spawn": Vector2(-2.0, 2.0),
+		"about": "Fruit trees, a river round an island, two waterfalls."},
+	"beach": {"label": "Beach", "icon": "🏖️", "spawn": Vector2(-2.0, 4.0),
+		"about": "Warm sand, palm trees and a big blue lagoon to paddle in.",
+		"water": {"shallow": Color("#9cf0e6"), "deep": Color("#2bb7c9"), "ripple": Color("#dcfdf8")},
+		"decor": [{"id": "peach_tree", "x": -5.5, "z": -3.0}, {"id": "raspberry_bush", "x": 11.2, "z": 0.8},
+			{"id": "rock", "x": -12.0, "z": 3.0}, {"id": "flowers", "x": -1.5, "z": 8.0}]},
+	"frost": {"label": "Frostlands", "icon": "❄️", "spawn": Vector2(2.0, 2.0),
+		"about": "Snow, icy cliffs, a chilly river and a snowman.",
+		"water": {"shallow": Color("#c6e9f6"), "deep": Color("#6aa2d4"), "ripple": Color("#f1fbff")},
+		"decor": [{"id": "apple_tree", "x": 10.0, "z": -5.0}, {"id": "blueberry_bush", "x": 10.6, "z": -1.2},
+			{"id": "little_pine", "x": 13.0, "z": -5.5}, {"id": "rock", "x": 12.6, "z": 4.0}]},
+	"hero": {"label": "Temple Garden", "icon": "🏛️", "spawn": Vector2(0.0, 2.5),
+		"about": "A long pond with stone overpasses, Greek pillars and a bell to ring.",
+		"water": {"shallow": Color("#8fd8f5"), "deep": Color("#3a8fdc"), "ripple": Color("#e4f6ff")},
+		"decor": [{"id": "apple_tree", "x": -10.5, "z": -0.8}, {"id": "peach_tree", "x": 10.0, "z": -0.5},
+			{"id": "blueberry_bush", "x": -5.8, "z": -10.4}, {"id": "raspberry_bush", "x": 5.8, "z": -10.4},
+			{"id": "flowers", "x": 3.0, "z": 1.0}, {"id": "flowers", "x": -3.0, "z": 0.5}]},
+}
+const GARDEN_MAX := 6   # dinos and eggs per garden
+const BELL := {"SWING": 0.35, "RINGS": 3}   # the temple garden's bell: how far it swings, how many dongs
+
 # ---- Idle life ----
 const IDLE := {
 	"WAIT_MIN": 2.5, "WAIT_MAX": 5.5,  # seconds between idle actions
@@ -150,6 +180,90 @@ const IDLE := {
 	"WALK_CHANCE": 0.55,
 	"HOP_CHANCE": 0.25,                # the rest is "look around"
 	"RAID_BELOW": 35.0,                # hungry dinos raid a tree or bush on their own
+}
+
+# Lanterns glow: a warm light on the grass and anything near, a soft halo
+# round the paper, and a gentle candle flicker.
+const LANTERN := {
+	"COLOR": Color("#ffc77a"),
+	"ENERGY": 2.0,           # how bright
+	"RANGE": 8.0,            # m it reaches
+	"HALO": 0.7,             # the halo's size round the lantern (grows with the lantern's scale)
+	"FLICKER": 0.12,         # how much it flickers (0: steady)
+	"AT": Vector3(0.3, 1.0, 0.0),   # where the paper lantern hangs on its post (in the model, before scaling)
+}
+
+# How each fruit shines (from the owner's fruit models: the apple has a
+# glossy coat, the peach a velvety sheen). gloss: a crisp white highlight,
+# sheen: a soft light rim.
+const FRUIT_SHINE := {
+	"apple": {"gloss": 0.9, "sheen": 0.15},
+	"peach": {"gloss": 0.35, "sheen": 0.7},
+	"blueberry": {"gloss": 0.5, "sheen": 0.3},
+	"raspberry": {"gloss": 0.5, "sheen": 0.2},
+	"heart": {"gloss": 0.9, "sheen": 0.3},
+}
+
+# ---- Friendship and breeding ----
+# Every pair of dinos has a friendship (-100 to 100). It grows while they
+# spend time near each other and when one goes over to say hi; a grumpy
+# dino (hungry or very tired) may squabble instead, and that sours it.
+const FRIENDS := {
+	"LEVELS": [[-30.0, "Not getting along 💢"], [0.0, "Strangers"], [12.0, "Pals"],
+		[30.0, "Friends"], [55.0, "Good friends"], [80.0, "Best friends"]],   # [from, name]
+	"START": 0.0,
+	"NEAR": 3.0,               # m: this close counts as spending time together...
+	"NEAR_PER_MIN": 1.5,       # ...worth this much a minute (both awake)
+	"HELLO_CHANCE": 0.12,      # an idle dino goes over to say hi to another
+	"HELLO": 4.0,              # a friendly hello
+	"GRUMPY_BELOW": 22.0,      # Fullness or Rest below this: grumpy
+	"SQUABBLE_CHANCE": 0.5,    # a grumpy hello turns into a squabble this often...
+	"SQUABBLE": -6.0,          # ...which sours it this much
+}
+# Things dinos do together (dino.gd "Together"; garden.gd checks).
+const TOGETHER := {
+	# Tag: a dino asks a friend to play; they take turns chasing.
+	"PLAY_CHANCE": 0.10,       # an idle dino looks for a playmate (more if playful)
+	"PLAY_FRIENDS_AT": 12.0,   # friendship needed (Pals)
+	"PLAY_ROUNDS": [3, 5],     # chases, taking turns
+	"PLAY_REACH": 4.0,         # m: how far each dash goes
+	"PLAY_FRIENDS": 3.0,       # friendship after a game
+	# Sharing: a friend who isn't hungry brings a hungry dino a fruit
+	# (off the grass, or shaken from a tree or bush).
+	"SHARE_CHECK_S": 6.0,
+	"SHARE_HUNGRY": 30.0,      # Fullness below this: hungry
+	"SHARE_GIVER_FULL": 45.0,  # the giver needs at least this Fullness
+	"SHARE_FRIENDS_AT": 30.0,  # Friends (shy dinos only share with Good friends)
+	"SHARE_SHY_AT": 55.0,
+	"SHARE_FRIENDS": 5.0,      # friendship for sharing (double if it's the friend's favorite)
+	# Bonks: two dinos walking into each other.
+	"BONK_DIST": 0.75,         # m between them (times their size)
+	"BONK_CHANCE": 0.6,        # most near-misses are a bonk
+	"BONK_COOLDOWN": 25.0,     # s before the same two can bonk again
+	"BONK_LAUGH": 0.55,        # base chance they laugh it off (more as friends, playful; less grumpy, shy)
+	"BONK_GIGGLE": 2.0,        # friendship for laughing it off...
+	"BONK_SOUR": -4.0,         # ...or lost for being cross
+	# Napping together: Good friends curl up side by side.
+	"SNUGGLE_AT": 55.0,        # friendship needed (Good friends)
+	"SNUGGLE_REST": 70.0,      # the friend joins if its Rest is below this
+	"SNUGGLE_REST_BONUS": 1.4, # rest comes faster snuggled up
+	"SNUGGLE_PER_MIN": 2.0,    # friendship while they sleep side by side
+}
+
+const BREED := {
+	"FRIENDS_AT": 30.0,        # friendship needed to court (Friends)
+	"MATE_FILL_MIN": 120.0,    # minutes of play for a grown dino's Mate to fill up (hidden)
+	"MATE_MAX": 100.0,
+	"CHECK_S": 4.0,            # how often full-Mate pairs are looked for
+	"COURT_S": 4.0,            # the courting dance
+	"MATE_AFTER": 0.0,         # Mate after laying an egg
+	"FRIENDS_AFTER": 6.0,      # and the parents get a bit closer
+	# The baby's color: one parent's, the other's, or a mix of the two.
+	"COLOR_ODDS": {"parent_a": 0.35, "parent_b": 0.35, "mix": 0.30},
+	"TUMMY_INHERIT": 0.75,     # a two-tone parent passes its tummy color on this often
+	# Each stat's grade comes from one parent or the other (half and half),
+	# or now and then a fresh roll neither parent has to offer.
+	"GRADE_MUTATION": 1.0 / 8.0,
 }
 
 # ---- Camera ----
@@ -243,25 +357,36 @@ const ACCENT_COOL := Color("#eaf4ff")   # ...mixed toward this soft cool white (
 # its direction y, z, and the soft edge) that tells head from body.
 const CURL := {"TURN": 0.9, "OUT": 0.22, "DROP": 0.40, "PIVOT_Y": -0.25,
 	"PLANE": [-0.10, 0.82, -0.406, 0.914, -0.05, 0.12],
+	"PITCH": 0.0, "PITCH_AT": [0.0, 0.0],   # a long neck also tips forward and down round here (y, z)
+	"TUCK": 1.25,         # how far the legs fold in
 	"SINK": 0.26,         # how far the body lowers onto the ground
 	"TAIL_TURN": -1.85,   # the tail swings round the head's side toward the front
-	"TAIL_DOWN": -0.95}   # ...and lies down flat (it normally tilts up)
+	"TAIL_DOWN": -0.95,
+	"WING_FOLD": 1.2}     # the wings fold back along the body (radians)   # ...and lies down flat (it normally tilts up)
 
 # ---- Species ----
 # scale: how big the model shows; speed: walk speed multiplier.
 const SPECIES := {
 	# model: which 3D model; shape: hint shapes shown in full (0 to 1);
-	# fixed_wings: always this wing stage (grows gently with Fly instead).
+	# fixed_wings: always this wing stage (grows gently with Fly instead);
+	# mouth: where fruit goes (height, forward, before scaling); curl: its
+	# own sleepy curl (CURL's names; make_models.py's CURLS, same numbers).
 	# Every model is built on the baby (the owner's baby paintover): a grown
 	# blob is the same model as its babies, just bigger; the triceratops adds
-	# its frill and horns. Flyno, run dino and swim dino are stand-ins (the
-	# blob model with its hint shape at full strength) until they have
-	# models of their own.
+	# its frill and horns. The run dino and swim dino have their own models
+	# from the owner's drawings, and Flyno from the owner's concept
+	# (flyno_teal.psd: feather crest, angel wings, puffball tail).
 	"blob": {"label": "Blob", "scale": 1.2, "model": "blob"},
 	"triceratops": {"label": "Triceratops", "scale": 1.26, "model": "triceratops"},
-	"flyno": {"label": "Flyno", "scale": 1.2, "model": "blob", "shape": {"fly": 1.0}, "fixed_wings": "big"},
-	"run_dino": {"label": "Run dino", "scale": 1.3, "model": "blob", "shape": {"run": 1.0}},
-	"swim_dino": {"label": "Swim dino", "scale": 1.25, "model": "blob", "shape": {"swim": 1.0}},
+	"flyno": {"label": "Flyno", "scale": 1.2, "model": "flyno", "fixed_wings": "big"},
+	"run_dino": {"label": "Run dino", "scale": 1.12, "model": "run_dino", "mouth": Vector2(1.06, 0.86),
+		"arm_swing": 0.45,   # its tiny arms swing less than legs do
+		"curl": {"TURN": 0.85, "OUT": 0.24, "DROP": 0.52, "PIVOT_Y": -0.25,
+			"PLANE": [-0.20, 0.96, -0.406, 0.914, -0.06, 0.12], "SINK": 0.30}},
+	"swim_dino": {"label": "Swim dino", "scale": 1.12, "model": "swim_dino", "mouth": Vector2(1.30, 0.72),
+		"curl": {"TURN": 0.95, "OUT": 0.10, "DROP": 0.02, "PIVOT_Y": -0.25,
+			"PLANE": [-0.28, 0.58, -0.30, 0.954, -0.02, 0.45], "PITCH": 1.25, "PITCH_AT": [-0.28, 0.52],
+			"SINK": 0.14, "TUCK": 0.4}},   # (flippers tuck in less)
 }
 
 # ---- The tail ball ----

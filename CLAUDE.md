@@ -151,7 +151,11 @@ the art in Procreate and send it as layered PSDs.
   eyes, wings) and animated in code, no skeleton. Part names must match
   exactly (a leftover object made them "Body_001" once). Dino colors: vertex
   color mask (red = pale/tummy parts, green = speckles) recolored by
-  `shaders/toon_dino.gdshader` with instance uniforms. Tuning lives in
+  `shaders/toon_dino.gdshader`. Per-object shader settings (dino colors,
+  fading, fruit shine, water) go through `Look.param`, which gives the mesh
+  its own copy of its material: never Godot's `instance uniform` (its
+  shared pool got scrambled as things came and went: the "black flash").
+  Fading dinos drop pixels in a dot pattern (`dither_fade.gdshaderinc`). Tuning lives in
   `scripts/tune.gd` (same values as the prototype). Test with
   `Godot --path godot -- --shot=PATH --wait=3` plus flags in the README; a
   test run saves to Godot's user folder, so delete
@@ -166,8 +170,12 @@ the art in Procreate and send it as layered PSDs.
   built in plus a frill and horns (`TRIKE`). Babies (⚙️ "Hatch a baby
   blob", "Fast growing") lean toward
   their evolution with the blob's shape keys (power, run, swim, fly) and
-  evolve in a blue cocoon (`Tune.EVOLVE`); flyno / run dino / swim dino are
-  the blob model at full hint until they get models. See godot/README.md.
+  evolve in a blue cocoon (`Tune.EVOLVE`); the run dino (`RUN`) and swim dino
+  (`SWIM`) have their own models from the owner's drawings, and flyno
+  (`FLY`: feather crest, angel wings `ANGEL`, puffball tail) from the
+  owner's concept `flyno_teal.psd`. Wings fold back asleep
+  (`Tune.CURL.WING_FOLD`). Wings are soft lobed
+  shapes (`BABY_WINGS`, `WING_FILL`). See godot/README.md.
   Garden: a lawn ringed by layered cliffs with two
   waterfalls, a river cutting off an island reached by the owner's wooden
   bridge, the pond fed by a creek (`terrain.glb` + `garden_layout.json` from
@@ -191,7 +199,30 @@ the art in Procreate and send it as layered PSDs.
   color: shop 🧣 tab, card 🧣 Wear page; modeled over each body inside the
   dino glbs (`Acc_<kind>`, `build_accessories`), shown by `scripts/gear.gd`.
   Soft contact shadows under everything (`Tune.SHADOW`); the sun shines from
-  the front so things don't look like they float.
+  the front so things don't look like they float. The garden is a round
+  disk floating in space (`LAYOUT["disk"]`, `build_disk_side`, space sky;
+  races keep a blue sky), ringed by cliffs that phase out where they'd
+  block the view (`shaders/cliff.gdshader`). Cartoon water with shore foam
+  (`water_toon.gdshaderinc`), pond and river sunk below the lawn. Hovering
+  anything usable makes it glow with a hint (`Tune.TOUCH.PICK_RANK` picks
+  what's on top). Friends and breeding: friendship per pair, hidden Mate,
+  heart fruit, eggs with a parent's color or a mix and each grade from a
+  parent (`Tune.FRIENDS`, `Tune.BREED`; README "Friends and breeding").
+  Dinos together (`Tune.TOGETHER`): tag, sharing fruit with hungry friends,
+  accidental bonks (giggle or 💢), Good friends napping side by side.
+  The pool, river and creek are one water sheet with foam at the real
+  waterline; fruit trees have forked trunks and bumpy crowns; fruit shine
+  (`Tune.FRUIT_SHINE`); lanterns glow (`Tune.LANTERN`) and stand 3/4 of a
+  fruit tree tall (`Tune.DECOR` "scale"). Nests are straw beds (`NEST`
+  in make_models.py). Heart fruit says why no egg is coming (too young,
+  no partner, not Friends, garden full). Four gardens (Orchard, Beach,
+  Frostlands, Temple Garden with Greek pillars, a bell to ring and stone
+  overpasses over a long pond; `Tune.GARDENS`, make_models.py `LAYOUTS` /
+  `THEMES` / `PROPS`, one terrain + layout file each), switched from the
+  🏡 Gardens tray; each keeps its own dinos, decor and eggs (save v3,
+  `Game.gardens`), plus the 📦 Dino Box (`Game.box`). The card's 🏡 Home
+  page moves a dino, stores it or lets it go (`garden.send_away`). Legs
+  have rounded haunches (`BABY["haunch"]`); nests a soft straw edge.
 
 ## Running
 
