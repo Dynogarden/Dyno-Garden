@@ -60,6 +60,9 @@ SKIP_FILES = {"export_presets.cfg"}
 # Lines in Godot's output that mean the build is broken even if it finished.
 FAIL_MARKERS = ("SCRIPT ERROR", "Parse Error", "Failed to load script", "Failed to export")
 
+# On Windows, run Godot without opening a console window (the server may run hidden at login).
+NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+
 mimetypes.add_type("application/wasm", ".wasm")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/octet-stream", ".pck")
@@ -159,7 +162,7 @@ def check_scripts(godot: str) -> tuple:
     try:
         run = subprocess.run(
             [godot, "--headless", "--path", str(PROJECT), "res://tools/check_scripts.tscn", "--", "--check"],
-            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300, **NO_WINDOW)
     except subprocess.TimeoutExpired:
         return "The script check took longer than 5 minutes.", ""
     output = run.stdout + run.stderr
@@ -205,7 +208,8 @@ def build(sources: str) -> None:
         try:
             run = subprocess.run(
                 [godot, "--headless", "--path", str(PROJECT), "--export-debug", "Web", str(out / "index.html")],
-                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=BUILD_TIMEOUT_S)
+                capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=BUILD_TIMEOUT_S,
+                **NO_WINDOW)
             output = run.stdout + run.stderr
             bad = [l.strip() for l in output.splitlines() if any(m in l for m in FAIL_MARKERS)]
             if run.returncode != 0:
@@ -395,12 +399,27 @@ def status_page() -> str:
 <p>Recent log:</p><pre style="background:#f4f1ea;padding:.8em;overflow:auto;font-size:13px">{html.escape(tail)}</pre>"""
 
 
+class Server(http.server.ThreadingHTTPServer):
+    # Claim the port for this server alone. (Python's default lets a second
+    # server share the port on Windows, and then both answer.)
+    allow_reuse_address = sys.platform != "win32"
+    daemon_threads = True
+
+    def server_bind(self):
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def main() -> None:
     BUILDS.mkdir(parents=True, exist_ok=True)
+    try:
+        server = Server(("0.0.0.0", PORT), Handler)
+    except OSError:
+        log(f"Port {PORT} is already in use (is a test server already running?). Not starting another.")
+        return
     load_state()
     threading.Thread(target=watch, daemon=True).start()
-    server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    server.daemon_threads = True
     log(f"Test server running. Live build: {state['build'] or 'none yet'}.")
     for a in lan_addresses() or ["<this computer's address>"]:
         log(f"  Open on any device on this network: http://{a}:{PORT}/   (status: /status)")
@@ -411,4 +430,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        main()
+    except Exception:   # (when it runs hidden, the log is the only place to see what went wrong)
+        import traceback
+        log("The test server crashed:\n" + traceback.format_exc())
+        raise

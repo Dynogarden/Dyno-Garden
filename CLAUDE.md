@@ -14,9 +14,16 @@ paths are inside `2dproto/` (run its importers as `python 2dproto/import_art.py`
 ## Testing: the web test server
 
 The owner talks to Claude over Remote Control and tests on other computers and
-phones on the local network, through a test server on this PC:
-`python tools/test_server.py` (runs in a Terminal tab; port 8060; open
-`http://<this PC's address>:8060/`, status page `/status`).
+phones on the local network, through a test server on this PC,
+`tools/test_server.py` (port 8060; open `http://<this PC's address>:8060/`,
+status page `/status`). It starts by itself at login, hidden (pythonw), from a
+shortcut in the Windows Startup folder made by `tools/autostart.ps1`
+(`-Stop` ends the running server, `-Remove` drops the shortcut; run it again
+to start it). Run the script from a Terminal tab, not from Claude's own
+shell: the Startup folder is in %APPDATA%, which this app only sees a private
+copy of. After changing test_server.py, restart it: `autostart.ps1 -Stop`
+then `autostart.ps1`. It claims the port exclusively, so a second copy just
+logs "already in use" and exits.
 
 - It watches `godot/` (not `.godot`, `tools`, folders with `.gdignore`, or
   `*.import` / `*.uid` / `*.md` / `export_presets.cfg`, which Godot rewrites
