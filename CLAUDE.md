@@ -57,6 +57,41 @@ logs "already in use" and exits.
   `%APPDATA%\Godot\export_templates\4.8.stable`. Each device keeps its own
   save in the browser, separate from the desktop `save.json`.
 
+### Web build steps
+
+- **Usual way:** do nothing. Save a change in `godot/` and the test server
+  builds it; confirm with `curl http://127.0.0.1:8060/__dev/version` (the
+  `build` number went up, `error` is empty) or `/status`.
+- **When a build fails:** the red note and `/__dev/version` say which script
+  and line; the full Godot output is in `web_build/build_<n>.log`. Fix it and
+  save: the next build goes live by itself. To run the same check by hand:
+  `godot --headless --path godot res://tools/check_scripts.tscn -- --check`
+  (prints SCRIPTS OK or SCRIPTS BROKEN; never leave out `-- --check`, or the
+  game may write a real save).
+- **A build by hand** (no server): from the project's top folder,
+  `godot --headless --path godot --export-debug "Web"` exports to
+  `web_build/index.html` (the preset's path; pass a path after "Web" for
+  another folder). Serve that folder (`python -m http.server 8061 --directory web_build`)
+  and open it; opening index.html from disk doesn't work.
+- **Before a build, if needed:** after adding emoji or symbols, run
+  `python godot/tools/make_fonts.py`; after adding a non-resource file the
+  game reads with FileAccess, add its pattern to `include_filter` in
+  `godot/export_presets.cfg` (it has `*.json` for the garden layouts).
+- **Setting up on a new computer:**
+  1. Godot 4.8 on the PATH as `godot`.
+  2. Export templates for the same version: in Godot, Editor → Manage Export
+     Templates → Download and Install, or the official
+     `Godot_v4.8-stable_export_templates.tpz` (1.35 GB); only
+     `web_nothreads_debug.zip`, `web_nothreads_release.zip` and
+     `version.txt` are needed, in `%APPDATA%\Godot\export_templates\4.8.stable`.
+  3. Python with `pip install fonttools brotli` (for make_fonts.py) and the
+     full fonts in `fonts_src/` (Gaegu, Noto Color Emoji, Noto Sans Symbols 2
+     from Google Fonts; Noto Sans Math and Noto Sans Symbols from Blender's
+     `datafiles/fonts`); only needed to remake the packed fonts.
+  4. `godot --headless --path godot --import` once, then
+     `.\tools\autostart.ps1` from a Terminal tab to start the server and
+     have it start at login.
+
 ## Files
 
 - `Funky_Dino_World_Prototype.html`: the whole game (HTML, CSS, and one script).
