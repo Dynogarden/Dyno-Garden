@@ -1,7 +1,5 @@
 # Funky Dino World
 
-> Picking up on a new computer? Read `HANDOFF.md` first.
-
 A web pet sim: hatch, raise, and race dinos whose personalities grow from how
 they're raised. The owner is an artist building it incrementally; they draw all
 the art in Procreate and send it as layered PSDs.
