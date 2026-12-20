@@ -7,7 +7,7 @@ __pycache__/
 # Source PSDs are huge (~26 MB each); import_art.py turns them into the PNGs we keep.
 # Keep your own backups of the PSDs outside this folder.
 *.psd
-psd_inbox/done/
+2dproto/psd_inbox/done/
 
 # Godot web builds (made from godot/export_presets.cfg)
 web_build/

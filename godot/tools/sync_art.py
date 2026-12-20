@@ -1,6 +1,6 @@
 """Copies the owner's 2D art the 3D game uses (the stat card pieces, the
-petting hand, menu buttons, clouds) from ../assets into godot/art/.
-Run it again after re-importing UI or garden art:  python3 godot/tools/sync_art.py
+petting hand, menu buttons, clouds) from ../2dproto/assets into godot/art/.
+Run it again after re-importing UI or garden art:  python godot/tools/sync_art.py
 Also writes art/ui/card_layout.json (where the need fills sit in their icons).
 """
 import json
@@ -8,7 +8,7 @@ import os
 import shutil
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(os.path.dirname(HERE), "assets")
+SRC = os.path.join(os.path.dirname(HERE), "2dproto", "assets")
 DST = os.path.join(HERE, "art")
 
 COPY = {

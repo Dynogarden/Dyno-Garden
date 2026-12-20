@@ -4,6 +4,52 @@ A web pet sim: hatch, raise, and race dinos whose personalities grow from how
 they're raised. The owner is an artist building it incrementally; they draw all
 the art in Procreate and send it as layered PSDs.
 
+Two versions: the 3D game in Godot (`godot/`, where all work happens now) and
+the 2D prototype, shelved and kept in `2dproto/` (the HTML, `assets/`,
+`art_originals/`, `psd_inbox/`, `import_art.py`, `import_garden.py`,
+`borrow_wings.py`). In the 2D sections below,
+paths are inside `2dproto/` (run its importers as `python 2dproto/import_art.py`).
+`godot/tools/sync_art.py` copies 2D art from `2dproto/assets` into `godot/art`.
+
+## Testing: the web test server
+
+The owner talks to Claude over Remote Control and tests on other computers and
+phones on the local network, through a test server on this PC:
+`python tools/test_server.py` (runs in a Terminal tab; port 8060; open
+`http://<this PC's address>:8060/`, status page `/status`).
+
+- It watches `godot/` (not `.godot`, `tools`, folders with `.gdignore`, or
+  `*.import` / `*.uid` / `*.md` / `export_presets.cfg`, which Godot rewrites
+  while exporting). `QUIET_S` (3 s) after the last change it builds: first
+  `godot/tools/check_scripts.tscn` (`-- --check`: loads every script with the
+  autoloads present; `Game` neither reads nor writes a save in `--check`), because
+  Godot exports broken scripts without complaint; then a debug web export into
+  `web_build/builds/<n>/`. Only a clean build goes live; a failed one is thrown
+  away, the last good one stays, and open games show a red note with the
+  mistake (knock-on errors from scripts that use the broken one are left
+  out). Logs: `web_build/server.log`, `web_build/build_<n>.log`; state in
+  `web_build/state.json`. Builds take ~5 s once Godot has imported everything.
+- Caching is "always check" (`Cache-Control: no-cache` + content-hash ETags;
+  the page itself `no-store`), so devices never run an old build but don't
+  re-download unchanged files (the 31 MB engine).
+- The server adds `/__dev/reload.js` to the page (`window.FDW_BUILD`): a build
+  number bottom-left, the failed-build note, and a check of `/__dev/version`
+  every 2 s; when a newer build is live it calls `window.funkyDinoSave()`
+  (registered by `Game._web_hooks` through JavaScriptBridge), waits 1.2 s and
+  reloads.
+- Web look: browsers only get the Compatibility renderer. Shaders branch with
+  `#if CURRENT_RENDERER == RENDERER_COMPATIBILITY` (water depth; no
+  `pow(COLOR, 2.2)` on vertex colors) and `Look.light()` dims every light by
+  `Tune.WEB.LIGHT` (0.45) there. Check the web look on desktop with
+  `--rendering-method gl_compatibility`. Browsers can't use the computer's
+  fonts, so fonts are packed in `godot/fonts` (`Look.hand_font()`: Gaegu with
+  Noto Color Emoji / Symbols 2 / Math / Symbols fallbacks), trimmed by
+  `python godot/tools/make_fonts.py` (rerun after adding emoji or symbols; it
+  lists characters no font has; full fonts in `fonts_src/`, not in git).
+- Godot 4.8 web templates (no-threads only) are in
+  `%APPDATA%\Godot\export_templates\4.8.stable`. Each device keeps its own
+  save in the browser, separate from the desktop `save.json`.
+
 ## Files
 
 - `Funky_Dino_World_Prototype.html`: the whole game (HTML, CSS, and one script).
@@ -258,9 +304,9 @@ the art in Procreate and send it as layered PSDs.
   open: low dunes at the back and a sea at the front right that spills off
   the disk; dinos swim in it (`SEA`, `build_sea`, `GardenMap.has_sea`).
 
-## Running
+## Running (2D prototype)
 
-Serve the folder (`python -m http.server`) and open the HTML; double-clicking
+Serve `2dproto/` (`python -m http.server`) and open the HTML; double-clicking
 it also works thanks to `offline_art.js`. Saves go to localStorage key
 `funkyDinoWorld.save.v1` (separately per web address). Add `?colors=blue,pink`
 (or `blue/yellow` for a yellow tummy)
@@ -792,11 +838,12 @@ save can't write the old one back.
 - They ask for one feature at a time and test in the browser. Keep changes
   focused, keep tuning numbers in the named settings objects with short comments,
   and explain what changed in plain language (they're an artist, not a programmer).
-- Test in a real browser (Playwright works well) before handing back: both
-  served over http and opened from disk, and at phone width.
-- For now they work locally only and preview the HTML in VS Code's preview
-  (which opens it from disk, so `offline_art.js` must stay current). Don't
-  publish or update the claude.ai artifact unless they ask.
+- They test the 3D game on their devices through the test server (see
+  "Testing: the web test server"), which rebuilds by itself after every
+  change. Before handing back, check the live build number went up with no
+  red note (`/__dev/version` or `/status`), and look at it in a browser
+  (also at phone width) when the change is visible.
+- Don't publish or update the claude.ai artifact unless they ask.
 - The folder is a local git repo with no remote. They call a commit "taking a
   snapshot". Suggest one after a feature they've tested and liked, after an art
   import, and before a big or risky change. Commit only when they say to.

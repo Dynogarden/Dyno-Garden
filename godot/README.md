@@ -84,6 +84,22 @@ use their own save (`test_save.json`), never your real one.
 `godot --path godot -- --shot=$env:TEMP/a.png --wait=3` saves a screenshot and
 quits. Extras: `--focus=0` (zoom in on a dino), `--about`, `--tray=food`,
 `--feed`, `--paddle`, `--bash`, `--carry`, `--dbl`, `--turn=90`.
+Add `--rendering-method gl_compatibility` (before `--`) to see it the way
+browsers draw it.
+
+## The web version and the test server
+
+`python tools/test_server.py` (from the project's top folder) serves the web
+version to every device on the local network at `http://<this PC>:8060/`
+(status page: `/status`). It rebuilds by itself a few seconds after anything
+in `godot/` changes: it checks every script first
+(`tools/check_scripts.tscn`), then exports the "Web" preset
+(`export_presets.cfg`). A build with a mistake never goes live; open games
+show a red note saying what's wrong. Open games show the build number in the
+bottom-left corner and, when a new build is live, save and reload by
+themselves. One-off build: `godot --headless --path godot --export-debug "Web"`.
+After adding emoji or symbols to the game, run `python godot/tools/make_fonts.py`
+so the web version has them.
 
 ## Four gardens, moving and storing dinos
 

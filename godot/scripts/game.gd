@@ -35,6 +35,9 @@ var _save_timer := 0.0
 
 
 func _ready() -> void:
+	# The test server's script check (tools/check_scripts.tscn, --check) never reads or writes a save.
+	if OS.get_cmdline_user_args().has("--check"):
+		save_path = ""
 	# Test runs from the command line (--shot=...) never touch your real save.
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot"):
@@ -58,6 +61,18 @@ func _ready() -> void:
 					move_dino(d, id)
 				garden_id = id
 				_bind()
+	_web_hooks()
+
+
+## Web version: lets the test server's page save the game just before it
+## reloads into a newer build (it calls window.funkyDinoSave()).
+var _js_save: JavaScriptObject   # kept so the browser can keep calling it
+
+func _web_hooks() -> void:
+	if not OS.has_feature("web"):
+		return
+	_js_save = JavaScriptBridge.create_callback(func(_args: Array) -> void: save_game())
+	JavaScriptBridge.get_interface("window").funkyDinoSave = _js_save
 
 
 func _process(delta: float) -> void:
@@ -261,6 +276,8 @@ func new_game() -> void:
 
 
 func save_game() -> void:
+	if save_path.is_empty():   # (--check)
+		return
 	saved_at = Time.get_unix_time_from_system()
 	var gs := {}
 	for id in gardens:
