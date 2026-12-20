@@ -94,7 +94,7 @@ CLAUDE.md and the README.
 
 ## Snapshot
 
-Copy the whole project folder, including the hidden `.git` folder. That
+Snapshot `e7f6020` holds everything up to the move. Copy the whole project folder, including the hidden `.git` folder. That
 brings both the commits and any uncommitted work. If the work since `501a8b9`
 was not snapshotted before the move, `git status` will list it. Ask the owner
 whether to take a snapshot first.
