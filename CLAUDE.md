@@ -36,7 +36,7 @@ the art in Procreate and send it as layered PSDs.
   trimming (`SHIFT`) or, if too wide, given its own wider window (`CROPS`;
   Flyno, whose poses span the bonk mark to the tail).
 - `assets/garden/`: the owner's garden drawing, cut up by `import_garden.py`
-  (`python3 import_garden.py "psd_inbox/UI_Draft.psd"`, or the newest
+  (`python import_garden.py "psd_inbox/UI_Draft.psd"`, or the newest
   `Garden*.psd`): the sky, each cloud on its own, the land (hills, grass,
   fence), the pond (its
   water layer marks where dinos paddle), the plank path, each tree and bush
@@ -141,7 +141,7 @@ the art in Procreate and send it as layered PSDs.
   `<species>_teal_<pose>_<size>_wings.psd` (e.g. `flyno_teal_happy.psd`). It crops
   the 1808x1558 canvas to (183, 26, 1737, 1554) and halves it to 777x764 so every
   layer lines up. After changing art, always run it.
-- `godot/`: the 3D version in Godot 4.8 (`~/Downloads/Godot.app`; see
+- `godot/`: the 3D version in Godot 4.8 (`godot` on the PATH, from Chocolatey; see
   `godot/README.md`). First slice of the design doc's build order: one garden, blob and
   triceratops, petting/carrying/feeding/bashing/paddling/play/fly, needs,
   stats with grades and exp, the card from the owner's card pieces,
@@ -157,9 +157,9 @@ the art in Procreate and send it as layered PSDs.
   shared pool got scrambled as things came and went: the "black flash").
   Fading dinos drop pixels in a dot pattern (`dither_fade.gdshaderinc`). Tuning lives in
   `scripts/tune.gd` (same values as the prototype). Test with
-  `Godot --path godot -- --shot=PATH --wait=3` plus flags in the README; a
+  `godot --path godot -- --shot=PATH --wait=3` plus flags in the README; a
   test run saves to Godot's user folder, so delete
-  `~/Library/Application Support/Godot/app_userdata/Funky Dino World 3D/test_save.json`
+  `%APPDATA%\Godot\app_userdata\Funky Dino World 3D\test_save.json`
   after (test runs use their own save; the real one is `save.json`). The
   stat card is drawn in code (`scripts/card.gd`), not from the card pieces.
   Wings come in four modeled stages (nub → fan of feathers), shown
@@ -260,7 +260,7 @@ the art in Procreate and send it as layered PSDs.
 
 ## Running
 
-Serve the folder (`python3 -m http.server`) and open the HTML; double-clicking
+Serve the folder (`python -m http.server`) and open the HTML; double-clicking
 it also works thanks to `offline_art.js`. Saves go to localStorage key
 `funkyDinoWorld.save.v1` (separately per web address). Add `?colors=blue,pink`
 (or `blue/yellow` for a yellow tummy)
@@ -828,7 +828,7 @@ save can't write the old one back.
   [stamina_run, stamina]; swimming [stamina_run or stamina, stamina]; flying
   the stamina pose with wings flapping (`strainUp` / `strainDown`, drawn in
   `layeredLook`). No straining art: the usual frames.
-- Pose folders must be lowercase. macOS treats `Normal` and `normal` as the same
+- Pose folders must be lowercase. Windows (like macOS) treats `Normal` and `normal` as the same
   name, so a hand-made `Normal` folder catches imports and the game can't find it.
 - Small art notes: in `triceratops_teal_run.psd` (nub) there are two copies of
   the back nub; big wings sometimes overlap the head.

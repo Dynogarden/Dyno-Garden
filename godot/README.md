@@ -6,8 +6,9 @@ and stats, the stat card, fruit trees, the pond, and saving.
 
 ## Open it
 
-Open Godot 4.8 (`~/Downloads/Godot.app`), choose **Import**, pick this
-folder's `project.godot`, then press ▶ (or F5).
+Open Godot 4.8 (installed with Chocolatey; type `godot` in a terminal),
+choose **Import**, pick this folder's `project.godot`, then press ▶ (or F5).
+Or run it straight from the project folder: `godot --path godot`.
 
 ## Play
 
@@ -30,9 +31,9 @@ folder's `project.godot`, then press ▶ (or F5).
 - `scripts/game.gd`: coins, basket, saving (JSON in Godot's user folder, with backups).
 - `shaders/`: the cartoon look (toon shading, ink outline, dino recoloring, water).
 - `models/`: made by `tools/make_models.py` in Blender. Rebuild with
-  `/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python godot/tools/make_models.py`
-  (add `-- --dinos-only` to rebuild just the dinos), then
-  `Godot --headless --path godot --import`.
+  `& "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --factory-startup --python godot/tools/make_models.py`
+  (Blender 5.3; add `-- --dinos-only` to rebuild just the dinos), then
+  `godot --headless --path godot --import`.
   - Every dino is built on the baby, from the owner's baby paintover and 3D
 	mock-up (`paintover_refs/Baby_paintover.png`; the
 	shape is `BABY` in the script): big round head, thick short neck, a
@@ -76,11 +77,11 @@ no lean), `--grow=0.9`,
 `--species=run_dino,swim_dino` (turns the dinos into these). Test runs
 use their own save (`test_save.json`), never your real one.
 - `art/`: the owner's 2D drawings the 3D game uses (card pieces, buttons,
-  hand, clouds, fruit icons), copied by `python3 godot/tools/sync_art.py`.
+  hand, clouds, fruit icons), copied by `python godot/tools/sync_art.py`.
 
 ## Testing from the command line
 
-`Godot --path godot -- --shot=/tmp/a.png --wait=3` saves a screenshot and
+`godot --path godot -- --shot=$env:TEMP/a.png --wait=3` saves a screenshot and
 quits. Extras: `--focus=0` (zoom in on a dino), `--about`, `--tray=food`,
 `--feed`, `--paddle`, `--bash`, `--carry`, `--dbl`, `--turn=90`.
 
@@ -124,7 +125,7 @@ have a soft drooping straw edge (`build_nest`).
 
 ## Music
 
-`tools/make_music.py` (python3 with numpy) composes and plays placeholder
+`tools/make_music.py` (python with numpy) composes and plays placeholder
 loops into `audio/music_<id>.wav`: Orchard (marimba, soft keys, a swung
 shuffle), Beach (steel drums, nylon guitar, congas), Frostlands (a celesta
 waltz with sleigh bells), Temple Garden (heroic brass and strings, the
