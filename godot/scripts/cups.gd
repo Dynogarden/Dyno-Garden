@@ -25,6 +25,8 @@ static func won(d: DinoData, level_id: String, event_id: String) -> int:
 static func cup_open(d: DinoData, level_id: String, event_id: String) -> bool:
 	if level_id == "beginner":
 		return true
+	if level(level_id).has("rival"):   # Bramble one-on-one: after the Beginner cup
+		return won(d, "beginner", event_id) >= 5
 	if event_id == "mixed":
 		for e in level("beginner").events:
 			if won(d, "beginner", e) < 5:
@@ -34,6 +36,8 @@ static func cup_open(d: DinoData, level_id: String, event_id: String) -> bool:
 
 
 static func why_locked(level_id: String, event_id: String) -> String:
+	if level(level_id).has("rival"):
+		return "Win all five Beginner %s races to face %s one-on-one." % [Tune.CUPS.EVENTS[event_id].label, level(level_id).rival]
 	if event_id == "mixed":
 		return "Win all four Beginner cups to open it."
 	return "Win the Beginner %s cup to open it." % Tune.CUPS.EVENTS[event_id].label
@@ -82,6 +86,11 @@ static func rivals(level_id: String, event_id: String, tier: int) -> Array:
 	var lv := level(level_id)
 	var scale: float = lv.scales[tier]
 	var out := []
+	if lv.has("rival"):   # one-on-one with Bramble, grown up
+		var b := bramble(false)
+		for s in Tune.STATS:
+			b.stats[s] = int(round(scale * Tune.CUPS.BRAMBLE_RIVAL_BOOST))
+		return [{"data": b, "style": "all-rounder"}]
 	var list: Array = Tune.CUPS.RIVALS[event_id]
 	var top: Array = Tune.CUPS.TOP_SPECIES[event_id]
 	for i in list.size():
@@ -93,15 +102,35 @@ static func rivals(level_id: String, event_id: String, tier: int) -> Array:
 		for s in Tune.STATS:
 			d.stats[s] = int(round(scale * wobble))
 		d.stats.stamina = int(round(scale * wobble * Tune.CUPS.STYLE_STAMINA[r[2]]))
-		if level_id == "beginner":
+		if d.name == "Bramble":   # always himself: a baby at Beginner, grown after
+			var b := bramble(level_id == "beginner")
+			b.stats = d.stats
+			d = b
+		elif level_id == "beginner":
 			d.species = "blob"
 			d.stats.fly = mini(d.stats.fly, 20)          # nub wings
-		elif tier == 4 and level_id == Tune.CUPS.LEVELS[-1].id:
+		elif tier == 4 and level_id == "intermediate":
 			d.species = top[i % top.size()]
 		else:
 			d.species = ["blob", "triceratops", "blob"][i]
 		out.append({"data": d, "style": r[2]})
 	return out
+
+
+## Bramble as he's drawn: pale brown triceratops, little frown, plain gold bandana.
+static func bramble(baby: bool) -> DinoData:
+	var B: Dictionary = Tune.CUPS.BRAMBLE
+	var d := DinoData.new()
+	d.name = "Bramble"
+	d.species = "triceratops"
+	d.color = B.color
+	d.tummy = B.tummy
+	d.frown = true
+	d.accessories = B.wear.duplicate()
+	d.baby = baby
+	d.grow = 0.25
+	d.stats.fly = 0
+	return d
 
 
 static func coins(level_id: String, tier: int, place: int) -> int:

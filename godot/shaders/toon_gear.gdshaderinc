@@ -4,6 +4,10 @@ uniform vec4 main_color : source_color = vec4(0.8, 0.3, 0.3, 1.0);
 uniform vec4 trim_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 part_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform float part_glass = 0.0;     // 1: the blue parts are glass (a glint)
+// Patterns drawn on top (the bandanas): 0 = the model's own trim, 1 = solid,
+// 2 = polka dots, 3 = diagonal stripes, 4 = gingham checks, in trim_color.
+uniform float pattern = 0.0;
+uniform float pattern_size = 0.075; // meters between dots / stripes / checks
 
 uniform float shadow_strength = 0.28;
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);
@@ -12,9 +16,11 @@ uniform float knit_dark = 0.86;
 
 varying vec4 mask;
 varying flat float v_glass;
+varying vec3 local_pos;
 
 void vertex() {
 	mask = COLOR;
+	local_pos = VERTEX;
 	v_glass = part_glass;
 }
 
@@ -33,6 +39,24 @@ void fragment() {
 	}
 #endif
 	float trim = smoothstep(0.4, 0.6, mask.r);
+	if (pattern > 0.5) {
+		vec2 g = local_pos.xy / pattern_size;
+		float aa = fwidth(g.x) + fwidth(g.y);   // soft edges, no shimmer
+		if (pattern < 1.5) {
+			trim = 0.0;
+		} else if (pattern < 2.5) {   // dots on a staggered grid
+			vec2 q = vec2(g.x + 0.5 * floor(g.y), g.y);
+			float d = length(fract(q) - 0.5);
+			trim = 1.0 - smoothstep(0.24 - aa, 0.24 + aa, d);
+		} else if (pattern < 3.5) {   // diagonal stripes
+			float s = abs(fract((g.x + g.y) * 0.5) - 0.5);
+			trim = 1.0 - smoothstep(0.17 - aa, 0.17 + aa, s);
+		} else {                      // gingham: crossing bands, darker where they cross
+			float bx = 1.0 - smoothstep(0.25 - aa, 0.25 + aa, abs(fract(g.x * 0.5) - 0.5));
+			float by = 1.0 - smoothstep(0.25 - aa, 0.25 + aa, abs(fract(g.y * 0.5) - 0.5));
+			trim = (bx + by) * 0.5;
+		}
+	}
 	float part = smoothstep(0.4, 0.6, mask.b);
 	float knit = smoothstep(0.4, 0.6, mask.g);
 	vec3 c = mix(main_color.rgb, trim_color.rgb, trim);

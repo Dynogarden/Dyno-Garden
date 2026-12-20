@@ -33,7 +33,7 @@ func setup(e: Dictionary) -> void:
 	var shape := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
 	cyl.radius = maxf(0.45, float(info.radius) * 0.8)
-	cyl.height = (1.2 if e.id in ["flowers", "nest", "rock", "fence"] else 2.8) * maxf(1.0, float(info.get("scale", 1.0)) * 0.5)
+	cyl.height = (1.2 if e.id in ["flowers", "nest", "rock", "fence"] or info.get("low", false) else 2.8) * maxf(1.0, float(info.get("scale", 1.0)) * 0.5)
 	shape.shape = cyl
 	shape.position.y = cyl.height * 0.5
 	body.add_child(shape)
@@ -120,8 +120,9 @@ func _process(delta: float) -> void:
 	if _light:   # a gentle candle flicker
 		_flick += delta
 		var f: float = 1.0 + Tune.LANTERN.FLICKER * (sin(_flick * 7.0) * 0.5 + sin(_flick * 13.3 + 1.0) * 0.3 + sin(_flick * 2.1) * 0.2)
-		_light.light_energy = Tune.LANTERN.ENERGY * f
-		_halo.scale = Vector3.ONE * (0.95 + 0.05 * f)
+		var night: float = 1.0 + Tune.DAY.LANTERN_BOOST * Daylight.lantern   # brighter after dark
+		_light.light_energy = Tune.LANTERN.ENERGY * f * night
+		_halo.scale = Vector3.ONE * (0.95 + 0.05 * f) * (1.0 + 0.25 * Daylight.lantern)
 	if _lifted:
 		_model.position.y = 0.4 + sin(Time.get_ticks_msec() / 120.0) * 0.06
 	if _wiggle > 0.0:

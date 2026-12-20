@@ -83,6 +83,37 @@ const FRUITS := {
 	# hearts (breeding will use it too, once it's in). Quick feed skips it.
 	"heart": {"label": "heart fruit", "plural": "heart fruit", "fullness": 10, "stamina": 0, "affection": 30,
 		"special": true, "color": Color("#f27aa6")},
+	# Dye fruit: bought in bundles in the shop (🥚 tab). Each nudges the dino's
+	# main color (never its tummy) a little toward its dye. Special: Quick feed skips them.
+	"dye_red": {"label": "red dye fruit", "plural": "red dye fruit", "fullness": 15, "stamina": 0, "special": true, "dye": "red", "color": Color("#e8453c")},
+	"dye_yellow": {"label": "yellow dye fruit", "plural": "yellow dye fruit", "fullness": 15, "stamina": 0, "special": true, "dye": "yellow", "color": Color("#f6cf3a")},
+	"dye_blue": {"label": "blue dye fruit", "plural": "blue dye fruit", "fullness": 15, "stamina": 0, "special": true, "dye": "blue", "color": Color("#3b7be0")},
+	"dye_white": {"label": "white dye fruit", "plural": "white dye fruit", "fullness": 15, "stamina": 0, "special": true, "dye": "white", "color": Color("#f4f4f4")},
+	"dye_black": {"label": "black dye fruit", "plural": "black dye fruit", "fullness": 15, "stamina": 0, "special": true, "dye": "black", "color": Color("#2c2a33")},
+}
+const DYE := {
+	"ORDER": ["red", "yellow", "blue", "white", "black"],
+	"BUNDLE": 5, "BUNDLE_PRICE": 120,   # bought five at a time
+	"STEPS": 75.0,         # the hue turns half way round the color wheel in this many fruit (π / STEPS each)
+	"CHROMA_STEP": 0.004,  # how much more (or less) colorful each fruit makes it
+	"LIGHT_STEP": 0.02,    # white and black: how much lighter or darker each makes it
+}
+# Too many dye fruit too fast: a hidden buildup (one per fruit, halving every
+# HALF_LIFE_MIN of play). Past each of TIERS the quirks grow: a little much
+# (burps, a fidgety tail, hiccups, glitter sneezes), too much (+ the zoomies
+# then a crash nap, a dye-colored shimmer, distracted training), way too
+# much (+ tummy aches: won't eat for TUMMY_MIN). Nothing lasting.
+const DYE_BUZZ := {
+	"HALF_LIFE_MIN": 8.0,
+	"TIERS": [3.0, 6.0, 10.0],
+	"CHECK_S": 6.0,              # how often a quirk might happen...
+	"CHANCE": [0.18, 0.25, 0.32],  # ...and how likely, by tier
+	"GAP_S": 18.0,               # at least this long between quirks
+	"DISTRACTED": 0.6,           # training exp while it's too much
+	"TUMMY_MIN": 3.0,            # minutes a tummy ache lasts
+	"ZOOMIES_LAPS": 5,
+	"ZOOMIES_SPEED": 1.8,        # times its running speed
+	"ZOOMIES_REACH": 6.0,        # metres each dash goes, at most
 }
 const HUGE := {"CHANCE": 1.0 / 12.0, "SCALE": 1.45}   # huge fruit: twice the fullness and Stamina exp
 const FAVORITE_STAMINA := 1      # extra Stamina sections for eating the favorite
@@ -120,6 +151,25 @@ const DECOR := {
 	"lantern": {"label": "Lantern", "price": 120, "icon": "🏮", "radius": 0.9, "scale": 2.25,   # scale: about 3/4 of a fruit tree's height
 		"about": "A glowing paper lantern on a post."},
 	"fence": {"label": "Fence", "price": 40, "icon": "🪵", "radius": 1.1, "about": "A short piece of picket fence."},
+	# Garden-themed things ("garden": the shop shows each garden's own first;
+	# "low": short, so tapping above it doesn't pick it).
+	"hay_bale": {"label": "Hay bale", "price": 70, "icon": "🌾", "radius": 1.0, "low": true, "garden": "orchard", "about": "A round bale of sweet hay."},
+	"birdhouse": {"label": "Birdhouse", "price": 110, "icon": "🐦", "radius": 0.35, "garden": "orchard", "about": "A little red-roofed birdhouse on a post."},
+	"palm_tree": {"label": "Palm tree", "price": 180, "icon": "🌴", "radius": 0.6, "line": 3.0, "garden": "beach", "about": "A leaning palm with coconuts."},
+	"beach_umbrella": {"label": "Beach umbrella", "price": 90, "icon": "⛱️", "radius": 0.3, "garden": "beach", "about": "Red and white stripes for shade."},
+	"sandcastle": {"label": "Sandcastle", "price": 100, "icon": "🏰", "radius": 0.85, "low": true, "garden": "beach", "about": "Five towers, bumpy tops."},
+	"deck_chair": {"label": "Deck chair", "price": 120, "icon": "🪑", "radius": 0.65, "low": true, "garden": "beach", "about": "A striped chair for sunbathing."},
+	"starfish": {"label": "Starfish", "price": 30, "icon": "⭐", "radius": 0.45, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A pink starfish on the sand."},
+	"seashell": {"label": "Seashell", "price": 30, "icon": "🐚", "radius": 0.4, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A scallop shell."},
+	"snowman": {"label": "Snowman", "price": 120, "icon": "⛄", "radius": 0.55, "garden": "frost", "about": "Three snowballs and a carrot nose."},
+	"snowy_pine": {"label": "Snowy pine", "price": 150, "icon": "🌲", "radius": 0.7, "garden": "frost", "about": "A pine dusted with snow."},
+	"ice_crystals": {"label": "Ice crystals", "price": 90, "icon": "🧊", "radius": 0.55, "low": true, "garden": "frost", "about": "Sparkly icicles poking out of the snow."},
+	"sled": {"label": "Sled", "price": 110, "icon": "🛷", "radius": 0.6, "low": true, "garden": "frost", "about": "A red wooden sled."},
+	"igloo": {"label": "Igloo", "price": 300, "icon": "🧱", "radius": 1.45, "garden": "frost", "about": "A snow-block dome with a little tunnel."},
+	"pillar": {"label": "Greek pillar", "price": 160, "icon": "🏛️", "radius": 0.5, "garden": "hero", "about": "A fluted marble column."},
+	"broken_pillar": {"label": "Broken pillar", "price": 120, "icon": "🏛️", "radius": 0.5, "garden": "hero", "about": "An old column, broken off partway."},
+	"amphora": {"label": "Amphora", "price": 90, "icon": "🏺", "radius": 0.42, "garden": "hero", "about": "A painted clay vase with two handles."},
+	"stone_bench": {"label": "Stone bench", "price": 130, "icon": "🪨", "radius": 0.9, "low": true, "garden": "hero", "about": "A marble bench."},
 }
 const NEST_REST_BONUS := 1.6     # napping in a nest fills Rest this much faster
 const SHOP := {
@@ -152,9 +202,9 @@ const GARDENS := {
 	"orchard": {"label": "Orchard", "icon": "🍎", "decor": STARTING_DECOR, "water": null, "spawn": Vector2(-2.0, 2.0),
 		"about": "Fruit trees, a river round an island, two waterfalls."},
 	"beach": {"label": "Beach", "icon": "🏖️", "spawn": Vector2(-2.0, 4.0),
-		"about": "Warm sand, palm trees and a big blue lagoon to paddle in.",
+		"about": "Warm sand, palm trees and the open sea to swim in, spilling off the edge of the world.",
 		"water": {"shallow": Color("#9cf0e6"), "deep": Color("#2bb7c9"), "ripple": Color("#dcfdf8")},
-		"decor": [{"id": "peach_tree", "x": -5.5, "z": -3.0}, {"id": "raspberry_bush", "x": 11.2, "z": 0.8},
+		"decor": [{"id": "peach_tree", "x": -5.5, "z": -3.0}, {"id": "raspberry_bush", "x": 10.5, "z": -5.0},
 			{"id": "rock", "x": -12.0, "z": 3.0}, {"id": "flowers", "x": -1.5, "z": 8.0}]},
 	"frost": {"label": "Frostlands", "icon": "❄️", "spawn": Vector2(2.0, 2.0),
 		"about": "Snow, icy cliffs, a chilly river and a snowman.",
@@ -171,6 +221,73 @@ const GARDENS := {
 const GARDEN_MAX := 6   # dinos and eggs per garden
 const BELL := {"SWING": 0.35, "RINGS": 3}   # the temple garden's bell: how far it swings, how many dongs
 
+# ---- The Fortune Teller ----
+# Take a dino (🔮 on its card) to have its fortune told: pick one of three
+# face-down tarot cards. One card per lifetime (rebirth will bring a new
+# one; every life's card is remembered). A card drawn reversed (upside
+# down) gives a quirk instead: a bit of good with a bit of bother.
+# Effects: "grade": a stat's grade goes up one; "exp": {stat or "all":
+# times as much exp}; "drain": {need: times as fast it runs down};
+# "friend": friendships grow this many times as fast; "coins": race coins
+# times this; "luck": race coins anywhere between these two times;
+# "traits": {trait: added to its personality}; "weakest": its lowest grade
+# goes up one.
+const TAROT := {
+	"PRICE": 150,              # coins for a reading
+	"REVERSED_CHANCE": 0.3,    # how often a card turns up reversed
+	"OFFER": 3,                # face-down cards to pick from
+	# Drawing the same card (same way up) again in a later life: its helpful
+	# effects grow this much more per earlier time (+10% training, 10% less
+	# hungry...), counting at most STACK_MAX earlier draws. Grades and
+	# personality nudges stack on their own (each draw gives them again).
+	"STACK": 0.1,
+	"STACK_MAX": 4,
+}
+const TAROT_DECK := {
+	"fool": {"n": "0", "name": "The Fool", "icon": "🃏", "color": Color("#ffd166"),
+		"up": {"say": "A carefree spirit! Every day's an adventure.", "traits": {"playful": 0.25}, "exp": {"stamina": 1.2}},
+		"rev": {"say": "Plays until it drops…", "traits": {"playful": 0.35}, "drain": {"rest": 1.15}}},
+	"magician": {"n": "I", "name": "The Magician", "icon": "🪄", "color": Color("#c77dff"),
+		"up": {"say": "A quick learner: a little extra from all training.", "exp": {"all": 1.1}},
+		"rev": {"say": "A show-off: learns fast, but needs an audience.", "exp": {"all": 1.15}, "drain": {"affection": 1.2}}},
+	"priestess": {"n": "II", "name": "The High Priestess", "icon": "📖", "color": Color("#7aa2ff"),
+		"up": {"say": "Deep wisdom and a curious mind.", "traits": {"curious": 0.3}, "exp": {"all": 1.05}},
+		"rev": {"say": "Curious, but keeps its secrets.", "traits": {"curious": 0.4, "shy": 0.15}}},
+	"empress": {"n": "III", "name": "The Empress", "icon": "🌸", "color": Color("#ff8fab"),
+		"up": {"say": "Plenty and comfort: gets hungry more slowly.", "drain": {"fullness": 0.75}},
+		"rev": {"say": "A big appetite for a big heart: hungrier, but stronger.", "drain": {"fullness": 1.25}, "exp": {"power": 1.2}}},
+	"emperor": {"n": "IV", "name": "The Emperor", "icon": "👑", "color": Color("#e85d5d"),
+		"up": {"say": "Born to lead: its Power grade rises!", "grade": "power"},
+		"rev": {"say": "Strong-willed and a little bossy.", "exp": {"power": 1.3}, "friend": 0.85}},
+	"lovers": {"n": "VI", "name": "The Lovers", "icon": "💞", "color": Color("#ff6fb5"),
+		"up": {"say": "Makes friends wherever it goes.", "friend": 1.5, "traits": {"social": 0.2}},
+		"rev": {"say": "A hopeless romantic: makes friends fast, wants cuddles more.", "friend": 1.6, "drain": {"affection": 1.2}}},
+	"chariot": {"n": "VII", "name": "The Chariot", "icon": "🏇", "color": Color("#ff9e4a"),
+		"up": {"say": "Swift as the wind: its Run grade rises!", "grade": "run"},
+		"rev": {"say": "Restless legs: trains running hard, tires sooner.", "exp": {"run": 1.3}, "drain": {"rest": 1.15}}},
+	"strength": {"n": "VIII", "name": "Strength", "icon": "🦁", "color": Color("#f4a259"),
+		"up": {"say": "A brave heart that never gives up: its Stamina grade rises!", "grade": "stamina", "traits": {"brave": 0.2}},
+		"rev": {"say": "Tough and tireless, and always snacking.", "exp": {"stamina": 1.3}, "drain": {"fullness": 1.15}}},
+	"hermit": {"n": "IX", "name": "The Hermit", "icon": "🏮", "color": Color("#9b8cff"),
+		"up": {"say": "Calm and restful: tires more slowly.", "drain": {"rest": 0.75}},
+		"rev": {"say": "A lone wanderer: learns well, warms to others slowly.", "exp": {"all": 1.1}, "friend": 0.75, "traits": {"shy": 0.15}}},
+	"wheel": {"n": "X", "name": "Wheel of Fortune", "icon": "🎡", "color": Color("#5ad1c4"),
+		"up": {"say": "Lady Luck smiles: more coins from races.", "coins": 1.25},
+		"rev": {"say": "Feast or famine: race coins could be anything!", "luck": [0.75, 1.6]}},
+	"star": {"n": "XVII", "name": "The Star", "icon": "⭐", "color": Color("#ffe066"),
+		"up": {"say": "Destined for the skies: its Fly grade rises!", "grade": "fly"},
+		"rev": {"say": "Head in the clouds: loves flying, less keen on running.", "exp": {"fly": 1.3, "run": 0.85}}},
+	"moon": {"n": "XVIII", "name": "The Moon", "icon": "🌙", "color": Color("#6c8cff"),
+		"up": {"say": "Moves with the tides: its Swim grade rises!", "grade": "swim"},
+		"rev": {"say": "A dreamer: swims beautifully, naps a lot.", "exp": {"swim": 1.3}, "drain": {"rest": 1.15}}},
+	"sun": {"n": "XIX", "name": "The Sun", "icon": "☀️", "color": Color("#ffb703"),
+		"up": {"say": "Always sunny: rarely feels lonely.", "drain": {"affection": 0.6}},
+		"rev": {"say": "Too cheerful to sit still for stamina training.", "drain": {"affection": 0.7}, "exp": {"stamina": 0.85}}},
+	"world": {"n": "XXI", "name": "The World", "icon": "🌍", "color": Color("#4cc38a"),
+		"up": {"say": "Whole and complete: its weakest grade rises!", "weakest": true},
+		"rev": {"say": "A world traveller: a little more of everything.", "exp": {"all": 1.05}, "coins": 1.1}},
+}
+
 # ---- Idle life ----
 const IDLE := {
 	"WAIT_MIN": 2.5, "WAIT_MAX": 5.5,  # seconds between idle actions
@@ -184,6 +301,59 @@ const IDLE := {
 
 # Lanterns glow: a warm light on the grass and anything near, a soft halo
 # round the paper, and a gentle candle flicker.
+# Time of day, from the computer's clock (scripts/daylight.gd). LOOKS are
+# the four moods; KEYS say which mood each hour has, blended in between.
+# height: the sun's angle (more negative = higher); yaw: where it shines from
+# (kept toward the front so shadows fall behind things).
+const DAY := {
+	"CHECK_S": 5.0,             # how often the light is updated
+	"SKY_STEP_H": 0.08,         # the sky is redrawn after this much of an hour (~5 min)
+	"KEYS": [[0.0, "night"], [5.0, "night"], [6.5, "dawn"], [9.0, "day"], [16.5, "day"],
+		[18.5, "dusk"], [20.5, "night"], [24.0, "night"]],
+	"LOOKS": {
+		"night": {"sun": Color("#a9bcff"), "sun_energy": 0.38, "height": -55.0, "yaw": 165.0,
+			"ambient": Color("#8d9be0"), "ambient_energy": 0.6, "sky_top": Color("#04051a"),
+			"sky_low": Color("#1b1a48"), "cloud": Color("#8f9ccc"), "lantern": 1.0},
+		"dawn": {"sun": Color("#ffc4a0"), "sun_energy": 0.68, "height": -24.0, "yaw": 125.0,
+			"ambient": Color("#f3d3dc"), "ambient_energy": 0.52, "sky_top": Color("#251f55"),
+			"sky_low": Color("#e5879d"), "cloud": Color("#ffd8cc"), "lantern": 0.35},
+		"day": {"sun": Color("#fff8ec"), "sun_energy": 0.75, "height": -64.0, "yaw": 152.0,
+			"ambient": Color("#dfe8f5"), "ambient_energy": 0.55, "sky_top": Color("#121233"),
+			"sky_low": Color("#4d387a"), "cloud": Color("#ffffff"), "lantern": 0.0},
+		"dusk": {"sun": Color("#ffb07a"), "sun_energy": 0.62, "height": -22.0, "yaw": 182.0,
+			"ambient": Color("#f1c8bb"), "ambient_energy": 0.5, "sky_top": Color("#1d1748"),
+			"sky_low": Color("#ee8a5e"), "cloud": Color("#ffc39e"), "lantern": 0.6},
+	},
+	"LANTERN_BOOST": 0.9,       # lanterns at night: this much brighter (+90%)
+}
+
+# Turning decorations while placing or holding them.
+const DECOR_TURN := {
+	"SPEED": 120.0,             # degrees per second while Q / E or ⟲ ⟳ is held
+	"WHEEL_STEP": 15.0,         # degrees per click of the mouse wheel
+}
+
+# Personal space: dinos are gently eased apart where their bodies would
+# overlap (garden.gd _keep_apart). Each body is two circles (chest and rump).
+const PERSONAL_SPACE := {
+	"WIDTH": 0.95,              # circle size vs the body's width (smaller: they can get closer)
+	"OVERLAP_OK": 0.08,         # this much touching is fine (m): noses can boop
+	"EASE": 8.0,                # how quickly an overlap is undone (higher = snappier)
+	"MAX_STEP": 0.5,            # most it's moved in one go (m)
+	"SETTLED_GIVE": 0.12,       # asleep, eating or bashing: barely budges (the other steps aside)
+}
+
+# 3D clouds: puffs of round blobs drifting past above the cliffs.
+const CLOUDS := {
+	"COUNT": 7,
+	"PUFFS": [5, 8],            # blobs per cloud (fewest, most)
+	"SIZE": [2.2, 3.6],         # a blob's radius (m)
+	"HEIGHT": [15.0, 22.0],     # how high they float
+	"DEPTH": [-48.0, -32.0],    # how far back (z)
+	"SPEED": [0.25, 0.5],       # m per second, left to right
+	"WRAP": 65.0,               # past this x they come back round from the other side
+}
+
 const LANTERN := {
 	"COLOR": Color("#ffc77a"),
 	"ENERGY": 2.0,           # how bright
@@ -273,8 +443,16 @@ const BREED := {
 # ("same" = a darker shade of the item's color). part: lenses or the
 # pompom. glass: the part gets a glint.
 const ACCESSORIES := {
-	"bandana": {"label": "Bandana", "icon": "🔻", "slot": "neck", "price": 150, "trim": "#fffaf0",
-		"about": "A kerchief round the neck, with little white dots."},
+	"bandana": {"label": "Bandana", "icon": "🔻", "slot": "neck", "price": 150, "pattern": 1,
+		"about": "A plain kerchief round the neck, like Bramble's."},
+	# Patterned bandanas: the same kerchief, opened by beating Bramble in his
+	# rival races (Tune.CUPS.PATTERN_UNLOCKS).
+	"bandana_dots": {"label": "Polka dot bandana", "icon": "🔴", "slot": "neck", "price": 180, "mesh": "bandana",
+		"pattern": 2, "trim": "#fffaf0", "locked": true, "about": "A kerchief with little white dots."},
+	"bandana_stripes": {"label": "Striped bandana", "icon": "🟥", "slot": "neck", "price": 180, "mesh": "bandana",
+		"pattern": 3, "trim": "#fffaf0", "locked": true, "about": "A kerchief with jaunty white stripes."},
+	"bandana_checks": {"label": "Gingham bandana", "icon": "🏁", "slot": "neck", "price": 200, "mesh": "bandana",
+		"pattern": 4, "trim": "#fffaf0", "locked": true, "about": "A picnic-blanket check kerchief."},
 	"scarf": {"label": "Winter scarf", "icon": "🧣", "slot": "neck", "price": 175, "trim": "#fffaf0",
 		"about": "A chunky striped scarf, one end hanging down."},
 	"party_hat": {"label": "Party hat", "icon": "🥳", "slot": "head", "price": 150, "trim": "#fffaf0", "part": "#fff3c4",
@@ -494,6 +672,103 @@ const RACE := {
 	"LINGER": 5.0,               # seconds after you finish before the rest are placed
 }
 
+# Timing presses in races (⬆: the Up arrow, W, or the on-screen button).
+const RACE_SKILL := {
+	# Run: jump each log. Miss one and you trip.
+	"JUMP_S": 0.42,              # how long a jump stays in the air (matches the hop)
+	"PERFECT_M": 0.5,            # log this close to the middle of the jump = a nice jump...
+	"NICE_BURST_S": 0.7,         # ...worth a little burst of speed for this long
+	"TRIP_S": 0.9,               # tripped: slowed this long...
+	"TRIP_SPEED": 0.45,          # ...to this share of its speed
+	# Fly: every ring gives a burst; ⬆ right as you go through doubles it.
+	"RING_BURST_S": 1.0,
+	"BURST_SPEED": 0.3,          # bursts (rings, nice jumps): +30% speed
+	"RING_WINDOW_S": 0.3,        # press this close (before or after) to the ring
+	"RING_PERFECT": 2.0,         # a perfect ring's burst lasts this many times longer
+	# Power: run up to the ball and shove it, again and again. Power sets
+	# how far each shove sends it; ⬆ just before you reach it adds oomph.
+	"KICK": 4.0,                 # meters a shove sends the ball (at the field's average Power)
+	"RUN_UP": 1.6,               # running up to the ball, × the race's usual pace
+	"SHOVE_PAUSE": 0.2,          # a breath after each shove
+	"OOMPH_S": 0.35,             # press within this many seconds before reaching the ball...
+	"OOMPH": 1.35,               # ...and the shove goes this much farther
+	"BOOST_KICK": 1.15,          # boosting shoves a bit farther; winded ones fall short
+	"WINDED_KICK": 0.75,
+	# Swim: stroke on the beat (⬆ as the button pulses). Each stroke on the
+	# beat glides you forward; strokes in a row build a streak that glides
+	# farther. Miss a beat or stroke off it and the streak starts over.
+	"BEAT_S": 0.62,              # seconds between strokes
+	"BEAT_WINDOW_S": 0.15,       # this close to the beat counts
+	"GLIDE": 0.08,               # speed from one stroke on the beat (+8%)...
+	"GLIDE_STEP": 0.03,          # ...plus this per stroke in the streak...
+	"GLIDE_MAX_STREAK": 5,       # ...up to this streak (+23%)
+	"RIVAL_BEAT": 0.55,          # how often rivals hit each beat
+	# Rivals: how often they time it right (and miss a log).
+	"RIVAL_PERFECT": 0.35,
+	"RIVAL_TRIP": 0.12,
+}
+
+# 🏛️ The Colosseum: bonking, mostly Power. Two dinos
+# clash head to head; the harder bonk pushes the meeting point toward the
+# other's edge. A dino pushed to the edge teeters there and is only out if
+# it loses the next clash too. Each tier is five bouts in a row; lose one and
+# the run ends. Your stamina carries over between bouts (BOUT_REFILL back).
+# (The prototype's Bonk Ring, same numbers.)
+const COLOSSEUM := {
+	"TIERS": [   # scales: the rivals' Power in each bout; coins: a win's coins
+		{"id": "beginner", "label": "Beginner", "icon": "🥉", "scales": [6, 9, 12, 16, 22], "coins": [40, 55, 70, 90, 120]},
+		{"id": "novice", "label": "Novice", "icon": "🥈", "scales": [30, 40, 52, 66, 85], "coins": [130, 160, 200, 240, 290]},
+		{"id": "intermediate", "label": "Intermediate", "icon": "🥇", "scales": [110, 140, 180, 230, 290], "coins": [320, 380, 450, 530, 620]},
+		{"id": "champion", "label": "Champion", "icon": "👑", "scales": [360, 450, 560, 700, 880], "coins": [700, 800, 920, 1060, 1250]},
+	],
+	# The five opponents in order (Bramble last): name, color, what they do
+	# once out of stamina ("push" on softly, or "nap"), and their habit in words.
+	"LINEUP": [
+		["Tadpole", "yellow", "push", "scrappy: pushes on when tired"],
+		["Puddles", "lightGreen", "nap", "patient: takes power naps"],
+		["Moss", "forestGreen", "push", "stubborn: pushes on when tired"],
+		["Juniper", "purple", "nap", "patient: takes power naps"],
+		["Bramble", "brown", "push", "meek, but he never gives up"],
+	],
+	# Clearing a tier the first time (per dino) wins these.
+	"PRIZES": {
+		"beginner": {"fruit": {"heart": 1}},
+		"novice": {"egg": {"two_tone": true}},
+		"intermediate": {"egg": {"finish": "shiny"}},
+		"champion": {"egg": {"finish": "jewel", "two_tone": true}},
+	},
+	"BOUT_REFILL": 0.5,         # between bouts, stamina refills by this share of the full bar
+	"LOSS_COINS": 0.25,         # a lost bout still pays this share
+	"EDGE": 100.0,              # the ring's edge, measured from the middle
+	"PUSH": 160.0,              # how far one clash would push if one side had all the force…
+	"MAX_SHIFT": 40.0,          # …but no single clash pushes more than this
+	"MOMENTUM": 0.3,            # +30% force per clash won in a row…
+	"MOMENTUM_MAX": 3,          # …for up to this many
+	"POWER_EFFECT": 0.9,        # how much a Power edge counts (lower = more upsets)
+	"VARIANCE": 0.5,            # each bonk up to ±50% harder or softer
+	"FORM_POWER": 0.08,         # a good or bad day: ±8% Power…
+	"FORM_STAMINA": 0.15,       # …±15% Stamina (tilted by care, like races)
+	"BIG_BONK_CHANCE": 0.12,    # now and then a bonk lands extra hard…
+	"BIG_BONK": 1.7,            # …this many times harder…
+	"BEHIND_AT": 0.4,           # …twice as likely once pushed past this share of the way back
+	"BEHIND_MULT": 2.0,
+	"STAMINA_PER_BONK": 0.2,    # stamina each bonk uses, × the dino's Power
+	"TIRED_FORCE": 0.55,        # out of stamina and pushing on: bonks this hard
+	"NAP_CLASHES": 2,           # a rival's power nap lasts this many clashes…
+	"NAP_REFILL": 0.35,         # …each giving back this share of stamina
+	"MASH_REFILL": 0.04,        # your power nap: each tap gives back this share…
+	"MASH_PER_CLASH": 0.4,      # …at most this much per clash
+	"NAP_NUDGE": 0.5,           # a nudge on a napping dino pushes this share of PUSH…
+	"TIRED_NUDGE": 0.75,        # …× this if the nudger is worn out too
+	"MAX_CLASHES": 18,          # then time's up: whoever holds more of the ring wins
+	"WIND_UP": 0.38, "CHARGE": 0.2, "IMPACT": 0.56, "SETTLE": 0.32,   # seconds, as watched
+	"RING_R": 2.6,              # the mat's radius in meters (EDGE reaches it)
+	"MIN_FULLNESS": 15.0,
+	"REST_COST": 6.0,           # what a bout costs
+	"FULLNESS_COST": 8.0,
+	"POWER_EXP": 2, "WIN_POWER_EXP": 1, "STAMINA_EXP": 1,
+}
+
 # Cups: each level has a cup per event, five races from easy to hard. The
 # first race is open; winning one opens the next. Winning a cup's last race
 # the first time wins its prize. Intermediate cups open once that event's
@@ -503,14 +778,18 @@ const CUPS := {
 	"LEVELS": [
 		{"id": "beginner", "label": "Beginner", "icon": "🌱", "events": ["run", "swim", "fly", "power"],
 			"scales": [4, 9, 15, 23, 33], "coins": [30, 45, 60, 80, 110], "meters": 80.0, "seconds": 22.0},
+		# Bramble one-on-one, grown up and wearing his bandana: opens once the
+		# Beginner Power cup is won. Wins open patterned bandanas (PATTERN_UNLOCKS).
+		{"id": "rival", "label": "Rival: Bramble", "icon": "⚔️", "events": ["power"], "rival": "Bramble",
+			"scales": [30, 50, 75, 105, 140], "coins": [90, 120, 160, 210, 280], "meters": 90.0, "seconds": 24.0},
 		{"id": "intermediate", "label": "Intermediate", "icon": "⭐", "events": ["run", "swim", "fly", "power", "mixed"],
 			"scales": [50, 75, 105, 140, 185], "coins": [140, 180, 230, 290, 360], "meters": 120.0, "seconds": 30.0},
 	],
 	"EVENTS": {
-		"run": {"label": "Run", "icon": "💨", "stat": "run", "about": "A dash down the track, hopping the logs."},
+		"run": {"label": "Run", "icon": "💨", "stat": "run", "about": "A dash down the track, jumping the logs."},
 		"swim": {"label": "Swim", "icon": "🌊", "stat": "swim", "about": "Paddle down the water lanes."},
 		"fly": {"label": "Fly", "icon": "🪽", "stat": "fly", "about": "Leap off the cliff and fly through the rings."},
-		"power": {"label": "Power", "icon": "💪", "stat": "power", "about": "Shove a big ball bit by bit into the goal."},
+		"power": {"label": "Power", "icon": "💪", "stat": "power", "about": "Run up and shove a big ball, again and again, into the goal."},
 		"mixed": {"label": "Mixed", "icon": "🏅", "legs": ["run", "swim", "fly", "power"],
 			"about": "Run, swim, fly, then climb the wall (Power)."},
 	},
@@ -521,6 +800,7 @@ const CUPS := {
 		"beginner_swim": {"fruit": {"heart": 2}},
 		"beginner_fly": {"egg": {"rare": true}},
 		"beginner_power": {"egg": {"finish": "shiny"}},
+		"rival_power": {"egg": {"finish": "shiny", "two_tone": true}, "fruit": {"heart": 1}},
 		"intermediate_run": {"egg": {"finish": "shiny", "two_tone": true}},
 		"intermediate_swim": {"egg": {"finish": "jewel"}},
 		"intermediate_fly": {"egg": {"finish": "jewel", "two_tone": true}},
@@ -530,13 +810,20 @@ const CUPS := {
 	# Rivals by event (style decides how they boost). At the last race of the
 	# Intermediate cups they're the event's own kind of dino.
 	"RIVALS": {
-		"run": [["Bramble", "brown", "all-rounder"], ["Juniper", "purple", "steady"], ["Dash", "yellow", "sprinter"]],
+		"run": [["Pebble", "brown", "all-rounder"], ["Juniper", "purple", "steady"], ["Dash", "yellow", "sprinter"]],
 		"swim": [["Marina", "blue", "all-rounder"], ["Puddles", "lightGreen", "steady"], ["Tadpole", "yellow", "sprinter"]],
 		"fly": [["Wren", "blue", "all-rounder"], ["Puffin", "white", "steady"], ["Zephyr", "orange", "sprinter"]],
-		"power": [["Boulder", "brown", "all-rounder"], ["Moss", "forestGreen", "steady"], ["Brick", "red", "sprinter"]],
+		"power": [["Bramble", "brown", "all-rounder"], ["Moss", "forestGreen", "steady"], ["Brick", "red", "sprinter"]],
 		"mixed": [["Bramble", "brown", "all-rounder"], ["Wren", "blue", "sprinter"], ["Marina", "pink", "steady"]],
 	},
 	"TOP_SPECIES": {"run": ["run_dino"], "swim": ["swim_dino"], "fly": ["flyno"], "power": ["triceratops"],
 		"mixed": ["run_dino", "flyno", "swim_dino"]},
 	"STYLE_STAMINA": {"all-rounder": 1.0, "steady": 1.2, "sprinter": 1.05},   # rivals' Stamina vs their speed stat
+	# Bramble, the first rival (the owner's bramble.psd): a pale brown
+	# triceratops with a meek little frown and a plain gold bandana. A baby in
+	# the Beginner races, grown up in his rival races and later cups.
+	"BRAMBLE": {"color": "#948775", "tummy": "#e0e0d1", "wear": {"neck": "bandana:yellow"}},
+	"BRAMBLE_RIVAL_BOOST": 1.08,   # his rival races: his stats are this much over the race's scale
+	# Rival race won (0-4) -> the patterned bandana it opens in the shop.
+	"PATTERN_UNLOCKS": {0: "bandana_dots", 2: "bandana_stripes", 4: "bandana_checks"},
 }

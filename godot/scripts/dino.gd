@@ -143,16 +143,19 @@ func _build_model() -> void:
 		_rest[node.name] = node.transform
 		_base_rest[node.name] = node.transform
 	_body_mesh = _parts.get("Body") as MeshInstance3D
+	_measure_footprint()
 	_curl_cfg = Tune.CURL.duplicate()
 	_curl_cfg.merge(Tune.SPECIES.get(data.species, {}).get("curl", {}), true)
 	for mi in Look.meshes(_model):
 		if mi.name.begins_with("Acc_"):
 			continue
-		if mi.name.begins_with("Eye"):
+		if mi.name.begins_with("Eye") or mi.name == "Frown":
 			mi.material_override = Look.eye()
 		else:
 			mi.material_override = Look.skin()
 			_skin.append(mi)
+	if _parts.has("Frown"):   # Bramble's little frown (only his)
+		_parts["Frown"].visible = data.frown
 	if _parts.has("TailHeart"):
 		_parts["TailHeart"].visible = false
 	dress()
@@ -162,6 +165,42 @@ func _build_model() -> void:
 		var f := _fade
 		_fade = -1.0
 		set_fade(f)
+
+
+## The body's size seen from above (at scale 1), for keeping dinos from
+## walking into each other: half its width and where it reaches front and back.
+var _foot_half_w := 0.45
+var _foot_front := 0.8
+var _foot_back := -0.6
+
+func _measure_footprint() -> void:
+	if not _body_mesh or not _body_mesh.mesh:
+		return
+	var box: AABB = _body_mesh.transform * _body_mesh.mesh.get_aabb()
+	_foot_half_w = box.size.x * 0.5
+	_foot_front = box.end.z
+	_foot_back = box.position.z
+
+
+## Its personal space: two circles along its body (chest and rump), as
+## [center, radius] pairs in garden space (Tune.PERSONAL_SPACE).
+func footprint() -> Array:
+	var s: float = _model.scale.x
+	var r: float = _foot_half_w * s * Tune.PERSONAL_SPACE.WIDTH
+	var fwd := Vector3(sin(_face), 0, cos(_face))
+	var front: float = maxf(_foot_front * s - r, 0.0)
+	var back: float = minf(_foot_back * s + r, 0.0)
+	return [[position + fwd * front, r], [position + fwd * back, r]]
+
+
+## Can it be nudged aside? 0: not at all (carried, flying), a little when
+## settled (asleep, eating, bashing), 1: freely.
+func give() -> float:
+	if action in ["carried", "fly", "cocoon"] or _lift > 0.3 or _hop_y > 0.6:
+		return 0.0
+	if is_asleep() or action in ["eat", "bash", "court", "ache"]:
+		return Tune.PERSONAL_SPACE.SETTLED_GIVE
+	return 1.0
 
 
 ## Which 3D model a dino wears (Tune.SPECIES' model).
@@ -307,14 +346,15 @@ func _process(delta: float) -> void:
 		_held_fruit.global_position = mouth_point()
 	if action == "idle" and _t >= _next_think:
 		_think()
+	_dye_tick(delta)
 	_animate(delta)
 
 
 func _needs(delta: float) -> void:
 	var minutes := delta / 60.0
 	var hunger: float = Tune.DRAIN.ASLEEP_HUNGER if is_asleep() else 1.0
-	data.change("fullness", -Tune.DRAIN.FULLNESS_PER_MIN * minutes * hunger)
-	data.change("affection", -Tune.DRAIN.AFFECTION_PER_MIN * minutes)
+	data.change("fullness", -Tune.DRAIN.FULLNESS_PER_MIN * minutes * hunger * data.drain_mult("fullness"))
+	data.change("affection", -Tune.DRAIN.AFFECTION_PER_MIN * minutes * data.drain_mult("affection"))
 	var snug := snuggled()
 	if snug:
 		data.befriend(snuggle_with.data, Tune.TOGETHER.SNUGGLE_PER_MIN * minutes * 0.5)   # (each of the two adds half)
@@ -324,8 +364,12 @@ func _needs(delta: float) -> void:
 		if data.rest >= Tune.NEED_MAX:
 			wake()
 	else:
-		data.change("rest", -Tune.DRAIN.REST_PER_MIN * minutes)
+		data.change("rest", -Tune.DRAIN.REST_PER_MIN * minutes * data.drain_mult("rest"))
 	data.age_min += minutes
+	if data.dye_buzz > 0.0:   # the dye wears off
+		data.dye_buzz *= pow(0.5, minutes / Tune.DYE_BUZZ.HALF_LIFE_MIN)
+		if data.dye_buzz < 0.05:
+			data.dye_buzz = 0.0
 	if not data.baby and action != "cocoon":   # grown dinos slowly come into the mood (hidden)
 		data.mate = minf(Tune.BREED.MATE_MAX, data.mate + Tune.BREED.MATE_MAX * minutes / Tune.BREED.MATE_FILL_MIN)
 	data.pos = Vector2(position.x, position.z)
@@ -427,6 +471,8 @@ func _animate(delta: float) -> void:
 	var wag := 0.0
 	if _parts.has("Tail"):
 		wag = sin(_t * (14.0 if _happy > 0.0 else 3.0)) * (0.55 if _happy > 0.0 else 0.12)
+		if _fidget > 0.0:   # too much dye: a twitchy, fidgety tail
+			wag = sin(_t * 23.0) * 0.5 + sin(_t * 9.0) * 0.25
 		_set_part("Tail", Basis(Vector3.UP, wag * (1.0 - _curl) + _curl * _curl_cfg.TAIL_TURN) * Basis(Vector3.RIGHT, _curl * _curl_cfg.TAIL_DOWN))
 	_tail_ball(delta, wag)
 
@@ -550,6 +596,113 @@ func _curled(t: Transform3D) -> Transform3D:
 
 # ---- Jobs (cancelable little scripts) ----
 
+# ---- Too much dye: quirks (Tune.DYE_BUZZ) ----
+
+var _dye_check := 0.0
+var _last_quirk := -99.0
+var _fidget := 0.0
+
+
+func _dye_tick(delta: float) -> void:
+	_fidget = maxf(0.0, _fidget - delta)
+	var tier := data.dye_tier()
+	if tier == 0:
+		return
+	_dye_check += delta
+	if _dye_check < Tune.DYE_BUZZ.CHECK_S:
+		return
+	_dye_check = 0.0
+	if action != "idle" or is_asleep() or _t - _last_quirk < Tune.DYE_BUZZ.GAP_S:
+		return
+	if randf() > Tune.DYE_BUZZ.CHANCE[tier - 1]:
+		return
+	dye_quirk(tier)
+
+
+## One quirk, picked from what its tier allows (or `force`, for testing).
+func dye_quirk(tier: int, force := "") -> void:
+	_last_quirk = _t
+	var pool := ["burp", "burp", "fidget", "hiccups", "sneeze"]
+	if tier >= 2:
+		pool += ["zoomies", "zoomies", "shimmer"]
+	if tier >= 3:
+		pool += ["tummy", "tummy"]
+	var q: String = force if force != "" else pool.pick_random()
+	var dye := Color(data.dye_hex) if data.dye_hex != "" else Color("#c77dff")
+	match q:
+		"burp":
+			_nod = 1.0
+			Sfx.play("burp", randf_range(0.85, 1.1))
+			garden.color_puff(mouth_point(), dye, 8)
+			garden.float_text(self, "*burp*", dye.darkened(0.2))
+			Game.say("%s let out a little %s burp. 🫧" % [data.name, _dye_word(dye)])
+		"fidget":
+			_fidget = 6.0
+			Game.say("%s's tail won't keep still…" % data.name)
+		"hiccups":
+			var job := _start_job("hiccups")
+			Game.say("%s has the hiccups! 🫧" % data.name)
+			for i in 4:
+				hop(1.5)
+				Sfx.play("hic", randf_range(0.95, 1.15))
+				garden.color_puff(mouth_point(), dye, 4)
+				garden.float_text(self, "hic!", dye.darkened(0.2))
+				if not await _wait(job, 0.8):
+					return
+			_done(job)
+		"sneeze":
+			_nod = 1.0
+			_shake_no = 0.4
+			Sfx.play("sneeze")
+			garden.color_puff(mouth_point(), dye, 14)
+			garden.color_puff(mouth_point(), Color.WHITE, 8)
+			Game.say("Achoo! %s sneezed a cloud of %s glitter. ✨" % [data.name, _dye_word(dye)])
+		"shimmer":
+			var job := _start_job("shimmer")
+			Game.say("%s shimmered %s for a moment… 🌈" % [data.name, _dye_word(dye)])
+			var own := Color(data.color)
+			for i in 30:
+				var k := 0.5 + 0.5 * sin(i * 0.6)
+				for mi in _skin:
+					Look.param(mi, "main_color", own.lerp(dye, k * 0.75))
+				if not await _wait(job, 0.07):
+					apply_colors()
+					return
+			apply_colors()
+			_done(job)
+		"zoomies":
+			var job := _start_job("zoomies")
+			Game.say("%s has the zoomies! 💨💨" % data.name)
+			_happy = 6.0
+			for i in Tune.DYE_BUZZ.ZOOMIES_LAPS:
+				var to: Vector3 = garden.random_lawn_point(position, Tune.DYE_BUZZ.ZOOMIES_REACH)
+				if not await _walk(job, to, Tune.IDLE.RUN_SPEED * Tune.DYE_BUZZ.ZOOMIES_SPEED):
+					return
+				hop(2.0)
+			data.rest = minf(data.rest, Tune.SLEEPY_AT - 1.0)
+			Game.say("%s ran out of steam all at once and needs a nap. 😵‍💫" % data.name)
+			_done(job, 0.0)
+			nap()
+		"tummy":
+			data.tummy_ache_until = Time.get_unix_time_from_system() + Tune.DYE_BUZZ.TUMMY_MIN * 60.0
+			var job := _start_job("ache")
+			Sfx.play("yawn", 0.7)
+			garden.float_text(self, "😖", Color.WHITE)
+			Game.say("%s has a tummy ache from all that dye. It won't eat for a little while. 😖" % data.name)
+			for i in 6:
+				_shake_no = 0.25
+				if not await _wait(job, 0.7):
+					return
+			_done(job)
+
+
+func _dye_word(c: Color) -> String:
+	for id in Tune.DYE.ORDER:
+		if Tune.FRUITS["dye_" + id].color.to_html(false) == c.to_html(false):
+			return id
+	return "colorful"
+
+
 func _start_job(what: String) -> int:
 	_job += 1
 	_stop_walk()
@@ -612,12 +765,12 @@ func _think() -> void:
 		nap()
 		return
 	var playful: float = data.traits.get("playful", 0.4)
-	if data.fullness < Tune.FALLEN.EAT_BELOW:
+	if data.fullness < Tune.FALLEN.EAT_BELOW and not data.tummy_aching():
 		var fruit: Node3D = garden.nearest_ground_fruit(position)
 		if fruit and randf() < Tune.FALLEN.GRAZE_CHANCE:
 			graze(fruit)
 			return
-	if data.fullness < Tune.IDLE.RAID_BELOW:
+	if data.fullness < Tune.IDLE.RAID_BELOW and not data.tummy_aching():
 		var plant: Node3D = garden.plant_to_raid(self, randf() < 0.4 + playful * 0.2)
 		if plant:
 			raid(plant, false)
@@ -1067,6 +1220,11 @@ func feed(fruit_id: String) -> bool:
 		Sfx.play("no")
 		Game.say("%s is full and turned it down. 🙅" % data.name)
 		return false
+	if data.tummy_aching():
+		_shake_no = 0.7
+		Sfx.play("no")
+		Game.say("%s has a tummy ache and doesn't want to eat right now. 😖" % data.name)
+		return false
 	if is_asleep():
 		wake(true)
 	Game.add_fruit(fruit_id, -1)
@@ -1113,6 +1271,14 @@ func eat_bites(job: int, fruit_id: String) -> void:
 			_held_fruit.scale = Vector3.ONE * (1.0 - float(b + 1) / bites * 0.85)
 			_held_fruit.global_position = mouth_point()
 	_drop_held_fruit()
+	if f.has("dye"):   # a dye fruit: its color takes a step toward the dye
+		data.dye_with(f.dye)
+		apply_colors()
+		garden.color_puff(mouth_point(), f.color, 10)
+		var words := ["", "", "%s looks a little… perky." % data.name, "%s is buzzing. Maybe that's enough dye for now." % data.name,
+			"%s is fizzing all over. That's WAY too much dye!" % data.name]
+		Game.say("%s ate a %s. Its color shifted a tiny bit. 🎨 %s" % [data.name, f.label, words[mini(data.dye_tier() + 1, 4)] if data.dye_tier() > 0 else ""])
+		return
 	var fav := base == data.favorite
 	if fav:
 		Game.train(data, "stamina", Tune.FAVORITE_STAMINA)
@@ -1271,6 +1437,9 @@ func paddle(on_own: bool, already_in := false) -> void:
 	if not on_own and not already_in and not _ready_to_train("paddle"):
 		return
 	var job := _start_job("paddle")
+	if GardenMap.has_sea():
+		_swim_in_sea(job, on_own, already_in)
+		return
 	var pond: Vector3 = GardenMap.pond_center()
 	var r: Vector2 = GardenMap.pond_radius()
 	if not already_in:
@@ -1290,6 +1459,38 @@ func paddle(on_own: bool, already_in := false) -> void:
 	Sfx.play("splash")
 	var out := pond + Vector3(clampf(position.x - pond.x, -r.x, r.x) * 0.6, 0, r.y * 1.6)
 	if not await _walk(job, out, Tune.IDLE.WALK_SPEED, true):
+		_wade_goal = 0.0
+		return
+	_wade_goal = 0.0
+	var p := Tune.POND
+	if on_own:
+		Game.train(data, "swim", p.DIP_SWIM_EXP)
+	else:
+		data.change("rest", -p.REST)
+		data.change("fullness", -p.FULLNESS)
+		data.change("affection", p.AFFECTION)
+		Game.train(data, "swim", p.SWIM_EXP)
+		Game.train(data, "stamina", p.STAMINA_EXP)
+	_done(job)
+
+
+## At the beach: wade in from the nearest bit of shore, swim a few laps
+## out in the sea, and come back to the sand.
+func _swim_in_sea(job: int, on_own: bool, already_in: bool) -> void:
+	if not already_in:
+		if not await _walk(job, GardenMap.shore_near(position), Tune.IDLE.WALK_SPEED * 1.2):
+			return
+	_wade_goal = 1.0
+	Sfx.play("splash")
+	Game.say("%s %s 🌊" % [data.name, "went for a little dip in the sea." if on_own else "is swimming in the sea!"])
+	var along := clampf((position - GardenMap.pond_center()).dot(Vector3(-GardenMap.sea_normal().y, 0, GardenMap.sea_normal().x)), -6.0, 6.0)
+	for lap in Tune.POND.LAPS:
+		along = clampf(along + randf_range(2.5, 4.5) * (1.0 if lap % 2 else -1.0), -7.0, 7.0)
+		if not await _walk(job, GardenMap.sea_spot(along, randf_range(1.5, 4.5)), 0.9, true):
+			_wade_goal = 0.0
+			return
+	Sfx.play("splash")
+	if not await _walk(job, GardenMap.shore_near(position), Tune.IDLE.WALK_SPEED, true):
 		_wade_goal = 0.0
 		return
 	_wade_goal = 0.0

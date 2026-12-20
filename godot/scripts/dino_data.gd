@@ -42,6 +42,14 @@ var cocoon_left := 0.0        # seconds left in its evolving cocoon
 var friends := {}             # other dino's id -> friendship (-100 to 100)
 var mate := 0.0               # hidden: fills over time once grown; full → ready to court
 var parents := []             # its parents: [{"id", "name"}]
+var original_color := ""      # its color before any dye fruit ("" = never dyed)
+var dye_buzz := 0.0           # hidden: dye fruit buildup (Tune.DYE_BUZZ; halves every few minutes)
+var dye_hex := ""             # the last dye's color (its burps and sneezes come out this color)
+var tummy_ache_until := 0.0   # too much dye: won't eat until then (unix seconds)
+var lives := 1                # which life it's on (rebirth adds one)
+var frown := false            # wears a little frown (Bramble)
+var fortune := {}             # this life's tarot card: {"card", "reversed"} (Tune.TAROT_DECK)
+var fortunes := []            # every life's card: [{"card", "reversed", "life"}]
 
 
 static func roll_grade() -> String:
@@ -90,6 +98,8 @@ func train(stat: String, sections: int) -> int:
 	var leveled := 0
 	if levels[stat] >= Tune.LEVELING.MAX_LEVEL:
 		return 0
+	var more: float = sections * exp_mult(stat)   # (its fortune card may change this)
+	sections = int(more) + (1 if randf() < more - int(more) else 0)
 	exp[stat] += sections
 	if baby:
 		late_training[stat] = late_training.get(stat, 0) + sections
@@ -189,6 +199,102 @@ func grade_up(stat: String) -> void:
 	grades[stat] = Tune.GRADE_ORDER[mini(i + 1, Tune.GRADE_ORDER.size() - 1)]
 
 
+# ---- Its fortune (the Fortune Teller's tarot card) ----
+
+## What this life's card does (its upright or reversed side), or {}.
+func fate() -> Dictionary:
+	if fortune.is_empty() or not Tune.TAROT_DECK.has(fortune.get("card", "")):
+		return {}
+	return Tune.TAROT_DECK[fortune.card]["rev" if fortune.get("reversed", false) else "up"]
+
+
+## How many earlier lives drew this life's card the same way up (capped).
+func echoes() -> int:
+	if fortune.is_empty():
+		return 0
+	var n := -1   # (this life's own draw is in the list too)
+	for f in fortunes:
+		if f.get("card", "") == fortune.card and f.get("reversed", false) == fortune.get("reversed", false):
+			n += 1
+	return clampi(n, 0, int(Tune.TAROT.STACK_MAX))
+
+
+## A card's multiplier, grown by its echoes when it helps: up for boosts
+## (more exp, coins, friendship), down for slower needs. Bothers don't grow.
+func stacked(m: float, good_is_up := true) -> float:
+	var extra: float = Tune.TAROT.STACK * echoes()
+	if good_is_up and m > 1.0:
+		return m + extra
+	if not good_is_up and m < 1.0:
+		return maxf(0.3, m - extra)
+	return m
+
+
+func exp_mult(stat: String) -> float:
+	var e: Dictionary = fate().get("exp", {})
+	var distracted: float = Tune.DYE_BUZZ.DISTRACTED if dye_tier() >= 2 else 1.0   # too much dye
+	return stacked(float(e.get(stat, 1.0))) * stacked(float(e.get("all", 1.0))) * distracted
+
+
+# ---- Dye fruit ----
+
+## How much dye it's had lately: 0 fine, 1 a little much, 2 too much, 3 way too much.
+func dye_tier() -> int:
+	var n := 0
+	for limit in Tune.DYE_BUZZ.TIERS:
+		if dye_buzz >= float(limit):
+			n += 1
+	return n
+
+
+func tummy_aching() -> bool:
+	return Time.get_unix_time_from_system() < tummy_ache_until
+
+
+## One dye fruit eaten: its color takes a step toward the dye.
+func dye_with(dye: String) -> void:
+	if original_color == "":
+		original_color = color
+	color = Dye.step(color, dye)
+	dye_hex = "#" + Tune.FRUITS["dye_" + dye].color.to_html(false)
+	dye_buzz += 1.0
+
+
+func drain_mult(need: String) -> float:
+	return stacked(float(fate().get("drain", {}).get(need, 1.0)), false)
+
+
+func friend_mult() -> float:
+	return stacked(float(fate().get("friend", 1.0)))
+
+
+func coins_mult() -> float:
+	var f := fate()
+	if f.has("luck"):   # a gamble: echoes tip it your way
+		var tip: float = Tune.TAROT.STACK * echoes()
+		return randf_range(f.luck[0] + tip, f.luck[1] + tip)
+	return stacked(float(f.get("coins", 1.0)))
+
+
+## Takes its card for this life: grades and personality change now; the
+## rest (exp, needs, friends, coins) apply as it lives.
+func receive_fortune(card: String, reversed: bool) -> void:
+	fortune = {"card": card, "reversed": reversed}
+	fortunes.append({"card": card, "reversed": reversed, "life": lives})
+	var f := fate()
+	if f.has("grade"):
+		grade_up(f.grade)
+	if f.get("weakest", false):
+		var low: String = Tune.STATS[0]
+		for s in Tune.STATS:
+			if Tune.GRADE_ORDER.find(grades[s]) < Tune.GRADE_ORDER.find(grades[low]):
+				low = s
+		grade_up(low)
+	var tr: Dictionary = f.get("traits", {})
+	for k in tr:
+		traits[k] = clampf(float(traits.get(k, 0.3)) + float(tr[k]), 0.0, 1.0)
+
+
 func to_dict() -> Dictionary:
 	return {
 		"id": id, "name": name, "species": species, "color": color, "tummy": tummy, "finish": finish, "cups": cups, "accessories": accessories,
@@ -197,6 +303,8 @@ func to_dict() -> Dictionary:
 		"bond": bond, "ageMin": age_min, "x": pos.x, "z": pos.y, "asleep": asleep,
 		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left,
 		"friends": friends, "mate": mate, "parents": parents,
+		"lives": lives, "fortune": fortune, "fortunes": fortunes,
+		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
 	}
 
 
@@ -236,6 +344,13 @@ static func from_dict(src: Dictionary) -> DinoData:
 		d.friends[k] = float(fr[k])
 	d.mate = float(src.get("mate", 0.0))
 	d.parents = src.get("parents", [])
+	d.lives = int(src.get("lives", 1))
+	d.original_color = src.get("originalColor", "")
+	d.dye_buzz = float(src.get("dyeBuzz", 0.0))
+	d.dye_hex = src.get("dyeHex", "")
+	d.tummy_ache_until = float(src.get("tummyAcheUntil", 0.0))
+	d.fortune = src.get("fortune", {})
+	d.fortunes = src.get("fortunes", [])
 	return d
 
 
@@ -249,6 +364,8 @@ func friendship(other: DinoData) -> float:
 ## level's name if it crossed into another level, else "".
 func befriend(other: DinoData, amount: float) -> String:
 	var before := friend_level(friendship(other))
+	if amount > 0.0:   # (fortune cards can speed friendships up, or slow them)
+		amount *= sqrt(friend_mult() * other.friend_mult())
 	var v := clampf(friendship(other) + amount, -100.0, 100.0)
 	friends[other.id] = v
 	other.friends[id] = v

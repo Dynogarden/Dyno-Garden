@@ -33,6 +33,12 @@ var _count := 0.0
 var _finish_order: Array = []
 var _player_done_at := -1.0
 var _logs: Array[float] = []   # where the logs lie (Run legs)
+var _rings: Array[float] = []  # where the rings hang (Fly legs)
+var _act_queued := false       # ⬆ was pressed (Up / W / the button) this frame
+var _act_held := false
+var _act: Button
+var _cue: Label                # "Nice jump!", "Oomph!"... in the middle of the screen
+var _cue_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _cam: Camera3D
 var _cam_pos := Vector3.ZERO
@@ -120,9 +126,24 @@ func _build_racers() -> void:
 			"bar": bar, "stamina": bar, "boosting": false, "winded": false,
 			"pos": 0.0, "pace": 1.0, "pace_target": 1.0, "pace_next": 0.0,
 			"place": -1, "ball": null, "ball_s": REACH, "ball_target": REACH, "hopped": {},
+			"air": 0.0, "jump_mid": -99.0, "trip": 0.0, "burst": 0.0, "pause": 0.0,
+			"ring_press": -99.0, "ring_at": -99.0, "ring_hit": -1.0, "oomph": false, "spent": false,
+			"beat0": -1.0, "last_beat": -1, "streak": 0, "glide": 0.0, "glide_t": 0.0,
 		}
 		if event_id == "power":
 			r.ball = _ball(Color(d.color).lightened(0.35))
+			if f.player:   # "now!": shows while ⬆ would add oomph
+				var cue := Label3D.new()
+				cue.text = "⬆"
+				cue.font_size = 96
+				cue.outline_size = 18
+				cue.modulate = Color("#ffd166")
+				cue.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				cue.no_depth_test = true
+				cue.position = Vector3(0, 1.3, 0)
+				cue.visible = false
+				r.ball.add_child(cue)
+				r["cue"] = cue
 		_racers.append(r)
 	for leg in _legs:
 		var total := 0.0
@@ -162,11 +183,19 @@ func _process(delta: float) -> void:
 			if _count <= -0.6:
 				_big.text = ""
 		"racing":
+			var held := Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W)
+			if held and not _act_held:
+				_act_queued = true
+			_act_held = held
 			if _big.text != "" and _t > 0.0:
 				_count -= delta
 				if _count <= -0.8:
 					_big.text = ""
 			_step(delta)
+			_act_queued = false
+	_cue_t -= delta
+	if _cue and _cue_t <= 0.0:
+		_cue.text = ""
 	_place_all(delta)
 	_follow_camera(delta)
 	_update_ui()
@@ -214,28 +243,37 @@ func _step(delta: float) -> void:
 				r.winded = false
 		var leg := _leg_at(r.pos)
 		var v: float = _len / _secs * r.speeds[leg] / _norm[leg] * r.form * r.pace
+		if r.ball:   # Power: everyone runs up at the same pace; Power is in the shove
+			v = _len / _secs * Tune.RACE_SKILL.RUN_UP * r.pace
 		if r.boosting:
 			v *= 1.0 + rc.HOLD_BOOST
 		if r.winded:
 			v *= rc.WINDED_SPEED
+		r.trip = maxf(0.0, r.trip - delta)
+		r.burst = maxf(0.0, r.burst - delta)
+		r.air = maxf(0.0, r.air - delta)
+		if r.trip > 0.0:
+			v *= Tune.RACE_SKILL.TRIP_SPEED
+		if r.burst > 0.0:
+			v *= 1.0 + Tune.RACE_SKILL.BURST_SPEED
+		r.glide_t = maxf(0.0, r.glide_t - delta)
+		if r.glide_t > 0.0:
+			v *= 1.0 + r.glide
+		if r.pause > 0.0:
+			r.pause -= delta
+			v = 0.0
+		var was: float = r.pos
 		r.pos += v * delta
 		r.node.speed = clampf(v / (_len / _secs), 0.6, 2.0)
-		r.node.boosting = r.boosting
+		r.node.boosting = r.boosting or r.burst > 0.0
 		r.node.winded = r.winded
 		r.node.mode = _mode_for(r)
-		# Logs to hop on the track.
-		if leg == "run":
-			for lg in _logs:
-				if absf(r.pos - lg) < 1.0 and not r.hopped.has(lg):
-					r.hopped[lg] = true
-					r.node.hop()
-		# Power: shove the ball whenever it's caught up with.
-		if r.ball and r.pos + REACH >= r.ball_s - 0.05:
-			var kick := 2.2 * (1.4 if r.boosting else 1.0) * (0.7 if r.winded else 1.0)
-			r.ball_target = minf(r.pos + REACH + kick, _len + REACH - 0.3)
-			r.node.lunge = 1.0
-			if r.player:
-				Sfx.play("kick", randf_range(0.9, 1.15))
+		match leg:
+			"run": _hurdles(r, was, v)
+			"fly": _ring_dash(r, was, v)
+			"swim": _strokes(r)
+		if r.ball:
+			_shove(r, v)
 		if r.pos >= _len:
 			r.pos = _len
 			r.place = _finish_order.size()
@@ -262,6 +300,168 @@ func _step(delta: float) -> void:
 			_finish_order.append(r)
 			r.node.mode = "stand"
 		_finish()
+
+
+# ---- Timing presses (Tune.RACE_SKILL) ----
+
+## ⬆ pressed for this racer? (Your dino: the key or button. In --auto
+## tests your dino times everything like a good rival.)
+func _pressed(r: Dictionary) -> bool:
+	return r.player and not auto and _act_queued
+
+
+func _flash(text: String, color := Color("#ffd166")) -> void:
+	if not _cue:
+		return
+	_cue.text = text
+	_cue.add_theme_color_override("font_color", color)
+	_cue_t = 0.9
+
+
+## Run: ⬆ to jump each log. Clearing it near the middle of the jump is a nice
+## jump (a little burst); still on the ground when you reach it, you trip.
+func _hurdles(r: Dictionary, was: float, v: float) -> void:
+	var sk := Tune.RACE_SKILL
+	var next := -1.0
+	for lg in _logs:
+		if lg > was:
+			next = lg
+			break
+	var jump := false
+	if _pressed(r):
+		jump = r.air <= 0.0
+	elif not r.player or auto:
+		# Rivals jump when the log is half a jump ahead (now and then they don't).
+		if next > 0.0 and r.air <= 0.0 and not r.hopped.has(next) and next - r.pos <= v * sk.JUMP_S * 0.5:
+			r.hopped[next] = true
+			jump = (r.player and auto) or randf() > sk.RIVAL_TRIP
+	if jump:
+		r.air = sk.JUMP_S
+		r.jump_mid = r.pos + v * sk.JUMP_S * 0.5
+		r.node.hop()
+		if r.player:
+			Sfx.play("jump")
+	if next > 0.0 and r.pos >= next:   # crossing a log
+		if r.air > 0.0:
+			if absf(r.jump_mid - next) <= sk.PERFECT_M:
+				r.burst = maxf(r.burst, sk.NICE_BURST_S)
+				if r.player:
+					_flash("Nice jump! ✨")
+		else:
+			r.trip = sk.TRIP_S
+			r.node.trip = 1.0
+			if r.player:
+				Sfx.play("bonk")
+				_flash("Tripped! 💫", Color("#f2a7a7"))
+
+
+## Fly: every ring gives a burst of speed; ⬆ right as you pass through
+## (a little before or after) makes it a perfect ring, twice as long.
+func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
+	var sk := Tune.RACE_SKILL
+	if _pressed(r):
+		r.ring_press = _t
+		# Just after a ring: upgrade it.
+		if _t - r.ring_at <= sk.RING_WINDOW_S and r.ring_hit < 0.0:
+			r.ring_hit = 1.0
+			r.burst = maxf(r.burst, sk.RING_BURST_S * sk.RING_PERFECT)
+			_flash("Perfect ring! 💫")
+	for z in _rings:
+		if was < z and r.pos >= z:
+			r.ring_at = _t
+			r.ring_hit = -1.0
+			var perfect: bool = (_t - r.ring_press <= sk.RING_WINDOW_S) if (r.player and not auto) else randf() < sk.RIVAL_PERFECT
+			if perfect:
+				r.ring_hit = 1.0
+			r.burst = maxf(r.burst, sk.RING_BURST_S * (sk.RING_PERFECT if perfect else 1.0))
+			if r.player:
+				Sfx.play("ring", 1.2 if perfect else 1.0)
+				if perfect:
+					_flash("Perfect ring! 💫")
+
+
+## Swim: ⬆ on the beat (the button pulses with it). A stroke on the beat
+## glides; strokes in a row build a streak that glides farther. Missing a
+## beat, or stroking off it, starts the streak over.
+func _strokes(r: Dictionary) -> void:
+	var sk := Tune.RACE_SKILL
+	if r.beat0 < 0.0:   # just reached the water: the first beat is a stroke away
+		r.beat0 = _t + sk.BEAT_S * (1.0 if r.player else randf_range(0.5, 1.5))
+		r.last_beat = -1
+		r.streak = 0
+	var idx := roundi((_t - r.beat0) / sk.BEAT_S)
+	var off: float = _t - (r.beat0 + idx * sk.BEAT_S)
+	var hit := false
+	var lost := false
+	if r.player and not auto:
+		if _pressed(r):
+			if absf(off) <= sk.BEAT_WINDOW_S and idx >= 0 and idx != r.last_beat:
+				hit = true
+			else:
+				lost = true
+				_flash("Off the beat…", Color("#c9c9c9"))
+		elif r.streak > 0 and _t - (r.beat0 + r.last_beat * sk.BEAT_S) > sk.BEAT_S + sk.BEAT_WINDOW_S:
+			lost = true   # let a beat go by
+	elif idx >= 0 and idx != r.last_beat and off >= 0.0:
+		# Rivals (and --auto) on each beat: on it, or not.
+		if (r.player and auto) or randf() < sk.RIVAL_BEAT:
+			hit = true
+		else:
+			r.last_beat = idx
+			r.streak = 0
+	if lost:
+		r.streak = 0
+	if hit:
+		r.last_beat = idx
+		r.streak = mini(r.streak + 1, 99)
+		r.glide = sk.GLIDE + sk.GLIDE_STEP * (mini(r.streak, sk.GLIDE_MAX_STREAK) - 1)
+		r.glide_t = sk.BEAT_S
+		r.node.lunge = 0.6
+		if r.player:
+			Sfx.play("stroke", 1.0 + 0.04 * mini(r.streak, sk.GLIDE_MAX_STREAK))
+			if r.streak in [2, 3, 4] or r.streak % 5 == 0:   # (not every stroke: it'd cover the view)
+				_flash("Stroke streak ×%d 🌊" % r.streak, Color("#9fd8ff"))
+	if r.player and _act:   # the button pulses on the beat
+		var k := 1.0 - smoothstep(0.0, 0.18, absf(off))
+		_act.self_modulate = Color.WHITE.lerp(Color(0.6, 0.9, 1.6), k)
+
+
+## Power: run up to the ball, shove it (Power sets how far), run after it.
+## ⬆ just before reaching it puts some oomph in; pressed too soon, no oomph
+## this time.
+func _shove(r: Dictionary, v: float) -> void:
+	var sk := Tune.RACE_SKILL
+	var contact: float = r.ball_s - REACH
+	var to_go: float = (r.ball_target - REACH - r.pos) / maxf(v, 0.5)
+	if _pressed(r) and not r.spent and not r.oomph:
+		if r.ball_target - r.ball_s < 0.6 and to_go <= sk.OOMPH_S:
+			r.oomph = true
+		else:
+			r.spent = true
+			_flash("Too soon!", Color("#c9c9c9"))
+	if r.player and r.has("cue"):
+		r.cue.visible = not r.spent and not r.oomph and r.ball_target - r.ball_s < 0.6 and to_go <= sk.OOMPH_S and r.pause <= 0.0
+	if r.ball_target >= _len + REACH and r.ball_s >= _len + REACH - 0.2:
+		return   # it's in the goal: run on in to the line
+	if r.pos < contact:
+		return
+	r.pos = contact
+	if r.pause > 0.0 or r.ball_target - r.ball_s > 0.15 or r.ball_target >= _len + REACH:
+		return
+	var oomph: bool = r.oomph if (r.player and not auto) else randf() < sk.RIVAL_PERFECT
+	var kick: float = sk.KICK * r.speeds.power / _norm.power * r.form
+	kick *= sk.BOOST_KICK if r.boosting else 1.0
+	kick *= sk.WINDED_KICK if r.winded else 1.0
+	kick *= sk.OOMPH if oomph else 1.0
+	r.ball_target = minf(r.ball_target + kick, _len + REACH)
+	r.pause = sk.SHOVE_PAUSE
+	r.oomph = false
+	r.spent = false
+	r.node.lunge = 1.5 if oomph else 1.0
+	if r.player:
+		Sfx.play("oomph" if oomph else "kick", randf_range(0.9, 1.15))
+		if oomph:
+			_flash("Oomph! 💪")
 
 
 func _mode_for(r: Dictionary) -> String:
@@ -313,13 +513,18 @@ func _place_all(delta: float) -> void:
 
 func _finish() -> void:
 	_state = "done"
+	if OS.get_cmdline_user_args().size() > 0:   # (test runs: how long it took)
+		print("race over: %.1f s, places %s" % [_t, ", ".join(_finish_order.map(func(x): return "%s@%.0f" % [x.data.name, x.pos]))])
 	_boost.visible = false
+	_act.visible = false
 	var me: Dictionary = _racers.filter(func(x): return x.player)[0]
 	var place: int = me.place
 	var lines := []
 	lines.append(["🥇 %s won!", "🥈 %s came 2nd.", "🥉 %s came 3rd.", "%s came 4th."][place] % player.name)
 	# Coins.
 	var coins := Cups.coins(level_id, tier, place)
+	if coins > 0 and player is DinoData:
+		coins = roundi(coins * player.coins_mult())   # (its fortune card)
 	if coins > 0:
 		Game.add_coins(coins)
 		Sfx.play("coin")
@@ -343,11 +548,24 @@ func _finish() -> void:
 			next = {"tier": tier + 1}
 			if first:
 				lines.append("🔓 Race %d is open!" % (tier + 2))
-		elif first:
+		var lvd := Cups.level(level_id)
+		if lvd.has("rival"):
+			lines.append(["Bramble sniffles and wipes his nose with his bandana. \"Good race…\"",
+				"Bramble's frown gets a little frownier.", "Bramble kicks a pebble. \"Next time…\""][tier % 3])
+			var pat: String = Tune.CUPS.PATTERN_UNLOCKS.get(tier, "")
+			if pat != "" and not Game.unlocks.has(pat):
+				Game.unlocks.append(pat)
+				lines.append("🔓 The %s is in the shop now! (🛒 → Accessories)" % Tune.ACCESSORIES[pat].label.to_lower())
+		if tier == 4 and first and lvd.has("rival"):
+			lines.append("🏆 You beat %s in all five rival races!" % lvd.rival)
+			lines.append(_give_prize(Cups.prize(level_id, event_id)))
+		elif tier == 4 and first:
 			lines.append("🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label])
 			lines.append(_give_prize(Cups.prize(level_id, event_id)))
 			if level_id == "beginner" and event_id != "mixed":
 				lines.append("⭐ The Intermediate %s cup is open!" % Tune.CUPS.EVENTS[event_id].label)
+			if level_id == "beginner" and event_id == "power":
+				lines.append("⚔️ Bramble wants a rematch! His rival races are open (🏁 Races → ⚔️ Rival).")
 	Game.save_game()
 	_result_text.text = "\n".join(lines)
 	for c in _result_buttons.get_children():
@@ -363,12 +581,16 @@ func _give_prize(p: Dictionary) -> String:
 	var bits := []
 	if p.has("egg"):
 		var egg := Eggs.roll(p.egg)
-		if Game.add_egg(egg):
+		var went := Game.add_egg_anywhere(egg)
+		if went == Game.garden_id:
 			bits.append("🎁 Prize: %s! It's waiting in the garden. 🥚" % Eggs.describe(egg))
+		elif went != "":   # this garden's full: it goes to one with room
+			var g: Dictionary = Tune.GARDENS[went]
+			bits.append("🎁 Prize: %s! This garden is full, so it's waiting in %s %s. 🥚" % [Eggs.describe(egg), g.icon, g.label])
 		else:
 			var worth := Eggs.price(egg)
 			Game.add_coins(worth)
-			bits.append("🎁 Prize: %s, but the garden is full, so you got 🪙 %d instead." % [Eggs.describe(egg), worth])
+			bits.append("🎁 Prize: %s, but every garden is full, so you got 🪙 %d instead." % [Eggs.describe(egg), worth])
 	for f in p.get("fruit", {}):
 		Game.add_fruit(f, p.fruit[f])
 		bits.append("🎁 %d %s in the basket!" % [p.fruit[f], Tune.FRUITS[f].plural])
@@ -603,6 +825,7 @@ func _cliffs(width: float) -> void:
 			ring.rotation.x = PI / 2.0
 			ring.position = _spot(z, lane) + Vector3(0, 0.6, 0)
 			add_child(ring)
+		_rings.append(z)
 		z += 15.0
 	for n in 14:
 		var c := Vector3(_rng.randf_range(-30, 30), _rng.randf_range(9, 16), -_rng.randf() * _len)
@@ -655,6 +878,7 @@ func _flowers_field(from: float, length: float, width: float) -> void:
 		ring.rotation.x = PI / 2.0
 		ring.position = _spot(from + length * 0.5, lane) + Vector3(0, 0.6, 0)
 		add_child(ring)
+	_rings.append(from + length * 0.5)
 
 
 func _wall(at: float, width: float) -> void:
@@ -720,6 +944,8 @@ func _build_ui(theme: Theme) -> void:
 
 	_title = Label.new()
 	_title.text = "%s %s %s cup · Race %d of 5" % [lv.icon, lv.label, ev.label, tier + 1]
+	if lv.has("rival"):
+		_title.text = "%s %s's rival race (%s) · Race %d of 5" % [lv.icon, lv.rival, ev.label, tier + 1]
 	_title.add_theme_font_size_override("font_size", 26)
 	_title.add_theme_color_override("font_outline_color", Color.WHITE)
 	_title.add_theme_constant_override("outline_size", 10)
@@ -777,6 +1003,27 @@ func _build_ui(theme: Theme) -> void:
 	_boost_bar.add_theme_stylebox_override("fill", fill)
 	_boost.add_child(_boost_bar)
 
+	# ⬆: jump (Run), ring dash (Fly), oomph (Power). Up arrow or W too.
+	_act = Button.new()
+	_act.add_theme_font_size_override("font_size", 22)
+	_act.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_act.position = Vector2(-250, -110)
+	_act.size = Vector2(220, 80)
+	_act.focus_mode = Control.FOCUS_NONE
+	_act.visible = false
+	_act.button_down.connect(func(): _act_queued = true)
+	_root.add_child(_act)
+	_cue = Label.new()
+	_cue.set_anchors_preset(Control.PRESET_CENTER)
+	_cue.position = Vector2(-300, 20)
+	_cue.size = Vector2(600, 70)
+	_cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cue.add_theme_font_size_override("font_size", 46)
+	_cue.add_theme_color_override("font_outline_color", Color("#3a2a10"))
+	_cue.add_theme_constant_override("outline_size", 12)
+	_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_cue)
+
 	# Before the start: who's racing, and Go.
 	_start_panel = _panel()
 	var col: VBoxContainer = _start_panel.get_child(0)
@@ -787,6 +1034,13 @@ func _build_ui(theme: Theme) -> void:
 			rivals.append(r.data.name)
 	info.text = "%s\n%s vs %s\nHold Space (or the 💨 button) to boost. Empty the bar and you'll be winded!" % [
 		ev.about, player.name, ", ".join(rivals)]
+	var tip: String = {"run": "Press ↑ (or 🦘) to jump each log, or you'll trip!",
+		"swim": "Press ↑ on the beat as the button pulses. Strokes in a row glide farther!",
+		"fly": "Every ring gives a burst of speed. Press ↑ right as you fly through for a bigger one!",
+		"power": "Your Power sets how far each shove goes. Press ↑ just as you reach the ball for extra oomph!",
+		"mixed": "Press ↑ to jump the logs, stroke on the beat, and dash through the ring."}.get(event_id, "")
+	if tip != "":
+		info.text += "\n" + tip
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(info)
 	var row := HBoxContainer.new()
@@ -867,6 +1121,17 @@ func _update_ui() -> void:
 	var fill: StyleBoxFlat = _boost_bar.get_theme_stylebox("fill")
 	fill.bg_color = Color("#f2a7a7") if me.winded else (Color("#ffd166") if me.boosting else Color("#7fdc7a"))
 	_boost.text = "😮‍💨 Winded… wait for the bar" if me.winded else "💨 Hold to boost (Space)"
+	var act := ""
+	if _state == "racing" and me.place < 0:
+		match _leg_at(me.pos):
+			"run": act = "🦘 Jump (↑)"
+			"fly": act = "💫 Ring dash (↑)"
+			"swim": act = "🌊 Stroke (↑)" + (" ×%d" % me.streak if me.streak >= 2 else "")
+			"power": act = "💪 Oomph! (↑)" if event_id == "power" else ""
+	_act.visible = act != ""
+	if _leg_at(me.pos) != "swim":
+		_act.self_modulate = Color.WHITE
+	_act.text = act
 	_strip.queue_redraw()
 
 

@@ -25,7 +25,14 @@ const RECIPES := {
 	"cheer": [[523, 523, 0.1, "tri", 0.3], [659, 659, 0.1, "tri", 0.3], [784, 784, 0.1, "tri", 0.3], [1046, 1046, 0.1, "tri", 0.3], [1319, 1319, 0.3, "tri", 0.3]],
 	"kick": [[220, 120, 0.08, "square", 0.22]],
 	"crack": [[0, 0, 0.12, "noise", 0.3], [700, 1200, 0.12, "sine", 0.3]],
-	"bell": [[660, 655, 1.1, "sine", 0.45]],   # the temple garden's bell
+	"stroke": [[0, 0, 0.12, "noise", 0.16], [520, 700, 0.07, "sine", 0.14]],
+	"jump": [[300, 620, 0.12, "sine", 0.25]],
+	"ring": [[880, 880, 0.08, "sine", 0.22], [1320, 1320, 0.14, "sine", 0.2]],
+	"oomph": [[140, 70, 0.14, "square", 0.3], [520, 780, 0.1, "tri", 0.18]],
+	"burp": [[150, 95, 0.2, "square", 0.2], [110, 80, 0.12, "square", 0.15]],
+	"hic": [[520, 860, 0.07, "sine", 0.3]],
+	"sneeze": [[0, 0, 0.06, "noise", 0.1], [900, 520, 0.07, "tri", 0.22], [0, 0, 0.28, "noise", 0.38]],
+	"bell": [[523, 523, 2.2, "bell", 0.4]],   # the temple garden's bell (a big bong with ringing overtones)
 }
 
 
@@ -40,7 +47,11 @@ func _ready() -> void:
 
 func play(sound: String, pitch := 1.0) -> void:
 	if Game.muted or not _sounds.has(sound):
+		if OS.get_cmdline_user_args().has("--sfxlog"):
+			print("sfx skipped: ", sound, " muted=", Game.muted)
 		return
+	if OS.get_cmdline_user_args().has("--sfxlog"):
+		print("sfx: ", sound)
 	for p in _players:
 		if not p.playing:
 			p.stream = _sounds[sound]
@@ -64,7 +75,14 @@ func _make(notes: Array) -> AudioStreamWAV:
 				"square": x = 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
 				"tri": x = 1.0 - 4.0 * absf(fmod(phase, 1.0) - 0.5)
 				"noise": x = randf_range(-1, 1) * (1.0 - t)
+				"bell":   # a real bell's overtones (hum, prime, tierce, quint, nominal), the high ones dying away first
+					var s := float(i) / RATE
+					x = 0.45 * sin(phase * TAU * 0.5) * exp(-s * 1.2) + 0.6 * sin(phase * TAU) * exp(-s * 1.6) \
+						+ 0.35 * sin(phase * TAU * 1.19) * exp(-s * 2.5) + 0.3 * sin(phase * TAU * 1.5) * exp(-s * 3.0) \
+						+ 0.4 * sin(phase * TAU * 2.0) * exp(-s * 3.5) + 0.25 * sin(phase * TAU * 2.76) * exp(-s * 6.0)
 			var env := minf(1.0, t * 40.0) * pow(1.0 - t, 1.5)
+			if note[3] == "bell":
+				env = minf(1.0, t * 400.0) * minf(1.0, (1.0 - t) * 8.0)   # (the overtones fade themselves)
 			var v := int(clampf(x * env * note[4], -1, 1) * 32000)
 			data.append(v & 0xFF)
 			data.append((v >> 8) & 0xFF)

@@ -32,12 +32,58 @@ static func load_layout(id := "orchard") -> void:
 
 
 ## The pond: its middle, and its water's half width (x) and depth (z).
+## At the beach the sea is the pond: its "middle" is a swimming spot a
+## little way out from the shore.
 static func pond_center() -> Vector3:
+	if has_sea():
+		var n := sea_normal()
+		var disk: Array = L.disk
+		var c := Vector2(float(disk[0]), float(disk[1]))
+		var shore := c + n * (float(L.sea.d) - c.dot(n))   # the shore's middle
+		var p := shore + n * (float(L.sea.wet) + 3.0)
+		return Vector3(p.x, 0, p.y)
 	return Vector3(float(L.pond[0]), 0, float(L.pond[1]))
 
 
 static func pond_radius() -> Vector2:
+	if has_sea():
+		return Vector2(5.0, 2.5)
 	return Vector2(float(L.pond[2]) + 0.2, float(L.pond[3]) + 0.1)   # (the water reaches a little under the rim)
+
+
+# ---- The beach's sea ----
+
+static func has_sea() -> bool:
+	return L.get("sea") != null
+
+
+static func sea_normal() -> Vector2:
+	return Vector2(float(L.sea.n[0]), float(L.sea.n[1])).normalized()
+
+
+## How far out to sea p is (0 at the waterline; negative on the sand).
+static func sea_depth(p: Vector3) -> float:
+	return _flat(p).dot(sea_normal()) - float(L.sea.d) - float(L.sea.wet)
+
+
+## A spot on the sand at the water's edge, near p.
+static func shore_near(p: Vector3) -> Vector3:
+	var q := _flat(p) - sea_normal() * (sea_depth(p) + 0.5)
+	return clamp_to_lawn(Vector3(q.x, 0, q.y))
+
+
+## A spot out in the sea for a swim: `along` m along the shore from the
+## middle and `out` m out from the waterline (kept inside the disk).
+static func sea_spot(along: float, out: float) -> Vector3:
+	var n := sea_normal()
+	var c := pond_center()
+	var q := Vector2(c.x, c.z) + Vector2(-n.y, n.x) * along + n * (out - 3.0)   # (c is 3 m out)
+	var disk: Array = L.disk
+	var mid := Vector2(float(disk[0]), float(disk[1]))
+	var r := float(disk[2]) - 2.0
+	if q.distance_to(mid) > r:
+		q = mid + (q - mid).normalized() * r
+	return Vector3(q.x, 0, q.y)
 
 
 static func _pts(a: Array) -> PackedVector2Array:
@@ -71,6 +117,8 @@ static func _path_info(p: Vector2, pts: PackedVector2Array) -> Array:
 # ---- Water ----
 
 static func in_pond(p: Vector3, margin := 0.0) -> bool:
+	if has_sea():
+		return sea_depth(p) > -margin
 	var c := pond_center()
 	var r := pond_radius()
 	var dx := (p.x - c.x) / (r.x + margin)

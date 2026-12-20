@@ -194,7 +194,7 @@ func _init() -> void:
 	acts.add_theme_constant_override("separation", 6)
 	col.add_child(acts)
 	var acts2 := HBoxContainer.new()
-	for a in [["▶ Play", "play", Color("#7fdc7a")], ["🌊 Paddle", "paddle", Color("#5bc0f0")], ["🪽 Fly", "fly", Color("#b59cf5")], ["🏁 Races", "race", Color("#ffd166")]]:
+	for a in [["▶ Play", "play", Color("#7fdc7a")], ["🌊 Paddle", "paddle", Color("#5bc0f0")], ["🪽 Fly", "fly", Color("#b59cf5")], ["🏁 Races", "race", Color("#ffd166")], ["🏛️ Colosseum", "colosseum", Color("#f0a679")], ["🔮 Fortune", "fortune", Color("#c9a0ff")]]:
 		if a[1] == "race":
 			acts2.add_theme_constant_override("separation", 6)
 			col.add_child(acts2)
@@ -355,6 +355,14 @@ func _act(what: String) -> void:
 			var g = dino.garden
 			g.zoom_out()
 			g.hud.toggle_tray("races")
+		"colosseum":
+			var g = dino.garden
+			g.zoom_out()
+			g.hud.toggle_tray("colosseum")
+		"fortune":
+			var g = dino.garden
+			g.hud.close_tray()
+			FortuneTent.open(g.hud, dino)
 
 
 func show_for(d: Dino, card_side: int) -> void:
@@ -417,6 +425,8 @@ func refresh() -> void:
 		_pill.text = "Baby %s · growing up %d%%" % [sp.to_lower(), int(d.grow * 100)]
 	else:
 		_pill.text = "%s · %s" % [sp, "asleep 💤" if dino.is_asleep() else "%d min old" % int(d.age_min)]
+	if d.dye_tier() > 0:   # a hint, no spoilers
+		_pill.text += ["", " · 🎨 feeling a bit… colorful", " · 🎨 feeling very… colorful", " · 🎨 feeling WAY too colorful"][d.dye_tier()]
 	for need in Tune.NEEDS:
 		_needs[need].bar.value = d.get(need)
 	if _stats_page.visible:
@@ -567,6 +577,19 @@ func _about(d: DinoData) -> String:
 		t += "%s %s  [color=#%s][b]%s[/b][/color]  [color=#a9cfdc]+%d–%d a level[/color]\n" % [
 			STAT_INFO[stat][0], STAT_INFO[stat][1], Tune.GRADE_COLORS[g].to_html(false), g, gain[0], gain[1]]
 	t += "\n💖 Favorite fruit: %s\n" % Tune.FRUITS[d.favorite].label
+	t += "\n[b]🔮 Fortune[/b]  [color=#a9cfdc](life %d)[/color]\n" % d.lives
+	if d.fortune.is_empty():
+		t += "[color=#a9cfdc]Not read yet: tap 🔮 Fortune below.[/color]\n"
+	else:
+		var info: Dictionary = Tune.TAROT_DECK.get(d.fortune.card, {})
+		var rev: bool = d.fortune.get("reversed", false)
+		t += "%s %s%s\n[color=#a9cfdc]%s[/color]\n" % [info.get("icon", "🃏"), info.get("name", "?"),
+			" (reversed)" if rev else "", FortuneTent.describe(d.fate())]
+		if d.echoes() > 0:
+			t += "[color=#ffd166]✨ Drawn in %d earlier %s too: gifts grow by another %d%%[/color]\n" % [d.echoes(), "life" if d.echoes() == 1 else "lives", roundi(Tune.TAROT.STACK * d.echoes() * 100.0)]
+	if d.fortunes.size() > 1:   # every earlier life's card
+		t += "[color=#a9cfdc]Past lives: %s[/color]\n" % ", ".join(d.fortunes.slice(0, -1).map(
+			func(f): return Tune.TAROT_DECK.get(f.card, {}).get("icon", "🃏")))
 	t += "\n[b]💛 Friends & family[/b]\n"
 	if not d.parents.is_empty():
 		t += "Parents: %s\n" % " & ".join(d.parents.map(func(p): return p.get("name", "?")))

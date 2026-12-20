@@ -98,9 +98,9 @@ quits. Extras: `--focus=0` (zoom in on a dino), `--about`, `--tray=food`,
   - Frostlands is the Orchard flipped left to right (`mirrored`), under snow.
   - Beach: low dunes, sand, a big turquoise lagoon, no river.
   - Temple Garden: a long pond from cave to cave, two marble overpasses
-    (`stone_bridge.glb`, `build_stone_bridge`) to a back terrace with
-    pillars and a bell (tap it: `ring_bell`, `Tune.BELL`), a fountain
-    basin in front for paddling.
+	(`stone_bridge.glb`, `build_stone_bridge`) to a back terrace with
+	pillars and a bell (tap it: `ring_bell`, `Tune.BELL`), a fountain
+	basin in front for paddling.
   - Water colors per garden (`Tune.GARDENS[id].water`).
 - `GardenMap.load_layout(id)` reads one garden's map. Bridges are a list,
   each at its own angle; walks pick the bridge that makes the shortest trip.
@@ -121,6 +121,40 @@ quits. Extras: `--focus=0` (zoom in on a dino), `--about`, `--tray=food`,
 Legs blend into the body through a rounded haunch over each leg
 (`BABY["haunch"]`), so they don't look like balloon-animal tubes. Nests
 have a soft drooping straw edge (`build_nest`).
+
+## Music
+
+`tools/make_music.py` (python3 with numpy) composes and plays placeholder
+loops into `audio/music_<id>.wav`: Orchard (marimba, soft keys, a swung
+shuffle), Beach (steel drums, nylon guitar, congas), Frostlands (a celesta
+waltz with sleigh bells), Temple Garden (heroic brass and strings, the
+bell), and the Fortune Teller's tent (a mysterious harp waltz). Melodies
+are generated from a seed per track (`TRACKS`: key, tempo, chords,
+instruments), so change a seed for a new tune. 32 bars each, looping
+seamlessly. `scripts/music.gd` (the `Music` autoload) crossfades between
+them; ⚙️ Settings has 🎵 Music on/off (saved), and sound off mutes it too.
+The temple bell's sound is in `sfx.gd` ("bell": a real bell's overtones).
+
+## The Fortune Teller
+
+🔮 Fortune on a dino's card opens the tent (`scripts/fortune.gd`): for
+`Tune.TAROT.PRICE` coins pick one of three face-down cards from
+`Tune.TAROT_DECK` (14 cards, each with an upright buff and a reversed
+quirk; `REVERSED_CHANCE`). One card per life: `DinoData.fortune` (this
+life), `fortunes` (every life's), `lives`. Effects: grade up, exp
+multipliers (`train`), need drain (`drain_mult`), friendship speed
+(`befriend`), race coins (`coins_mult`), personality. The cards are
+placeholders (symbol, numeral, name on a colored circle) until drawn.
+The 3D version has no rebirth yet: when it does, a reborn dino gets
+`lives` + 1 and `fortune` cleared, keeping `fortunes`.
+Tests: `--fortune` (open), `--fortune=pick`, `--fortune=about`;
+`--sfxlog` prints each sound effect played.
+
+Drawing the same card the same way up in a later life stacks: its helpful
+effects grow by `Tune.TAROT.STACK` (10%) per earlier draw, up to
+`STACK_MAX` (`DinoData.echoes`, `stacked`). Bothers don't grow; grades and
+personality nudges stack on their own. (The 3D version has no rebirth yet,
+so this waits for lifespans.) Test: `--echo=magician,2 --fortune`.
 
 ## The garden (land, water, decor)
 
@@ -223,6 +257,127 @@ black and trees the wrong colors. `--glowstorm` stress-tests this
 (`shaders/dither_fade.gdshaderinc`) so their ink outline can't show
 through.
 
+Ink outlines on dinos are pushed back a little in depth (`depth_push` in
+`shaders/outline.gdshader`, `Look.DINO_LINE_PUSH`), so where parts meet (a
+leg going into the haunch) the outline of one part can't draw a black
+crease across the other. Only depth moves, so lines stay where they are.
+
+## Dye fruit
+
+Five dye fruit (red, yellow, blue, white, black; `Tune.FRUITS.dye_*`) in the
+shop's 🥚 tab, a bundle of `Tune.DYE.BUNDLE` for `BUNDLE_PRICE`. Each fills
+15 Fullness, so a full dino turns them down like any fruit. Eating one nudges
+the dino's main color a tiny step toward the dye (`scripts/dye.gd`, in OKLab:
+hue turns at most π / `STEPS`, white/black change lightness), never the
+tummy; `DinoData.original_color` remembers its color before any dye.
+Too many in a short while ("artificial colors"): each adds to a hidden
+`dye_buzz` that halves every `Tune.DYE_BUZZ.HALF_LIFE_MIN` minutes. Tiers
+(`TIERS`, `dye_tier()`): a little much → colorful burps, a fidgety tail,
+hiccups, a glitter sneeze; too much → also the zoomies (fast dashes, then a
+crash nap at the nest) and dye-colored shimmering, and training is
+distracted (`DISTRACTED` of the exp); way too much → also tummy aches (won't
+eat for `TUMMY_MIN` minutes). One quirk at most every `GAP_S` seconds. Hints
+only: the card's top line says "🎨 feeling a bit… colorful", and the shop
+says "Contains artificial colors. Enjoy in moderation." Nothing lasts.
+Test: `--dye=N [--dyecolor=blue] --quirk=burp|fidget|hiccups|sneeze|shimmer|zoomies|tummy`.
+
+## Bramble, the first rival
+
+Bramble (the owner's `bramble.psd`) is the triceratops model in pale brown
+with a little frown (a hidden `Frown` part in `triceratops.glb`, shown only
+when `DinoData.frown`; `FROWN` in make_models.py) and a plain gold bandana
+(`Tune.CUPS.BRAMBLE`, `Cups.bramble`). He races as a baby in the Beginner
+Power cup. Winning all five opens ⚔️ Rival: Bramble (`Tune.CUPS.LEVELS`
+"rival"): five one-on-one Power races against him grown up, each a bit
+harder; races 1, 3 and 5 open patterned bandanas, and the 5th's first win
+gives a prize. Test: `--bramble[=baby] --focus=0`, `--race=rival,power,0`.
+
+## Time of day and clouds
+
+The garden follows the computer's clock (`scripts/daylight.gd`,
+`Tune.DAY`): pink-gold mornings, bright days, orange evenings and starry
+blue nights. The sun's color, height and direction change (always shining
+from the front), the space sky's glow, the ambient light and the clouds
+change with it, and lanterns glow brighter after dark
+(`LANTERN_BOOST`). The light is checked every few seconds; the sky is
+redrawn only every ~5 minutes of clock time (redrawing it makes Godot
+redo its lighting). Races and the Colosseum keep their daytime sky. Test:
+`--hour=21.5`.
+
+Clouds are puffs of squashed round blobs with an outline (`_cloud` in
+garden.gd, `Tune.CLOUDS`), drifting left to right and coming round again.
+They share one material, so the time of day tints them all.
+
+## Personal space, turning decor, garden-themed decor
+
+Dinos don't merge into each other: each body is two circles seen from
+above (chest and rump, measured from the model: `Dino.footprint`), and
+where two overlap they're eased apart (`garden.gd _keep_apart`,
+`Tune.PERSONAL_SPACE`). A sleeping, eating or bashing dino barely budges
+(the other steps aside); carried or flying ones are left alone. Nobody is
+pushed into the water or into a tree. Test: `--crowd` piles every dino on
+one spot and prints how far apart they are each second.
+
+Decorations turn while you place or hold them: Q / E, the mouse wheel, or
+the ⟲ ⟳ buttons beside 📦 (`turn_item`, `Tune.DECOR_TURN`). The turn is
+saved with it (`rot`). Test: `--place=lantern --spin=90 --hold`.
+
+Each garden has its own things in the shop (`Tune.DECOR` "garden"; the
+Garden tab shows this garden's set first, with buttons for the others):
+Orchard hay bale and birdhouse; Beach palm tree, beach umbrella,
+sandcastle, deck chair, starfish, seashell; Frostlands snowman, snowy
+pine, ice crystals, sled, igloo; Temple Garden Greek pillar, broken
+pillar, amphora, stone bench. Built by make_models.py (`DECO_PROPS`,
+mostly the gardens' own scenery props; `--only=deco` builds them all).
+"low" decor is short, so it's only picked by tapping it.
+
+## Cliffs, waterfalls and the open beach
+
+The cliffs' rock layers roll smoothly into each other (no ragged
+ledges; `build_cliffs`), and the grass on top starts right at the wall's
+edge. Behind each waterfall the wall steps back in a smooth notch
+(`fall_notch`, `FALL_RECESS`), so the water pours over the lip clear of
+the rock.
+
+The Beach is open: low dunes only round the back (`open_cliff`, tapering
+off at both ends) and the sea along the front right (`SEA` in
+make_models.py: a straight shore; `build_sea`). The sand slopes gently
+into the water, the foam follows the shore, and the sea spills over the
+edge of the floating disk (`Waterfall_Spill`). In the game the sea is the
+beach's pond (`GardenMap.has_sea`, `sea_depth`, `shore_near`,
+`sea_spot`): 🌊 Paddle wades in from the nearest shore and swims laps out
+at sea (`Dino._swim_in_sea`). Decor left in the water by the change moves
+to dry sand on load.
+
+## 🏛️ The Colosseum
+
+Bonking, mostly Power (`scripts/colosseum.gd`,
+`Tune.COLOSSEUM`; the prototype's Bonk Ring rules and numbers). Open it
+from 🏛️ Colosseum on the dino card. There are four tiers (Beginner, Novice,
+Intermediate, Champion), each five bouts in a row against `LINEUP`
+(Tadpole, Puddles, Moss, Juniper, then Bramble: a baby in Beginner, grown
+after). Lose one bout and the run ends. Clearing a tier opens the next and,
+the first time, wins its `PRIZES` (an egg goes to another garden if this
+one's full).
+
+A bout: both dinos wind up and clash. The harder bonk pushes the meeting
+point toward the other's edge (Power, ±50% luck, now and then a 💥 big
+bonk, more often for whoever's losing, and momentum for clash streaks).
+A dino at the edge teeters, and it's out if it loses the next clash too.
+After 18 clashes, whoever holds more of the ring wins. Each bonk uses
+stamina. Out of it, a rival pushes on softly or naps, by habit. Your dino
+pushes on until you tap 💤 Power nap (or Space): it curls up at the next
+clash, and each tap or Space press then refills a little (at most
+`MASH_PER_CLASH` per clash). It wakes once you stop mashing or it's full.
+Stamina carries over between bouts, plus `BOUT_REFILL`. Each bout costs a
+little Rest and Fullness and gives Power and Stamina exp and coins.
+Progress is saved per dino in `cups` as `colosseum_<tier>` (best bouts in
+a row, 5 = cleared).
+
+Test: `--colosseum=TIER[,BOUT]` (0 Beginner … 3 Champion; BOUT 0–4), with
+`--go` to start, `--auto` to nap and mash for you, `--fast=3` and
+`--stats=N`. It prints "bout over: …".
+
 ## Friends and breeding
 
 Every pair of dinos has a friendship (`DinoData.friends`, -100 to 100;
@@ -258,6 +413,26 @@ babies and each friendship.
   three eggs that restock every 5–6 min: rarer colors, rare mixes, two-tone,
   ✨ shiny and 💎 jewel finishes cost more, `Tune.EGGS`). Heart fruit is a
   big Affection treat until breeding comes to 3D.
+- Timing presses (`Tune.RACE_SKILL`; ⬆ = Up arrow, W, or the button bottom
+  right): Run, jump each log (clear it mid-jump for a little burst; miss
+  and you trip). Fly, every ring gives a speed burst, ⬆ as you pass
+  through makes it a perfect ring (twice as long). Power, everyone runs up
+  to their ball at the same pace and shoves it; Power sets how far each
+  shove sends it, ⬆ just before reaching it adds oomph (a ⬆ shows over your
+  ball then; too soon and that shove has none). Rivals time things right
+  `RIVAL_PERFECT` of the time and trip `RIVAL_TRIP`. Swim, stroke on the
+  beat (the button pulses every `BEAT_S`): each stroke on it glides, strokes
+  in a row build a streak that glides farther (`GLIDE`, `GLIDE_STEP`, up to
+  `GLIDE_MAX_STREAK`); a missed or off beat starts it over. Rivals hit
+  `RIVAL_BEAT` of their beats.
+- A prize egg won while the dino's garden is full goes to the first other
+  garden with room (`Game.add_egg_anywhere`, set down near its spawn); only
+  if every garden is full does it become coins. Test: `--fullgarden` with a
+  won 5th race.
+- The 🏁 Races tray folds each level (Beginner, Rival, Intermediate) away;
+  the one the dino is working on starts open (`_working_level`: Beginner
+  for a new dino), and tapping a level's name opens or closes it.
+  Test runs print "race over: … s" with where everyone ended.
 - Test flags: `--race=beginner,run,0 --go --auto --fast=3 --stats=12
   --leave=SECONDS`, `--egg[=shiny|jewel] --hatch`, `--tray=shop --shoptab=eggs`,
   `--finishes`.
@@ -277,6 +452,13 @@ babies and each friendship.
   `shaders/toon_gear.gdshader` (vertex mask: black = color, red = trim, blue =
   lenses/pompom, green = knit lines); the sweater uses the two-sided version.
   `scripts/gear.gd` shows and colors them (dinos and racers).
+- Bandanas are plain (solid, like Bramble's). Patterned ones (polka dots,
+  stripes, gingham: `bandana_dots`, `bandana_stripes`, `bandana_checks`)
+  share the plain one's model (`"mesh": "bandana"`) and draw their pattern in
+  the shader (`pattern`, `pattern_size` in `toon_gear.gdshaderinc`). They're
+  🔒 in the shop until you beat Bramble in his rival races
+  (`Tune.CUPS.PATTERN_UNLOCKS`: race 1, 3, 5), kept in `Game.unlocks` (saved).
+  `--unlock` opens them all for a test.
 - Test flags: `--wear=kind:color,...` (dino 0), `--wear2=` (dino 1),
   `--about --page=wear`, `--tray=shop --shoptab=wear`, `--hidebody`.
 - Garden shadows: a soft round shadow under every dino, plant, decor piece and

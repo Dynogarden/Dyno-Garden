@@ -1,5 +1,7 @@
 # Funky Dino World
 
+> Picking up on a new computer? Read `HANDOFF.md` first.
+
 A web pet sim: hatch, raise, and race dinos whose personalities grow from how
 they're raised. The owner is an artist building it incrementally; they draw all
 the art in Procreate and send it as layered PSDs.
@@ -222,7 +224,41 @@ the art in Procreate and send it as layered PSDs.
   🏡 Gardens tray; each keeps its own dinos, decor and eggs (save v3,
   `Game.gardens`), plus the 📦 Dino Box (`Game.box`). The card's 🏡 Home
   page moves a dino, stores it or lets it go (`garden.send_away`). Legs
-  have rounded haunches (`BABY["haunch"]`); nests a soft straw edge.
+  have rounded haunches (`BABY["haunch"]`, legs slimmed to `leg_r` .105);
+  nests a soft straw edge. Placeholder music per garden plus the Fortune
+  Teller's tent, composed by `tools/make_music.py` into `audio/`, played by
+  the `Music` autoload (🎵 on/off in Settings). 🔮 Fortune Teller on the dino
+  card (`scripts/fortune.gd`, `Tune.TAROT` / `TAROT_DECK`): one tarot card
+  per life, upright buff or reversed quirk, shown on the About page
+  (`DinoData.fortune`, `fortunes`, `lives`). The 3D version has no
+  lifespan or rebirth yet. Dino outlines sit a little back in depth
+  (`Look.DINO_LINE_PUSH`) so parts meeting don't draw black creases. Dye
+  fruit (`scripts/dye.gd`, `Tune.DYE` / `DYE_BUZZ`; burps, hiccups, glitter
+  sneezes, zoomies then a crash nap, shimmer, tummy aches). Bramble: the
+  triceratops in pale brown with a `Frown` part and a plain gold bandana
+  (`Tune.CUPS.BRAMBLE`), a baby in the Beginner Power cup, then ⚔️ Rival
+  races (level "rival"). Bandanas are solid; dots / stripes / gingham are
+  drawn by the gear shader (`pattern`) and unlocked by beating Bramble
+  (`PATTERN_UNLOCKS`, `Game.unlocks`). README: "Dye fruit", "Bramble".
+  Races have timing presses (`Tune.RACE_SKILL`, ⬆ / W / button): jump logs
+  (Run), ring dashes (Fly), run-up shoves with oomph (Power; Power stat sets
+  shove distance), strokes on the beat with streaks (Swim). The races
+  tray folds its levels (`_working_level` open). Repeat tarot cards in
+  later lives stack +10% per earlier draw (`Tune.TAROT.STACK`, `echoes`).
+  Time of day follows the computer's clock (`scripts/daylight.gd`,
+  `Tune.DAY`; sun, sky glow, ambient, cloud tint, brighter lanterns at
+  night; test `--hour=H`); clouds are 3D puffs (`Tune.CLOUDS`). 🏛️ The
+  Colosseum (`scripts/colosseum.gd`, `Tune.COLOSSEUM`, from the card):
+  the prototype's Bonk Ring in 3D, four tiers (Beginner, Novice,
+  Intermediate, Champion) of five bouts, power-nap mashing, Bramble last;
+  progress in `d.cups["colosseum_<tier>"]`; test `--colosseum=T[,B] --go
+  --auto`. Dinos keep personal space (`Tune.PERSONAL_SPACE`,
+  `_keep_apart`, two circles per body). Decor turns while placed or held
+  (Q / E, wheel, ⟲ ⟳; `Tune.DECOR_TURN`). Garden-themed decor per garden
+  (`Tune.DECOR` "garden", make_models.py `DECO_PROPS`). Cliff layers roll
+  smoothly and step back behind waterfalls (`fall_notch`). The Beach is
+  open: low dunes at the back and a sea at the front right that spills off
+  the disk; dinos swim in it (`SEA`, `build_sea`, `GardenMap.has_sea`).
 
 ## Running
 

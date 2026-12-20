@@ -397,9 +397,9 @@ BABY = {
     "shoulders": ((0, -0.10, 0.64), (0.19, 0.20, 0.17)),  # the back rising into the neck, where the wings sit
     "hip_z": 0.30,                                    # where the legs join
     "legs": {"FL": (-0.235, -0.19), "FR": (0.235, -0.19), "BL": (-0.235, 0.30), "BR": (0.235, 0.30)},
-    "haunch": (0.15, 0.17, 0.16),                     # the body swelling over each leg's top (radii)
-    "leg_r": 0.13,                                    # fat stubby legs (flaring a little at the top)...
-    "foot": (0.135, 0.165, 0.105),                    # ...with round bottoms (radii x, y, z)
+    "haunch": (0.135, 0.155, 0.15),                   # the body swelling over each leg's top (radii)
+    "leg_r": 0.105,                                   # stubby legs, a bit slimmer than the first paintover (flaring a little at the top)...
+    "foot": (0.115, 0.145, 0.10),                     # ...with round bottoms (radii x, y, z)
     "tail_base": (0, 0.36, 0.49),                     # the tail's wag pivot
     "tail_tip": (0, 0.77, 0.80),                      # tilted up, the ball sits just past here
     "tail_r": (0.18, 0.125, 0.075, 0.045, 0.03),      # its thickness from base to tip
@@ -773,6 +773,31 @@ def dino_eyes(body, spec=None):
     return eyes
 
 
+FROWN = {"from": (0, -1.3, 0.80), "toward": (0, -0.42, 0.86),   # a ray onto the snout, under the nose horn
+         "half_width": 0.075, "arch": 0.03, "thick": 0.014}
+
+
+def dino_frown(body):
+    """A little ∩ ink frown on the snout (hidden: the game shows it for
+    Bramble, who always looks a bit glum)."""
+    hit, normal = surface_point(body, Vector(FROWN["from"]), Vector(FROWN["toward"]))
+    side = Vector((1, 0, 0))
+    up = normal.cross(side).normalized()
+    if up.z < 0:
+        up = -up
+    m = meta_object("Frown", location=hit, resolution=0.006)
+    pts = []
+    for i in range(9):
+        u = -1 + 2 * i / 8
+        p = side * (u * FROWN["half_width"]) + up * (FROWN["arch"] * (1 - u * u) - FROWN["arch"] * 0.5) + normal * 0.006
+        pts.append((tuple(p), FROWN["thick"]))
+    chain(m, pts)
+    o = to_mesh(m)
+    paint(o, solid((0, 0, 0)))
+    material(o, "Eye")
+    return o
+
+
 def dino_horns(body):
     """The triceratops's horns (cream), each set into the head where its ray meets it."""
     horns = []
@@ -1130,6 +1155,7 @@ def build_dino(species):
     parts += dino_eyes(body, spec)
     if species == "triceratops":
         parts += dino_horns(body)
+        parts.append(dino_frown(body))
     for side in ("L", "R"):
         parts += dino_wings(side, body, spec)
     gear = build_accessories(body, species)
@@ -1866,22 +1892,52 @@ FROST.update({
               ("ice", 12.8, -4.2, 0.7), ("ice", -13.2, 3.8, 0.8)],
 })
 
-# The beach: sand all round low rocky dunes, a big blue lagoon at the back
-# (the pond: dinos paddle in it), palm trees, a beach umbrella, a sand
-# castle, starfish and shells. No river or waterfalls.
+# The beach: open sand with low rocky dunes only round the back, and the
+# sea along the front right: the sand slopes gently down into it, and it
+# spills over the edge of the floating disk. Dinos swim in the sea (it's
+# the beach's "pond"). Palm trees, a beach umbrella, a sand castle,
+# starfish and shells. No river or waterfalls.
+SEA = {"n": (0.6, 0.8),      # the sea is where x*n[0] + z*n[1] is more than d…
+       "d": 7.5,
+       "wet": 0.5,           # …the water starts this far past that line…
+       "shore": 2.2,         # …and the sand starts sloping down this far before it
+       "deep": -1.0}         # the sea bed out past the shore
+
+
+def clip_half(poly, n, c):
+    """The part of a polygon where p·n <= c (Sutherland–Hodgman)."""
+    out = []
+    f = lambda q: q[0] * n[0] + q[1] * n[1] - c
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        fa, fb = f(a), f(b)
+        if fa <= 0:
+            out.append(a)
+        if (fa <= 0) != (fb <= 0):
+            k = fa / (fa - fb)
+            out.append((round(a[0] + (b[0] - a[0]) * k, 2), round(a[1] + (b[1] - a[1]) * k, 2)))
+    return out
+
+
 BEACH = dict(ORCHARD)
 BEACH.update({
     "theme": "beach",
-    "cliff_height": 3.2,
-    "roam": [(-14.6, 9.0), (-14.6, -3), (-13.6, -8.6), (-10.4, -11.4), (-5, -12.2), (1, -11.9),
-             (5.5, -12.4), (12.2, -10.8), (14.4, -7.6), (15.1, -2), (15.1, 9.0), (10.0, 12.6),
-             (0.0, 13.6), (-10.0, 12.6)],
+    "cliff_height": 2.4,
+    "open_cliff": True,      # the dunes don't go all the way round: they taper off at both ends
+    "cliff": [(-16.6, 9.5), (-16, -3), (-14.8, -9.5), (-11, -12.8), (-5, -13.6), (1, -13.2),
+              (5.5, -13.8), (9, -13.4), (13, -12), (15.6, -8), (16.8, -3.2)],
+    "sea": SEA,
+    # The sand dinos walk on: in from the dunes and the disk's edge, up to the water.
+    "roam": clip_half([(-14.8, 9.0), (-14.6, -3), (-13.6, -8.6), (-10.4, -11.4), (-5, -12.2), (1, -11.9),
+                       (5.5, -12.4), (12.2, -10.8), (14.4, -7.6), (15.4, -2), (15.6, 6.0), (13.0, 14.0),
+                       (6.0, 19.0), (-2.0, 20.3), (-9.0, 18.6), (-14.0, 15.4), (-16.6, 12.0)],
+                      SEA["n"], SEA["d"] - 0.1),
     "river": [], "creek": [], "pool": None, "falls": [], "bridges": [], "caves": [],
-    "pond": [3.0, -7.4, 6.2, 2.6],
-    "props": [("palm", -12.0, -6.5, 1.0), ("palm", -9.6, -9.6, 0.85), ("palm", 12.8, -1.5, 1.05),
-              ("palm", 13.4, 6.0, 0.9), ("umbrella", -6.0, 2.5, 1.0), ("castle", 7.5, 3.0, 1.0),
-              ("starfish", -3.0, 5.5, 1.0), ("starfish", 10.5, -2.5, 0.8), ("shell", 1.5, 6.2, 1.0),
-              ("shell", -9.5, 5.0, 0.9), ("shell", 4.5, -3.0, 0.8)],
+    "pond": None,
+    "props": [("palm", -12.0, -6.5, 1.0), ("palm", -9.6, -9.6, 0.85), ("palm", 12.8, -2.5, 1.05),
+              ("palm", -15.2, 12.5, 0.95), ("palm", -12.6, 15.0, 0.8), ("umbrella", -6.0, 2.5, 1.0),
+              ("castle", 5.0, 1.5, 1.0), ("starfish", -3.0, 5.5, 1.0), ("starfish", 10.5, -4.0, 0.8),
+              ("starfish", 2.0, 9.6, 0.9), ("shell", 0.5, 7.4, 1.0), ("shell", -9.5, 5.0, 0.9),
+              ("shell", 4.5, -3.0, 0.8), ("shell", -4.0, 12.5, 0.9)],
 })
 
 # The hero garden: a long, wide pond
@@ -1957,11 +2013,22 @@ def water_dist(x, z):
     if len(L["creek"]) > 1:
         d = min(d, path_dist(p, L["creek"]) - L["creek_half"])
     # The pond's bowl: its bank ends at the rim stones (so the grass outside them stays flat).
-    ox, oz, rx, rz = L["pond"]
-    rx, rz = rx - BANK * 1.3, rz - BANK * 1.0   # (a gentle bank under the water's edge)
-    k = math.sqrt(((x - ox) / rx) ** 2 + ((z - oz) / rz) ** 2)
-    d = min(d, (k - 1.0) * rz)
+    if L["pond"]:
+        ox, oz, rx, rz = L["pond"]
+        rx, rz = rx - BANK * 1.3, rz - BANK * 1.0   # (a gentle bank under the water's edge)
+        k = math.sqrt(((x - ox) / rx) ** 2 + ((z - oz) / rz) ** 2)
+        d = min(d, (k - 1.0) * rz)
+    if L.get("sea"):
+        d = min(d, -sea_s(x, z) + L["sea"]["wet"])
     return d
+
+
+def sea_s(x, z):
+    """How far past the beach's sea line (x, z) is (negative: on the sand)."""
+    S = LAYOUT.get("sea")
+    if not S:
+        return -1e9
+    return x * S["n"][0] + z * S["n"][1] - S["d"]
 
 
 def noise2(x, z, seed=0.0):
@@ -1990,6 +2057,13 @@ def onto_disk(x, z, margin=0.0):
 
 
 def ground_height(x, z):
+    if LAYOUT.get("sea"):   # the beach: the sand slopes gently down into the sea
+        S = LAYOUT["sea"]
+        s = sea_s(x, z)
+        if s > -S["shore"]:
+            t = max(0.0, min(1.0, (s + S["shore"]) / (S["shore"] + 5.0)))
+            return S["deep"] * t * t * (3 - 2 * t) + 0.03 * noise2(x * 2, z * 2) * t
+        return 0.0
     d = water_dist(x, z)
     if d >= BANK:
         return 0.0
@@ -2068,10 +2142,26 @@ def cliff_height(s, x, z):
     h = H0 + 1.2 * math.sin(s * 0.21) * H0 / 9.5 + 0.6 * math.sin(s * 0.57 + 1.0) * H0 / 9.5
     if z > 12:   # lower round the front
         h -= min(4.0 * H0 / 9.5, (z - 12) * 0.8)
-    for f in LAYOUT["falls"]:
-        if z < -10 and abs(x - f["x"]) < f["width"] * 0.9:
-            h -= 0.6
+    h -= 0.7 * fall_notch(x, z)   # a smooth dip where each waterfall pours over
+    if LAYOUT.get("open_cliff"):   # the dunes taper off at both ends
+        total = LAYOUT.get("_cliff_len", 1e9)
+        h *= smoothstep(0.0, 5.0, s) * smoothstep(0.0, 5.0, total - s)
     return h
+
+
+FALL_RECESS = 0.9    # how far the wall steps back behind a waterfall (m)
+
+
+def fall_notch(x, z):
+    """0 … 1: how much (x, z) on the cliff is in a waterfall's notch (a
+    smooth U, widest at the water)."""
+    best = 0.0
+    for f in LAYOUT["falls"]:
+        if z < f["into"][1] + 1.5:
+            u = (x - f["x"]) / (f["width"] * 0.95)
+            if abs(u) < 1.0:
+                best = max(best, 0.5 + 0.5 * math.cos(u * math.pi))
+    return best
 
 
 def cliff_samples(step=0.35):
@@ -2102,10 +2192,15 @@ ROCK_BANDS = [(0.86, 0.72, 0.55), (0.80, 0.64, 0.49), (0.90, 0.78, 0.60), (0.76,
 BAND = 1.25      # strata height
 
 
+def smoothstep(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
 def build_cliffs():
     rnd = random.Random(21)
-    band_push = [rnd.uniform(0.0, 0.55) for _ in range(20)]
-    samples = cliff_samples()
+    band_push = [rnd.uniform(0.0, 0.5) for _ in range(21)]
+    samples = cliff_samples(0.28)
     bm = bmesh.new()
     cave_layer_bm = bm.verts.layers.float.new("cave")
     cols = []
@@ -2114,15 +2209,23 @@ def build_cliffs():
     half = LAYOUT["river_half"] + 0.4
     for s, p, n in samples:
         H = cliff_height(s, p.x, p.y)
+        notch = fall_notch(p.x, p.y)
         col = []
-        rows = int((H + 0.6) / 0.25) + 1
+        rows = int((H + 0.6) / 0.18) + 1
         for r in range(rows + 1):
             y = -0.6 + (H + 0.6) * r / rows
             b = int(max(0.0, y) / BAND)
             f = (max(0.0, y) % BAND) / BAND
-            # Each stratum sticks out its own amount, rounded at its top edge.
-            push = band_push[b % 20] * (1 - max(0.0, f - 0.8) * 3) + 0.25 * noise2(s * 0.6, y * 0.8, 5.0)
-            push += 0.35 * noise2(s * 0.25, 0.0, 9.0)
+            # Each stratum sticks out its own amount; the step to the next
+            # one is a smooth rounded roll (no ragged ledges), and only
+            # gentle, broad wobbles along the wall.
+            here, above = band_push[b % 21], band_push[(b + 1) % 21]
+            roll = smoothstep(0.62, 1.0, f)
+            push = here + (above - here) * roll - 0.12 * math.sin(roll * math.pi)
+            push += 0.12 * math.sin(s * 0.45 + b * 1.7) + 0.3 * noise2(s * 0.18, 0.0, 9.0)
+            # Behind a waterfall the wall steps back in a smooth notch, so
+            # the water falls clear of the rock.
+            push = push * (1 - notch) - FALL_RECESS * notch
             # The river's cave: a dark round-topped hole pushed back into the wall.
             cave = 0.0
             for cs, cz_ in caves:
@@ -2135,7 +2238,7 @@ def build_cliffs():
             v[cave_layer_bm] = cave
             col.append(v)
         cols.append(col)
-        tops.append((col[-1], p, n, H))
+        tops.append((col[-1].co.copy(), p, n, H, notch))
     for a, b in zip(cols, cols[1:]):
         for r in range(min(len(a), len(b)) - 1):
             bm.faces.new((a[r], b[r], b[r + 1], a[r + 1]))
@@ -2163,12 +2266,18 @@ def build_cliffs():
     # The grassy plateau on top, reaching far back.
     bm = bmesh.new()
     rings = []
-    for top, p, n, H in tops:
+    for top, p, n, H, notch in tops:
         ring = []
-        for d, lift in ((-0.25, -0.15), (0.0, 0.0), (0.8, 0.12), (3.0, 0.25), (9.0, 0.4), (30.0, 0.8)):
-            q = p - n * d
+        # Starts right at the wall's top edge (so there's no gap or sliver),
+        # rounds over the lip and runs back to the disk's edge.
+        edge = Vector((top.x, -top.y))
+        back = (edge - p).dot(n)   # how far the top sticks out (+) or is set back (-)
+        ring.append(bm.verts.new(g2b(edge.x, H, edge.y)))
+        for d, lift in ((0.35, 0.1), (1.0, 0.18), (3.0, 0.25), (9.0, 0.4), (30.0, 0.8)):
+            q = p + n * min(back, 0.0) - n * d
             q = Vector(onto_disk(q.x, q.y))   # (it ends at the disk's edge)
-            ring.append(bm.verts.new(g2b(q.x, H + lift + (0.3 * noise2(q.x * 0.3, q.y * 0.3) if d > 2 else 0), q.y)))
+            low = min(1.0, H / (0.5 * LAYOUT["cliff_height"]))   # (flat where open dunes taper off)
+            ring.append(bm.verts.new(g2b(q.x, H + (lift + (0.3 * noise2(q.x * 0.3, q.y * 0.3) if d > 2 else 0)) * (1 - notch) * low, q.y)))
         rings.append(ring)
     for a, b in zip(rings, rings[1:]):
         for r in range(len(a) - 1):
@@ -2228,13 +2337,13 @@ def build_waterfall(name, f, H):
     x, w = f["x"], f["width"]
     tz = f["into"][1]
     # Find the lip: the cliff's foot behind the landing spot.
-    lip_z = min(LAYOUT["cliff"], key=lambda c: abs(c[0] - x) if c[1] < -10 else 99)[1] - 0.4
-    lip_z = max(lip_z, tz - 2.6)
+    lip_z = min(LAYOUT["cliff"], key=lambda c: abs(c[0] - x) if c[1] < -10 else 99)[1] - FALL_RECESS + 0.25
+    lip_z = max(lip_z, tz - 2.6 - FALL_RECESS)
     rows = []
     n = 24
     for i in range(n + 1):
         t = i / n
-        y = (H - 0.6) * (1 - t) + LAYOUT["water_y"] * t
+        y = (H + 0.03) * (1 - t) + LAYOUT["water_y"] * t
         z = lip_z + 0.9 * math.sin(min(1.0, t * 3) * math.pi / 2) + (tz - lip_z - 0.9) * t * t
         spread = w * 0.5 * (1 + 0.25 * t)
         rows.append([bm.verts.new(g2b(x + k * spread, y, z)) for k in (-1, 1)])
@@ -2248,7 +2357,7 @@ def build_waterfall(name, f, H):
     # The stream on the plateau that feeds it.
     cx, cz, R = LAYOUT["disk"]
     start = max(lip_z - 9, cz - math.sqrt(max(0.0, (R - 0.8) ** 2 - (x - cx) ** 2)))   # from inside the disk's edge
-    stream = ribbon(name + "_Stream", [(x, start), (x, lip_z - 0.2)], [w * 0.45, w * 0.5], [H - 0.45, H - 0.55], uv_len=4.0)
+    stream = ribbon(name + "_Stream", [(x, start), (x, lip_z + 0.05)], [w * 0.45, w * 0.5], [H + 0.06, H + 0.05], uv_len=4.0)
     return [obj, stream]
 
 
@@ -2258,6 +2367,7 @@ def build_terrain(gid="orchard"):
     global LAYOUT, THEME
     LAYOUT = LAYOUTS[gid]
     THEME = THEMES[LAYOUT["theme"]]
+    LAYOUT["_cliff_len"] = cliff_samples(0.28)[-1][0]
     clear_scene()
     root = empty("Terrain", (0, 0, 0))
     parts = [build_ground()]
@@ -2271,7 +2381,10 @@ def build_terrain(gid="orchard"):
     for i, f in enumerate(L["falls"]):
         s, p, n = min(samples, key=lambda q: (q[1] - Vector((f["x"], -14))).length)
         parts += build_waterfall("Waterfall_%d" % i, f, cliff_height(s, p.x, p.y))
-    parts += garden_pond()
+    if L["pond"]:
+        parts += garden_pond()
+    if L.get("sea"):
+        parts += build_sea()
     blocks = []
     for kind, x, z, k in L["props"]:
         objs, r = PROPS[kind](x, z, k)
@@ -2283,7 +2396,7 @@ def build_terrain(gid="orchard"):
             parent_keep(p, root)
     suffix = "" if gid == "orchard" else "_" + gid
     export(root, "terrain%s.glb" % suffix)
-    out = dict(LAYOUT)
+    out = {k: v for k, v in LAYOUT.items() if not k.startswith("_")}
     out["blocks"] = blocks
     out["props"] = [list(p) for p in L["props"]]
     with open(os.path.join(OUT, "garden_layout%s.json" % suffix), "w") as fh:
@@ -2450,7 +2563,7 @@ def prop_shell(x, z, k):
     return [prop_object("Prop_Shell", build, lambda p, n: (0.98, 0.82, 0.80, 1.0), x, z, 0.012)], 0.0
 
 
-def prop_snow_pine(x, z, k):
+def prop_snow_pine(x, z, k, caps=False):
     def build(m):
         chain(m, [((0, 0, 0), 0.16 * k), ((0, 0, 1.0 * k), 0.13 * k)])
     trunk = prop_object("Prop_PineTrunk", build, lambda p, n: (0.45, 0.32, 0.22, 1.0), x, z)
@@ -2462,7 +2575,7 @@ def prop_snow_pine(x, z, k):
         for v in res["verts"]:
             v.co = v.co + base + Vector((0, 0, zz * k + h * k / 2))
             up = v.co.z - base.z - zz * k
-            snow = up > h * k * 0.55 or (v.co - base).xy.length > r * k * 0.95
+            snow = up > h * k * 0.55 or (not caps and (v.co - base).xy.length > r * k * 0.95)
             v[col] = (0.95, 0.97, 1.0, 1.0) if snow else (0.22, 0.48, 0.36, 1.0)
     o = bm_object("Prop_SnowPine", bm, smooth=False)
     o.data.color_attributes.active_color = o.data.color_attributes["Col"]
@@ -2665,7 +2778,7 @@ def build_water_sheet():
     wy = L["water_y"]
     river = [Vector(c) for c in L["river"]]
     creek = [Vector(c) for c in L["creek"]]
-    ox, oz, orx, orz = L["pond"]
+    ox, oz, orx, orz = L["pond"] or (0.0, -999.0, 0.1, 0.1)
     step = 0.2
     pool = L["pool"] or [0.0, 0.0, -99.0]
     pts = river + creek + ([Vector((pool[0], pool[1]))] if L["pool"] else [])
@@ -2723,6 +2836,95 @@ def build_water_sheet():
     paint(obj, solid((0.45, 0.75, 0.95)))
     material(obj, "Water")
     return obj
+
+
+def build_sea():
+    """The beach's sea: open water from the shore out to the disk's edge
+    (foam where it's shallow, ripples rolling in toward the sand), and a
+    curtain of water spilling over the edge into space."""
+    S = LAYOUT["sea"]
+    cx, cz, R = LAYOUT["disk"]
+    wy = LAYOUT["water_y"]
+    nx_, nz_ = S["n"]
+    tx, tz = -nz_, nx_   # along the shore
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    uv2 = bm.loops.layers.uv.new("UV2")
+    # The grid runs along the shore (rows parallel to it), so the foam line is smooth.
+    step = 0.3
+    base_u = cx * tx + cz * tz
+    u0, u1 = base_u - R - 1, base_u + R + 1
+    v0, v1 = S["d"] + S["wet"] - 0.8, cx * nx_ + cz * nz_ + R + 1
+    nu, nv = int((u1 - u0) / step) + 2, int((v1 - v0) / step) + 2
+    grid, info = [], {}
+    for j in range(nv):
+        row = []
+        for i in range(nu):
+            u, w = u0 + i * step, v0 + j * step
+            x, z = tx * u + nx_ * w, tz * u + nz_ * w
+            s = sea_s(x, z)
+            if not in_disk(x, z, -step * 1.5):
+                row.append(None)
+                continue
+            x, z = onto_disk(x, z, 0.02)
+            depth = wy - ground_height(x, z)
+            shore = 1.0 - max(0.0, min(1.0, depth / 0.32))
+            shore = shore * shore * (3 - 2 * shore)
+            v = bm.verts.new(g2b(x, wy, z))
+            info[v] = ((-s, x * tx + z * tz), (shore, 0.0))   # (u runs toward the shore: the ripples roll in)
+            row.append(v)
+        grid.append(row)
+    for j in range(nv - 1):
+        for i in range(nu - 1):
+            q = (grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i])
+            if all(q) and len({v.co.to_tuple(4) for v in q}) == 4:
+                f = bm.faces.new(q)
+                for loop in f.loops:
+                    a, b = info[loop.vert]
+                    loop[uv].uv = a
+                    loop[uv2].uv = b
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.01)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    sea = bm_object("Water_Flow_Sea", bm, smooth=False)
+    paint(sea, solid((0.45, 0.75, 0.95)))
+    material(sea, "Water")
+    # The spill: where the sea meets the disk's edge it pours over, flaring
+    # out a little as it falls.
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    n = 400
+    cols, arc = [], 0.0
+    prev = None
+    for i in range(n + 1):
+        a = math.tau * i / n
+        x, z = cx + math.cos(a) * R, cz + math.sin(a) * R
+        if sea_s(x, z) < S["wet"] + 0.2:
+            if cols and cols[-1]:
+                cols.append(None)
+            continue
+        if prev is not None:
+            arc += math.hypot(x - prev[0], z - prev[1])
+        prev = (x, z)
+        col = []
+        for k, (out, y) in enumerate(((0.06, wy), (0.25, wy - 0.25), (0.55, wy - 1.2), (0.9, wy - 2.6), (1.2, wy - 4.2))):
+            v = bm.verts.new(g2b(cx + math.cos(a) * (R + out), y, cz + math.sin(a) * (R + out)))
+            col.append((v, arc / 2.2, 1.0 - k / 4))
+        cols.append(col)
+    for a_, b_ in zip(cols, cols[1:]):
+        if not a_ or not b_:
+            continue
+        for k in range(4):
+            f = bm.faces.new((a_[k][0], b_[k][0], b_[k + 1][0], a_[k + 1][0]))
+            for loop, (c, kk) in zip(f.loops, ((a_, k), (b_, k), (b_, k + 1), (a_, k + 1))):
+                loop[uv].uv = (c[kk][1], c[kk][2])
+    spill = bm_object("Waterfall_Spill", bm)
+    paint(spill, solid((0.8, 0.9, 1.0)))
+    material(spill, "Water")
+    return [sea, spill]
 
 
 def build_disk_side(land):
@@ -2996,6 +3198,143 @@ def build_egg():
     export(root, "egg.glb")
 
 
+# ---- Garden-themed decorations for the shop (Tune.DECOR "garden") ----
+# Most reuse the gardens' own scenery props (PROPS), built at the middle and
+# saved as their own models; a few are new (deck chair, sled, igloo, amphora,
+# stone bench, hay bale, birdhouse).
+
+def boxes_object(name, parts):
+    """A blocky prop from boxes: [(center, size, color, tilt_x)] in meters."""
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    for c, s, rgb, tilt in parts:
+        res = bmesh.ops.create_cube(bm, size=1.0)
+        rot = Matrix.Rotation(tilt, 3, "X")
+        for v in res["verts"]:
+            v.co = rot @ Vector((v.co.x * s[0], v.co.y * s[1], v.co.z * s[2])) + Vector(c)
+            v[col] = tuple(rgb) + (1.0,)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = bm_object(name, bm, smooth=False)
+    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
+    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
+    material(o, "Scenery")
+    return o
+
+
+def deco_deck_chair():
+    wood, cloth, cloth2 = (0.70, 0.52, 0.34), (0.35, 0.68, 0.86), (0.98, 0.96, 0.90)
+    parts = []
+    for sx in (-0.42, 0.42):   # the frame's sides
+        parts.append(((sx, 0.1, 0.35), (0.07, 1.3, 0.07), wood, -0.35))
+        parts.append(((sx, -0.45, 0.2), (0.06, 0.06, 0.42), wood, 0.0))
+        parts.append(((sx, 0.55, 0.2), (0.06, 0.06, 0.42), wood, 0.0))
+    for i in range(6):   # striped canvas sling
+        y = -0.42 + i * 0.18
+        parts.append(((0, y, 0.37 + 0.27 * (i / 5) ** 1.5 - 0.08 * math.sin(i / 5 * math.pi)), (0.8, 0.19, 0.04),
+                      cloth if i % 2 == 0 else cloth2, -0.25 - 0.5 * (i / 5)))
+    return [boxes_object("Chair", parts)]
+
+
+def deco_sled():
+    red, wood, metal = (0.86, 0.26, 0.24), (0.72, 0.52, 0.32), (0.55, 0.58, 0.62)
+    parts = []
+    for i in range(5):   # slats
+        parts.append(((0, -0.5 + i * 0.25, 0.32), (0.62, 0.2, 0.05), red if i % 2 == 0 else wood, 0.0))
+    for sx in (-0.32, 0.32):
+        parts.append(((sx, 0.0, 0.17), (0.06, 1.15, 0.05), metal, 0.0))   # runners
+        parts.append(((sx, 0.68, 0.27), (0.06, 0.25, 0.05), metal, 0.9))   # curled up front
+        for y in (-0.35, 0.35):
+            parts.append(((sx, y, 0.24), (0.05, 0.05, 0.14), metal, 0.0))
+    return [boxes_object("Sled", parts)]
+
+
+def deco_igloo():
+    def build(m):
+        ellipsoid(m, (0, 0, 0.0), (1.15, 1.15, 1.0), stiffness=1.2)
+        chain(m, [((0, -0.7, 0.32), 0.42), ((0, -1.35, 0.3), 0.4)])   # the entrance tunnel
+    def blocks(p, n):
+        # snow blocks: rows up the dome, staggered joints between them (pale blue lines)
+        row = (p.z + 0.02) * 4.2
+        a = math.atan2(p.y, p.x) / math.tau * 14 + (0.5 if int(row) % 2 else 0.0)
+        joint = abs(row - round(row)) < 0.07 or abs(a - round(a)) < 0.04
+        return ((0.76, 0.86, 0.97) if joint else vary((0.97, 0.98, 1.0), p, 0.02, 1.0)) + (1.0,)
+    o = prop_object("Igloo", build, blocks, 0, 0, 0.035)
+    door = prop_object("Door", lambda m: ellipsoid(m, (0, -1.74, 0.3), (0.3, 0.1, 0.32)),
+                       solid((0.20, 0.26, 0.40)), 0, 0, 0.02)
+    return [o, door]
+
+
+def deco_amphora():
+    def build(m):
+        ellipsoid(m, (0, 0, 0.55), (0.38, 0.38, 0.45))
+        chain(m, [((0, 0, 0.9), 0.16), ((0, 0, 1.25), 0.12)])
+        ellipsoid(m, (0, 0, 1.3), (0.2, 0.2, 0.06))
+        ellipsoid(m, (0, 0, 0.12), (0.2, 0.2, 0.1))
+        for sx in (-1, 1):   # handles
+            chain(m, [((0.12 * sx, 0, 1.15), 0.045), ((0.34 * sx, 0, 1.1), 0.045), ((0.33 * sx, 0, 0.88), 0.045)])
+
+    def color(p, n):
+        band = 0.5 < p.z < 0.66
+        return ((0.15, 0.12, 0.12) if band else vary((0.86, 0.50, 0.30), p, 0.08, 1.0)) + (1.0,)
+    return [prop_object("Amphora", build, color, 0, 0, 0.02)]
+
+
+def deco_bench():
+    marble = (0.96, 0.94, 0.89)
+    parts = [((0, 0, 0.48), (1.7, 0.55, 0.14), marble, 0.0)]
+    for sx in (-0.65, 0.65):
+        parts.append(((sx, 0, 0.22), (0.3, 0.45, 0.44), marble, 0.0))
+    return [boxes_object("Bench", parts)]
+
+
+def deco_hay_bale():
+    def build(m):
+        ellipsoid(m, (0, 0, 0.62), (0.95, 0.72, 0.62), stiffness=1.0)
+    o = prop_object("Hay", build, lambda p, n: (vary((0.93, 0.80, 0.42), p, 0.14, 6.0) if abs(p.x) % 0.5 > 0.06
+                                                  else (0.62, 0.42, 0.22)) + (1.0,), 0, 0, 0.03)
+    return [o]
+
+
+def deco_birdhouse():
+    wood, roof, post = (0.86, 0.62, 0.38), (0.80, 0.30, 0.28), (0.55, 0.40, 0.28)
+    parts = [((0, 0, 0.8), (0.1, 0.1, 1.6), post, 0.0),
+             ((0, 0, 1.78), (0.42, 0.42, 0.44), wood, 0.0),
+             ((0, -0.14, 2.06), (0.52, 0.34, 0.05), roof, 0.75),
+             ((0, 0.14, 2.06), (0.52, 0.34, 0.05), roof, -0.75)]
+    o = boxes_object("Birdhouse", parts)
+    hole = prop_object("Hole", lambda m: ellipsoid(m, (0, -0.215, 1.82), (0.08, 0.02, 0.08)), solid((0.18, 0.12, 0.10)), 0, 0, 0.01)
+    return [o, hole]
+
+
+DECO_PROPS = {
+    "palm_tree": lambda: prop_palm(0.0, 0.3, 1.0)[0],
+    "beach_umbrella": lambda: prop_umbrella(0, 0, 1.0)[0],
+    "sandcastle": lambda: prop_castle(0, 0, 1.2)[0],
+    "starfish": lambda: prop_starfish(0, 0, 1.8)[0],
+    "seashell": lambda: prop_shell(0, 0, 2.0)[0],
+    "deck_chair": deco_deck_chair,
+    "snowman": lambda: prop_snowman(0, 0, 1.0)[0],
+    "snowy_pine": lambda: prop_snow_pine(0, 0, 0.8, caps=True)[0],
+    "ice_crystals": lambda: prop_ice(0, 0, 1.2)[0],
+    "sled": deco_sled,
+    "igloo": deco_igloo,
+    "pillar": lambda: prop_pillar(0, 0, 0.8)[0],
+    "broken_pillar": lambda: prop_pillar(0, 0, 0.8, True)[0],
+    "amphora": deco_amphora,
+    "stone_bench": deco_bench,
+    "hay_bale": deco_hay_bale,
+    "birdhouse": deco_birdhouse,
+}
+
+
+def build_deco_prop(name):
+    clear_scene()
+    root = empty("Decor", (0, 0, 0))
+    for o in DECO_PROPS[name]():
+        parent_keep(o, root)
+    export(root, name + ".glb")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     only = [a.split("=", 1)[1] for a in sys.argv if a.startswith("--only=")]
@@ -3004,6 +3343,10 @@ def main():
                   "beach": lambda: build_terrain("beach"), "frost": lambda: build_terrain("frost"),
                   "hero": lambda: build_terrain("hero"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg,
                   "lantern": build_lantern, "apple_tree": lambda: build_tree("apple_tree", 3), "peach_tree": lambda: build_tree("peach_tree", 11)}
+        for k in DECO_PROPS:
+            pieces[k] = (lambda n: lambda: build_deco_prop(n))(k)
+        if only[0] == "deco":
+            only[0] = ",".join(DECO_PROPS)
         for sp in only[0].split(","):
             if sp in pieces:
                 pieces[sp]()
@@ -3036,6 +3379,8 @@ def main():
         build_fruit(kind, kind)
     build_pond()
     build_fence()
+    for k in DECO_PROPS:
+        build_deco_prop(k)
 
 
 main()

@@ -22,9 +22,11 @@ var dinos: Array[DinoData] = []          # (the shown garden's: these three poin
 var decor := []                          # placed things: {"id", "x", "z", "rot"} (+ "growth", "huge" for plants)
 var storage := []                        # bought or put away, not placed (same entries)
 var wardrobe: Array = []           # accessories owned: "kind:color" (Gear)
+var unlocks: Array = []            # things opened for good (patterned bandanas)
 var eggs := []                           # eggs in the garden: an egg (see Eggs) + "x", "z", "left" (seconds), "rocks"
 var shop := {"eggs": [], "restock_at": 0.0}   # eggs on sale (each with "sold"), and when they're restocked
 var muted := false
+var music_on := true                      # ⚙️ Settings: background music
 var fast_grow := false                    # testing: babies grow up in minutes
 var saved_at := 0.0                      # unix time of the last save (for catching up)
 var loaded_away := 0.0                   # seconds the game was closed (set by load)
@@ -108,6 +110,27 @@ func add_egg(e: Dictionary) -> bool:
 	eggs.append(egg)
 	eggs_changed.emit()
 	return true
+
+
+## A prize egg: into the shown garden if it has room, else the first other
+## garden that does (set down near its spawn). Returns where it went, or ""
+## if every garden is full.
+func add_egg_anywhere(e: Dictionary) -> String:
+	if add_egg(e):
+		return garden_id
+	for id in Tune.GARDEN_ORDER:
+		if id == garden_id or not garden_has_room(id):
+			continue
+		var egg := e.duplicate()
+		egg["left"] = Tune.EGGS.HATCH_SECONDS
+		egg["sooner"] = 0.0
+		var s: Vector2 = Tune.GARDENS[id].spawn
+		egg["x"] = s.x + randf_range(-2.0, 2.0)
+		egg["z"] = s.y + randf_range(-1.0, 1.0)
+		gardens[id].eggs.append(egg)
+		save_game()
+		return id
+	return ""
 
 
 func garden_has_room(id := "") -> bool:
@@ -223,6 +246,7 @@ func new_game() -> void:
 	_bind()   # (every garden fresh, with its starting decorations)
 	storage = []
 	wardrobe = []
+	unlocks = []
 	shop = {"eggs": [], "restock_at": 0.0}
 	var colors := Tune.COLORS.keys()
 	colors.erase("teal")
@@ -244,8 +268,8 @@ func save_game() -> void:
 			"decor": gardens[id].decor, "eggs": gardens[id].eggs}
 	var data := {
 		"version": 3, "savedAt": saved_at, "coins": coins, "basket": basket,
-		"storage": storage, "muted": muted, "fastGrow": fast_grow,
-		"shop": shop, "wardrobe": wardrobe,
+		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow,
+		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks,
 		"garden": garden_id, "gardens": gs,
 		"box": box.map(func(d): return d.to_dict()),
 	}
@@ -272,6 +296,7 @@ func load_game() -> void:
 		basket[k] = int(data.basket[k])
 	storage = data.get("storage", [])
 	wardrobe = data.get("wardrobe", [])
+	unlocks = data.get("unlocks", [])
 	shop = data.get("shop", {"eggs": [], "restock_at": 0.0})
 	gardens = {}
 	box = []
@@ -311,6 +336,7 @@ func load_game() -> void:
 	if int(data.get("version", 1)) < 2:
 		coins = maxi(coins, Tune.SHOP.START_COINS)
 	muted = bool(data.get("muted", false))
+	music_on = bool(data.get("music", true))
 	fast_grow = bool(data.get("fastGrow", false))
 	if all_dino_count() == 0:
 		new_game()

@@ -35,6 +35,9 @@ static func own(mi: GeometryInstance3D) -> ShaderMaterial:
 	return m
 
 
+const DINO_LINE_PUSH := 0.08   # metres: no ink line where a dino's parts touch (legs into the body)
+
+
 static func outline(width: float) -> ShaderMaterial:
 	var key := "outline%.2f" % width
 	if not _cache.has(key):
@@ -50,7 +53,9 @@ static func skin() -> ShaderMaterial:
 	if not _cache.has("skin"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/toon_dino.gdshader")
-		m.next_pass = outline(3.2)
+		var o: ShaderMaterial = outline(3.2).duplicate()
+		o.set_shader_parameter("depth_push", DINO_LINE_PUSH)
+		m.next_pass = o
 		_cache["skin"] = m
 	return _cache["skin"]
 

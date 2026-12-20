@@ -7,9 +7,18 @@ render_mode unshaded, cull_front, depth_draw_opaque;
 
 uniform float width = 3.0;                    // line width in pixels (at 720 px tall)
 uniform vec4 color : source_color = vec4(0.06, 0.05, 0.06, 1.0);
+// Metres the line is pushed back (away from the camera): it then only shows
+// against things clearly behind it, not where two parts of a model touch
+// (a dino's leg sinking into its body made a crease line there).
+uniform float depth_push = 0.0;
 
 void vertex() {
-	vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	vec4 clip = PROJECTION_MATRIX * view;
+	if (depth_push > 0.0) {   // only its depth moves back, not where it's drawn
+		vec4 back = PROJECTION_MATRIX * (view - vec4(0.0, 0.0, depth_push, 0.0));
+		clip.z = back.z / back.w * clip.w;
+	}
 	vec3 n = mat3(MODELVIEW_MATRIX) * NORMAL;
 	vec2 dir = (PROJECTION_MATRIX * vec4(n, 0.0)).xy;
 	if (length(dir) > 0.0001) {

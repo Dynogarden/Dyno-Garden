@@ -18,6 +18,12 @@ static func make(base: String, huge := false) -> Node3D:
 	if huge:
 		m.scale = Vector3.ONE * Tune.HUGE.SCALE
 		set_glow(holder, 0.35)
+	var info: Dictionary = Tune.FRUITS.get(base, {})
+	if info.has("dye"):   # dye fruit (until drawn): the apple's shape, glossy, in the dye's color
+		for mi in Look.meshes(m):
+			Look.param(mi, "use_vertex_color", false)
+			Look.param(mi, "albedo", info.color)
+			Look.param(mi, "gloss", 0.8)
 	return holder
 
 

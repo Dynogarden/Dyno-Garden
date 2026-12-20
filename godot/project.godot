@@ -20,6 +20,7 @@ config/features=PackedStringArray("4.8", "Forward Plus")
 Tune="*res://scripts/tune.gd"
 Game="*res://scripts/game.gd"
 Sfx="*res://scripts/sfx.gd"
+Music="*res://scripts/music.gd"
 
 [display]
 

@@ -14,6 +14,8 @@ var speed := 1.0          # how fast its legs go (1 = an ordinary run)
 var boosting := false
 var winded := false
 var lunge := 0.0          # a shove at the Power race's ball (1, fading)
+var trip := 0.0           # tripped over a log (1, fading)
+var teeter := false       # the Colosseum: wobbling on the very edge
 
 var _pivot: Node3D
 var _model: Node3D
@@ -27,6 +29,7 @@ var _blink := 0.0
 var _next_blink := 2.0
 var _hop := 0.0
 var _sweat: Label3D
+var _zzz: Label3D
 var _puff: Label3D
 var _heart := 0.0
 
@@ -46,11 +49,13 @@ func setup(d: DinoData) -> void:
 	for mi in Look.meshes(_model):
 		if mi.name.begins_with("Acc_"):
 			continue
-		if mi.name.begins_with("Eye"):
+		if mi.name.begins_with("Eye") or mi.name == "Frown":
 			mi.material_override = Look.eye()
 		else:
 			mi.material_override = Look.skin()
 			_skin.append(mi)
+	if _parts.has("Frown"):   # Bramble's little frown (only his)
+		_parts["Frown"].visible = d.frown
 	if _parts.has("TailHeart"):
 		_parts.TailHeart.visible = false
 	var main := Color(d.color)
@@ -79,6 +84,8 @@ func setup(d: DinoData) -> void:
 					_wings.append(n)
 	_sweat = _label("💦", 48)
 	_sweat.position = Vector3(0.45, 1.6, 0)
+	_zzz = _label("💤", 56)
+	_zzz.position = Vector3(0, 1.5, 0)
 	_puff = _label("💨", 56)
 	_puff.position = Vector3(0, 0.6, 0.9)
 
@@ -109,6 +116,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_hop = maxf(0.0, _hop - delta * 2.4)
 	lunge = maxf(0.0, lunge - delta * 3.0)
+	trip = maxf(0.0, trip - delta * 1.5)
 	_blink = maxf(0.0, _blink - delta)
 	if _t > _next_blink:
 		_blink = 0.13
@@ -137,9 +145,18 @@ func _process(delta: float) -> void:
 			pitch = -1.35   # nose up the wall
 		"cheer":
 			lift = absf(sin(_t * 5.0)) * 0.35
+		"nap":   # curled low, breathing slowly
+			lift = -0.18 + sin(_t * 1.6) * 0.02
+			pitch = 0.22
 	if boosting and mode in ["run", "swim", "push"]:
 		pitch += 0.14
 	lift += sin(_hop * PI) * 0.7
+	if teeter:   # arms-out wobble on the edge
+		roll += sin(_t * 9.0) * 0.18
+		pitch -= 0.15 + sin(_t * 4.5) * 0.08
+	if trip > 0.0:   # a stumble: nose down, a wobble
+		pitch += sin(trip * PI) * 0.45
+		roll += sin(trip * 18.0) * 0.12 * trip
 	_pivot.position = Vector3(0, lift + bob, lunge * 0.3)
 	_pivot.rotation = Vector3(pitch, 0, roll)
 
@@ -151,6 +168,8 @@ func _process(delta: float) -> void:
 			a = 0.9 if not front else 0.5
 		elif mode == "stand" or mode == "cheer":
 			a = 0.0
+		elif mode == "nap":
+			a = 0.9 if front else -0.7   # legs tucked
 		_set_part(leg, Basis(Vector3.RIGHT, a))
 	# Wings: flapping hard in flight, a flutter when boosting, resting otherwise.
 	var flap := 0.0
@@ -172,12 +191,15 @@ func _process(delta: float) -> void:
 		if _heart > 0.0:
 			var k := 1.0 + 0.1 * maxf(0.0, sin(_t * TAU * 2.4))
 			_parts.TailHeart.transform = Transform3D(_rest.TailHeart.basis.scaled(Vector3.ONE * k), _rest.TailHeart.origin)
-	var closed := _blink > 0.0 or mode == "cheer" or (boosting and mode != "fly")
+	var closed := _blink > 0.0 or mode == "cheer" or mode == "nap" or (boosting and mode != "fly")
 	for e in ["EyeL", "EyeR"]:
 		_set_part(e, Basis.from_scale(Vector3(1, 0.15 if closed else 1.0, 1)))
 	var glow := 0.25 + 0.15 * sin(_t * 18.0) if boosting else 0.0
 	for mi in _skin:
 		Look.param(mi, "flash", glow)
+	_zzz.visible = mode == "nap"
+	if _zzz.visible:
+		_zzz.position.y = 1.3 + fmod(_t * 0.5, 1.0) * 0.4
 	_sweat.visible = winded
 	if winded:
 		_sweat.position.y = 1.6 + fmod(_t, 0.8) * 0.3

@@ -22,10 +22,13 @@ var _toast_items := {}         # "dinoId:stat" -> seconds left
 var _hand: TextureRect
 var _hint: Label
 var _start_over_armed := 0.0
+var _turn_box: HBoxContainer
+var _shop_set := ""                    # which garden's things the shop shows
 var _put_away: PanelContainer
 var _cam_pad: HBoxContainer
 var _shop_tab := "garden"            # the shop's tab: "garden" (decor), "eggs" (eggs and treats) or "wear" (accessories)
 var _shop_kind := "bandana"          # the accessory picked in the 🧣 tab
+var _race_folds := {}                # races tray: "dino id:level" -> shown open (if you've toggled it)
 
 
 func setup(g: Node) -> void:
@@ -86,6 +89,30 @@ func setup(g: Node) -> void:
 	pa.add_theme_font_size_override("font_size", 22)
 	_put_away.add_child(pa)
 	_root.add_child(_put_away)
+	# ⟲ ⟳: hold to turn what's being placed (beside 📦).
+	_turn_box = HBoxContainer.new()
+	_turn_box.anchor_left = 1.0
+	_turn_box.anchor_right = 1.0
+	_turn_box.anchor_top = 1.0
+	_turn_box.anchor_bottom = 1.0
+	_turn_box.offset_left = -330
+	_turn_box.offset_right = -200
+	_turn_box.offset_top = -92
+	_turn_box.offset_bottom = -30
+	_turn_box.add_theme_constant_override("separation", 8)
+	_turn_box.visible = false
+	for b in [["⟲", 1], ["⟳", -1]]:
+		var tb := Button.new()
+		tb.text = b[0]
+		tb.tooltip_text = "Hold to turn it (or Q / E, or the mouse wheel)"
+		tb.custom_minimum_size = Vector2(60, 60)
+		tb.add_theme_font_size_override("font_size", 28)
+		tb.focus_mode = Control.FOCUS_NONE
+		var dir: int = b[1]
+		tb.button_down.connect(func(): garden.item_turn = -dir)
+		tb.button_up.connect(func(): garden.item_turn = 0)
+		_turn_box.add_child(tb)
+	_root.add_child(_turn_box)
 	_update_coins()
 	Game.coins_changed.connect(_update_coins)
 
@@ -270,6 +297,8 @@ func toggle_tray(id: String) -> void:
 		close_tray()
 		return
 	_tray_open = id
+	if id == "shop":
+		_shop_set = ""   # (opens on this garden's things)
 	for k in _buttons:
 		_buttons[k].visible = k == id
 	_fill_tray(id)
@@ -391,13 +420,14 @@ func _fill_tray(id: String) -> void:
 			_tray_box.add_child(quick)
 			var everyday := HFlowContainer.new()
 			var huge := HFlowContainer.new()
-			for row in [everyday, huge]:
+			var dyes := HFlowContainer.new()
+			for row in [everyday, huge, dyes]:
 				row.add_theme_constant_override("h_separation", 8)
 				_tray_box.add_child(row)
 			var ids := Game.basket.keys()
 			ids.sort()
 			for fid in ids:
-				(huge if fid.begins_with("huge") else everyday).add_child(_fruit_tile(fid, who))
+				(huge if fid.begins_with("huge") else (dyes if fid.begins_with("dye_") else everyday)).add_child(_fruit_tile(fid, who))
 			if ids.is_empty():
 				var l := Label.new()
 				l.text = "The basket is empty. Tap a tree to send %s to bash it! 🌳" % (who.data.name if who else "a dino")
@@ -413,6 +443,8 @@ func _fill_tray(id: String) -> void:
 			_fill_shop()
 		"races":
 			_fill_races(who)
+		"colosseum":
+			_fill_colosseum(who)
 		"settings":
 			_tray_box.add_child(_title("⚙️ Settings"))
 			var row := HBoxContainer.new()
@@ -422,8 +454,16 @@ func _fill_tray(id: String) -> void:
 			snd.text = "🔇 Sound off" if not Game.muted else "🔊 Sound on"
 			snd.pressed.connect(func():
 				Game.muted = not Game.muted
+				Music.refresh()
 				_fill_tray("settings"))
 			row.add_child(snd)
+			var mus := Button.new()
+			mus.text = "🎵 Music off" if Game.music_on else "🎵 Music on"
+			mus.pressed.connect(func():
+				Game.music_on = not Game.music_on
+				Music.refresh()
+				_fill_tray("settings"))
+			row.add_child(mus)
 			var save := Button.new()
 			save.text = "💾 Save now"
 			save.pressed.connect(func():
@@ -482,19 +522,52 @@ func _fill_shop() -> void:
 	if _shop_tab == "wear":
 		_fill_wear_shop()
 		return
+	# Each garden's own things (this garden's at first), then the everyday
+	# ones; the other gardens' sets are a tap away.
+	var sets := HBoxContainer.new()
+	sets.add_theme_constant_override("separation", 6)
+	_tray_box.add_child(sets)
+	if _shop_set == "" or not Tune.GARDENS.has(_shop_set):
+		_shop_set = Game.garden_id
+	for gid in Tune.GARDEN_ORDER:
+		var g: Dictionary = Tune.GARDENS[gid]
+		var sb := Button.new()
+		sb.text = "%s %s things" % [g.icon, g.label]
+		sb.toggle_mode = true
+		sb.button_pressed = gid == _shop_set
+		sb.add_theme_font_size_override("font_size", 14)
+		sb.focus_mode = Control.FOCUS_NONE
+		sb.pressed.connect(func():
+			_shop_set = gid
+			_fill_tray("shop"))
+		sets.add_child(sb)
 	var grid := HFlowContainer.new()
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	_tray_box.add_child(grid)
+	var ids := []
 	for id in Tune.DECOR:
+		if Tune.DECOR[id].get("garden", "") == _shop_set:
+			ids.append(id)
+	for id in Tune.DECOR:
+		if not Tune.DECOR[id].has("garden"):
+			ids.append(id)
+	for id in ids:
 		var info: Dictionary = Tune.DECOR[id]
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(112, 80)
+		b.custom_minimum_size = Vector2(104, 74)
 		b.text = "%s\n%s\n🪙 %d" % [info.icon, info.label, info.price]
 		b.tooltip_text = info.about
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 14)
 		b.disabled = Game.coins < int(info.price)
 		b.pressed.connect(_buy.bind(id))
+		if info.has("garden"):   # this set's things: a warm tint
+			var st := StyleBoxFlat.new()
+			st.bg_color = Color("#fff1cf")
+			st.set_corner_radius_all(10)
+			st.border_color = Color("#2b2b2b")
+			st.set_border_width_all(2)
+			b.add_theme_stylebox_override("normal", st)
 		grid.add_child(b)
 	if not Game.storage.is_empty():
 		_tray_box.add_child(_title("📦 Your things (tap to place)"))
@@ -510,7 +583,7 @@ func _fill_shop() -> void:
 			b.pressed.connect(_place_stored.bind(e))
 			row.add_child(b)
 	var hint := Label.new()
-	hint.text = "Hold any tree, bush or decoration in the garden to pick it up and move it.\nDrop it on 📦 to put it away here. Winning races will pay coins once races are in."
+	hint.text = "Hold any tree, bush or decoration in the garden to pick it up and move it; turn it with Q / E or the mouse wheel.\nDrop it on 📦 to put it away here."
 	hint.add_theme_font_size_override("font_size", 14)
 	_tray_box.add_child(hint)
 
@@ -531,6 +604,11 @@ func _fill_wear_shop() -> void:
 		b.custom_minimum_size = Vector2(118, 52)
 		b.add_theme_font_size_override("font_size", 14)
 		b.tooltip_text = info.about
+		if not Gear.unlocked(kind):   # a patterned bandana Bramble hasn't given up yet
+			b.text = "🔒 %s\nBeat Bramble" % info.label
+			b.disabled = true
+			b.tooltip_text = "Opens when you beat Bramble in his rival races (🏁 Races → ⚔️ Rival)."
+			b.add_theme_color_override("font_disabled_color", Color("#6b6070"))
 		b.pressed.connect(func():
 			_shop_kind = kind
 			_fill_tray("shop"))
@@ -611,6 +689,7 @@ func _fill_egg_shop() -> void:
 			Sfx.play("coin")
 			_say("A heart fruit is in the basket. 💗"))
 	grid.add_child(heart)
+	grid.add_child(_dye_tile())
 	# This stock of eggs.
 	for e in Game.shop_eggs():
 		var price := Eggs.price(e)
@@ -631,6 +710,45 @@ func _fill_egg_shop() -> void:
 		left / 60, left % 60, "" if Game.garden_has_room() else "\n🏡 The garden is full (6 dinos and eggs)."]
 	hint.add_theme_font_size_override("font_size", 14)
 	_tray_box.add_child(hint)
+
+
+## Dye fruit: one tile with a button per dye, each a bundle (Tune.DYE).
+func _dye_tile() -> Control:
+	var D := Tune.DYE
+	var box := PanelContainer.new()
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	box.add_child(col)
+	var title := Label.new()
+	title.text = "🎨 Dye fruit · %d for 🪙 %d" % [D.BUNDLE, D.BUNDLE_PRICE]
+	title.add_theme_font_size_override("font_size", 16)
+	col.add_child(title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	col.add_child(row)
+	for dye in D.ORDER:
+		var fid: String = "dye_" + dye
+		var b := Button.new()
+		b.icon = load("res://art/fruit/%s.png" % fid)
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(50, 50)
+		b.tooltip_text = "%d %s: each nudges a dino's color a little toward %s" % [D.BUNDLE, Tune.FRUITS[fid].plural, dye]
+		b.disabled = Game.coins < D.BUNDLE_PRICE
+		b.pressed.connect(func():
+			if Game.coins < D.BUNDLE_PRICE:
+				return
+			Game.add_coins(-D.BUNDLE_PRICE)
+			Game.add_fruit(fid, D.BUNDLE)
+			Sfx.play("coin")
+			_say("%d %s are in the basket. 🎨" % [D.BUNDLE, Tune.FRUITS[fid].plural])
+			_fill_tray("shop"))
+		row.add_child(b)
+	var note := Label.new()
+	note.text = "Contains artificial colors.\nEnjoy in moderation."
+	note.add_theme_font_size_override("font_size", 13)
+	note.add_theme_color_override("font_color", Color("#7a6a7a"))
+	col.add_child(note)
+	return box
 
 
 ## A shop tile: a picture on top (an icon, or added later by the caller
@@ -730,11 +848,30 @@ func _fill_races(who: Dino) -> void:
 		return
 	var d := who.data
 	_tray_box.add_child(_title("🏁 Races for %s" % d.name))
+	# Each level folds away; the one this dino is working on starts open
+	# (Beginner for a new dino). Tap a level's name to open or close it.
+	var working := _working_level(d)
 	for lv in Tune.CUPS.LEVELS:
-		var head := Label.new()
-		head.text = "%s %s" % [lv.icon, lv.label]
+		var key := "%s:%s" % [d.id, lv.id]
+		var shown: bool = _race_folds.get(key, lv.id == working)
+		var open_cups := 0
+		var trophies := 0
+		for ev_id in lv.events:
+			open_cups += 1 if Cups.cup_open(d, lv.id, ev_id) else 0
+			trophies += 1 if Cups.won(d, lv.id, ev_id) >= 5 else 0
+		var head := Button.new()
+		head.flat = true
+		head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		head.focus_mode = Control.FOCUS_NONE
 		head.add_theme_font_size_override("font_size", 20)
+		var sum := "🔒 locked" if open_cups == 0 else "🏆 %d / %d" % [trophies, lv.events.size()]
+		head.text = "%s %s %s   ·  %s" % ["▼" if shown else "▶", lv.icon, lv.label, sum]
+		head.pressed.connect(func():
+			_race_folds[key] = not shown
+			_fill_tray(_tray_open))
 		_tray_box.add_child(head)
+		if not shown:
+			continue
 		var row := HFlowContainer.new()
 		row.add_theme_constant_override("h_separation", 8)
 		row.add_theme_constant_override("v_separation", 8)
@@ -745,6 +882,74 @@ func _fill_races(who: Dino) -> void:
 	hint.text = "Win a race to open the next. Winning a cup's 5th race wins a prize! 🎁  (Races cost a little Rest and Fullness.)"
 	hint.add_theme_font_size_override("font_size", 14)
 	_tray_box.add_child(hint)
+
+
+## 🏛️ The Colosseum tray: the four tiers, each five bouts in a row.
+func _fill_colosseum(who: Dino) -> void:
+	if not who:
+		_tray_box.add_child(_title("🏛️ Colosseum: pick a dino first"))
+		return
+	var d := who.data
+	_tray_box.add_child(_title("🏛️ Colosseum for %s" % d.name))
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	_tray_box.add_child(row)
+	for i in Tune.COLOSSEUM.TIERS.size():
+		var t: Dictionary = Tune.COLOSSEUM.TIERS[i]
+		var box := PanelContainer.new()
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 4)
+		box.add_child(col)
+		var best := Colosseum.best(d, i)
+		var open := Colosseum.tier_open(d, i)
+		var name := Label.new()
+		name.text = "%s %s%s" % [t.icon, t.label, "  🏆" if best >= 5 else ""]
+		name.add_theme_font_size_override("font_size", 17)
+		col.add_child(name)
+		var info := Label.new()
+		info.add_theme_font_size_override("font_size", 13)
+		info.text = ("Rivals' Power %d → %d" % [t.scales[0], t.scales[4]]) if open else "🔒 Clear %s first" % Tune.COLOSSEUM.TIERS[i - 1].label
+		col.add_child(info)
+		var pips := HBoxContainer.new()
+		pips.add_theme_constant_override("separation", 3)
+		col.add_child(pips)
+		for b in 5:
+			var p := Label.new()
+			p.text = "✓" if b < best else ("🎁" if b == 4 else str(b + 1))
+			p.custom_minimum_size = Vector2(26, 26)
+			p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			p.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			var sb := StyleBoxFlat.new()
+			sb.set_corner_radius_all(8)
+			sb.bg_color = Color("#ffd166") if b < best else (Color("#ffffff") if open else Color("#c9c9c9"))
+			sb.border_color = Color("#2b2b2b")
+			sb.set_border_width_all(2)
+			p.add_theme_stylebox_override("normal", sb)
+			p.add_theme_font_size_override("font_size", 13)
+			pips.add_child(p)
+		var go := Button.new()
+		go.text = "🤼 Enter"
+		go.disabled = not open
+		go.focus_mode = Control.FOCUS_NONE
+		go.pressed.connect(func(): garden.start_colosseum(who, i))
+		col.add_child(go)
+		row.add_child(box)
+	var hint := Label.new()
+	hint.text = "Bonk your rival out of the ring! Mostly Power; Stamina keeps the bonks strong. Out of stamina? 💤 Power nap, then mash to rest. Five wins in a row clear a tier. 🎁"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 14)
+	_tray_box.add_child(hint)
+
+
+## The level a dino is working on: the first with a cup open but not won
+## (Beginner for a new dino).
+func _working_level(d: DinoData) -> String:
+	for lv in Tune.CUPS.LEVELS:
+		for ev_id in lv.events:
+			if Cups.cup_open(d, lv.id, ev_id) and Cups.won(d, lv.id, ev_id) < 5:
+				return lv.id
+	return Tune.CUPS.LEVELS[0].id
 
 
 func _cup_box(d: DinoData, who: Dino, lv: Dictionary, ev_id: String) -> Control:
@@ -809,6 +1014,9 @@ func _place_stored(e: Dictionary) -> void:
 
 func show_put_away(on: bool) -> void:
 	_put_away.visible = on
+	_turn_box.visible = on and garden.held_item() != null and not garden._placing.is_empty()
+	if not on:
+		garden.item_turn = 0
 
 
 ## The hint by the pointer (empty hides it).

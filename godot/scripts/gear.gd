@@ -33,6 +33,16 @@ static func color_id_of(it: String) -> String:
 	return it.get_slice(":", 1)
 
 
+## The model part a kind is drawn with (Acc_<mesh>).
+static func mesh_of(kind: String) -> String:
+	return Tune.ACCESSORIES[kind].get("mesh", kind)
+
+
+## Is this kind for sale yet? (Patterned bandanas open with Bramble's rival races.)
+static func unlocked(kind: String) -> bool:
+	return not Tune.ACCESSORIES[kind].get("locked", false) or Game.unlocks.has(kind)
+
+
 static func slot_of(it: String) -> String:
 	return Tune.ACCESSORIES[kind_of(it)].slot
 
@@ -67,22 +77,24 @@ static func dress(model: Node, worn: Dictionary) -> Array[MeshInstance3D]:
 	for slot in worn:
 		var it: String = worn[slot]
 		if it != "" and Tune.ACCESSORIES.has(kind_of(it)):
-			wearing[kind_of(it)] = color_id_of(it)
+			wearing[mesh_of(kind_of(it))] = it   # (patterned bandanas share one mesh)
 	for mi in Look.meshes(model):
 		if not mi.name.begins_with("Acc_"):
 			continue
-		var kind := mi.name.trim_prefix("Acc_")
+		var mesh_name := mi.name.trim_prefix("Acc_")
 		all.append(mi)
-		mi.visible = wearing.has(kind)
+		mi.visible = wearing.has(mesh_name)
 		if not mi.visible:
 			continue
+		var kind := kind_of(wearing[mesh_name])
 		var info: Dictionary = Tune.ACCESSORIES[kind]
-		var cid: String = wearing[kind]
+		var cid := color_id_of(wearing[mesh_name])
 		mi.material_override = material(info.get("wrap", false))
 		Look.param(mi, "main_color", color(cid))
 		Look.param(mi, "trim_color", trim(kind, cid))
 		Look.param(mi, "part_color", Color(info.get("part", "#ffffff")))
 		Look.param(mi, "part_glass", 1.0 if info.get("glass", false) else 0.0)
+		Look.param(mi, "pattern", float(info.get("pattern", 0)))
 	return all
 
 
