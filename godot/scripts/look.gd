@@ -6,6 +6,34 @@ extends RefCounted
 static var _cache := {}
 
 
+## The hand-drawn writing (Gaegu), with emoji and symbols to fall back on.
+## The fonts are packed in fonts/ (made by tools/make_fonts.py), since a
+## browser won't let the game use the computer's own fonts. Godot's own
+## font (used where no font is set) gets the same emoji and symbols.
+static var _hand: FontFile
+
+static func hand_font() -> FontFile:
+	if _hand == null:
+		var extras: Array[Font] = [load("res://fonts/emoji.ttf"), load("res://fonts/symbols.ttf"),
+			load("res://fonts/math.ttf"), load("res://fonts/symbols_more.ttf")]
+		var plain := ThemeDB.fallback_font
+		if plain and plain.fallbacks.is_empty():
+			plain.fallbacks = extras
+		_hand = load("res://fonts/gaegu.ttf")
+		var all: Array[Font] = extras.duplicate()
+		if plain:
+			all.append(plain)    # letters Gaegu doesn't have (é, ñ, ...)
+		_hand.fallbacks = all
+	return _hand
+
+
+## How bright lights are set: dimmer in the web's renderer (Tune.WEB).
+static func light(energy: float) -> float:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		return energy * Tune.WEB.LIGHT
+	return energy
+
+
 ## Sets one shader setting on just this mesh: each mesh that needs its own
 ## settings (dino colors, fading, fruit shine) gets its own copy of its
 ## material. (Godot's shared "instance uniform" pool did this before, but it

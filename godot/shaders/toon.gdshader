@@ -19,7 +19,12 @@ void fragment() {
 	vec3 c = albedo.rgb * tint.rgb;
 	if (use_vertex_color) {
 		// The Blender colors were picked as screen colors: turn them to linear.
+		// (Not in the web's renderer, Compatibility: it lights in screen colors.)
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		c *= COLOR.rgb;
+#else
 		c *= pow(COLOR.rgb, vec3(2.2));
+#endif
 	}
 	if (use_texture) {
 		c *= texture(albedo_tex, UV).rgb;

@@ -47,6 +47,10 @@ float cells(vec2 p, float t) {
 // How deep the water is here: from the surface to whatever's behind it.
 float water_depth(vec2 screen_uv, vec3 vertex, mat4 inv_proj) {
 	float raw = texture(depth_tex, screen_uv).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// The web's renderer (Compatibility) stores depth 0 to 1 but works in -1 to 1.
+	raw = raw * 2.0 - 1.0;
+#endif
 	vec4 behind = inv_proj * vec4(screen_uv * 2.0 - 1.0, raw, 1.0);
 	behind.xyz /= behind.w;
 	return max(0.0, length(behind.xyz) - length(vertex));

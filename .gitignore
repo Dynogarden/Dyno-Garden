@@ -8,3 +8,9 @@ __pycache__/
 # Keep your own backups of the PSDs outside this folder.
 *.psd
 psd_inbox/done/
+
+# Godot web builds (made from godot/export_presets.cfg)
+web_build/
+
+# Full fonts that tools/make_fonts.py trims into godot/fonts (big; Google Fonts, SIL Open Font License)
+fonts_src/

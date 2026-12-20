@@ -224,9 +224,7 @@ func theme_of() -> Theme:
 
 func _make_theme() -> Theme:
 	var th := Theme.new()
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Gaegu", "Chalkboard SE", "Comic Sans MS", "Marker Felt"])
-	th.default_font = f
+	th.default_font = Look.hand_font()
 	th.default_font_size = 18
 	var panel := StyleBoxFlat.new()
 	panel.bg_color = Color(1.0, 0.99, 0.97, 0.94)

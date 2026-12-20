@@ -65,11 +65,11 @@ func apply(h: float) -> void:
 	lantern = L.lantern
 	if sun:
 		sun.light_color = L.sun
-		sun.light_energy = L.sun_energy
+		sun.light_energy = Look.light(L.sun_energy)
 		sun.rotation_degrees = Vector3(L.height, L.yaw, 0)
 	if env:
 		env.ambient_light_color = L.ambient
-		env.ambient_light_energy = L.ambient_energy
+		env.ambient_light_energy = Look.light(L.ambient_energy)
 	if clouds:
 		clouds.set_shader_parameter("albedo", L.cloud)
 	if sky and absf(h - _last_hour) > Tune.DAY.SKY_STEP_H:   # the sky only now and then

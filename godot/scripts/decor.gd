@@ -47,7 +47,7 @@ func _add_glow() -> void:
 	var L: Dictionary = Tune.LANTERN
 	_light = OmniLight3D.new()
 	_light.light_color = L.COLOR
-	_light.light_energy = L.ENERGY
+	_light.light_energy = Look.light(L.ENERGY)
 	_light.omni_range = L.RANGE
 	_light.omni_attenuation = 1.4
 	_light.shadow_enabled = false
@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 		_flick += delta
 		var f: float = 1.0 + Tune.LANTERN.FLICKER * (sin(_flick * 7.0) * 0.5 + sin(_flick * 13.3 + 1.0) * 0.3 + sin(_flick * 2.1) * 0.2)
 		var night: float = 1.0 + Tune.DAY.LANTERN_BOOST * Daylight.lantern   # brighter after dark
-		_light.light_energy = Tune.LANTERN.ENERGY * f * night
+		_light.light_energy = Look.light(Tune.LANTERN.ENERGY * f * night)
 		_halo.scale = Vector3.ONE * (0.95 + 0.05 * f) * (1.0 + 0.25 * Daylight.lantern)
 	if _lifted:
 		_model.position.y = 0.4 + sin(Time.get_ticks_msec() / 120.0) * 0.06

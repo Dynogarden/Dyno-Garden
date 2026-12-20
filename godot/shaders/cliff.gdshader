@@ -14,7 +14,11 @@ void vertex() {
 
 void fragment() {
 	fade_discard(world, CAMERA_POSITION_WORLD, FRAGCOORD.xy);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO = COLOR.rgb;   // (the web's renderer lights in screen colors)
+#else
 	ALBEDO = pow(COLOR.rgb, vec3(2.2));
+#endif
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }

@@ -144,7 +144,7 @@ func _build_world() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("#dfe8f5")
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = Look.light(0.55)
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	# A soft haze so the far cliffs sit back.
 	env.fog_enabled = false
@@ -158,7 +158,7 @@ func _build_world() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-64, 152, 0)   # high and from the front, so shadows fall behind things
 	sun.light_color = Color("#fff8ec")
-	sun.light_energy = 0.75
+	sun.light_energy = Look.light(0.75)
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.55
 	sun.directional_shadow_max_distance = 45.0

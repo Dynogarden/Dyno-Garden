@@ -479,7 +479,7 @@ func _draw_cards() -> void:
 func _build_arena() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -25, 0)
-	sun.light_energy = 1.05
+	sun.light_energy = Look.light(1.05)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
 	add_child(sun)

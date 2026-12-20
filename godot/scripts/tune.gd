@@ -363,6 +363,13 @@ const LANTERN := {
 	"AT": Vector3(0.3, 1.0, 0.0),   # where the paper lantern hangs on its post (in the model, before scaling)
 }
 
+# The web version: browsers only get Godot's simpler renderer
+# (Compatibility), which mixes light in screen colors, so the same light
+# comes out brighter. Every light is dimmed by this there to match.
+const WEB := {
+	"LIGHT": 0.45,           # sun, sky light and lanterns (1: as on the computer)
+}
+
 # How each fruit shines (from the owner's fruit models: the apple has a
 # glossy coat, the peach a velvety sheen). gloss: a crisp white highlight,
 # sheen: a soft light rim.
