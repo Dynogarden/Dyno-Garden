@@ -237,6 +237,54 @@ static func on_lawn(p: Vector3) -> bool:
 	return Geometry2D.is_point_in_polygon(_flat(p), roam) and not in_block(p)
 
 
+## Ground things can be put down on: anywhere inside the cliffs and on the
+## disk, `margin` m in from their edges, out of the sea, not on a prop.
+## (Wider than where dinos walk, `roam`, which leaves out some corners so
+## their straight walks never cross the river.)
+static func on_ground(p: Vector3, margin := 1.0) -> bool:
+	var q := _flat(p)
+	var cliff := _pts(L.get("cliff", []))
+	if cliff.size() < 3 or not Geometry2D.is_point_in_polygon(q, cliff):
+		return false
+	for i in cliff.size():
+		if Geometry2D.get_closest_point_to_segment(q, cliff[i], cliff[(i + 1) % cliff.size()]).distance_to(q) < margin:
+			return false
+	var disk: Array = L.disk
+	if q.distance_to(Vector2(float(disk[0]), float(disk[1]))) > float(disk[2]) - margin:
+		return false
+	if has_sea() and sea_depth(p) > -margin * 0.5:
+		return false
+	return not in_block(p)
+
+
+## How far p is from where dinos walk on its own side of the river (0 on it).
+static func lawn_distance(p: Vector3) -> float:
+	var q := _flat(p)
+	if Geometry2D.is_point_in_polygon(q, roam):
+		return 0.0
+	return q.distance_to(_flat(lawn_edge_near(p)))
+
+
+## The nearest point of where dinos walk to p, on p's side of the river
+## (so nobody reaches across the water for it).
+static func lawn_edge_near(p: Vector3) -> Vector3:
+	var q := _flat(p)
+	var s := side(p)
+	var best := Vector2.INF
+	for i in roam.size():
+		var a := roam[i]
+		var b := roam[(i + 1) % roam.size()]
+		for k in 9:   # (a segment can run along both sides: check points along it)
+			var c := Geometry2D.get_closest_point_to_segment(q, a.lerp(b, maxf(0.0, k / 8.0 - 0.07)), a.lerp(b, minf(1.0, k / 8.0 + 0.07)))
+			var c3 := Vector3(c.x, 0, c.y)
+			if side(c3) == s and not in_water(c3, 0.3) and (best == Vector2.INF or c.distance_to(q) < best.distance_to(q)):
+				best = c
+	if best == Vector2.INF:
+		return clamp_to_lawn(p)
+	best = best.move_toward(Vector2(0, -2), 0.3)
+	return Vector3(best.x, 0, best.y)
+
+
 ## The nearest point inside the lawn's edge.
 static func clamp_to_lawn(p: Vector3) -> Vector3:
 	var q := _flat(p)

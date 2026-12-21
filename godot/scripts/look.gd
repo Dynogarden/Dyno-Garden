@@ -217,6 +217,12 @@ static func waterfall() -> ShaderMaterial:
 	if not _cache.has("waterfall"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/waterfall.gdshader")
+		# Both the falls and the water they land in are see-through, and
+		# see-through things are drawn farthest first, measured from each
+		# one's middle: looking down from some angles the whole water sheet
+		# (pool, river and creek as one) counted as nearer, was drawn after,
+		# and covered the falls. The falls always come after the water.
+		m.render_priority = 1
 		_cache["waterfall"] = m
 	return _cache["waterfall"]
 
@@ -236,6 +242,49 @@ static func textured(path: String, line := 3.0) -> ShaderMaterial:
 	return _cache[key]
 
 
+## Neon Night's glowing things (shaders/neon.gdshader): lit by their own
+## colors, swelling a little on every beat of the music (Music.beat).
+static func neon(line := 3.0) -> ShaderMaterial:
+	var key := "neon%.2f" % line
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/neon.gdshader")
+		m.set_shader_parameter("glow", Tune.NEON.GLOW)
+		m.set_shader_parameter("pulse", Tune.NEON.PULSE)
+		if line > 0.0:
+			m.next_pass = outline(line)
+		_cache[key] = m
+	return _cache[key]
+
+
+## Neon Night's lawn: shaded like scenery with a faint glowing grid.
+static func neon_ground() -> ShaderMaterial:
+	if not _cache.has("neon_ground"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/neon.gdshader")
+		m.set_shader_parameter("grid", 1.0)
+		m.set_shader_parameter("grid_step", Tune.NEON.GRID_STEP)
+		m.set_shader_parameter("grid_color", Tune.NEON.GRID_COLOR)
+		_cache["neon_ground"] = m
+	return _cache["neon_ground"]
+
+
+static func glass() -> ShaderMaterial:
+	if not _cache.has("glass"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/glass.gdshader")
+		_cache["glass"] = m
+	return _cache["glass"]
+
+
+static func portal() -> ShaderMaterial:
+	if not _cache.has("portal"):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/portal.gdshader")
+		_cache["portal"] = m
+	return _cache["portal"]
+
+
 static func glowing(line := 3.0) -> ShaderMaterial:
 	var key := "glow%.2f" % line
 	if not _cache.has(key):
@@ -248,8 +297,10 @@ static func glowing(line := 3.0) -> ShaderMaterial:
 ## Gives every mesh under `root` the scenery look. By name: "Waterfall_N"
 ## falls, "Water_Flow" (pool, river, creek) / "…_Stream" flow, other "Water…"
 ## is still water (the pond, the pool), "Glow_…" shines, "Plain_…" has no ink line.
-static func dress(root: Node, line := 3.0) -> void:
+static func dress(root: Node, line := 3.0, smooth_line := false) -> void:
 	for mi in meshes(root):
+		if mi.name == "InkLine":
+			continue
 		var n := String(mi.name)
 		if n.begins_with("Waterfall") and not n.ends_with("Stream"):
 			mi.material_override = waterfall()
@@ -266,10 +317,93 @@ static func dress(root: Node, line := 3.0) -> void:
 				Look.param(mi, "oval", Vector2(float(GardenMap.L.pond[2]), float(GardenMap.L.pond[3])))
 		elif n.begins_with("Glow"):
 			mi.material_override = glowing(line)
+		elif n.begins_with("Neon"):   # Neon Night: glows in its own colors, pulsing on the beat
+			mi.material_override = neon(0.0 if n.begins_with("NeonPlain") else line)
+			if n.begins_with("NeonPlain_Step"):   # floor tiles light up one after another, away from the boombox
+				Look.param(mi, "phase_k", Vector2(0.12, -0.17))
+				Look.param(mi, "pulse", 1.4)
+				Look.param(mi, "glow", 0.9)
+			elif n.begins_with("NeonPlain"):   # lawn flowers, lotus, bulbs: softer, so they keep their colors
+				Look.param(mi, "glow", 0.7)
+		elif n.begins_with("Glass"):
+			mi.material_override = glass()
+		elif n == "PortalDisc":
+			mi.material_override = portal()
 		elif n.begins_with("Plain"):   # tiny lawn flowers and grass tufts: no ink line
 			mi.material_override = scenery(0.0)
+		elif line > 0.0 and (smooth_line or n.contains("Pine")):
+			# Sharp-edged shapes (the pines' flared tiers): the ink line is
+			# drawn from a smoothed copy, so it wraps each brim unbroken.
+			mi.material_override = scenery(0.0)
+			_smooth_outline(mi, line)
 		else:
 			mi.material_override = scenery(line)
+
+
+static var _smoothed := {}
+
+
+## The box round everything drawn under `root` (in the world).
+static func box_of(root: Node3D) -> AABB:
+	var box := AABB(root.global_position, Vector3.ZERO)
+	for mi in meshes(root):
+		if mi.mesh and mi.visible:
+			box = box.merge(mi.global_transform * mi.get_aabb())
+	return box
+
+
+## Dresses a tree, bush or decoration for the garden it's in (Tune.GARDENS
+## "plants"): leaf color (Neon Night's dark teal) and snow (the Frostlands).
+static func garden_dress(root: Node) -> void:
+	var g: Dictionary = Tune.GARDENS.get(Game.garden_id, {}).get("plants", {})
+	if g.is_empty():
+		return
+	for mi in meshes(root):
+		var m := mi.material_override as ShaderMaterial
+		if mi.name == "InkLine" or m == null or m.shader != load("res://shaders/toon.gdshader"):
+			continue
+		if g.has("leaf"):
+			param(mi, "leaf_tint", Color(g.leaf))
+			param(mi, "leaf_amount", float(g.get("leaf_amount", 1.0)))
+		if g.has("snow"):
+			param(mi, "snow", float(g.snow))
+
+
+## Adds an ink line to a mesh drawn from a copy of it whose normals are
+## averaged where its corners meet: an inverted hull pushed out along
+## split (flat) normals breaks apart at every hard edge.
+static func _smooth_outline(mi: MeshInstance3D, line: float) -> void:
+	if mi.mesh == null or mi.has_node("InkLine"):
+		return
+	var key := mi.mesh.get_instance_id()
+	if not _smoothed.has(key):
+		var out := ArrayMesh.new()
+		for si in mi.mesh.get_surface_count():
+			var a: Array = mi.mesh.surface_get_arrays(si)
+			var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+			var norms: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+			var sums := {}
+			for i in verts.size():
+				var k := Vector3i((verts[i] * 1000.0).round())
+				sums[k] = sums.get(k, Vector3.ZERO) + norms[i]
+			var smooth := PackedVector3Array()
+			smooth.resize(verts.size())
+			for i in verts.size():
+				var v: Vector3 = sums[Vector3i((verts[i] * 1000.0).round())]
+				smooth[i] = v.normalized() if v.length() > 1e-5 else norms[i]
+			var b := []
+			b.resize(Mesh.ARRAY_MAX)
+			b[Mesh.ARRAY_VERTEX] = verts
+			b[Mesh.ARRAY_NORMAL] = smooth
+			b[Mesh.ARRAY_INDEX] = a[Mesh.ARRAY_INDEX]
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
+		_smoothed[key] = out
+	var ink := MeshInstance3D.new()
+	ink.name = "InkLine"
+	ink.mesh = _smoothed[key]
+	ink.material_override = outline(line)
+	ink.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.add_child(ink)
 
 
 static func meshes(root: Node) -> Array[MeshInstance3D]:

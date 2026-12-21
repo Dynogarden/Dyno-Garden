@@ -28,6 +28,7 @@ func setup(e: Dictionary) -> void:
 	_model = load("res://models/%s.glb" % info.model).instantiate()
 	add_child(_model)
 	Look.dress(_model, 3.0)
+	Look.garden_dress(_model)   # (fruit are added later, so they stay as they are)
 	add_child(Look.contact_shadow(Tune.SHADOW.TREE if info.kind == "tree" else Tune.SHADOW.BUSH))
 	for n in _model.find_children("Spot_*", "", true, false):
 		_spots.append(n)
@@ -81,6 +82,8 @@ func front_spot(from: Vector3) -> Vector3:
 	var spot := position + dir.normalized() * reach
 	if GardenMap.in_water(spot, 0.3) or not GardenMap.on_lawn(spot):
 		spot = GardenMap.nearest_dry(spot)
+		if GardenMap.side(spot) != GardenMap.side(position):   # (not across the river from it)
+			spot = GardenMap.lawn_edge_near(position)
 	return spot
 
 

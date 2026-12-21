@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode cull_disabled;   // (two-sided: seen from behind, the ink outline mustn't show as a black slab)
 #include "res://shaders/fade_near.gdshaderinc"
+#include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
 
 uniform float shadow_strength = 0.3;
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);
@@ -21,6 +22,7 @@ void fragment() {
 #endif
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
+	EMISSION = glow_on(ALBEDO, world, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz));
 }
 
 void light() {

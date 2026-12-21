@@ -61,7 +61,10 @@ static func look_at_hour(h: float) -> Dictionary:
 
 
 func apply(h: float) -> void:
-	var L := look_at_hour(h)
+	var fixed: String = Tune.GARDENS.get(Game.garden_id, {}).get("look", "")   # (Neon Night: always night)
+	var L: Dictionary = Tune.DAY.LOOKS[fixed] if fixed != "" else look_at_hour(h)
+	if fixed != "":
+		h = 100.0 + fixed.length()   # (so the sky is set once)
 	lantern = L.lantern
 	if sun:
 		sun.light_color = L.sun

@@ -19,6 +19,7 @@ Coordinates here are Blender's: Z up, the dino faces -Y (toward the camera
 in the game once exported).
 """
 
+import colorsys
 import json
 import math
 import os
@@ -27,7 +28,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
@@ -191,6 +192,103 @@ def apply_parent_inverse(obj):
     obj.matrix_world = mw
 
 
+GLOW_CELL = 2.4   # metres: a glowing part's light is gathered into one lamp per this much of it (strings and long strips get several)
+GLOW_MOST = 3     # at most this many per model or piece (the nearest ones merge, whatever their colors)
+GLOW_SKIP = ("NeonPlain_Step", "NeonPlain_Flowers", "NeonPlain_Lotus")   # glowing, but too small or too many to light things up
+
+
+def glow_points(objs, origin, most=GLOW_MOST, by_hue=True):
+    """Where the glowing ("Neon…") parts shine from, for the game's neon
+    glow (scripts/glow.gd): their glowing points gathered into blobs about
+    GLOW_CELL across, each [x, y, z, r, g, b] in the game's axes from
+    `origin`, the color at full brightness."""
+    cells = {}
+    for o in objs:
+        if o.type != "MESH" or not o.name.startswith("Neon") or o.name.startswith(GLOW_SKIP):
+            continue
+        me = o.data
+        attr = me.color_attributes.get("Col")
+        if attr is None:
+            continue
+        if attr.domain == "CORNER":
+            per = {lp.vertex_index: attr.data[lp.index].color for lp in me.loops}
+        else:
+            per = {v.index: attr.data[v.index].color for v in me.vertices}
+        mw = o.matrix_world
+        for i, c in per.items():
+            if c[3] < 0.5:   # (alpha 0: a part that doesn't glow)
+                continue
+            w = mw @ me.vertices[i].co - origin
+            h, sat, _v = colorsys.rgb_to_hsv(*c[:3])
+            hue = int(h * 6 + 0.5) % 6 if sat > 0.25 and by_hue else 6   # (pink and cyan bands stay pink and cyan, not lavender)
+            key = tuple(math.floor(a / GLOW_CELL) for a in w) + (hue,)
+            cell = cells.setdefault(key, [Vector((0, 0, 0)), Vector((0, 0, 0)), 0, hue])
+            cell[0] += w
+            cell[1] += Vector(c[:3])
+            cell[2] += 1
+    blobs = [[p / n, c / n, n, hue] for p, c, n, hue in cells.values()]
+    merged = True
+    while merged:   # (a blob cut in two by the grid: one again)
+        merged = False
+        for i in range(len(blobs)):
+            for j in range(i + 1, len(blobs)):
+                a, b = blobs[i], blobs[j]
+                if a[3] == b[3] and (a[0] - b[0]).length < GLOW_CELL * 0.9:
+                    n = a[2] + b[2]
+                    blobs[i] = [(a[0] * a[2] + b[0] * b[2]) / n, (a[1] * a[2] + b[1] * b[2]) / n, n, a[3]]
+                    del blobs[j]
+                    merged = True
+                    break
+            if merged:
+                break
+    while len(blobs) > most:
+        pairs = [(i, j) for i in range(len(blobs)) for j in range(i + 1, len(blobs))]
+        i, j = min(pairs, key=lambda q: (blobs[q[0]][0] - blobs[q[1]][0]).length)
+        a, b = blobs[i], blobs[j]
+        n = a[2] + b[2]
+        blobs[i] = [(a[0] * a[2] + b[0] * b[2]) / n, (a[1] * a[2] + b[1] * b[2]) / n, n, a[3]]
+        del blobs[j]
+    out = []
+    for p, c, n, _h in blobs:
+        c = c / max(max(c), 1e-3)
+        out.append([round(p.x, 2), round(p.z, 2), round(-p.y, 2), round(c.x, 3), round(c.y, 3), round(c.z, 3)])
+    return out
+
+
+def descendants(o):
+    out, stack = [], list(o.children)
+    while stack:
+        q = stack.pop()
+        out.append(q)
+        stack.extend(q.children)
+    return out
+
+
+def record_glows(root, filename):
+    """Writes the model's glow points into models/glows.json (kept for the
+    other models): "<file>" for a model, "<file>/<piece>" for each piece of
+    a garden's scenery."""
+    found = {}
+    if filename.startswith("scenery_"):
+        for pe in root.children:
+            g = glow_points(descendants(pe), pe.matrix_world.translation.copy())
+            if g:
+                found[filename + "/" + pe.name] = g
+    else:
+        g = glow_points(descendants(root), root.matrix_world.translation.copy(), *((999, False) if filename.startswith("terrain") else (GLOW_MOST, True)))   # (the land's string lights: all of them, their bulbs' colors blended)
+        if g:
+            found[filename] = g
+    path = os.path.join(OUT, "glows.json")
+    table = {}
+    if os.path.exists(path):
+        with open(path) as fh:
+            table = json.load(fh)
+    table = {k: v for k, v in table.items() if k != filename and not k.startswith(filename + "/")}
+    table.update(found)
+    with open(path, "w") as fh:
+        json.dump(dict(sorted(table.items())), fh, indent=0)
+
+
 def export(root, filename):
     bpy.ops.object.select_all(action="DESELECT")
     stack = [root]
@@ -201,6 +299,8 @@ def export(root, filename):
             apply_parent_inverse(o)
         stack.extend(o.children)
     bpy.context.view_layer.objects.active = root
+    bpy.context.view_layer.update()
+    record_glows(root, filename)
     path = os.path.join(OUT, filename)
     bpy.ops.export_scene.gltf(
         filepath=path,
@@ -481,12 +581,12 @@ def body_elements(m, hint=None, species="blob"):
     for co, radii in BABY["neck"]:
         ellipsoid(m, co, radii)
     if species == "flyno":
-        for part in FLY_HEAD:   # the run dino's head, a pointier snout
-            ellipsoid(m, *face(part, "run_dino"))
+        for k, part in zip(("skull", "dome", "nape", "jaw", "snout", "nose"), FLY_HEAD):   # the run dino's head, a pointier snout
+            ellipsoid(m, *face(part, "run_dino"), stiffness=HEAD_BLEND.get(k, 2.0))
         return
-    for k in ("skull", "dome", "snout", "jaw"):   # the run dino's head (CUTE_HEAD)
+    for k in ("skull", "dome", "nape", "snout", "jaw"):   # the run dino's head (CUTE_HEAD)
         part = TRIKE_SNOUT if (k == "snout" and trike) else CUTE_HEAD[k]
-        ellipsoid(m, *face(part, "run_dino"))
+        ellipsoid(m, *face(part, "run_dino"), stiffness=HEAD_BLEND.get(k, 2.0))
     if trike:
         # The frill: a big rounded shield behind the head, bumps round its top.
         c, radii = TRIKE["frill"]
@@ -497,10 +597,10 @@ def body_elements(m, hint=None, species="blob"):
             ball(m, (rx * math.cos(a), c[1] + 0.01, c[2] + rz * math.sin(a)), r, stiffness=1.6)
     elif hint == "power":
         # A little frill ridge on the back of the head and two brow nubs.
-        ellipsoid(m, (0, -0.03, 1.16), (0.23, 0.06, 0.17), stiffness=1.4)
+        ellipsoid(m, (0, -0.09, 1.13), (0.23, 0.06, 0.16), stiffness=1.4)   # (moved in with the head's back)
         for i in range(3):
             a = math.radians(40 + i * 50)
-            ball(m, (0.20 * math.cos(a), -0.02, 1.16 + 0.16 * math.sin(a)), 0.06, stiffness=1.4)
+            ball(m, (0.20 * math.cos(a), -0.08, 1.13 + 0.15 * math.sin(a)), 0.06, stiffness=1.4)
         for sx in (-1, 1):
             ball(m, (sx * 0.12, -0.60, 1.20), 0.055)
     elif hint == "fly":
@@ -779,7 +879,65 @@ def dino_eyes(body, spec=None):
         paint(eye, solid((0, 0, 0)))
         material(eye, "Eye")
         eyes.append(eye)
+        eyes.append(dino_squint(side, s, hit, normal, k, body))
     return eyes
+
+
+SQUINT = {"wide": 0.11, "tall": 0.075, "thick": 0.02, "inward": 0.78}   # the >~< eyes' chevrons (times the eye size); inward: nearer the face's front than the eye
+
+
+def dino_squint(side, s, hit, normal, k, body):
+    """A > or < ink chevron where the eye is, pointing toward the face's
+    middle, drawn as seen from the front and laid onto the head (hidden:
+    the game shows it in place of the eye for a >~< oops face)."""
+    w, h, r = SQUINT["wide"] * k, SQUINT["tall"] * k, SQUINT["thick"] * k
+    cx, cz = hit.x * SQUINT["inward"], hit.z
+    key = [(cx + s * w * 0.5, cz + h), (cx - s * w * 0.5, cz), (cx + s * w * 0.5, cz - h)]
+    m = meta_object("Squint" + side, location=hit, resolution=0.005)
+    pts = []
+    for (x0, z0), (x1, z1) in zip(key, key[1:]):
+        n = 16
+        for i in range(n + (1 if (x1, z1) == key[-1] else 0)):
+            t = i / n
+            x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+            q, nq = surface_point(body, Vector((x, hit.y - 1.5, z)), Vector((x, hit.y + 0.5, z)))
+            if q is None:
+                continue
+            pts.append((tuple(q + nq * 0.012 - hit), r))
+    for co, rr in pts:   # (dense, so the strokes come out smooth, not beaded)
+        ball(m, co, rr)
+    o = to_mesh(m)
+    paint(o, solid((0, 0, 0)))
+    material(o, "Eye")
+    return o
+
+
+WOBBLE = {"half_width": 0.07, "wave": 0.014, "thick": 0.012, "below": 0.17}   # the >~< face's wavy mouth
+
+
+def dino_wobble(body, eyes):
+    """A little ~ ink mouth on the snout, a bit below and in front of the
+    eyes (hidden: shown with the squint)."""
+    mid = sum((e.location for e in eyes if e.name.startswith("Eye")), Vector()) / 2
+    z = mid.z - WOBBLE["below"]
+    hit, normal = surface_point(body, Vector((0, mid.y - 1.5, z)), Vector((0, mid.y + 0.5, z)))
+    if hit is None:
+        return None
+    side = Vector((1, 0, 0))
+    up = normal.cross(side).normalized()
+    if up.z < 0:
+        up = -up
+    m = meta_object("Wobble", location=hit, resolution=0.006)
+    pts = []
+    for i in range(13):
+        u = -1 + 2 * i / 12
+        q = side * (u * WOBBLE["half_width"]) + up * (WOBBLE["wave"] * math.sin(u * math.pi * 2)) + normal * 0.006
+        pts.append((tuple(q), WOBBLE["thick"]))
+    chain(m, pts)
+    o = to_mesh(m)
+    paint(o, solid((0, 0, 0)))
+    material(o, "Eye")
+    return o
 
 
 FROWN = {"from": (0, -1.3, 0.80), "toward": (0, -0.42, 0.86),   # a ray onto the snout, under the nose horn
@@ -871,6 +1029,15 @@ RUN = {
 # triceratops gets a shorter snout (TRIKE_SNOUT). The flyno keeps its own.
 _DOWN = Vector((0, -0.42, 1.05)) - Vector(RUN["head"])
 CUTE_HEAD = {k: (tuple(Vector(RUN[k][0]) + _DOWN), RUN[k][1]) for k in ("skull", "dome", "snout", "jaw")}
+# From the owner's paintover: a less prominent forehead, and the back of
+# the head sloping down into the neck instead of bulging back over the
+# wings. The face's front (eyes, snout) stays where it was: the skull is a
+# little lower and shorter at the back (its front edge unchanged), the
+# dome sits lower and further forward, and a nape fills in the slope.
+CUTE_HEAD["skull"] = ((0, -0.37, 1.06), (0.34, 0.31, 0.29))   # was (0, -0.35, 1.07), (0.34, 0.33, 0.31)
+CUTE_HEAD["dome"] = ((0, -0.30, 1.03), (0.27, 0.22, 0.24))    # was (0, -0.22, 1.08), (0.28, 0.26, 0.27)
+CUTE_HEAD["nape"] = ((0, -0.23, 0.93), (0.19, 0.19, 0.21))
+HEAD_BLEND = {"dome": 1.5, "nape": 1.2}   # softer blending for these (metaball stiffness; 2 is usual), so the slope has no bumps
 TRIKE_SNOUT = (tuple(Vector((0, -0.70, 1.14)) + _DOWN), (0.27, 0.20, 0.19))   # ~0.1 shorter than the run dino's
 CUTE_FACE = {"eye_aim": RUN["eye_aim"], "eye_size": RUN["eye_size"], "cheek": RUN["cheek"]}
 
@@ -940,7 +1107,7 @@ FLY = {
     "angel": True,                  # feathered angel wings (angel_wing)
 }
 _FLY_DOWN = Vector(FLY["head"]) - Vector((0, -0.42, 1.05))
-FLY_HEAD = [(tuple(Vector(CUTE_HEAD[k][0]) + _FLY_DOWN), CUTE_HEAD[k][1]) for k in ("skull", "dome", "jaw")] + \
+FLY_HEAD = [(tuple(Vector(CUTE_HEAD[k][0]) + _FLY_DOWN), CUTE_HEAD[k][1]) for k in ("skull", "dome", "nape", "jaw")] + \
            [(tuple(Vector(FLY[k][0]) + _DOWN + _FLY_DOWN), FLY[k][1]) for k in ("snout", "nose")]
 SPECS = {"run_dino": RUN, "swim_dino": SWIM, "flyno": FLY}
 
@@ -1178,7 +1345,11 @@ def build_dino(species):
             parts.append(dino_leg("Leg" + k, (x, y, BABY["hip_z"])))
     tail = dino_tail(spec)
     parts.append(tail)
-    parts += dino_eyes(body, spec)
+    eyes = dino_eyes(body, spec)
+    parts += eyes
+    wob = dino_wobble(body, eyes)
+    if wob:
+        parts.append(wob)
     if species == "triceratops":
         parts += dino_horns(body)
         parts.append(dino_frown(body))
@@ -1493,25 +1664,36 @@ def acc_party_hat(body, species):
     return acc_object("Acc_party_hat", bm, mask)
 
 
-def acc_earmuffs(body, species):
-    """Two fluffy muffs where ears would be, joined by a band over the head."""
+def acc_earmuffs(body, species, kind="earmuffs"):
+    """Two fluffy muffs where ears would be, joined by a band over the head.
+    kind "headphones" (Neon Night): round cups instead, each with a glowing
+    face (PART), on a thicker dark band (TRIM)."""
     bm = bmesh.new()
     my = ACC[species]["muff_y"]
     c = HEAD + Vector((0, my, 0.04))
+    phones = kind == "headphones"
     muffs = []
+    faces = []
     for s in (-1, 1):
         hit, n = cast_out(body, c, (s, 0, 0.05))
         muffs.append((hit, n))
-        add_ball(bm, hit + n * 0.035, n, 0.095, segs=20, rings=10, squash=0.55)
+        if phones:
+            # A short round cup: rim on the head, a slightly smaller face out front.
+            add_lathe(bm, hit + n * 0.005, n, [(0.0, 0.0), (0.0, 0.105), (0.05, 0.112), (0.085, 0.1), (0.095, 0.07), (0.098, 0.0)], 28)
+            faces.append(hit + n * 0.098)
+        else:
+            add_ball(bm, hit + n * 0.035, n, 0.095, segs=20, rings=10, squash=0.55)
     a = Vector((0, -1, 0))
-    P, N = ring_grid(body, c, c + a, (-0.022, 0.0, 0.022), n=48,
+    P, N = ring_grid(body, c, c + a, (-0.03, 0.0, 0.03) if phones else (-0.022, 0.0, 0.022), n=48,
                      keep=lambda p: p.z > c.z + 0.02)
     for rp, rn, closed in split_runs(P, N):
-        add_sheet(bm, rp, rn, 0.035, 0.026, closed=closed)
+        add_sheet(bm, rp, rn, 0.04 if phones else 0.035, 0.034 if phones else 0.026, closed=closed)
 
     def mask(p, n):
+        if phones and min((p - f).length for f in faces) < 0.075:
+            return PART
         return MAIN if min((p - h).length for h, _ in muffs) < 0.13 else TRIM
-    return acc_object("Acc_earmuffs", bm, mask)
+    return acc_object("Acc_" + kind, bm, mask)
 
 
 def acc_eyewear(body, species, kind):
@@ -1520,13 +1702,25 @@ def acc_eyewear(body, species, kind):
     bm = bmesh.new()
     eyes = eye_spots(body, species)
     goggles = kind == "aviator_goggles"
-    R = 0.098 if goggles else 0.092
+    shutters = kind == "shutter_shades"
+    R = 0.098 if goggles else (0.1 if shutters else 0.092)
     lenses = []
     for hit, n in eyes:
         cen = hit + n * (0.045 if goggles else 0.03)
         lenses.append(cen)
-        add_lathe(bm, cen, n, [(-0.012, 0.0), (-0.012, R * 0.93), (0.012, R * 0.93), (0.012, 0.0)], 24)
-        add_torus(bm, cen, n, R, 0.022 if goggles else 0.016)
+        if shutters:
+            # No lens: four level slats across the frame (Neon Night).
+            side = Vector((1, 0, 0)) - n * n.x
+            side.normalize()
+            up = n.cross(side)
+            if up.z < 0:
+                up = -up
+            for t in (-0.6, -0.2, 0.2, 0.6):
+                half = R * math.sqrt(1 - t * t)
+                add_lathe(bm, cen + up * t * R, side, [(-half, 0.0), (-half, 0.016), (half, 0.016), (half, 0.0)], 8)
+        else:
+            add_lathe(bm, cen, n, [(-0.012, 0.0), (-0.012, R * 0.93), (0.012, R * 0.93), (0.012, 0.0)], 24)
+        add_torus(bm, cen, n, R, 0.022 if goggles else 0.018)
     # The strap / bridge and arms: a band through both lenses round the head.
     mid = (lenses[0] + lenses[1]) / 2
     back = HEAD + Vector((0, 0.30, (mid.z - HEAD.z)))
@@ -1543,6 +1737,8 @@ def acc_eyewear(body, species, kind):
 
     def mask(p, n):
         d = min((p - L).length for L in lenses)
+        if shutters:
+            return MAIN
         if d < R * 0.95:
             return PART
         if d < R + 0.04:
@@ -1588,7 +1784,8 @@ def acc_sweater(body, species):
 def build_accessories(body, species):
     parts = [acc_bandana(body, species), acc_scarf(body, species), acc_party_hat(body, species),
              acc_earmuffs(body, species), acc_eyewear(body, species, "aviator_goggles"),
-             acc_eyewear(body, species, "sunglasses"), acc_sweater(body, species)]
+             acc_eyewear(body, species, "sunglasses"), acc_sweater(body, species),
+             acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones")]
     return parts
 
 
@@ -1637,9 +1834,9 @@ def fruit_spots(target, root, count, center, radius, seed, front_only=True):
 # darker underneath. Apple: a deep green round crown; peach: a sunnier,
 # wider and flatter one.
 TREES = {
-    "apple_tree": {"leaf_top": (0.66, 0.90, 0.36), "leaf_bottom": (0.14, 0.48, 0.30),
+    "apple_tree": {"leaf_top": (0.56, 0.82, 0.34), "leaf_bottom": (0.13, 0.40, 0.22),
                    "bark": (0.60, 0.42, 0.30), "crown": (2.6, 1.0), "lean": 0.08},
-    "peach_tree": {"leaf_top": (0.74, 0.92, 0.38), "leaf_bottom": (0.22, 0.52, 0.28),
+    "peach_tree": {"leaf_top": (0.62, 0.85, 0.36), "leaf_bottom": (0.16, 0.44, 0.23),
                    "bark": (0.66, 0.46, 0.34), "crown": (2.45, 1.18), "lean": -0.1},
 }
 
@@ -1656,6 +1853,7 @@ def fluffy_crown(name, center, radii, bump, n, rnd):
     so each keeps its own round shading, like painted leaf clumps."""
     rx, ry, rz = radii
     bm = bmesh.new()
+    puffs = []
 
     def sphere(co, r3):
         ret = bmesh.ops.create_icosphere(bm, subdivisions=FLUFF["detail"], radius=1.0)
@@ -1663,6 +1861,7 @@ def fluffy_crown(name, center, radii, bump, n, rnd):
             v.co = Vector((co.x + v.co.x * r3[0], co.y + v.co.y * r3[1], co.z + v.co.z * r3[2]))
 
     sphere(center, (rx - bump * 0.9, ry - bump * 0.9, rz - bump * 0.9))
+    puffs.append((center, rz - bump * 0.9))
     golden = math.pi * (3 - math.sqrt(5))
     for i in range(n):
         z = 1 - 2 * (i + 0.5) / n
@@ -1674,8 +1873,33 @@ def fluffy_crown(name, center, radii, bump, n, rnd):
         size = bump * (1 + rnd.uniform(-FLUFF["jitter"], FLUFF["jitter"]))
         q = Vector((d.x * (rx - size), d.y * (ry - size), d.z * (rz - size)))
         sphere(center + q, (size, size, size))
+        puffs.append((center + q, size))
     obj = bm_object(name, bm)
+    obj["puffs"] = len(puffs)
+    _PUFFS[name] = puffs
     return obj
+
+
+_PUFFS = {}
+
+
+def clump_color(name, top, bottom, mid_z, span):
+    """Leaf colors for a fluffy_crown, like the owner's concept: each puff
+    lit on top and shaded underneath (so the clumps read one by one), the
+    whole crown lighter toward the top, with darker leafy flecks."""
+    puffs = _PUFFS[name]
+
+    def fn(p, n):
+        c0, r0 = min(puffs, key=lambda q: abs((p - q[0]).length - q[1]))
+        local = (p - c0) / max(r0, 1e-6)
+        t = 0.5 + 0.5 * local.z                                   # within its own puff
+        t = 0.55 * t + 0.45 * max(0.0, min(1.0, (p.z - mid_z) / span + 0.5))   # and the crown
+        t += 0.12 * max(0.0, -n.y)                                # (the sun is in front)
+        t -= 0.18 * smoothstep(0.3, 0.55, noise2(p.x * 3.2 + p.y * 1.7, p.z * 3.2, 8.0))   # soft leafy patches
+        t = max(0.0, min(1.0, t))
+        col = tuple(b + (a - b) * t for a, b in zip(top, bottom))
+        return vary(col, p, 0.04, 2.0) + (1.0,)
+    return fn
 
 
 def build_tree(name, seed):
@@ -1689,16 +1913,16 @@ def build_tree(name, seed):
     # Trunk: thick at the foot, gently curved, forking into three branches.
     m = meta_object("Trunk", resolution=0.05)
     fork = Vector((lean * 0.5, 0.0, 1.45))
-    chain(m, [((0, 0, 0.0), 0.32), ((lean * 0.2, 0, 0.6), 0.25), ((lean * 0.45, 0, 1.1), 0.22), (tuple(fork), 0.21)])
+    chain(m, [((0, 0, 0.0), 0.42), ((lean * 0.2, 0, 0.6), 0.31), ((lean * 0.45, 0, 1.1), 0.27), (tuple(fork), 0.25)])   # (sturdy, like the concept's)
     branch_ends = []
     for k, a in enumerate((0.4, 2.5, 4.4)):
         reach = 0.75 * wide
         end = fork + Vector((math.cos(a) * reach, math.sin(a) * reach * 0.6, 0.75 + 0.15 * k))
         mid = fork.lerp(end, 0.5) + Vector((0, 0, 0.12))
-        chain(m, [(tuple(fork), 0.17), (tuple(mid), 0.12), (tuple(end), 0.08)])
+        chain(m, [(tuple(fork), 0.2), (tuple(mid), 0.14), (tuple(end), 0.09)])
         branch_ends.append(end)
-    for a in (0.3, 2.3, 4.2):  # root flares
-        chain(m, [((0, 0, 0.28), 0.2), ((math.cos(a) * 0.5, math.sin(a) * 0.5, 0.03), 0.1)])
+    for a in (0.3, 1.9, 3.3, 4.7):  # root flares
+        chain(m, [((0, 0, 0.32), 0.24), ((math.cos(a) * 0.62, math.sin(a) * 0.62, 0.03), 0.12)])
     trunk = to_mesh(m)
 
     def bark(p, n):
@@ -1715,14 +1939,9 @@ def build_tree(name, seed):
     # ring of same-size puffs round a rounded core, so no lobe juts out
     # of the silhouette.
     center = Vector((lean * 0.5, 0, crown_z + 0.35))
-    canopy = fluffy_crown("Canopy", center, (1.55 * wide, 1.12, 1.15), 0.5, 26, rnd)   # (the branch ends hide inside it)
+    canopy = fluffy_crown("Canopy", center, (1.6 * wide, 1.18, 1.22), 0.44, 40, rnd)   # (the branch ends hide inside it)
 
-    lo, hi = crown_z - 0.9, crown_z + 1.3
-    def leaves(p, nn):
-        t = max(0.0, min(1.0, (p.z - lo) / (hi - lo)))
-        t = max(0.0, min(1.0, t * 0.45 + max(0.0, nn.z) * 0.55 + max(0.0, -nn.y) * 0.15))   # sunlit tops (the sun is in front)
-        col = tuple(b + (a - b) * t for a, b in zip(spec["leaf_top"], spec["leaf_bottom"]))
-        return vary(col, p, 0.07, 2.0) + (1.0,)
+    leaves = clump_color("Canopy", spec["leaf_top"], spec["leaf_bottom"], crown_z + 0.35, 2.4)
     paint(canopy, leaves)
     material(canopy, "Scenery")
     parent_keep(canopy, root)
@@ -1730,8 +1949,8 @@ def build_tree(name, seed):
     export(root, name + ".glb")
 
 
-BUSH_LEAVES = {"blueberry_bush": ((0.52, 0.84, 0.40), (0.14, 0.44, 0.30)),   # sunlit top, shaded underside
-               "raspberry_bush": ((0.62, 0.88, 0.38), (0.18, 0.48, 0.26))}
+BUSH_LEAVES = {"blueberry_bush": ((0.48, 0.78, 0.36), (0.11, 0.38, 0.24)),   # sunlit top, shaded underside
+               "raspberry_bush": ((0.54, 0.82, 0.36), (0.13, 0.40, 0.22))}
 
 
 def build_bush(name, seed, leaf_top, leaf_bottom):
@@ -1739,8 +1958,8 @@ def build_bush(name, seed, leaf_top, leaf_bottom):
     rnd = random.Random(seed)
     root = empty("Bush", (0, 0, 0))
     center = Vector((0, 0, 0.5))
-    leaves = fluffy_crown("Leaves", center, (1.05, 0.78, 0.6), 0.32, 18, rnd)   # (an even mound, like the trees' crowns)
-    paint(leaves, canopy_color(leaf_top, leaf_bottom, 0.0, 1.0))
+    leaves = fluffy_crown("Leaves", center, (1.05, 0.8, 0.62), 0.28, 26, rnd)   # (an even mound, like the trees' crowns)
+    paint(leaves, clump_color("Leaves", leaf_top, leaf_bottom, 0.5, 1.2))
     material(leaves, "Scenery")
     parent_keep(leaves, root)
     fruit_spots(leaves, root, 3, center + Vector((0, 0, 0.15)), 0.9, seed)
@@ -1823,7 +2042,7 @@ def build_pond():
     export(root, "pond.glb")
 
 
-def build_fence():
+def _old_build_fence():   # (the 2 m picket fence before the grid pieces; unused)
     clear_scene()
     root = empty("Fence", (0, 0, 0))
     m = meta_object("Posts", resolution=0.03)
@@ -1877,11 +2096,11 @@ LAYOUT = {
     # an island of soil and rock (build_disk_side).
     "disk": [0.0, 1.0, 22.0],
     # Where dinos may walk (a bit in from the cliffs; water is left out
-    # separately). The strip in front of the river's bend is left out, so a
-    # straight walk on the main lawn never has to cross the river.
+    # separately), including the strip of lawn in front of the river's bend
+    # (a walk there that would cut across the river goes round the bend
+    # instead: garden.gd _route_on_side).
     "roam": [(-14.6, 7.5), (-14.6, -3), (-13.6, -8.6), (-10.4, -11.4), (-5, -12.2), (1, -11.9),
-             (5.5, -12.4), (12.2, -10.8), (14.4, -7.6), (15.1, -2), (15.1, 4.6), (11.0, 4.6),
-             (8.6, 3.5), (6.5, 3.8), (6.5, 7.5)],
+             (5.5, -12.4), (12.2, -10.8), (14.4, -7.6), (15.1, -2), (15.1, 9.0), (6.5, 9.0), (6.5, 7.5)],
     "river": [(8.8, -12.6), (8.6, -9.8), (7.8, -6.5), (7.1, -3.0), (7.0, -0.5), (7.6, 2.4),
               (9.4, 4.6), (12.4, 5.7), (18.5, 6.0)],
     "river_half": 1.1,          # half the river's width
@@ -2013,17 +2232,58 @@ HERO.update({
               ("pillar", -3.4, -8.2, 0.75), ("pillar", 3.4, -8.2, 0.75),
               ("broken_pillar", 11.5, 4.5, 1.0), ("broken_pillar", -13.0, 0.8, 0.9), ("pillar", 13.6, -2.5, 0.9)],
 })
-LAYOUTS = {"orchard": ORCHARD, "frost": FROST, "beach": BEACH, "hero": HERO}
+# Neon Night: a dreamy synthwave garden at night (the Orchard's land, with
+# lower cliffs so the distant mountains and the big striped sun show over
+# them). Neon palms, glowing crystals and mushrooms, a boombox the dinos
+# dance to ("music"), a neon sign, star lamps, a portal on the island and
+# glowing stepping stones ("steps") lighting up in turn with the beat. The
+# game adds the sky, the sun, the mountains and the floating shapes
+# ("floaters": x, height, z, shape, color).
+NEON = dict(ORCHARD)
+NEON.update({
+    "theme": "neon",
+    "cliff_height": 4.4,
+    "music": [-3.0, 1.6],
+    "steps": [(-3.0, 0.0), (-2.2, -1.1), (-1.6, -2.4), (-0.6, -3.4), (0.6, -4.2), (1.9, -4.7),
+              (4.4, 2.6), (6.0, 3.4), (-6.4, 4.4)],
+    # Neon outlines hanging in the air by the cliffs: x, height, z, shape (tri / square / ring), color.
+    "floaters": [[-6.6, 3.4, -12.6, "tri", "#62e6ff"], [9.8, 3.6, -11.0, "tri", "#e07bff"],
+                 [15.0, 3.0, -4.6, "square", "#ff86d6"], [-15.2, 3.2, -2.0, "tri", "#62e6ff"],
+                 [3.0, 4.4, -13.2, "ring", "#ffb38a"]],
+    # String lights: wires between two points (x, height, z), bulbs along them.
+    "lights": [[-13.2, 3.3, -6.0, -9.4, 3.2, -11.2], [-12.6, 3.0, 4.8, -13.2, 3.3, -6.0],
+               [13.4, 3.4, -3.0, 12.2, 2.9, 3.6], [3.8, 3.1, -11.6, -0.6, 2.1, -11.4]],
+    "props": [("neon_palm", -13.2, -6.0, 1.0), ("neon_palm", -12.6, 4.8, 0.9), ("neon_palm", 13.4, -3.0, 1.05),
+              ("neon_palm", 12.2, 3.6, 0.85), ("neon_palm", -9.4, -11.2, 0.95), ("neon_palm", 3.8, -11.6, 0.9),
+              ("crystal", -13.0, -1.2, 1.0), ("crystal", 2.6, -9.4, 0.85), ("crystal", 13.6, -8.2, 1.1),
+              ("crystal", -1.8, 6.6, 0.7),
+              ("mushroom", -8.6, 0.8, 1.0), ("mushroom", -1.6, -10.6, 0.9), ("mushroom", 5.0, 1.8, 0.8),
+              ("mushroom", 11.2, -6.6, 1.0),
+              ("boombox", -3.0, 1.6, 1.0), ("neon_sign", -0.6, -11.4, 1.0),
+              ("star_lamp", -10.6, 1.2, 1.0), ("star_lamp", 6.4, -6.2, 0.9),
+              ("terrarium", -7.0, -4.6, 1.0), ("portal", 12.8, -0.6, 1.0)],
+})
+LAYOUTS = {"orchard": ORCHARD, "frost": FROST, "beach": BEACH, "hero": HERO, "neon": NEON}
 
 # Each garden's colors.
 THEMES = {
+    # Deep indigo lawn, violet cliffs with teal tops, lavender stones; the
+    # lawn flowers glow in neon colors ("neon").
+    # (Refined from the owner's concept: purpler, lusher, vines over the cliffs.)
+    "neon": {"grass": (0.31, 0.27, 0.58), "damp": (0.24, 0.21, 0.50), "bed": (0.11, 0.09, 0.30),
+             "top": (0.24, 0.22, 0.48), "lip": (0.20, 0.30, 0.46),
+             "rock": [(0.40, 0.28, 0.62), (0.34, 0.24, 0.55), (0.46, 0.32, 0.68), (0.30, 0.21, 0.50)],
+             "rim": (0.50, 0.40, 0.74), "boulder": (0.42, 0.31, 0.66), "lawn_bits": True, "stones": True,
+             "neon": True, "lily": (0.16, 0.40, 0.50), "drape": {"depth": 0.55, "drip": 1.5},
+             "lawn_counts": {"flowers": 80, "tufts": 110, "plants": 75, "flat_stones": 0, "rocks": 24}},
     # (Inspired by the owner's painted reference: sunny yellow-green grass,
     # pale cream cliffs with grass hanging over their tops, beige stone
     # edges where the land meets the water, pink flowers in the lawn.)
     "orchard": {"grass": (0.60, 0.86, 0.38), "damp": (0.42, 0.68, 0.34), "bed": (0.36, 0.62, 0.60),
                 "top": (0.54, 0.82, 0.34), "lip": (0.54, 0.82, 0.34),
                 "rock": [(0.93, 0.85, 0.71), (0.87, 0.78, 0.64), (0.95, 0.88, 0.76), (0.83, 0.74, 0.61)],
-                "rim": (0.88, 0.82, 0.68), "shore": (0.86, 0.79, 0.64), "lawn_bits": True, "stones": True},
+                "rim": (0.88, 0.82, 0.68), "shore": (0.86, 0.79, 0.64), "lawn_bits": True, "stones": True,
+                "boulder": (0.68, 0.66, 0.63)},
     "frost": {"grass": (0.93, 0.96, 1.0), "damp": (0.80, 0.88, 0.96), "bed": (0.56, 0.66, 0.74),
               "top": (0.95, 0.97, 1.0), "lip": (0.95, 0.97, 1.0),
               "rock": [(0.74, 0.80, 0.90), (0.66, 0.73, 0.85), (0.82, 0.87, 0.95), (0.62, 0.68, 0.80)],
@@ -2323,8 +2583,9 @@ def build_cliffs():
         _co, i, _dist = near.find((p.x, -p.y, 0.0))
         H, notch = tops[i][3], tops[i][4]
         sa = along[i]
-        hang = CLIFF_DRAPE["depth"] * (0.7 + 0.5 * noise2(sa * 0.9, 0.0, 3.0)) \
-            + CLIFF_DRAPE["drip"] * max(0.0, math.sin(sa * 2.3 + 1.7 * math.sin(sa * 0.7))) ** 6
+        drape = THEME.get("drape", CLIFF_DRAPE)
+        hang = drape["depth"] * (0.7 + 0.5 * noise2(sa * 0.9, 0.0, 3.0)) \
+            + drape["drip"] * max(0.0, math.sin(sa * 2.3 + 1.7 * math.sin(sa * 0.7))) ** 6
         hang *= 1.0 - notch   # (not behind the waterfalls)
         if hang > 0.02 and y > H - hang:
             return vary(tuple(x * 0.92 for x in THEME["top"]), p, 0.06, 2.0) + (1.0,)
@@ -2465,29 +2726,54 @@ def build_terrain(gid="orchard"):
         parts += garden_pond()
     if natural_water():
         parts.append(build_shore_stones())
+        if THEME.get("lawn_bits") and L["pond"]:
+            lp = build_lily_pads()
+            parts += lp if isinstance(lp, list) else [lp]
     if L.get("sea"):
         parts += build_sea()
-    if THEME.get("lawn_bits"):
-        parts += build_lawn_bits()
+    pieces = build_lawn_bits() if THEME.get("lawn_bits") else []
+    parts += build_steps()
+    parts += build_string_lights()
     blocks = []
     for kind, x, z, k in L["props"]:
         objs, r = PROPS[kind](x, z, k)
-        parts += objs
-        if r > 0:
-            blocks.append([x, z, round(r, 2)])
+        if kind in FIXED_PROPS:   # (stays put, part of the land)
+            parts += objs
+            if r > 0:
+                blocks.append([x, z, round(r, 2)])
+        else:
+            pieces.append((kind, x, z, r if r > 0 else 0.5 * k, objs))
     for p in parts:
         if p.parent is None:
             parent_keep(p, root)
     suffix = "" if gid == "orchard" else "_" + gid
     export(root, "terrain%s.glb" % suffix)
+    # Every prop, flower clump, grass patch, plant and stone as its own
+    # piece (an empty at its spot holding its meshes) in scenery_<gid>.glb;
+    # the game places them as decorations you can move (Tune.DECOR "scn_…").
+    scen = empty("Scenery", (0, 0, 0))
+    scenery = []
+    for i, (kind, x, z, r, objs) in enumerate(pieces):
+        name = "S%d_%s" % (i, kind)
+        pe = empty(name, g2b(x, 0, z))
+        bpy.context.view_layer.update()   # (so its spot is known before the meshes are tucked under it)
+        for o in objs:
+            if o.parent is None:
+                parent_keep(o, pe)
+        parent_keep(pe, scen)
+        scenery.append([name, kind, round(x, 2), round(z, 2), round(r, 2)])
+    export(scen, "scenery_%s.glb" % gid)
     out = {k: v for k, v in LAYOUT.items() if not k.startswith("_")}
     out["blocks"] = blocks
-    out["props"] = [list(p) for p in L["props"]]
+    out["scenery"] = scenery
+    out["props"] = [list(p) for p in L["props"] if p[0] in FIXED_PROPS]
     with open(os.path.join(OUT, "garden_layout%s.json" % suffix), "w") as fh:
         json.dump(out, fh, indent=1)
 
 
-LAWN_BITS = {"flowers": 85, "tufts": 150}   # flower clumps and grass tufts dotted over the lawn
+FIXED_PROPS = ("bell",)   # props that stay part of the land (the temple's bell shrine); the rest can be moved
+FLOWERS_OPEN = 0.12   # share of flower clumps out on the open lawn (the rest by cliffs and water)
+LAWN_BITS = {"flowers": 34, "tufts": 150, "plants": 28, "flat_stones": 10, "rocks": 8}   # flower clumps and grass tufts dotted over the lawn
 
 
 def lawn_spot_ok(x, z, props):
@@ -2508,10 +2794,14 @@ def use_colors(obj):
 def build_lawn_bits():
     """Little pink (and a few white) flowers and darker grass tufts dotted
     over the lawn, like the owner's painted reference. Tufts gather near
-    the cliffs' feet. Drawn without an ink line (named Plain_…)."""
+    the cliffs' feet. Drawn without an ink line (named Plain_…).
+    Each clump, patch, plant and stone is its own piece (the game lets you
+    move them): returns [(kind, x, z, radius, [objects])]."""
     rnd = random.Random(12)
     props = LAYOUT["props"]
     cx, cz, R = LAYOUT["disk"]
+    counts = dict(LAWN_BITS, **THEME.get("lawn_counts", {}))
+    neon = THEME.get("neon", False)
     cliff = [Vector(c) for c in LAYOUT["cliff"]]
 
     def spot(near_cliff=False):
@@ -2524,24 +2814,53 @@ def build_lawn_bits():
                 return x, z
         return None
 
-    # Flowers: clumps of 2 to 5 little five-petal flowers lying on the grass.
-    bm = bmesh.new()
-    col = bm.verts.layers.float_color.new("Col")
-    for _ in range(LAWN_BITS["flowers"]):
-        s = spot()
+    # Flowers: clumps of 2 to 5 little five-petal flowers lying on the grass,
+    # mostly where a gardener would put them: along the cliffs' feet and
+    # the water's edge, only now and then out on the open lawn
+    # (FLOWERS_OPEN), so the middle stays calm.
+    def flower_spot():
+        for _ in range(80):
+            q = spot()
+            if not q:
+                return None
+            edge = path_dist(Vector(q), cliff) < 2.6 or water_dist(*q) < BANK + 1.8
+            if edge or rnd.random() < FLOWERS_OPEN:
+                return q
+        return None
+
+    pieces = []
+    for _ in range(counts["flowers"]):
+        s = flower_spot()
         if not s:
             continue
-        pink = rnd.random() < 0.8
-        petal = (0.98, 0.62, 0.76) if pink else (0.99, 0.98, 0.94)
+        bm = bmesh.new()
+        col = bm.verts.layers.float_color.new("Col")
+        petal = rnd.choices([(0.99, 0.98, 0.94), (1.0, 0.88, 0.42), (0.98, 0.66, 0.78), (0.62, 0.72, 0.98)],
+                            weights=[45, 30, 15, 10])[0]
+        if neon:   # pink, blue, violet, a little peach (and they glow, with white middles)
+            petal = rnd.choices([(1.0, 0.42, 0.85), (0.45, 0.78, 1.0), (0.80, 0.52, 1.0), (1.0, 0.72, 0.55)],
+                                weights=[40, 30, 22, 8])[0]
+        for _k in range(3):   # a little rosette of leaves under the clump
+            a = rnd.uniform(0, math.tau)
+            lx, lz = s[0] + math.cos(a) * 0.18, s[1] + math.sin(a) * 0.18
+            leaf_y = ground_height(lx, lz) + 0.02
+            ring = []
+            for i in range(10):
+                b = i / 10 * math.tau
+                u, w = math.cos(b) * 0.2, math.sin(b) * 0.08
+                ring.append(bm.verts.new(g2b(lx + u * math.cos(a) - w * math.sin(a), leaf_y, lz + u * math.sin(a) + w * math.cos(a))))
+            for v in ring:
+                v[col] = (0.12, 0.36, 0.42, 0.0) if THEME.get("neon") else (0.30, 0.58, 0.26, 1.0)   # (neon: alpha 0 = no glow)
+            bm.faces.new(ring)
         for _k in range(rnd.randint(2, 5)):
             x, z = s[0] + rnd.uniform(-0.45, 0.45), s[1] + rnd.uniform(-0.45, 0.45)
             if not lawn_spot_ok(x, z, props):
                 continue
-            y = ground_height(x, z) + 0.035
-            r = rnd.uniform(0.12, 0.17)
+            y = ground_height(x, z) + 0.06
+            r = rnd.uniform(0.12, 0.17) * (1.3 if neon else 1.0)
             turn = rnd.uniform(0, math.tau)
             mid = bm.verts.new(g2b(x, y + 0.005, z))
-            mid[col] = (1.0, 0.86, 0.35, 1.0)
+            mid[col] = (1.0, 0.95, 1.0, 1.0) if neon else (1.0, 0.86, 0.35, 1.0)
             ring = []
             for i in range(15):
                 a = turn + i / 15 * math.tau
@@ -2554,49 +2873,214 @@ def build_lawn_bits():
             core = [bm.verts.new(g2b(x + math.cos(turn + i / 6 * math.tau) * r * 0.28, y + 0.008,
                                      z + math.sin(turn + i / 6 * math.tau) * r * 0.28)) for i in range(6)]
             for v in core:
-                v[col] = (1.0, 0.82, 0.30, 1.0)
+                v[col] = (1.0, 0.97, 1.0, 1.0) if neon else (1.0, 0.82, 0.30, 1.0)
             bm.faces.new(core)
-    for f in bm.faces:
-        f.normal_update()
-        if f.normal.z < 0:
-            f.normal_flip()
-    flowers = bm_object("Plain_Flowers", bm, smooth=False)
-    use_colors(flowers)
-    material(flowers, "Scenery")
+        for fc in bm.faces:
+            fc.normal_update()
+            if fc.normal.z < 0:
+                fc.normal_flip()
+        flowers = bm_object("NeonPlain_Flowers" if THEME.get("neon") else "Plain_Flowers", bm, smooth=False)
+        use_colors(flowers)
+        material(flowers, "Scenery")
+        pieces.append(("flowers", s[0], s[1], 0.55, [flowers]))
 
-    # Tufts: little bunches of pointed blades, darker at the foot.
-    bm = bmesh.new()
-    col = bm.verts.layers.float_color.new("Col")
+    # Tufts: little bunches of pointed blades, darker at the foot, in
+    # patches of a few (each patch one piece).
     g = THEME["grass"]
     foot, tip = tuple(a * 0.62 for a in g), tuple(min(1.0, a * 1.05) for a in g)
-    for _ in range(LAWN_BITS["tufts"]):
+    for _p in range(max(1, counts["tufts"] // 4)):
         s = spot(near_cliff=True)
         if not s:
             continue
+        bm = bmesh.new()
+        col = bm.verts.layers.float_color.new("Col")
+        for _t in range(rnd.randint(3, 6)):
+            x0, z0 = s[0] + rnd.uniform(-0.4, 0.4), s[1] + rnd.uniform(-0.4, 0.4)
+            if _t and not lawn_spot_ok(x0, z0, props):
+                continue
+            h0 = rnd.uniform(0.16, 0.3)
+            for b in range(rnd.randint(4, 7)):
+                a = rnd.uniform(0, math.tau)
+                x, z = x0 + math.cos(a) * rnd.uniform(0.0, 0.12), z0 + math.sin(a) * rnd.uniform(0.0, 0.12)
+                y = ground_height(x, z) - 0.02
+                lean = Vector((math.cos(a), math.sin(a))) * rnd.uniform(0.04, 0.12)
+                h = h0 * rnd.uniform(0.7, 1.15)
+                w = 0.035
+                base = [bm.verts.new(g2b(x + math.cos(a + k * math.tau / 3) * w, y, z + math.sin(a + k * math.tau / 3) * w)) for k in range(3)]
+                top = bm.verts.new(g2b(x + lean.x, y + h, z + lean.y))
+                for v in base:
+                    v[col] = foot + (1.0,)
+                top[col] = tip + (1.0,)
+                for k in range(3):
+                    bm.faces.new((base[k], base[(k + 1) % 3], top))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)   # (outward)
+        tufts = bm_object("Plain_Tufts", bm, smooth=False)
+        use_colors(tufts)
+        material(tufts, "Scenery")
+        pieces.append(("tufts", s[0], s[1], 0.55, [tufts]))
+
+    # Broad-leaf plants: fans of big pointed leaves, by the cliffs' feet and
+    # just back from the water (drawn with an ink line, like the concept's).
+    for i in range(counts["plants"]):
+        s = None
+        for _ in range(80):
+            q = spot(near_cliff=True)
+            if q and (path_dist(Vector(q), cliff) < 2.2 or water_dist(*q) < BANK + 1.6):
+                s = q
+                break
+        if not s:
+            continue
+        bm = bmesh.new()
+        col = bm.verts.layers.float_color.new("Col")
         x0, z0 = s
-        h0 = rnd.uniform(0.16, 0.3)
-        for b in range(rnd.randint(4, 7)):
-            a = rnd.uniform(0, math.tau)
-            x, z = x0 + math.cos(a) * rnd.uniform(0.0, 0.12), z0 + math.sin(a) * rnd.uniform(0.0, 0.12)
-            y = ground_height(x, z) - 0.02
-            lean = Vector((math.cos(a), math.sin(a))) * rnd.uniform(0.04, 0.12)
-            h = h0 * rnd.uniform(0.7, 1.15)
-            w = 0.035
-            base = [bm.verts.new(g2b(x + math.cos(a + k * math.tau / 3) * w, y, z + math.sin(a + k * math.tau / 3) * w)) for k in range(3)]
-            top = bm.verts.new(g2b(x + lean.x, y + h, z + lean.y))
-            for v in base:
-                v[col] = foot + (1.0,)
-            top[col] = tip + (1.0,)
-            for k in range(3):
-                bm.faces.new((base[k], base[(k + 1) % 3], top))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)   # (outward)
-    tufts = bm_object("Plain_Tufts", bm, smooth=False)
-    use_colors(tufts)
-    material(tufts, "Scenery")
-    return [flowers, tufts]
+        base_leaf = rnd.choice([(0.12, 0.34, 0.46), (0.25, 0.19, 0.48), (0.13, 0.26, 0.50)]) if neon else (0.24, 0.52, 0.26)
+        dark = vary(base_leaf, Vector((x0, z0, 0)), 0.08, 4.0)
+        light = tuple(min(1.0, c * 1.45) for c in dark)
+        n = rnd.randint(4, 6)
+        size = rnd.uniform(1.4, 2.0)
+        for k in range(n):
+            a = k / n * math.tau + rnd.uniform(-0.3, 0.3)
+            L = 0.42 * size * rnd.uniform(0.85, 1.1)
+            up = rnd.uniform(0.5, 0.9)
+            leaf = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+            for v in leaf["verts"]:
+                u = (v.co.x + 1) / 2                     # 0 at the foot, 1 at the tip
+                w = math.sin(math.pi * u) ** 0.8 * 0.32  # widest in the middle, pointed
+                lx, ly, lz = u * L, v.co.y * w * L * 0.5, v.co.z * 0.02 + 0.06 * math.sin(math.pi * u)
+                # tilt up, then turn round the plant's middle
+                lz += lx * up * (1 - 0.35 * u)
+                px, py = lx * math.cos(a) - ly * math.sin(a), lx * math.sin(a) + ly * math.cos(a)
+                v.co = Vector(g2b(x0, ground_height(x0, z0), z0)) + Vector((px, py, lz))
+                v[col] = tuple(d + (l - d) * u for d, l in zip(dark, light)) + (1.0,)
+        plants = bm_object("Plants", bm)
+        use_colors(plants)
+        material(plants, "Scenery")
+        pieces.append(("plant", x0, z0, 0.3 * size, [plants]))
+
+    # Stones on the lawn: flat stepping stones to walk over, and a few
+    # boulders by the cliffs' feet.
+    grey = THEME.get("boulder", THEME["rim"])
+
+    def stone_piece(kind, q, sink, r):
+        bm = bmesh.new()
+        col = bm.verts.layers.float_color.new("Col")
+        boulder(bm, col, Vector(g2b(q[0], ground_height(*q) - sink, q[1])), r, rnd, grey)
+        o = bm_object("LawnStones", bm)
+        use_colors(o)
+        material(o, "Scenery")
+        pieces.append((kind, q[0], q[1], r * 1.2, [o]))
+    for i in range(counts["flat_stones"]):
+        q = spot()
+        if q:
+            stone_piece("stone", q, 0.12, rnd.uniform(0.22, 0.32))
+    for i in range(counts["rocks"]):
+        for _ in range(60):
+            q = spot(near_cliff=True)
+            if q and path_dist(Vector(q), cliff) < 1.8:
+                stone_piece("rock", q, 0.05, rnd.uniform(0.35, 0.55))
+                break
+    return pieces
 
 
-SHORE_STONES = {"spacing": 0.42, "skip": 0.18, "size": (0.13, 0.2)}   # m apart, share left out, radius range
+SHORE_STONES = {"spacing": 0.7, "skip": 0.15, "size": (0.28, 0.46)}   # m apart, share left out, radius range
+
+
+LILY_PADS = 6   # on the pond (Neon Night: 9, most with a glowing lotus)
+
+
+def build_lily_pads():
+    """A few round green lily pads (a notch cut out of each, one with a
+    pink flower) floating on the pond."""
+    rnd = random.Random(23)
+    ox, oz, _rx, _rz = LAYOUT["pond"]
+    wy = LAYOUT["water_y"]
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    done = []
+    neon = THEME.get("neon", False)
+    lbm = bmesh.new()
+    lcol = lbm.verts.layers.float_color.new("Col")
+    want = 9 if neon else LILY_PADS
+    for i in range(want * 8):
+        if len(done) >= want:
+            break
+        x, z = ox + rnd.uniform(-2.2, 2.2), oz + rnd.uniform(-1.2, 1.2)
+        if pond_k(x, z) > 0.85 or any((x - a) ** 2 + (z - b) ** 2 < 0.8 ** 2 for a, b in done):
+            continue
+        done.append((x, z))
+        r = rnd.uniform(0.24, 0.34)
+        turn = rnd.uniform(0, math.tau)
+        green = vary(THEME.get("lily", (0.36, 0.66, 0.30)), Vector((x, z, 0)), 0.08, 3.0)
+        mid_top = bm.verts.new(g2b(x, wy + 0.035, z))
+        mid_bot = bm.verts.new(g2b(x, wy + 0.0, z))
+        mid_top[col] = green + (1.0,)
+        mid_bot[col] = green + (1.0,)
+        ring_t, ring_b = [], []
+        n = 18
+        for k in range(n + 1):
+            a = turn + 0.35 + k / n * (math.tau - 0.7)   # (the notch)
+            for ring, y in ((ring_t, wy + 0.03), (ring_b, wy)):
+                v = bm.verts.new(g2b(x + math.cos(a) * r, y, z + math.sin(a) * r))
+                v[col] = tuple(c * 0.9 for c in green) + (1.0,)
+                ring.append(v)
+        for k in range(n):
+            bm.faces.new((mid_top, ring_t[k], ring_t[k + 1]))
+            bm.faces.new((mid_bot, ring_b[k + 1], ring_b[k]))
+            bm.faces.new((ring_t[k], ring_b[k], ring_b[k + 1], ring_t[k + 1]))
+        bm.faces.new((mid_top, ring_t[n], ring_b[n], mid_bot))
+        bm.faces.new((mid_top, mid_bot, ring_b[0], ring_t[0]))
+        if neon and len(done) % 3 != 0:   # a glowing lotus: two rings of pointed petals
+            for ring_i, (cnt, ln, up) in enumerate(((7, 0.17, 0.5), (5, 0.12, 1.0))):
+                for k in range(cnt):
+                    a = k / cnt * math.tau + ring_i * 0.4
+                    d = Vector((math.cos(a), math.sin(a), 0))
+                    side = Vector((-d.y, d.x, 0)) * 0.05
+                    foot = Vector(g2b(x, wy + 0.05, z))
+                    tip = foot + d * ln + Vector((0, 0, ln * up))
+                    midp = foot + d * ln * 0.5 + Vector((0, 0, ln * up * 0.4))
+                    for flip in (False, True):   # (both sides)
+                        vs = [lbm.verts.new(q) for q in (foot, midp + side, tip, midp - side)]
+                        for v, c in zip(vs, [(1.0, 0.85, 0.95), (1.0, 0.45, 0.80), (1.0, 0.62, 0.88), (1.0, 0.45, 0.80)]):
+                            v[lcol] = c + (1.0,)
+                        lbm.faces.new(vs[::-1] if flip else vs)
+        elif len(done) == 2 and not neon:   # one little pink water lily
+            for k in range(6):
+                a = k / 6 * math.tau
+                petal = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=1.0)
+                for v in petal["verts"]:
+                    q = v.co
+                    v.co = Vector(g2b(x + math.cos(a) * 0.07 + q.x * 0.06, wy + 0.08 + q.z * 0.03, z + math.sin(a) * 0.07 + q.y * 0.035))
+                    v[col] = (0.98, 0.66, 0.80, 1.0)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    obj = bm_object("LilyPads", bm, smooth=False)
+    use_colors(obj)
+    material(obj, "Scenery")
+    if neon:
+        lotus = bm_object("NeonPlain_Lotus", lbm, smooth=False)
+        use_colors(lotus)
+        material(lotus, "Scenery")
+        return [obj, lotus]
+    return obj
+
+
+def boulder(bm, col, at, r, rnd, color, tall=False):
+    """A chunky rounded stone with a flat-ish top (lighter on top, like the
+    concept's grey boulders), added to bm."""
+    ret = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+    sx, sy = r * rnd.uniform(1.0, 1.35), r * rnd.uniform(0.8, 1.05)
+    sz = r * (rnd.uniform(0.8, 1.05) if tall else rnd.uniform(0.6, 0.85))
+    turn = rnd.uniform(0, math.tau)
+    flat = rnd.uniform(0.55, 0.75)
+    base = vary(color, at, 0.08, 2.0)
+    for v in ret["verts"]:
+        q = v.co.copy()
+        top = q.z > flat
+        q.z = min(q.z, flat + (q.z - flat) * 0.25)   # a flattened top
+        q = Vector((q.x * sx, q.y * sy, q.z * sz))
+        q.x, q.y = q.x * math.cos(turn) - q.y * math.sin(turn), q.x * math.sin(turn) + q.y * math.cos(turn)
+        v.co = at + q
+        k = 1.12 if top else (0.82 if v.co.z < at.z else 1.0)
+        v[col] = tuple(min(1.0, c * k) for c in base) + (1.0,)
 
 
 def build_shore_stones():
@@ -2644,18 +3128,17 @@ def build_shore_stones():
         if any((Vector((x, z)) - Vector((b["x"], b["z"]))).length < b["half_length"] + 0.5 for b in L["bridges"]):
             continue
         r = rnd.uniform(*SHORE_STONES["size"])
-        y = surface(x, z) - 0.02
-        ret = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
-        sx, sz = r * rnd.uniform(1.0, 1.4), r * rnd.uniform(0.8, 1.1)
-        sy = r * rnd.uniform(0.45, 0.65)
-        turn = rnd.uniform(0, math.tau)
-        c = vary(THEME["rim"], Vector((x, z, 0.0)), 0.12, 2.0)
-        for v in ret["verts"]:
-            q = v.co
-            q.x, q.y, q.z = q.x * sx, q.y * sz, q.z * sy * (0.75 if q.z < 0 else 1.0)
-            q.x, q.y = q.x * math.cos(turn) - q.y * math.sin(turn), q.x * math.sin(turn) + q.y * math.cos(turn)
-            v.co = Vector(g2b(x, y, z)) + q
-            v[col] = c + (1.0,)
+        # Sit it on the bank, just back from the waterline (uphill: away
+        # from the water), so it stands up out of the water like the concept's.
+        e = 0.05
+        gx = water_dist(x + e, z) - water_dist(x - e, z)
+        gz = water_dist(x, z + e) - water_dist(x, z - e)
+        g = Vector((gx, gz))
+        if g.length > 1e-6:
+            g.normalize()
+            x, z = x + g.x * r * 0.45, z + g.y * r * 0.45
+        y = max(surface(x, z) - 0.08, ground_height(x, z) - r * 0.25)
+        boulder(bm, col, Vector(g2b(x, y, z)), r, rnd, THEME.get("boulder", THEME["rim"]), tall=True)
     obj = bm_object("Shore_Stones", bm)
     use_colors(obj)
     material(obj, "Scenery")
@@ -2957,7 +3440,448 @@ def prop_bell(x, z, k):
     return [frame, bo], 1.5 * k
 
 
-PROPS = {"palm": prop_palm, "umbrella": prop_umbrella, "castle": prop_castle, "starfish": prop_starfish,
+def recolor(obj, fn):
+    """Repaints an object's "Col" colors: fn(world position, normal)."""
+    attr = obj.data.color_attributes["Col"]
+    mw = obj.matrix_world
+    for v in obj.data.vertices:
+        attr.data[v.index].color = fn(mw @ v.co, v.normal)
+
+
+def bm_mesh(name, bm, smooth=True):
+    o = bm_object(name, bm, smooth=smooth)
+    use_colors(o)
+    material(o, "Scenery")
+    return o
+
+
+def palm_point(x, z, k, t):
+    """A point up the trunk of the palm prop_palm makes at (x, z) (t 0 foot, 1 top), in Blender space."""
+    rnd = random.Random(int(x * 10 + z))
+    lean = Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.1), 0))
+    H = 4.2 * k
+    return Vector(g2b(x, 0, z)) + lean * (H * t * t) + Vector((0, 0, H * t))
+
+
+def _ring_bm(bm, col, center, axis, R, r, color, segs=24, tube=6):
+    """A torus (a glowing band) round `axis` at center."""
+    axis = axis.normalized()
+    side = axis.cross(Vector((0, 0, 1)) if abs(axis.z) < 0.9 else Vector((1, 0, 0))).normalized()
+    up2 = axis.cross(side)
+    rows = []
+    for i in range(segs):
+        a = i / segs * math.tau
+        out = side * math.cos(a) + up2 * math.sin(a)
+        row = []
+        for j in range(tube):
+            b = j / tube * math.tau
+            v = bm.verts.new(center + out * (R + r * math.cos(b)) + axis * r * math.sin(b))
+            v[col] = color + (1.0,)
+            row.append(v)
+        rows.append(row)
+    for i in range(segs):
+        for j in range(tube):
+            a, b = rows[i], rows[(i + 1) % segs]
+            bm.faces.new((a[j], b[j], b[(j + 1) % tube], a[(j + 1) % tube]))
+
+
+def prop_neon_palm(x, z, k):
+    """A palm in silhouette (dark violet trunk, teal fronds) with glowing
+    bands of neon round its trunk, pink and cyan (the owner's concept)."""
+    objs, r = prop_palm(x, z, k)
+    trunk, fronds = objs
+    recolor(trunk, lambda p, n: vary((0.24, 0.16, 0.36), p, 0.08, 2.0) + (1.0,))
+    recolor(fronds, lambda p, n: vary((0.12, 0.34, 0.44), p, 0.1, 2.0) + (1.0,))
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    for t, c in ((0.22, (1.0, 0.42, 0.85)), (0.36, (0.40, 0.92, 1.0)), (0.5, (1.0, 0.42, 0.85))):
+        at = palm_point(x, z, k, t)
+        axis = palm_point(x, z, k, t + 0.02) - palm_point(x, z, k, t - 0.02)
+        _ring_bm(bm, col, at, axis, (0.24 - 0.08 * t) * k * 1.2, 0.075 * k, c)
+    bands = bm_mesh("Neon_PalmBands", bm, smooth=True)
+    return [trunk, fronds, bands], r
+
+
+def _shard(bm, col, base, axis, h, r, c_low, c_tip):
+    """A six-sided crystal: a prism with a pointed tip, along axis from base."""
+    axis = axis.normalized()
+    side = axis.cross(Vector((0, 0, 1)))
+    side = side.normalized() if side.length > 1e-3 else Vector((1, 0, 0))
+    up2 = axis.cross(side)
+    low, mid = [], []
+    for i in range(6):
+        a = i / 6 * math.tau
+        d = side * math.cos(a) * r + up2 * math.sin(a) * r
+        low.append(bm.verts.new(base + d - axis * 0.15))
+        mid.append(bm.verts.new(base + d + axis * h * 0.72))
+    tip = bm.verts.new(base + axis * h)
+    for v in low:
+        v[col] = c_low + (1.0,)
+    for v in mid:
+        v[col] = tuple(a + (b - a) * 0.6 for a, b in zip(c_low, c_tip)) + (1.0,)
+    tip[col] = c_tip + (1.0,)
+    for i in range(6):
+        j = (i + 1) % 6
+        bm.faces.new((low[i], low[j], mid[j], mid[i]))
+        bm.faces.new((mid[i], mid[j], tip))
+
+
+NEON_COLORS = {"cyan": ((0.25, 0.80, 0.95), (0.85, 1.0, 1.0)), "pink": ((0.95, 0.35, 0.75), (1.0, 0.85, 0.95)),
+               "lavender": ((0.60, 0.45, 0.95), (0.92, 0.85, 1.0)), "peach": ((1.0, 0.60, 0.45), (1.0, 0.92, 0.80))}
+
+
+def prop_crystal(x, z, k):
+    """A cluster of glowing crystals, pink and blue together, growing out of
+    a purple rock."""
+    rnd = random.Random(int(x * 13 + z * 7))
+    pair = rnd.choice([("pink", "cyan"), ("lavender", "cyan"), ("pink", "lavender")])
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    boulder(bm, col, Vector(g2b(x, -0.05, z)), 0.5 * k, rnd, THEME.get("boulder", (0.42, 0.31, 0.66)))
+    rock = bm_mesh("Prop_CrystalRock", bm)
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    center = Vector(g2b(x, 0.22 * k, z))
+    for i in range(rnd.randint(5, 7)):
+        c_low, c_tip = NEON_COLORS[pair[i % 2]]
+        a = rnd.uniform(0, math.tau)
+        lean = 0.0 if i == 0 else rnd.uniform(0.25, 0.6)
+        axis = Vector((math.cos(a) * lean, math.sin(a) * lean, 1.0))
+        h = (1.4 if i == 0 else rnd.uniform(0.6, 1.05)) * k
+        r = (0.19 if i == 0 else rnd.uniform(0.09, 0.14)) * k
+        off = Vector((math.cos(a), math.sin(a), 0)) * (0 if i == 0 else rnd.uniform(0.1, 0.28)) * k
+        _shard(bm, col, center + off, axis, h, r, c_low, c_tip)
+    return [rock, bm_mesh("Neon_Crystal", bm, smooth=False)], 0.6 * k
+
+
+def prop_mushroom(x, z, k):
+    """Three or four glowing mushrooms: pale stems, glowing spotted caps."""
+    rnd = random.Random(int(x * 11 + z * 3))
+    tone = rnd.choice(["cyan", "pink", "lavender"])
+    c_cap, c_spot = NEON_COLORS[tone]
+    stems = meta_object("Prop_MushStems", location=g2b(x, 0, z), resolution=0.03)
+    caps = meta_object("Neon_MushCaps", location=g2b(x, 0, z), resolution=0.03)
+    spots = []
+    for i in range(rnd.randint(3, 4)):
+        a = rnd.uniform(0, math.tau)
+        d = 0 if i == 0 else rnd.uniform(0.25, 0.45) * k
+        bx, by = math.cos(a) * d, math.sin(a) * d
+        h = (0.75 if i == 0 else rnd.uniform(0.35, 0.55)) * k
+        cr = (0.38 if i == 0 else rnd.uniform(0.18, 0.26)) * k
+        chain(stems, [((bx, by, 0), 0.09 * k * (cr / 0.3)), ((bx * 1.05, by * 1.05, h), 0.07 * k * (cr / 0.3))])
+        ellipsoid(caps, (bx * 1.05, by * 1.05, h + cr * 0.15), (cr, cr, cr * 0.55))
+        spots.append((Vector(g2b(x, 0, z)) + Vector((bx * 1.05, by * 1.05, h + cr * 0.15)), cr))
+    st = to_mesh(stems)
+    paint(st, lambda p, n: vary((0.86, 0.82, 0.96), p, 0.05, 2.0) + (1.0,))
+    material(st, "Scenery")
+    cp = to_mesh(caps)
+    paint(cp, lambda p, n: (c_spot if noise2(p.x * 9, p.y * 9 + p.z * 9, 3.0) > 0.35 else c_cap) + (1.0,))
+    material(cp, "Scenery")
+    return [st, cp], 0.45 * k
+
+
+def _box(bm, col, center, size, color, bevel=0.0):
+    ret = bmesh.ops.create_cube(bm, size=1.0)
+    vs = ret["verts"]
+    for v in vs:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2])) + center
+        v[col] = color + (1.0,)
+    if bevel > 0:
+        edges = list({e for v in vs for e in v.link_edges})
+        bmesh.ops.bevel(bm, geom=edges + vs, offset=bevel, segments=3, affect="EDGES")
+        for v in bm.verts:
+            if v[col][3] == 0.0:
+                v[col] = color + (1.0,)
+
+
+def _disc(bm, col, center, normal, r, color, segs=24):
+    """A flat disc facing `normal` (both sides, a hair apart)."""
+    normal = normal.normalized()
+    side = normal.cross(Vector((0, 0, 1)))
+    side = side.normalized() if side.length > 1e-3 else Vector((1, 0, 0))
+    up2 = normal.cross(side)
+    for off, flip in ((0.012, False), (-0.012, True)):
+        mid = bm.verts.new(center + normal * off)
+        mid[col] = color + (1.0,)
+        ring = []
+        for i in range(segs):
+            a = i / segs * math.tau
+            v = bm.verts.new(center + normal * off + (side * math.cos(a) + up2 * math.sin(a)) * r)
+            v[col] = color + (1.0,)
+            ring.append(v)
+        for i in range(segs):
+            f = (mid, ring[i], ring[(i + 1) % segs])
+            bm.faces.new(f[::-1] if flip else f)
+
+
+def prop_boombox(x, z, k):
+    """A big retro boombox (the music the dinos dance to) on a stone slab:
+    a lavender case with a handle, two glowing speakers and a little screen
+    of equalizer bars, facing the camera."""
+    front = Vector(g2b(0, 0, 1)) - Vector(g2b(0, 0, 0))   # toward the camera (+z in the game)
+    rnd = random.Random(5)
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    _box(bm, col, Vector(g2b(x, 0.12 * k, z)), (1.9 * k, 0.95 * k, 0.32 * k), (0.40, 0.30, 0.62), bevel=0.08 * k)
+    slab = bm_mesh("Prop_BoomSlab", bm)
+    c = Vector(g2b(x, 0.66 * k, z))
+    W, H, D = 1.3 * k, 0.72 * k, 0.42 * k
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    _box(bm, col, c, (W, D, H), (0.62, 0.52, 0.86), bevel=0.06 * k)
+    win = c + Vector((0, 0, 0.02 * k)) + front * (D * 0.5 + 0.01)
+    _box(bm, col, win, (W * 0.3, 0.02, H * 0.42), (0.14, 0.10, 0.26))
+    case = bm_mesh("Prop_Boombox", bm)
+    m = meta_object("Prop_BoomHandle", location=(0, 0, 0), resolution=0.025)
+    hz = c.z + H * 0.5
+    chain(m, [((c.x - W * 0.38, c.y, hz - 0.02), 0.035 * k), ((c.x - W * 0.34, c.y, hz + 0.22 * k), 0.035 * k),
+              ((c.x + W * 0.34, c.y, hz + 0.22 * k), 0.035 * k), ((c.x + W * 0.38, c.y, hz - 0.02), 0.035 * k)])
+    handle = to_mesh(m)
+    paint(handle, lambda p, n: (0.30, 0.24, 0.45, 1.0))
+    material(handle, "Scenery")
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    for sx in (-1, 1):
+        at = c + Vector((sx * W * 0.33, 0, -0.02 * k)) + front * (D * 0.5 + 0.015)
+        _ring_bm(bm, col, at, front, 0.2 * k, 0.03 * k, (0.40, 0.92, 1.0))
+        _disc(bm, col, at + front * 0.005, front, 0.08 * k, (1.0, 0.45, 0.85))
+    # equalizer bars, cyan to pink
+    for i in range(7):
+        h = rnd.uniform(0.25, 1.0) * H * 0.36
+        u = (i - 3) / 3
+        cc = tuple(a + (b - a) * (i / 6) for a, b in zip((0.40, 0.92, 1.0), (1.0, 0.45, 0.85)))
+        _box(bm, col, win + front * 0.02 + Vector((u * W * 0.12, 0, -H * 0.18 + h / 2)), (W * 0.025, 0.02, h), cc)
+    glow = bm_mesh("Neon_BoomFront", bm, smooth=False)
+    return [slab, case, handle, glow], 1.0 * k
+
+
+def _tube(m, pts, r):
+    chain(m, [(tuple(q), r) for q in pts] + [(tuple(pts[0]), r)])
+
+
+def prop_neon_sign(x, z, k):
+    """A dark sign board on two posts with a glowing pink heart and a cyan
+    frame of neon tube, facing the camera."""
+    c = Vector(g2b(x, 1.55 * k, z))
+    front = Vector(g2b(0, 0, 1)) - Vector(g2b(0, 0, 0))
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    _box(bm, col, c, (1.7 * k, 0.12 * k, 1.1 * k), (0.16, 0.12, 0.30), bevel=0.04 * k)
+    for sx in (-1, 1):
+        _box(bm, col, Vector(g2b(x + sx * 0.6 * k, 0.5 * k, z)) - front * 0.05, (0.1 * k, 0.1 * k, 1.0 * k), (0.22, 0.18, 0.36))
+    board = bm_mesh("Prop_SignBoard", bm)
+    f = c + front * 0.09 * k
+    heart = meta_object("Neon_SignHeart", resolution=0.02)
+    pts = []
+    for i in range(48):
+        t = i / 48 * math.tau
+        hx = 16 * math.sin(t) ** 3
+        hy = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+        pts.append(f + Vector((hx * 0.021 * k, 0, hy * 0.021 * k + 0.02 * k)))
+    _tube(heart, pts, 0.03 * k)
+    h = to_mesh(heart)
+    paint(h, lambda p, n: (1.0, 0.42, 0.82, 1.0))
+    material(h, "Scenery")
+    frame = meta_object("Neon_SignFrame", resolution=0.02)
+    hw, hh = 0.74 * k, 0.46 * k
+    corners = [f + Vector((-hw, 0, -hh)), f + Vector((hw, 0, -hh)), f + Vector((hw, 0, hh)), f + Vector((-hw, 0, hh))]
+    _tube(frame, corners, 0.025 * k)
+    fr = to_mesh(frame)
+    paint(fr, lambda p, n: (0.45, 0.95, 1.0, 1.0))
+    material(fr, "Scenery")
+    return [board, h, fr], 0.7 * k
+
+
+def _star_bm(bm, col, c, front, R, depth, color_mid, color_tip):
+    """A chunky five-pointed star facing `front` (front and back faces and sides)."""
+    side = front.cross(Vector((0, 0, 1))).normalized()
+    up = Vector((0, 0, 1))
+    faces = []
+    for off in (depth, -depth):
+        mid = bm.verts.new(c + front * off * 1.5)
+        mid[col] = color_mid + (1.0,)
+        ring = []
+        for i in range(10):
+            a = math.pi / 2 + i / 10 * math.tau
+            r = R if i % 2 == 0 else R * 0.45
+            v = bm.verts.new(c + front * off + side * math.cos(a) * r + up * math.sin(a) * r)
+            v[col] = color_tip + (1.0,)
+            ring.append(v)
+        faces.append((mid, ring))
+    (m1, r1), (m2, r2) = faces
+    for i in range(10):
+        j = (i + 1) % 10
+        bm.faces.new((m1, r1[i], r1[j]))
+        bm.faces.new((m2, r2[j], r2[i]))
+        bm.faces.new((r1[i], r2[i], r2[j], r1[j]))
+
+
+def prop_star_lamp(x, z, k):
+    """A glowing star on a round stone pedestal ringed with neon."""
+    front = Vector(g2b(0, 0, 1)) - Vector(g2b(0, 0, 0))
+    m = meta_object("Prop_StarPedestal", location=g2b(x, 0, z), resolution=0.03)
+    for i in range(7):
+        t = i / 6
+        ellipsoid(m, (0, 0, 0.06 * k + t * 0.42 * k), (0.55 * k * (1 - 0.15 * t),) * 2 + (0.1 * k,), stiffness=2.6)
+    ped = to_mesh(m)
+    paint(ped, lambda p, n: vary((0.42, 0.33, 0.66), p, 0.06, 2.0) + (1.0,))
+    material(ped, "Scenery")
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    _ring_bm(bm, col, Vector(g2b(x, 0.5 * k, z)), Vector((0, 0, 1)), 0.48 * k, 0.035 * k, (0.80, 0.55, 1.0))
+    _star_bm(bm, col, Vector(g2b(x, 1.05 * k, z)), front, 0.42 * k, 0.07 * k, (1.0, 0.96, 1.0), (0.90, 0.62, 1.0))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    star = bm_mesh("Neon_Star", bm, smooth=False)
+    return [ped, star], 0.6 * k
+
+
+def prop_portal(x, z, k):
+    """A decorative portal: an upright ring glowing pink to cyan round its
+    edge, on a dark stone base, with a swirling disc inside (the game's
+    portal shader)."""
+    R = 1.15 * k
+    c = Vector(g2b(x, R + 0.35 * k, z))
+    front = Vector(g2b(0, 0, 1)) - Vector(g2b(0, 0, 0))
+    m = meta_object("Neon_Portal", resolution=0.03)
+    for i in range(64):
+        a = i / 64 * math.tau
+        ball(m, tuple(c + Vector((math.cos(a) * R, 0, math.sin(a) * R))), 0.13 * k)
+    ring = to_mesh(m)
+    paint(ring, lambda p, n: tuple(a + (b - a) * (0.5 + 0.5 * (p.z - c.z) / R)
+                                   for a, b in zip((0.45, 0.95, 1.0), (1.0, 0.42, 0.85))) + (1.0,))
+    material(ring, "Scenery")
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    _box(bm, col, Vector(g2b(x, 0.18 * k, z)), (1.4 * k, 0.6 * k, 0.36 * k), (0.26, 0.21, 0.42), bevel=0.05 * k)
+    base = bm_mesh("Prop_PortalBase", bm)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    mid = bm.verts.new(c)
+    rim_v = [bm.verts.new(c + Vector((math.cos(i / 40 * math.tau) * R * 0.95, 0, math.sin(i / 40 * math.tau) * R * 0.95))) for i in range(40)]
+    for i in range(40):
+        f = bm.faces.new((mid, rim_v[i], rim_v[(i + 1) % 40]))
+        for loop in f.loops:
+            q = (loop.vert.co - c) / (R * 0.95)
+            loop[uv].uv = (0.5 + 0.5 * q.x, 0.5 + 0.5 * q.z)
+    disc = bm_object("PortalDisc", bm, smooth=False)
+    material(disc, "Scenery")
+    bm = bmesh.new()   # a glowing star in the middle (the concept's)
+    col = bm.verts.layers.float_color.new("Col")
+    _star_bm(bm, col, c + front * 0.05, front, R * 0.45, 0.05 * k, (1.0, 0.92, 1.0), (0.82, 0.55, 1.0))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    star = bm_mesh("Neon_PortalStar", bm, smooth=False)
+    return [ring, base, disc, star], 0.9 * k
+
+
+def build_steps():
+    """Glowing neon tiles on the lawn along LAYOUT["steps"]: triangle and
+    square outlines with a faint glow inside, lying flat (each its own mesh
+    so the game can light them up one after another)."""
+    out = []
+    rnd = random.Random(31)
+    for i, (x, z) in enumerate(LAYOUT.get("steps", [])):
+        bm = bmesh.new()
+        col = bm.verts.layers.float_color.new("Col")
+        sides = 3 if i % 3 != 2 else 4
+        R = rnd.uniform(0.42, 0.55)
+        turn = rnd.uniform(0, math.tau)
+        y = ground_height(x, z) + 0.03
+        c = (0.45, 0.88, 1.0) if i % 2 == 0 else (0.85, 0.55, 1.0)
+        outer, inner = [], []
+        for k in range(sides):
+            a = turn + k / sides * math.tau
+            for ring, rr in ((outer, R), (inner, R * 0.78)):
+                v = bm.verts.new(g2b(x + math.cos(a) * rr, y, z + math.sin(a) * rr))
+                v[col] = c + (1.0,)
+                ring.append(v)
+        for k in range(sides):
+            j = (k + 1) % sides
+            bm.faces.new((outer[k], outer[j], inner[j], inner[k])[::-1])
+        fill = [bm.verts.new(v.co - Vector((0, 0, 0.005))) for v in inner]
+        for v in fill:
+            v[col] = c + (0.22,)   # (a faint glow inside)
+        bm.faces.new(fill[::-1])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        for f in bm.faces:
+            if f.normal.z < 0:
+                f.normal_flip()
+        out.append(bm_mesh("NeonPlain_Step_%d" % i, bm, smooth=False))
+    return out
+
+
+def build_string_lights():
+    """Strings of round glowing bulbs (peach, pink, lavender, cyan) hanging
+    between palms (LAYOUT["lights"]), on a thin dark wire."""
+    if not LAYOUT.get("lights"):
+        return []
+    wire = meta_object("Plain_Wire", resolution=0.02)
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    colors = [(1.0, 0.72, 0.55), (1.0, 0.45, 0.85), (0.80, 0.60, 1.0), (0.45, 0.90, 1.0)]
+    n_bulb = 0
+    for x1, h1, z1, x2, h2, z2 in LAYOUT["lights"]:
+        a, b = Vector(g2b(x1, h1, z1)), Vector(g2b(x2, h2, z2))
+        L = (b - a).length
+        sag = 0.12 * L
+        pts = []
+        steps = max(8, int(L / 0.03))
+        for i in range(steps + 1):
+            t = i / steps
+            pts.append(a.lerp(b, t) - Vector((0, 0, sag * 4 * t * (1 - t))))
+        for p0 in pts:
+            ball(wire, p0, 0.022)
+        for i in range(1, int(L / 0.75)):
+            t = i / int(L / 0.75)
+            q = a.lerp(b, t) - Vector((0, 0, sag * 4 * t * (1 - t) + 0.09))
+            ret = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.12)
+            c = colors[n_bulb % 4]
+            n_bulb += 1
+            for v in ret["verts"]:
+                v.co += q
+                v[col] = c + (1.0,)
+    w = to_mesh(wire)
+    paint(w, lambda p, n: (0.12, 0.09, 0.20, 1.0))
+    material(w, "Scenery")
+    return [w, bm_mesh("NeonPlain_Bulbs", bm)]
+
+
+def prop_terrarium(x, z, k):
+    """A little glass dome over a sprout, on a round pedestal with a glowing
+    band (the concept's)."""
+    m = meta_object("Prop_TerraPedestal", location=g2b(x, 0, z), resolution=0.03)
+    for i in range(6):
+        t = i / 5
+        ellipsoid(m, (0, 0, 0.06 * k + t * 0.4 * k), (0.6 * k * (1 - 0.1 * t),) * 2 + (0.1 * k,), stiffness=2.6)
+    ellipsoid(m, (0, 0, 0.5 * k), (0.45 * k, 0.45 * k, 0.1 * k), stiffness=2.0)
+    ped = to_mesh(m)
+    paint(ped, lambda p, n: ((0.24, 0.15, 0.22) if p.z > 0.52 * k else vary((0.40, 0.31, 0.64), p, 0.06, 2.0)) + (1.0,))
+    material(ped, "Scenery")
+    sp = meta_object("Prop_Sprout", location=g2b(x, 0, z), resolution=0.02)
+    chain(sp, [((0, 0, 0.5 * k), 0.025 * k), ((0, 0, 0.78 * k), 0.022 * k)])
+    for sx in (-1, 1):
+        ellipsoid(sp, (sx * 0.1 * k, 0, 0.82 * k), (0.11 * k, 0.05 * k, 0.04 * k))
+    sprout = to_mesh(sp)
+    paint(sprout, lambda p, n: (0.30, 0.78, 0.55, 1.0))
+    material(sprout, "Scenery")
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    _ring_bm(bm, col, Vector(g2b(x, 0.44 * k, z)), Vector((0, 0, 1)), 0.6 * k, 0.035 * k, (1.0, 0.45, 0.85))
+    band = bm_mesh("Neon_TerraBand", bm)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=12, radius=0.42 * k)
+    for v in list(bm.verts):
+        if v.co.z < -0.01:
+            bm.verts.remove(v)
+    for v in bm.verts:
+        v.co += Vector(g2b(x, 0.56 * k, z))
+    dome = bm_object("Glass_Dome", bm)
+    material(dome, "Scenery")
+    return [ped, sprout, band, dome], 0.65 * k
+
+
+PROPS = {"terrarium": prop_terrarium, "neon_palm": prop_neon_palm, "crystal": prop_crystal, "mushroom": prop_mushroom, "boombox": prop_boombox,
+         "neon_sign": prop_neon_sign, "star_lamp": prop_star_lamp, "portal": prop_portal,
+         "palm": prop_palm, "umbrella": prop_umbrella, "castle": prop_castle, "starfish": prop_starfish,
          "shell": prop_shell, "snow_pine": prop_snow_pine, "snowman": prop_snowman, "ice": prop_ice,
          "pillar": prop_pillar, "broken_pillar": lambda x, z, k: prop_pillar(x, z, k, True), "bell": prop_bell}
 
@@ -3344,7 +4268,7 @@ def build_rock():
     export(root, "rock.glb")
 
 
-def build_lantern():
+def _build_paper_lantern():
     clear_scene()
     root = empty("Decor", (0, 0, 0))
     m = meta_object("Post", resolution=0.02)
@@ -3595,6 +4519,411 @@ def deco_birdhouse():
     return [o, hole]
 
 
+# ---- Everyday decor dressed for each garden ----
+# The lantern, fence and nest have a version per garden
+# (<id>_<garden>.glb; the Orchard keeps the plain ones). Fences are grid
+# pieces: a post in the middle of a 1 m cell and a "Rail" half-span from it
+# to the cell's edge, which the game copies toward each neighboring fence so
+# a row of them joins up.
+
+FENCE_CELL = 1.0          # one fence piece's cell (Tune.FENCE.CELL)
+FENCE_REACH = 0.56        # how far a half rail runs (a little past the cell's edge, so neighbors overlap)
+MARBLE = (0.97, 0.95, 0.90)
+NEON_PINK, NEON_CYAN = (1.0, 0.42, 0.85), (0.40, 0.92, 1.0)
+
+
+def _colored(bm, col, rgb, fn):
+    """Runs fn (adding geometry to bm), painting what it added rgb (or rgb(p))."""
+    before = set(bm.verts)
+    fn()
+    for v in bm.verts:
+        if v not in before:
+            c = rgb(v.co) if callable(rgb) else rgb
+            v[col] = tuple(c) + (1.0,)
+
+
+def _dbox(bm, col, c, size, rgb, rot=(0, 0, 0)):
+    def make():
+        res = bmesh.ops.create_cube(bm, size=1.0)
+        m = Euler(rot).to_matrix()
+        for v in res["verts"]:
+            v.co = m @ Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2])) + Vector(c)
+    _colored(bm, col, rgb, make)
+
+
+def _dtube(bm, col, pts, r, rgb, sides=8):
+    """A round tube along a line of points, closed at both ends."""
+    def make():
+        pts_v = [Vector(q) for q in pts]
+        rings = []
+        for i, q in enumerate(pts_v):
+            d = (pts_v[min(i + 1, len(pts_v) - 1)] - pts_v[max(i - 1, 0)]).normalized()
+            a, e1, e2 = perp_basis(d, Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((1, 0, 0)))
+            rings.append([bm.verts.new(q + (e1 * math.cos(math.tau * k / sides) + e2 * math.sin(math.tau * k / sides)) * r) for k in range(sides)])
+        for i in range(len(rings) - 1):
+            for k in range(sides):
+                bm.faces.new((rings[i][k], rings[i][(k + 1) % sides], rings[i + 1][(k + 1) % sides], rings[i + 1][k]))
+        bm.faces.new(list(reversed(rings[0])))
+        bm.faces.new(rings[-1])
+    _colored(bm, col, rgb, make)
+
+
+def _lathe(bm, col, center, profile, rgb, segs=20):
+    """A closed round shape spun round the up axis from (height, radius) pairs."""
+    prof = [(profile[0][0], 1e-4)] + list(profile) + [(profile[-1][0], 1e-4)]
+    _colored(bm, col, rgb, lambda: add_lathe(bm, center, Vector((0, 0, 1)), prof, segs))
+
+
+def _bm_part(name, build, smooth=True):
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    build(bm, col)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm_mesh(name, bm, smooth=smooth)
+
+
+def _rail_x(t):
+    """Points along a half rail, 0 → FENCE_REACH."""
+    return [FENCE_REACH * i / t for i in range(t + 1)]
+
+
+def fence_parts(theme):
+    """(post objects, rail objects) for one garden's fence piece."""
+    R = FENCE_REACH
+    if theme == "orchard":   # a white picket fence
+        wood = lambda p: vary((0.95, 0.90, 0.80), p, 0.06, 3.0)
+        def post(bm, col):
+            _dbox(bm, col, (0, 0, 0.42), (0.12, 0.12, 0.84), wood)
+            _dbox(bm, col, (0, 0, 0.86), (0.16, 0.16, 0.05), wood)
+        def rail(bm, col):
+            for z in (0.30, 0.60):
+                _dbox(bm, col, ((0.04 + R) / 2, 0.03, z), (R - 0.04, 0.035, 0.07), wood)
+            for x in (0.25,):   # a picket with a pointed top
+                _dbox(bm, col, (x, -0.02, 0.38), (0.09, 0.03, 0.62), wood)
+                _dbox(bm, col, (x, -0.02, 0.69), (0.064, 0.03, 0.064), wood, rot=(0, math.pi / 4, 0))
+        return [_bm_part("Post", post, False)], [_bm_part("Rail", rail, False)]
+    if theme == "beach":   # driftwood posts and sagging rope
+        drift = lambda p: vary((0.80, 0.74, 0.64), p, 0.1, 5.0)
+        rope = (0.86, 0.72, 0.48)
+        def post(bm, col):
+            _lathe(bm, col, (0, 0, 0), [(0.0, 0.08), (0.45, 0.07), (0.86, 0.06), (0.9, 0.035)], drift, segs=10)
+            for z in (0.68, 0.38):
+                _colored(bm, col, rope, lambda z=z: add_torus(bm, Vector((0, 0, z)), Vector((0, 0, 1)), 0.068, 0.022, 14, 6))
+        def rail(bm, col):
+            for top, sag in ((0.70, 0.13), (0.40, 0.09)):   # sags lowest at the cell's edge, where it meets the next rope
+                _dtube(bm, col, [(x, 0, top - sag * 4 * x * (1 - x)) for x in _rail_x(10)], 0.024, rope, 7)
+        return [_bm_part("Post", post)], [_bm_part("Rail", rail)]
+    if theme == "frost":   # round logs with snow on top
+        log = lambda p: vary((0.58, 0.40, 0.26), p, 0.1, 4.0)
+        snow = (0.97, 0.98, 1.0)
+        def post(bm, col):
+            _lathe(bm, col, (0, 0, 0), [(0.0, 0.09), (0.86, 0.085)], log, segs=12)
+            _lathe(bm, col, (0, 0, 0.84), [(0.0, 0.10), (0.05, 0.105), (0.10, 0.08), (0.14, 0.03)], snow, segs=12)
+        def rail(bm, col):
+            for z in (0.34, 0.64):
+                _dtube(bm, col, [(x, 0, z) for x in _rail_x(2)], 0.058, log, 10)
+            _dtube(bm, col, [(x, 0, 0.695) for x in _rail_x(2)], 0.04, snow, 8)   # a strip of snow along the top log
+        return [_bm_part("Post", post)], [_bm_part("Rail", rail)]
+    if theme == "hero":   # a marble balustrade
+        def post(bm, col):
+            _dbox(bm, col, (0, 0, 0.06), (0.24, 0.24, 0.12), MARBLE)
+            _dbox(bm, col, (0, 0, 0.44), (0.17, 0.17, 0.66), MARBLE)
+            _dbox(bm, col, (0, 0, 0.81), (0.25, 0.25, 0.08), MARBLE)
+        def rail(bm, col):
+            _dbox(bm, col, ((0.08 + R) / 2, 0, 0.73), (R - 0.08, 0.13, 0.07), MARBLE)
+            _dbox(bm, col, ((0.08 + R) / 2, 0, 0.05), (R - 0.08, 0.15, 0.10), MARBLE)
+            for x in (0.2, 0.4):   # vase-shaped balusters (0.2, 0.4 | 0.6, 0.8 with the neighbor's)
+                _lathe(bm, col, (x, 0, 0.10), [(0.0, 0.04), (0.06, 0.055), (0.18, 0.068), (0.30, 0.045), (0.44, 0.032), (0.54, 0.042), (0.6, 0.045)], MARBLE, 14)
+        return [_bm_part("Post", post, False)], [_bm_part("Rail", rail)]
+    if theme == "neon":   # dark posts, glowing tubes
+        dark = lambda p: vary((0.20, 0.15, 0.34), p, 0.05, 2.0)
+        def post(bm, col):
+            _dbox(bm, col, (0, 0, 0.42), (0.10, 0.10, 0.84), dark)
+            _dbox(bm, col, (0, 0, 0.04), (0.18, 0.18, 0.08), dark)
+        def cap(bm, col):
+            _colored(bm, col, NEON_PINK, lambda: add_ball(bm, Vector((0, 0, 0.92)), Vector((0, 0, 1)), 0.075))
+        def rail(bm, col):
+            _dtube(bm, col, [(x, 0, 0.66) for x in _rail_x(2)], 0.032, NEON_CYAN, 10)
+            _dtube(bm, col, [(x, 0, 0.36) for x in _rail_x(2)], 0.032, NEON_PINK, 10)
+        return [_bm_part("Post", post, False), _bm_part("Neon_PostCap", cap)], [_bm_part("Neon_Rail", rail)]
+
+
+def build_fence(theme="orchard"):
+    clear_scene()
+    root = empty("Fence", (0, 0, 0))
+    posts, rails = fence_parts(theme)
+    for o in posts:
+        parent_keep(o, root)
+    rail_root = empty("Rails", (0, 0, 0), root)   # (the game copies this toward each neighbor)
+    for o in rails:
+        parent_keep(o, rail_root)
+    export(root, "fence.glb" if theme == "orchard" else "fence_%s.glb" % theme)
+
+
+def _flame(bm, col, base, size):
+    """A little fire: three tongues of flame, yellow at the heart, orange at the tips."""
+    for dx, dy, h, r in ((0.0, 0.0, 1.0, 1.0), (0.45, 0.2, 0.68, 0.7), (-0.4, -0.25, 0.75, 0.72)):
+        z0 = base[2]
+        top = size * 2.2 * h
+        c = (base[0] + dx * size * 0.6, base[1] + dy * size * 0.6, z0)
+        _lathe(bm, col, c, [(0.0, size * 0.55 * r), (top * 0.25, size * 0.6 * r), (top * 0.6, size * 0.32 * r), (top, 0.01)],
+               lambda p, z0=z0, top=top: (1.0, 0.92 - 0.42 * max(0.0, min(1.0, (p.z - z0) / top)), 0.45 - 0.25 * max(0.0, min(1.0, (p.z - z0) / top))), 12)
+
+
+def lantern_parts(theme):
+    """The lantern for each garden; "Glow_…" is what shines (Tune.LANTERN.THEMES: its light)."""
+    if theme == "beach":   # a tiki torch
+        bamboo = lambda p: vary((0.84, 0.70, 0.42), p, 0.08, 3.0)
+        def pole(bm, col):
+            _lathe(bm, col, (0, 0, 0), [(0.0, 0.055), (1.14, 0.05)], bamboo, 12)
+            for z in (0.28, 0.56, 0.84):   # bamboo joints
+                _colored(bm, col, (0.66, 0.52, 0.28), lambda z=z: add_torus(bm, Vector((0, 0, z)), Vector((0, 0, 1)), 0.053, 0.014, 14, 6))
+            _lathe(bm, col, (0, 0, 1.08), [(0.0, 0.06), (0.08, 0.09), (0.2, 0.115), (0.24, 0.11)],
+                   lambda p: vary((0.56, 0.38, 0.22), p, 0.15, 9.0), 14)   # the woven cup
+        def flame(bm, col):
+            _flame(bm, col, (0, 0, 1.27), 0.085)
+        return [_bm_part("Post", pole), _bm_part("Glow_Flame", flame)]
+    if theme == "frost":   # a stone snow lantern with a glowing window
+        stone = lambda p: vary((0.70, 0.72, 0.77), p, 0.06, 4.0)
+        snow = (0.97, 0.98, 1.0)
+        def body(bm, col):
+            _lathe(bm, col, (0, 0, 0), [(0.0, 0.22), (0.1, 0.2), (0.14, 0.11)], stone, 8)
+            _dbox(bm, col, (0, 0, 0.45), (0.12, 0.12, 0.64), stone)
+            _dbox(bm, col, (0, 0, 0.80), (0.30, 0.30, 0.06), stone)
+            _lathe(bm, col, (0, 0, 1.08), [(0.0, 0.30), (0.05, 0.3), (0.2, 0.06), (0.24, 0.03)], stone, 6)
+            _lathe(bm, col, (0, 0, 1.12), [(0.0, 0.27), (0.04, 0.26), (0.17, 0.05), (0.22, 0.02)], snow, 6)   # snow on the roof
+        def light(bm, col):
+            _dbox(bm, col, (0, 0, 0.95), (0.24, 0.24, 0.24), (1.0, 0.88, 0.62))
+        def frame(bm, col):
+            for c in ((0.12, 0.12), (-0.12, 0.12), (0.12, -0.12), (-0.12, -0.12)):
+                _dbox(bm, col, (c[0], c[1], 0.95), (0.05, 0.05, 0.27), stone)
+        return [_bm_part("Post", body, False), _bm_part("Frame", frame, False), _bm_part("Glow_Window", light, False)]
+    if theme == "hero":   # a bronze brazier on a marble column
+        def column(bm, col):
+            column_bm(bm, col, Vector((0, 0, 0)), 0.52, 0.11)
+        def bowl(bm, col):
+            _lathe(bm, col, (0, 0, 0.92), [(0.0, 0.07), (0.05, 0.18), (0.14, 0.28), (0.19, 0.31), (0.21, 0.29)],
+                   lambda p: vary((0.80, 0.56, 0.28), p, 0.08, 2.0), 18)
+        def flame(bm, col):
+            _flame(bm, col, (0, 0, 1.08), 0.14)
+        return [_bm_part("Post", column, False), _bm_part("Bowl", bowl), _bm_part("Glow_Fire", flame)]
+    if theme == "neon":   # a lamp post with a glowing orb in a ring
+        dark = lambda p: vary((0.20, 0.15, 0.34), p, 0.05, 2.0)
+        def post(bm, col):
+            _dbox(bm, col, (0, 0, 0.06), (0.22, 0.22, 0.12), dark)
+            _dbox(bm, col, (0, 0, 0.66), (0.07, 0.07, 1.24), dark)
+            _dbox(bm, col, (0.15, 0, 1.26), (0.34, 0.06, 0.06), dark)
+            _dbox(bm, col, (0.3, 0, 1.19), (0.03, 0.03, 0.14), dark)
+        def orb(bm, col):
+            _colored(bm, col, (1.0, 0.78, 0.96), lambda: add_ball(bm, Vector((0.3, 0, 1.0)), Vector((0, 0, 1)), 0.12))
+        def ring(bm, col):
+            _ring_bm(bm, col, Vector((0.3, 0, 1.0)), Vector((0, 1, 0)), 0.19, 0.022, NEON_CYAN)
+        return [_bm_part("Post", post, False), _bm_part("Neon_Orb", orb), _bm_part("Neon_Ring", ring)]
+
+
+def build_lantern(theme="orchard"):
+    if theme == "orchard":
+        return _build_paper_lantern()
+    clear_scene()
+    root = empty("Decor", (0, 0, 0))
+    for o in lantern_parts(theme):
+        parent_keep(o, root)
+    export(root, "lantern_%s.glb" % theme)
+
+
+def nest_parts(theme):
+    """The cozy nest for each garden (as wide and low as the hay one, so dinos curl up in it the same)."""
+    sx, sy, sz = NEST["size"]
+    rnd = random.Random(11)
+    if theme == "beach":   # a woven rattan basket bed lined with palm leaves, shells round the rim
+        m = meta_object("Nest", resolution=0.03)
+        ellipsoid(m, (0, 0, 0), (sx, sy, sz * 0.8))
+        for i in range(14):
+            a = i / 14 * math.tau
+            ball(m, (math.cos(a) * sx * 0.8, math.sin(a) * sy * 0.8, 0.06), 0.24)
+        sand = to_mesh(m)
+
+        def weave(p, n):   # a basket weave: crossing bands, light and dark
+            a = math.atan2(p.y, p.x) * 14.0
+            h = p.z * 40.0
+            over = (math.sin(a) > 0) != (math.sin(h) > 0)
+            c = (0.86, 0.66, 0.40) if over else (0.70, 0.50, 0.28)
+            return vary(c, p, 0.06, 6.0) + (1.0,)
+        paint(sand, weave)
+        material(sand, "Scenery")
+        def leaves(bm, col):
+            for i in range(7):   # broad leaves lying over the rim
+                a = i / 7 * math.tau + 0.3
+                d = Vector((math.cos(a), math.sin(a), 0))
+                base = Vector((d.x * sx * 0.45, d.y * sy * 0.45, sz * 0.62))
+                _colored(bm, col, lambda p: vary((0.36, 0.66, 0.34), p, 0.12, 3.0),
+                         lambda base=base, d=d: add_ball(bm, base + d * 0.32, d, 0.36, 10, 6, squash=1.0))
+            for v in bm.verts:   # flatten them into leaves
+                v.co.z = sz * 0.55 + (v.co.z - sz * 0.55) * 0.14
+        def shells(bm, col):
+            for a, c in ((0.6, (1.0, 0.62, 0.70)), (2.4, (1.0, 0.95, 0.86)), (4.3, (0.98, 0.62, 0.48)), (5.5, (0.55, 0.80, 0.95))):
+                q = Vector((math.cos(a) * sx * 0.95, math.sin(a) * sy * 0.95, 0.2))
+                _colored(bm, col, c, lambda q=q: add_ball(bm, q, Vector((0, 0, 1)), 0.13, 10, 6, squash=0.55))
+        return [sand, _bm_part("Leaves", leaves), _bm_part("Shells", shells)]
+    if theme == "frost":   # a round knitted cushion, red with white stripes, and a pompom
+        m = meta_object("Nest", resolution=0.03)
+        ellipsoid(m, (0, 0, 0.02), (sx * 0.9, sy * 0.9, sz * 0.75))
+        for i in range(16):
+            a = i / 16 * math.tau
+            ball(m, (math.cos(a) * sx * 0.78, math.sin(a) * sy * 0.78, 0.1), 0.25)
+        cushion = to_mesh(m)
+        def knit(p, n):
+            r = math.hypot(p.x / sx, p.y / sy)
+            stripe = math.sin(r * 26.0) > 0.55
+            rib = 0.92 + 0.08 * math.sin(math.atan2(p.y, p.x) * 60.0)
+            c = (0.97, 0.95, 0.92) if stripe else (0.84, 0.24, 0.26)
+            return tuple(x * rib for x in c) + (1.0,)
+        paint(cushion, knit)
+        material(cushion, "Scenery")
+        def pom(bm, col):
+            _colored(bm, col, (0.98, 0.97, 0.95), lambda: add_ball(bm, Vector((sx * 0.86, -sy * 0.5, 0.3)), Vector((0, 0, 1)), 0.13))
+        return [cushion, _bm_part("Pompom", pom)]
+    if theme == "hero":   # a plump purple cushion with gold trim on a low marble disc
+        def plinth(bm, col):
+            _lathe(bm, col, (0, 0, 0), [(0.0, 1.0), (0.06, 1.0), (0.08, 0.96)], MARBLE, 32)
+            for v in bm.verts:
+                v.co.y *= sy / sx
+        m = meta_object("Nest", resolution=0.03)
+        ellipsoid(m, (0, 0, 0.12), (sx * 0.85, sy * 0.85, sz * 0.6))
+        for i in range(12):
+            a = i / 12 * math.tau
+            ball(m, (math.cos(a) * sx * 0.66, math.sin(a) * sy * 0.66, 0.16), 0.22)
+        cushion = to_mesh(m)
+        paint(cushion, lambda p, n: vary((0.58, 0.36, 0.72), p, 0.08, 2.0) + (1.0,))
+        material(cushion, "Scenery")
+        def trim(bm, col):
+            _colored(bm, col, (0.97, 0.80, 0.36), lambda: add_torus(bm, Vector((0, 0, 0.12)), Vector((0, 0, 1)), 0.9, 0.035, 40, 6))
+            for v in bm.verts:
+                v.co.y *= sy / sx
+        return [_bm_part("Plinth", plinth, False), cushion, _bm_part("Trim", trim)]
+    if theme == "neon":   # a dark velvet beanbag with glowing piping
+        m = meta_object("Nest", resolution=0.03)
+        ellipsoid(m, (0, 0, 0.02), (sx * 0.92, sy * 0.92, sz * 0.8))
+        for i in range(10):
+            a = i / 10 * math.tau + rnd.uniform(-0.2, 0.2)
+            ball(m, (math.cos(a) * sx * 0.7, math.sin(a) * sy * 0.7, 0.1), rnd.uniform(0.24, 0.3))
+        bag = to_mesh(m)
+        paint(bag, lambda p, n: vary((0.30, 0.20, 0.48), p, 0.1, 2.0) + (1.0,))
+        material(bag, "Scenery")
+        def piping(bm, col):
+            _ring_bm(bm, col, Vector((0, 0, 0.09)), Vector((0, 0, 1)), sx * 1.05, 0.045, NEON_PINK, segs=40)
+            _ring_bm(bm, col, Vector((0, 0, 0.30)), Vector((0, 0, 1)), sx * 0.62, 0.03, NEON_CYAN, segs=32)   # and round the top
+            for v in bm.verts:
+                v.co.y *= sy / sx
+        return [bag, _bm_part("Neon_Piping", piping)]
+
+
+def build_themed_nest(theme):
+    clear_scene()
+    root = empty("Decor", (0, 0, 0))
+    for o in nest_parts(theme):
+        parent_keep(o, root)
+    export(root, "nest_%s.glb" % theme)
+
+
+THEMED_DECOR = ("beach", "frost", "hero", "neon")
+
+
+def build_themed_decor():
+    build_fence()
+    for th in THEMED_DECOR:
+        build_fence(th)
+        build_lantern(th)
+        build_themed_nest(th)
+
+
+# ---- Toys (Tune.TOYS) ----
+
+TOY_BALL_R = 0.32   # the beach ball's radius (Tune.TOYS.BALL.RADIUS)
+TOY_MAT_Z = 0.42    # the trampoline's mat height (Tune.TOYS.TRAMPOLINE.MAT)
+TOY_BELT_Z = 0.25   # the treadmill's belt height (Tune.TOYS.TREADMILL.BELT)
+
+
+def deco_ball():
+    """A beach ball: six colored panels and white caps. Its pivot is its
+    middle, so the game can roll it ("Ball")."""
+    R = TOY_BALL_R
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    panels = [(0.93, 0.25, 0.25), (0.99, 0.97, 0.94), (0.99, 0.80, 0.20), (0.99, 0.97, 0.94), (0.25, 0.55, 0.95), (0.99, 0.97, 0.94)]
+    rings, sub = 12, 5
+
+    def pt(i, a):
+        t = math.pi * i / rings
+        return Vector((math.sin(t) * math.cos(a), math.sin(t) * math.sin(a), -math.cos(t))) * R
+
+    for w, c in enumerate(panels):   # each panel its own patch, so the colors stay crisp
+        grid = []
+        for i in range(2, rings - 1):
+            grid.append([bm.verts.new(pt(i, (w + k / sub) / 6 * math.tau)) for k in range(sub + 1)])
+        for row in grid:
+            for v in row:
+                v[col] = c + (1.0,)
+        for i in range(len(grid) - 1):
+            for k in range(sub):
+                bm.faces.new((grid[i][k], grid[i][k + 1], grid[i + 1][k + 1], grid[i + 1][k]))
+    for sign, i0 in ((-1, 2), (1, rings - 2)):   # the white caps
+        segs = 6 * sub
+        ring = [bm.verts.new(pt(i0, k / segs * math.tau)) for k in range(segs)]
+        tip = bm.verts.new(Vector((0, 0, sign * R)))
+        for v in ring + [tip]:
+            v[col] = (0.99, 0.97, 0.94, 1.0)
+        for k in range(segs):
+            bm.faces.new((ring[k], ring[(k + 1) % segs], tip))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = bm_object("Ball", bm, location=(0, 0, R))
+    use_colors(o)
+    material(o, "Scenery")
+    return [o]
+
+
+def deco_trampoline():
+    """A round trampoline: a blue padded ring on six legs round a dark mat ("Mat")."""
+    Z = TOY_MAT_Z
+    def frame(bm, col):
+        _colored(bm, col, (0.30, 0.62, 0.98), lambda: add_torus(bm, Vector((0, 0, Z)), Vector((0, 0, 1)), 0.92, 0.085, 40, 8))
+        for i in range(6):
+            a = i / 6 * math.tau + 0.3
+            top = Vector((math.cos(a) * 0.9, math.sin(a) * 0.9, Z - 0.04))
+            foot = Vector((math.cos(a) * 1.0, math.sin(a) * 1.0, 0.0))
+            _dtube(bm, col, [foot, top], 0.035, (0.62, 0.64, 0.70), 8)
+    def mat(bm, col):
+        _lathe(bm, col, (0, 0, Z - 0.02), [(0.0, 0.84), (0.03, 0.84)],
+               lambda p: (0.98, 0.86, 0.30) if 0.5 < p.xy.length < 0.58 else (0.16, 0.16, 0.22), 40)
+    return [_bm_part("Frame", frame), _bm_part("Mat", mat, False)]
+
+
+def deco_treadmill():
+    """Neon Night's wide treadmill: a dark deck with glowing edges, a
+    handlebar with a little screen, and glowing stripes on the belt
+    ("Neon_Belt", scrolled by the game while a dino runs)."""
+    Z = TOY_BELT_Z
+    dark = lambda p: vary((0.20, 0.15, 0.34), p, 0.05, 2.0)
+    def deck(bm, col):
+        _dbox(bm, col, (0, 0, Z / 2 - 0.01), (2.5, 1.15, Z - 0.02), dark)
+        _dbox(bm, col, (0, 0, Z - 0.005), (2.25, 0.86, 0.02), (0.10, 0.08, 0.18))
+        for sx in (-1, 1):   # the handlebar at the front end (+x)
+            _dbox(bm, col, (1.12, sx * 0.5, Z + 0.45), (0.07, 0.07, 0.9), dark)
+        _dbox(bm, col, (1.12, 0, Z + 0.88), (0.09, 1.08, 0.07), dark)
+        _dbox(bm, col, (1.16, 0, Z + 0.72), (0.06, 0.42, 0.26), dark)
+    def edges(bm, col):
+        for sy, c in ((-1, NEON_PINK), (1, NEON_PINK)):
+            _dtube(bm, col, [(-1.24, sy * 0.56, Z), (1.24, sy * 0.56, Z)], 0.03, c, 8)
+        _dbox(bm, col, (1.125, 0, Z + 0.72), (0.04, 0.36, 0.2), NEON_CYAN)   # the screen
+    def belt(bm, col):
+        n = 8
+        for i in range(n):   # stripes from -1.05 to 1.05 - spacing (the game slides them one spacing at most)
+            x = -1.05 + i * 0.26
+            _dbox(bm, col, (x, 0, Z + 0.012), (0.05, 0.74, 0.012), NEON_CYAN if i % 2 else (0.70, 0.55, 1.0))
+    return [_bm_part("Deck", deck, False), _bm_part("Neon_Edges", edges), _bm_part("Neon_Belt", belt, False)]
+
+
 DECO_PROPS = {
     "palm_tree": lambda: prop_palm(0.0, 0.3, 1.0)[0],
     "beach_umbrella": lambda: prop_umbrella(0, 0, 1.0)[0],
@@ -3613,6 +4942,10 @@ DECO_PROPS = {
     "stone_bench": deco_bench,
     "hay_bale": deco_hay_bale,
     "birdhouse": deco_birdhouse,
+    "ball": deco_ball,
+    "trampoline": deco_trampoline,
+    "treadmill": deco_treadmill,
+    "neon_palm": lambda: prop_neon_palm(0.0, 0.3, 1.0)[0],
 }
 
 
@@ -3630,7 +4963,7 @@ def main():
     if only:   # just these dinos, e.g. --only=run_dino,swim_dino
         pieces = {"nest": build_nest, "pond": build_pond, "terrain": build_terrain,
                   "beach": lambda: build_terrain("beach"), "frost": lambda: build_terrain("frost"),
-                  "hero": lambda: build_terrain("hero"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg,
+                  "hero": lambda: build_terrain("hero"), "neon": lambda: build_terrain("neon"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg, "themed": build_themed_decor,
                   "lantern": build_lantern, "apple_tree": lambda: build_tree("apple_tree", 3), "peach_tree": lambda: build_tree("peach_tree", 11),
                   "blueberry_bush": lambda: build_bush("blueberry_bush", 5, *BUSH_LEAVES["blueberry_bush"]),
                   "raspberry_bush": lambda: build_bush("raspberry_bush", 9, *BUSH_LEAVES["raspberry_bush"])}
@@ -3669,7 +5002,7 @@ def main():
     for kind in ("blueberry", "raspberry"):   # apples and peaches: the owner's models (import_models.py)
         build_fruit(kind, kind)
     build_pond()
-    build_fence()
+    build_themed_decor()
     for k in DECO_PROPS:
         build_deco_prop(k)
 

@@ -98,9 +98,11 @@ adapts, never a separate phone version.
 
 	Scenery look (from the owner's painted reference): see `THEMES`
 	("shore" stone edges, "lawn_bits" flowers and tufts), `CLIFF_DRAPE`,
-	`LAWN_BITS`, `BUSH_LEAVES`, `fluffy_crown` / `FLUFF` (tree and bush
+	`LAWN_BITS` (flowers mostly by the cliffs and water, `FLOWERS_OPEN` of
+	them out on the open lawn), `BUSH_LEAVES`, `fluffy_crown` / `FLUFF` (tree and bush
 	crowns), `pond_wobble` (the pond's organic outline, also read by
-	`GardenMap.in_pond`), `build_shore_stones` / `SHORE_STONES`, and in the game `water_toon.gdshaderinc`,
+	`GardenMap.in_pond`), `build_shore_stones` / `SHORE_STONES` / `boulder`, `build_lily_pads`,
+	`clump_color` (per-clump leaf shading), and in the game `water_toon.gdshaderinc`,
 	`waterfall.gdshader`, `Tune.SPRAY`. Ink line width: `Tune.INK`. Eyes,
 	horns, cheeks and accessories find the head's surface, so they follow it.
   - Wings: four shapes per side (`WingL_nub/_small/_medium/_big`,
@@ -183,13 +185,15 @@ computer installs the certificate authority once: open
 `http://<this PC>:8060/https` on it for the steps. The https game keeps its
 own save on each device (saves are per address).
 
-## Four gardens, moving and storing dinos
+## Five gardens, moving and storing dinos
 
-- Orchard (the first one), Beach, Frostlands and the Temple Garden
+- Orchard (the first one), Sunny Shores (id "beach"), Frosty Fields
+  ("frost"), Temple Terrace ("hero") and Neon Night (below); shown names
+  are `label`, and only the Orchard is said with "the" (`"the": true`)
   (`Tune.GARDENS`, `GARDEN_ORDER`). make_models.py's `LAYOUTS` / `THEMES`
   build each one's land: `terrain.glb` + `garden_layout.json` for the
   Orchard, `terrain_<id>.glb` + `garden_layout_<id>.json` for the others
-  (`--only=terrain,beach,frost,hero`). The river, creek, pool, falls,
+  (`--only=terrain,beach,frost,hero,neon`). The river, creek, pool, falls,
   caves and bridges are optional per garden; each garden's pond is built
   into its land (`garden_pond`), and its fixed props too (`PROPS`: palms,
   umbrella, sand castle, starfish, shells; snowy pines, snowman, ice;
@@ -217,6 +221,73 @@ own save on each device (saves are per address).
   `--bell`, `--island=x,z` (walk dino 0 there, prints the route),
   `--focus=0 --page=home`.
 
+## 🌴 Neon Night
+
+A dreamy synthwave garden, always at night (stage 1 of the owner's brief:
+the place, the light, the music and dancing; themed accessories, neon
+fruit and crystals to collect, rhythm games and touch sounds come later).
+
+- Land: the Orchard's (`NEON` in make_models.py, theme `"neon"`), refined
+  from the owner's concept: a purple lawn, violet cliffs with long vines
+  hanging over their tops (theme `drape`), purple boulders, lots of
+  dark teal and purple broad-leaf plants and glowing flowers with white
+  middles (theme `lawn_counts`), lower cliffs so the sky shows. Props
+  (`PROPS`): palms with glowing pink and cyan bands round their trunks
+  (`neon_palm`, `palm_point`, `_ring_bm`), string lights between palms
+  (`NEON["lights"]`, `build_string_lights`), crystal clusters (pink and
+  blue together) on purple rocks, glowing mushrooms, a boombox on a stone
+  slab with equalizer bars (where the music is, `NEON["music"]`), a neon
+  heart sign, glowing stars on round stone pedestals (`star_lamp`), a
+  glass terrarium dome over a sprout (`terrarium`; `Glass…` meshes get
+  `shaders/glass.gdshader`), a portal with a star inside on the island
+  (its swirl: `shaders/portal.gdshader`), and glowing triangle and square
+  tiles on the lawn (`NEON["steps"]`, `build_steps`). Glowing pink lotus
+  flowers on the pond's lily pads (`build_lily_pads`). `NeonPlain…`
+  meshes glow without an ink line; vertex alpha 0 = a part that doesn't
+  glow (flower leaves), in between = a faint glow (inside the tiles).
+- Meshes named `Neon…` get `Look.neon` (`shaders/neon.gdshader`): lit by
+  their own colors and swelling on every beat (`Tune.NEON` GLOW / PULSE;
+  dimmer in the browser so pale colors don't wash out). The lawn tiles
+  light up one after another away from the boombox (`phase_k`). A faint
+  glowing lawn grid is there but off (`Tune.NEON.GRID`).
+- The beat: `Music.beat` (beats since the track began, from the player's
+  position and `Music.BPM`) is sent to every shader as the global
+  `fdw_beat` (project.godot `[shader_globals]`).
+- Sky (`garden._build_neon`): a fixed night look (`Tune.DAY.LOOKS.neon`,
+  `Tune.GARDENS.neon.look`: Daylight ignores the clock), soft bloom
+  (`BLOOM`), a big orange-to-pink striped sun low behind the garden that
+  always faces you (`shaders/synth_sun.gdshader`, `NEON.SUN`), two rings of
+  soft purple mountains, the far one hazier (`_mountain_ring`,
+  `shaders/synth_mountains.gdshader`, `NEON.MOUNTAINS`), neon outlines
+  (triangles, a square, a ring) hanging by the cliffs, bobbing and turning
+  a little (`NEON["floaters"]`, `NEON.FLOAT`), three lavender clouds.
+  Water: blue with pink ripples; violet-blue waterfalls
+  (`Tune.GARDENS.neon.falls`, `garden._set_falls_colors`).
+- Music: "neon" in make_music.py, slow and dreamy (72 BPM, a calm
+  night-time lounge feel): long sparse notes on a
+  soft glassy synth (`dream_lead`) with gentle echoes (`echo`), major-7
+  chords on electric piano and a warm pad, a round bass, barely-there
+  drums. A track can set its own melody rhythms (`rhythms`, `ends`).
+- Dancing (`Tune.DANCE`, `dino.dance`): a dino within `HEAR` of the
+  boombox now and then trots over and dances in time: nodding on each
+  beat, swaying over two, stomping, tail swinging in time; playful ones
+  hop every other bar. Anything else (petting, friends) can interrupt it.
+- Tests: `--garden=neon --bring=3 --dance` (everyone dances).
+- Glow that lights its surroundings (`scripts/glow.gd`,
+  `shaders/glow_light.gdshaderinc`, `Tune.NEON.LIGHT`): every glowing
+  ("Neon…") part (palm bands, the string lights, mushrooms, crystals, star
+  lamps, the sign, the treadmill, the neon nest, fence and orb lantern)
+  casts a soft pool of its own color on the lawn, cliffs, water, dinos and
+  props, pulsing on the beat. No real lights (a phone couldn't draw dozens):
+  make_models.py's `export` records where each model's glowing parts are and
+  their colors (`glow_points`: blobs about `GLOW_CELL` across, one per
+  color, at most `GLOW_MOST` per model; the land's string lights blended)
+  in `models/glows.json` ("<file>.glb" or "scenery_<garden>.glb/<piece>"),
+  and the game sends the nearest `MOST` (`MOST_PHONE` on touch screens) to
+  every lit shader in a little data texture (shader globals `fdw_glow`,
+  `fdw_glow_count`, `fdw_glow_spill`). They follow decorations as they're
+  moved. Test `--noglow` turns it off to compare.
+
 Legs blend into the body through a rounded haunch over each leg
 (`BABY["haunch"]`), so they don't look like balloon-animal tubes. Nests
 have a soft drooping straw edge (`build_nest`).
@@ -227,7 +298,8 @@ have a soft drooping straw edge (`build_nest`).
 loops into `audio/music_<id>.wav`: Orchard (marimba, soft keys, a swung
 shuffle), Beach (steel drums, nylon guitar, congas), Frostlands (a celesta
 waltz with sleigh bells), Temple Garden (heroic brass and strings, the
-bell), and the Fortune Teller's tent (a mysterious harp waltz). Melodies
+bell), Neon Night (slow and dreamy: a glassy synth with echoes, electric
+piano, a warm pad), and the Fortune Teller's tent (a mysterious harp waltz). Melodies
 are generated from a seed per track (`TRACKS`: key, tempo, chords,
 instruments), so change a seed for a new tune. 32 bars each, looping
 seamlessly. `scripts/music.gd` (the `Music` autoload) crossfades between
@@ -265,6 +337,12 @@ so this waits for lifespans.) Test: `--echo=magician,2 --fortune`.
 - `tools/import_models.py` turns the owner's own Blender models in
   `blender_src/` (bridge, pines, apple, peach) into game models, baking their
   colors into vertex colors (the bridge's wood grain into `bridge_wood.png`).
+  The pines' open tiers get a closed underside there, and their ink line
+  is drawn from a smoothed copy (`Look._smooth_outline`, decor
+  `"smooth_line"`, and any mesh named …Pine…), so it wraps every brim.
+- Trees, bushes and decor dress for their garden (`Tune.GARDENS` "plants",
+  `Look.garden_dress`, scenery shader `leaf_tint` / `snow`): Neon Night's
+  leaves turn the neon palms' dark teal, the Frostlands put snow on top.
 - Decor (`Tune.DECOR`, `scripts/decor.gd`; fruit plants are `Plant`s): bought
   in the 🛒 Shop by the coins, placed by tapping, moved by holding, put away by
   dropping on 📦. Saved as `decor` (placed) and `storage` (kept).
@@ -430,6 +508,16 @@ pillar, amphora, stone bench. Built by make_models.py (`DECO_PROPS`,
 mostly the gardens' own scenery props; `--only=deco` builds them all).
 "low" decor is short, so it's only picked by tapping it.
 
+🪴 Decorate (top left, by 🛒 Shop; also in the Gardens tray): 📦 Your
+things (put-away things by kind, ×N, tap to place one) and every
+decoration by garden set (`hud._fill_catalog`, the same as the shop's
+Garden tab): ones you have show green ("📦 ×N · place", plus a small
+"🛒 +1" to buy another), ones you don't are marked 🛒 with their price and
+bought right there (faded while you can't afford them). Decorating stays
+on: after placing or putting something away the tray comes back
+(`hud.decorating`, `done_placing`) until ✓ Done. Neon Night sells the
+neon palm (`DECO_PROPS` "neon_palm"), Sunny Shores the palm tree.
+
 ## Cliffs, waterfalls and the open beach
 
 The cliffs' rock layers roll smoothly into each other (no ragged
@@ -447,6 +535,12 @@ beach's pond (`GardenMap.has_sea`, `sea_depth`, `shore_near`,
 `sea_spot`): 🌊 Paddle wades in from the nearest shore and swims laps out
 at sea (`Dino._swim_in_sea`). Decor left in the water by the change moves
 to dry sand on load.
+
+Drawing order: the falls and the water are both see-through, and see-through
+things are drawn farthest first by each one's middle, so from some angles
+the water sheet was drawn over the falls (they seemed to vanish). The falls'
+material has `render_priority` 1 (always after the water) and the spray and
+mist 2 (over the falls).
 
 ## 🏛️ The Colosseum
 
@@ -541,8 +635,16 @@ babies and each friendship.
 
 - Bandana, winter scarf (neck), party hat, earmuffs (head), aviator goggles,
   sunglasses (face) and sweater (body), in every dino color (`Tune.ACCESSORIES`,
-  `Tune.GEAR`). Bought in the 🛒 Shop's 🧣 Accessories tab (owned items go in
-  `Game.wardrobe`); worn from the dino card's 🧣 Wear page (one per slot,
+  `Tune.GEAR`), plus 🌴 Neon Night ones: equalizer bandana (dark cloth,
+  glowing bars in the item's color bouncing to the music: gear shader
+  `pattern` 5, `base`, `trim` "self"), shutter shades and neon headphones
+  (glowing cups). `glow_main` / `glow_trim` / `glow_part` make a part shine,
+  pulsing on the beat (`fdw_beat`). The 🛒 Shop's 🧣 Accessories tab sells a
+  rotating stock: `Tune.SHOP.GEAR_SLOTS` (6) different kinds, each in one
+  color you don't own, picked again at every restock with the eggs
+  (`Game.shop_gear`, `_roll_gear`; a garden's own kinds turn up
+  `GEAR_HOME_WEIGHT` times as often there). Owned items go in
+  `Game.wardrobe`; worn from the dino card's 🧣 Wear page (one per slot,
   `DinoData.accessories`). The chosen dino tries a new one on if that slot is free.
 - Models: `make_models.py` builds them over each species' own body (rays cast
   onto it; `ACC` per species, `build_accessories`) and saves them inside the

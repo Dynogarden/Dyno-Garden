@@ -1,15 +1,15 @@
 // Cartoon water shared by the pond (water.gdshader) and the river, creek and
-// pool (flow_water.gdshader): clear turquoise, glowing paler in the shallows
-// and deeper blue in the middle, soft white ripple streaks that drift and
+// pool (flow_water.gdshader): clear blue, paler in the shallows and deeper
+// in the middle, soft white ripple streaks that drift and
 // come and go (like brush strokes), a few sparkles, and a white foam line wherever the water
 // meets the bank or anything standing in it (found from the scene's depth,
 // so it works on any shore by itself).
 render_mode cull_disabled, unshaded, depth_draw_never;
 
-uniform vec4 shallow : source_color = vec4(0.48, 0.91, 0.91, 1.0);   // turquoise, near the shore
-uniform vec4 deep : source_color = vec4(0.10, 0.72, 0.84, 1.0);      // the middle
+uniform vec4 shallow : source_color = vec4(0.47, 0.80, 0.97, 1.0);   // light blue, near the shore
+uniform vec4 deep : source_color = vec4(0.17, 0.50, 0.88, 1.0);      // deeper blue in the middle
 uniform vec4 ripple : source_color = vec4(0.90, 0.99, 1.0, 1.0);     // the white streaks
-uniform float glow = 0.45;             // how much paler the water glows right along the shore
+uniform float glow = 0.3;             // how much paler the water glows right along the shore
 uniform vec4 foam : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform float depth_for_deep = 0.75;   // metres of water until it's fully the deep color
 uniform float foam_width = 0.24;       // metres: the foam line where it meets things

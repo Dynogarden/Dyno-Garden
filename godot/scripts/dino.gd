@@ -75,6 +75,17 @@ var _nod := 0.0                        # bite nod
 var _shake_no := 0.0                   # shaking its head "no thanks"
 var _lunge := 0.0                      # bashing a tree
 var _fade := 0.0
+var _groove := 0.0                     # 0 still, 1 dancing to the music (eased)
+var _perch := 0.0                      # standing up on something (a trampoline's mat, a treadmill's belt)
+var _perch_goal := 0.0
+var _run_in_place := false             # on a treadmill: legs going, not moving
+var _toy: Decor                        # the trampoline or treadmill it's using
+var _last_beat := 0
+var _oops := 0.0                       # seconds of the >~< face (tripped)
+var _sulk := 0.0                       # seconds of sulking (droopy, a wobbly mouth)
+var _twirl := 0.0                      # a dance spin (1 → 0)
+var _idle_s := 0.0                     # seconds it's only idled or wandered (bored())
+var _last_bully := -999.0
 
 
 func setup(d: DinoData, g: Node) -> void:
@@ -149,13 +160,16 @@ func _build_model() -> void:
 	for mi in Look.meshes(_model):
 		if mi.name.begins_with("Acc_"):
 			continue
-		if mi.name.begins_with("Eye") or mi.name == "Frown":
+		if mi.name.begins_with("Eye") or mi.name == "Frown" or mi.name.begins_with("Squint") or mi.name == "Wobble":
 			mi.material_override = Look.eye()
 		else:
 			mi.material_override = Look.skin()
 			_skin.append(mi)
 	if _parts.has("Frown"):   # Bramble's little frown (only his)
 		_parts["Frown"].visible = data.frown
+	for n in ["SquintL", "SquintR", "Wobble"]:   # the >~< face, hidden till it trips
+		if _parts.has(n):
+			_parts[n].visible = false
 	if _parts.has("TailHeart"):
 		_parts["TailHeart"].visible = false
 	dress()
@@ -196,7 +210,7 @@ func footprint() -> Array:
 ## Can it be nudged aside? 0: not at all (carried, flying), a little when
 ## settled (asleep, eating, bashing), 1: freely.
 func give() -> float:
-	if action in ["carried", "fly", "cocoon"] or _lift > 0.3 or _hop_y > 0.6:
+	if action in ["carried", "fly", "cocoon", "bounce", "treadmill"] or _lift > 0.3 or _hop_y > 0.6:
 		return 0.0
 	if is_asleep() or action in ["eat", "bash", "court", "ache"]:
 		return Tune.PERSONAL_SPACE.SETTLED_GIVE
@@ -326,7 +340,7 @@ func is_asleep() -> bool:
 
 
 func is_free() -> bool:
-	return action == "idle" or action == "walk"
+	return action == "idle" or action == "walk" or action == "dance"
 
 
 ## Where its mouth is (for fruit and bites), in world space.
@@ -340,6 +354,10 @@ func mouth_point() -> Vector3:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if action in ["idle", "walk"] and not is_asleep():
+		_idle_s += delta
+	elif not action in ["sleep", "carried", "hello"]:
+		_idle_s = 0.0
 	_needs(delta)
 	_move(delta)
 	if _held_fruit and action == "share":   # carrying a fruit to a friend
@@ -419,7 +437,13 @@ func _animate(delta: float) -> void:
 	_nod = maxf(0.0, _nod - delta * 4.0)
 	_shake_no = maxf(0.0, _shake_no - delta)
 	_lunge = maxf(0.0, _lunge - delta * 2.5)
+	_oops = maxf(0.0, _oops - delta)
+	_sulk = maxf(0.0, _sulk - delta)
+	_twirl = maxf(0.0, _twirl - delta * 1.6)
 	_lift = lerpf(_lift, _lift_goal, minf(1.0, delta * 10.0))
+	_perch = lerpf(_perch, _perch_goal, minf(1.0, delta * 8.0))
+	if _run_in_place:
+		_stride += _speed * delta
 	_wade = lerpf(_wade, _wade_goal, minf(1.0, delta * 3.0))
 	_curl = lerpf(_curl, 1.0 if is_asleep() else 0.0, minf(1.0, delta * 3.0))
 	if _t >= _next_blink:
@@ -435,10 +459,19 @@ func _animate(delta: float) -> void:
 			_hop_v = 0.0
 
 	# Walking: legs swing in diagonal pairs and the body bobs.
-	var walking := _walking and action != "carried"
+	var walking := (_walking or _run_in_place) and action != "carried"
 	_leg_amp = lerpf(_leg_amp, clampf(_speed * 0.3, 0.3, 0.75) if walking else 0.0, minf(1.0, delta * 8.0))
-	var swing := sin(_stride * 7.0) * _leg_amp
-	var bob := absf(sin(_stride * 7.0)) * 0.05 * _leg_amp / 0.5
+	# Dancing: everything moves in time with the music's beat.
+	_groove = lerpf(_groove, 1.0 if action == "dance" else 0.0, minf(1.0, delta * 4.0))
+	var D: Dictionary = Tune.DANCE
+	var beat: float = Music.beat
+	var on_beat := pow(1.0 - fmod(beat, 1.0), 3.0)   # 1 right on the beat, easing off
+	if action == "dance" and int(beat) != _last_beat:
+		_last_beat = int(beat)
+		if _last_beat % 8 == 0 and data.traits.get("playful", 0.4) >= D.HOP_PLAYFUL:
+			hop(2.2)
+	var swing: float = sin(_stride * 7.0) * _leg_amp + _groove * sin(beat * PI) * D.STOMP
+	var bob: float = absf(sin(_stride * 7.0)) * 0.05 * _leg_amp / 0.5 + _groove * on_beat * D.BOUNCE
 	var breathe := 1.0 + sin(_t * 2.2) * 0.012 * (2.0 if is_asleep() else 1.0)
 
 	var carried := action == "carried"
@@ -454,17 +487,19 @@ func _animate(delta: float) -> void:
 	# The whole dino: hops, dangling, sinking into the pond, curling up.
 	var s: float = _model.scale.x
 	var nested := 0.12 if _nest and is_asleep() else 0.0
-	_pivot.position = Vector3(0, nested + _hop_y + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - _curl * _curl_cfg.SINK * s, _lunge * 0.35)
+	_pivot.position = Vector3(0, nested + _perch + _hop_y + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - _curl * _curl_cfg.SINK * s, _lunge * 0.35)
 	# The shadow stays on the ground, smaller and fainter the higher it goes
 	# (hidden while it swims: the water's in the way).
 	var up := maxf(0.0, _hop_y + _lift + bob)
 	var k := clampf(1.0 - up * Tune.SHADOW.FLY_SHRINK, 0.35, 1.0)
 	_shadow.scale = Vector3.ONE * s * k * (1.15 if _curl > 0.5 else 1.0)
 	_shadow.visible = _wade < 0.3 and _cocoon == null
+	var dizzy := sin(_t * 11.0) * 0.16 * minf(1.0, _oops * 1.5)   # tripped: a wobble
+	var clumsy := (1.0 - data.dance / 100.0) * 0.6   # (clumsy dancers sway a little off the beat)
 	_pivot.rotation = Vector3(
-		_nod * 0.18 + _curl * 0.05 - _lunge * 0.25,
-		sin(_shake_no * 25.0) * 0.25 * minf(1.0, _shake_no * 3.0),
-		sin(_t * 1.6) * 0.06 * _wade + (sin(_t * 2.0) * 0.12 if carried else 0.0))
+		_nod * 0.18 + _curl * 0.05 - _lunge * 0.25 + _groove * on_beat * D.BOB + (0.1 if _sulk > 0.0 else 0.0),
+		sin(_shake_no * 25.0) * 0.25 * minf(1.0, _shake_no * 3.0) + (TAU * (1.0 - _twirl) if _twirl > 0.0 else 0.0),
+		sin(_t * 1.6) * 0.06 * _wade + (sin(_t * 2.0) * 0.12 if carried else 0.0) + _groove * sin(beat * PI + clumsy) * D.SWAY + dizzy)
 	_pivot.scale = Vector3(1.0, breathe, 1.0)
 
 	# Tail: a lazy sway, a fast wag when happy, curled round when asleep.
@@ -473,6 +508,7 @@ func _animate(delta: float) -> void:
 		wag = sin(_t * (14.0 if _happy > 0.0 else 3.0)) * (0.55 if _happy > 0.0 else 0.12)
 		if _fidget > 0.0:   # too much dye: a twitchy, fidgety tail
 			wag = sin(_t * 23.0) * 0.5 + sin(_t * 9.0) * 0.25
+		wag = lerpf(wag, sin(beat * PI) * 0.5, _groove)   # dancing: the tail swings in time
 		_set_part("Tail", Basis(Vector3.UP, wag * (1.0 - _curl) + _curl * _curl_cfg.TAIL_TURN) * Basis(Vector3.RIGHT, _curl * _curl_cfg.TAIL_DOWN))
 	_tail_ball(delta, wag)
 
@@ -498,8 +534,17 @@ func _animate(delta: float) -> void:
 
 	# Eyes: blinking, closed asleep, happy squint.
 	var closed := _blink > 0.0 or _curl > 0.5 or _happy > 0.25
+	var oops := _oops > 0.0 and _parts.has("SquintL")
 	for e in ["EyeL", "EyeR"]:
 		_set_part(e, Basis.from_scale(Vector3(1, 0.14 if closed else 1.0, 1)))
+		if _parts.has(e):
+			_parts[e].visible = not oops
+	for e in ["SquintL", "SquintR", "Wobble"]:   # >~<
+		if _parts.has(e):
+			var on: bool = oops or (e == "Wobble" and _sulk > 0.0 and not is_asleep())
+			_parts[e].visible = on
+			if on:
+				_set_part(e, Basis())
 
 	for mi in _skin:
 		Look.param(mi, "flash", _flash)
@@ -519,12 +564,12 @@ func _tail_ball(delta: float, wag: float) -> void:
 		_love = 1.6
 		_love_at = _t + randf_range(9.0, 16.0)
 	_love = maxf(0.0, _love - delta)
-	var hearty := (_happy > 0.0 or _love > 0.0) and not is_asleep() and action != "cocoon"
+	var hearty := (_happy > 0.0 or _love > 0.0) and not is_asleep() and action != "cocoon" and _sulk <= 0.0 and _oops <= 0.0
 	_heart_amt = move_toward(_heart_amt, 1.0 if hearty else 0.0, delta / t.HEART_POP)
 	var goal := 1.0
-	if _happy > 0.0:
+	if _happy > 0.0 and _sulk <= 0.0:
 		goal = t.PERK
-	elif data.affection < t.LOW or data.rest < t.LOW:
+	elif data.affection < t.LOW or data.rest < t.LOW or _sulk > 0.0:
 		goal = t.DROOP
 	_ball_size = lerpf(_ball_size, goal, minf(1.0, delta * 4.0))
 	# Squash and stretch with the wag, and a little jiggle on hops.
@@ -706,6 +751,9 @@ func _dye_word(c: Color) -> String:
 func _start_job(what: String) -> int:
 	_job += 1
 	_stop_walk()
+	_perch_goal = 0.0
+	_run_in_place = false
+	_free_toy()
 	action = what
 	return _job
 
@@ -783,11 +831,39 @@ func _think() -> void:
 		if mate:
 			play_with(mate)
 			return
+	var M: Dictionary = Tune.MEAN
+	if _sulk > 0.0:   # keeps to itself
+		if randf() < 0.5:
+			wander()
+		return
+	if data.traits.get("bossy", 0.0) >= M.BULLY_BOSSY and _t - _last_bully > M.BULLY_COOLDOWN and randf() < M.BULLY_CHANCE:
+		var target: Dino = garden.bully_target(self)
+		if target:
+			bully(target)
+			return
+	var grumpy: bool = data.rest < M.BOTHER_REST or data.fullness < Tune.FRIENDS.GRUMPY_BELOW
+	if grumpy and randf() < M.BOTHER_CHANCE:
+		var noisy: Dino = garden.noisy_near(self, M.BOTHER_NEAR)
+		if noisy:
+			bothered_by(noisy)
+			return
 	var social: float = data.traits.get("social", 0.4)
 	if randf() < Tune.FRIENDS.HELLO_CHANCE * (0.5 + social):
 		var other: Dino = garden.hello_target(self)
 		if other:
 			say_hello(other)
+			return
+	var toy: Decor = garden.toy_for(self)
+	if toy and data.rest > 30.0 and data.fullness > 25.0:
+		var T: Dictionary = Tune.TOYS
+		var chance: float = {"ball": T.BALL.PLAY_CHANCE, "bounce": T.TRAMPOLINE.PLAY_CHANCE, "run": T.TREADMILL.PLAY_CHANCE}.get(toy.toy(), 0.0)
+		if randf() < chance * (0.5 + playful * 1.5) * (1.0 + 1.5 * bored()):
+			play_with_toy(toy, false)
+			return
+	var box: Decor = garden.music_spot()
+	if box and data.rest > 25.0:
+		if position.distance_to(box.position) < Tune.DANCE.HEAR and randf() < Tune.DANCE.CHANCE * (0.5 + playful) * (1.0 + bored()):
+			dance(box)
 			return
 	var r := randf()
 	if r < Tune.IDLE.WALK_CHANCE:
@@ -803,6 +879,103 @@ func wander() -> void:
 	var to: Vector3 = garden.random_lawn_point(position)
 	await _walk(job, to, Tune.IDLE.WALK_SPEED * randf_range(0.8, 1.15))
 	_done(job)
+
+
+## Trots over to the music (a boombox) and dances to the beat for a while
+## (the moves are in _animate, timed by Music.beat). It gets better at it
+## as it goes, faster beside a better dancer; clumsy dancers trip.
+func dance(box: Decor, invited := false) -> void:
+	var job := _start_job("walk")
+	var D: Dictionary = Tune.DANCE
+	var spot := box.position
+	if position.distance_to(spot) > D.RING[1] + 0.3:
+		var to := spot
+		for i in 12:
+			var a := randf() * TAU
+			var p: Vector3 = spot + Vector3(sin(a), 0, cos(a)) * randf_range(D.RING[0], D.RING[1])
+			if GardenMap.on_lawn(p) and not garden.in_water(p, 0.6) and not garden.blocked(p, 0.5):
+				to = p
+				break
+		if to == spot or not await _walk(job, to, Tune.IDLE.WALK_SPEED * 1.3):
+			_done(job)
+			return
+	if not _alive(job):
+		return
+	_face_toward(spot)
+	_happy = 0.6
+	action = "dance"
+	if not invited and randf() < D.INVITE_CHANCE:
+		garden.invite_dance(self, box)
+	var left := randf_range(D.SECONDS[0], D.SECONDS[1]) * (1.0 + 0.5 * bored())
+	while left > 0.0:
+		if not await _wait(job, D.TICK):
+			return
+		left -= D.TICK
+		if not is_instance_valid(box) or not box.is_inside_tree() or box.has_meta("held"):
+			break
+		_dance_moment()
+	_done(job)
+
+
+## Every couple of seconds of dancing: it learns (from a better dancer
+## nearby if there is one), makes friends with whoever's dancing beside it,
+## shows off if it's good, and might trip if it isn't.
+func _dance_moment() -> void:
+	var D: Dictionary = Tune.DANCE
+	var near: Array = garden.dancers_near(self, D.NEAR)
+	var teacher: Dino = null
+	for o in near:
+		if o.data.dance >= data.dance + D.TEACH_GAP and (teacher == null or o.data.dance > teacher.data.dance):
+			teacher = o
+	var learn: float = D.LEARN
+	if teacher:
+		learn *= D.TEACH_MULT
+		data.befriend(teacher.data, D.TEACH_FRIENDS)
+		if randf() < 0.2:
+			garden.float_text(teacher, "like this! 💃", Color("#ffd166"))
+			_face_toward(teacher.position)
+			_nod = 1.0
+	var before := data.dance
+	data.dance = minf(100.0, data.dance + learn)
+	for mark in [20.0, 40.0, 60.0, 80.0, 100.0]:
+		if before < mark and data.dance >= mark:
+			var words := {20.0: "is finding the beat", 40.0: "has some moves now", 60.0: "is a good dancer now",
+				80.0: "is a great dancer", 100.0: "is a dancing star"}
+			Game.say("%s %s! 💃%s" % [data.name, words[mark], (" (%s showed it how.)" % teacher.data.name) if teacher else ""])
+	for o in near:
+		if data.id < o.data.id:   # (one of each pair)
+			var level := data.befriend(o.data, D.TOGETHER)
+			if level != "":
+				Game.say("%s and %s danced their way to %s. 💃🕺" % [data.name, o.data.name, level])
+			if data.dance >= D.FANCY_AT and o.data.dance >= D.FANCY_AT and randf() < 0.25:
+				twirl()   # in step together
+				o.twirl()
+				garden.float_text(self, "✨", Color("#ffd166"))
+	if data.dance >= D.FANCY_AT and randf() < 0.25:
+		twirl()
+	if _oops <= 0.0 and randf() < D.TRIP * pow(1.0 - data.dance / 100.0, D.TRIP_POW):
+		trip()
+
+
+## A spin on the spot (a good dancer showing off).
+func twirl() -> void:
+	_twirl = 1.0
+	hop(2.2)
+
+
+## Oops: it trips over its own feet (a >~< face) and the others react.
+func trip() -> void:
+	_oops = Tune.DANCE.OOPS_S
+	_lunge = 1.0
+	hop(1.4)
+	Sfx.play("bonk", 1.35)
+	garden.float_text(self, "💫", Color("#ffd166"))
+	garden.react_to_trip(self)
+
+
+## Sulks a while: droopy tail, a wobbly mouth, slow steps, keeps to itself.
+func sulk(seconds: float) -> void:
+	_sulk = maxf(_sulk, seconds)
 
 
 func hop(height := 3.2) -> void:
@@ -839,6 +1012,371 @@ func nap(nest: Decor = null) -> void:
 	Sfx.play("yawn")
 	Game.say("%s is worn out and curled up for a nap. 💤" % data.name)
 	garden.invite_snuggle(self)
+
+
+# ---- Toys (Tune.TOYS) ----
+
+## Plays with a toy: chases a ball, bounces on a trampoline, runs on a
+## treadmill. `asked`: you tapped it (so it says why not, if it can't).
+func play_with_toy(toy: Decor, asked: bool) -> void:
+	if asked and not _ready_to_train("play"):
+		return
+	match toy.toy():
+		"ball":
+			chase_ball(toy)
+		"bounce":
+			bounce_on(toy, asked)
+		"run":
+			run_treadmill(toy, asked)
+
+
+func _free_toy() -> void:
+	if _toy and is_instance_valid(_toy) and _toy.user == self:
+		_toy.user = null
+		_toy.running = false
+	_toy = null
+
+
+## Trots after the ball and bops it with its nose, a few times.
+func chase_ball(ball: Decor) -> void:
+	var B: Dictionary = Tune.TOYS.BALL
+	var job := _start_job("play")
+	_happy = 1.0
+	var bops := randi_range(B.BOPS[0], B.BOPS[1])
+	for tries in 8:
+		if bops <= 0 or not is_instance_valid(ball) or not ball.is_inside_tree():
+			break
+		var at := ball.position
+		if position.distance_to(at) > 1.0:
+			var from := (position - at)
+			from.y = 0.0
+			var to := at + from.normalized() * 0.6
+			if garden.in_water(to, 0.3) or not GardenMap.on_lawn(to):
+				to = at
+			if not await _walk(job, to, Tune.IDLE.RUN_SPEED):
+				return
+			continue
+		if ball.speed() > 1.8:   # still rolling fast: wait for it to slow down
+			if not await _wait(job, 0.3):
+				return
+			continue
+		_face_toward(ball.position)
+		_lunge = 0.7
+		_nod = 1.0
+		var dir := ball.position - position
+		dir.y = 0.0
+		ball.kick(dir.normalized().rotated(Vector3.UP, randf_range(-0.6, 0.6)) * float(B.NOSE) * randf_range(0.7, 1.15), float(B.HOP) * 0.6)
+		bops -= 1
+		_happy = 2.0
+		if not await _wait(job, 0.6):
+			return
+	Game.train(data, "run", B.RUN)
+	data.change("affection", B.AFFECTION)
+	data.change("rest", -B.REST)
+	_done(job, 1.0)
+
+
+## How bored it is (0 to 1): it's only idled or wandered for a while.
+func bored() -> float:
+	return clampf(_idle_s / Tune.BORED.FULL_AFTER, 0.0, 1.0)
+
+
+## How long a workout lasts: longer for a bored dino or one full of energy.
+func _session_seconds(T: Dictionary) -> float:
+	var energy := clampf((data.rest - 50.0) / 50.0, 0.0, 1.0)
+	return randf_range(T.SECONDS[0], T.SECONDS[1]) * (1.0 + T.BORED_EXTRA * bored() + T.ENERGY_EXTRA * energy)
+
+
+var _work_t := 0.0        # workout: seconds toward its next exp section...
+var _work_s := 0.0        # ...and its next Stamina one
+var _work_with := {}      # dino ids it's worked out beside this session (said once)
+
+## A workout's seconds: one exp section every EXP_EVERY (sooner side by
+## side with someone on a treadmill, soonest against a rival), Stamina now
+## and then, and Rest and Fullness by the second. False once it's worn out.
+func _workout_tick(T: Dictionary, stat: String, dt: float) -> bool:
+	data.change("rest", -T.REST_PER_S * dt)
+	data.change("fullness", -T.FULLNESS_PER_S * dt)
+	var every: float = T.EXP_EVERY
+	if stat == "run":
+		var G: Dictionary = Tune.TOYS.GROUP
+		var mates: Array = garden.workout_mates(self)
+		var rival := false
+		for m in mates:
+			if data.rivalry(m.data) >= G.RIVAL_AT or data.friendship(m.data) < 0.0:
+				rival = true
+		every = (G.RIVAL_EXP_EVERY if rival else G.EXP_EVERY) if not mates.is_empty() else every
+		_speed = float(T.SPEED) * (G.SPEED_UP if not mates.is_empty() else 1.0)
+		if _toy:
+			_toy.pace = _speed / float(T.SPEED)
+		for m in mates:
+			if not _work_with.has(m.data.id):
+				_work_with[m.data.id] = true
+				if not m._work_with.has(data.id):
+					Game.say(("%s and %s are trying to out-run each other! 🔥" if rival else "%s and %s are working out side by side! 💪") % [data.name, m.data.name])
+	_work_t += dt
+	_work_s += dt
+	if _work_t >= every:
+		_work_t -= every
+		Game.train(data, stat, 1)
+		if stat == "run":
+			_together_tick()
+	if _work_s >= T.STAMINA_EVERY:
+		_work_s -= T.STAMINA_EVERY
+		Game.train(data, "stamina", 1)
+	return data.rest > T.STOP_REST
+
+
+## Side by side on the treadmills: pals get closer, and pairs who don't
+## get along grow into rivals (with a little grudging respect).
+func _together_tick() -> void:
+	var G: Dictionary = Tune.TOYS.GROUP
+	for m in garden.workout_mates(self):
+		if data.id > m.data.id:
+			continue   # (one of each pair does it)
+		var was_rivals: bool = data.rivalry(m.data) >= G.RIVAL_AT
+		var level := ""
+		if data.friendship(m.data) >= 0.0:
+			level = data.befriend(m.data, G.FRIENDS)
+			data.rival_with(m.data, G.RIVALRY * 0.25)   # (friendly rivals)
+			if randf() < 0.25:
+				garden.float_text(self if randf() < 0.5 else m, ["💪", "😄", "💨"].pick_random(), Color("#ffd166"))
+		else:
+			data.rival_with(m.data, G.RIVALRY)
+			level = data.befriend(m.data, G.RESPECT)
+			if randf() < 0.3:
+				garden.float_text(self if randf() < 0.5 else m, ["😤", "🔥", "💢"].pick_random(), Color("#ff7a45"))
+		if not was_rivals and data.rivalry(m.data) >= G.RIVAL_AT:
+			Game.say("%s and %s are Rivals now: they push each other to train harder! 🔥" % [data.name, m.data.name])
+		if level != "":
+			Game.say("%s and %s: %s now." % [data.name, m.data.name, level])
+
+
+## Climbs onto the trampoline and bounces (flapping its wings at the top):
+## a Fly exp section every few seconds of bouncing.
+func bounce_on(tr: Decor, asked: bool) -> void:
+	var T: Dictionary = Tune.TOYS.TRAMPOLINE
+	if tr.user and is_instance_valid(tr.user) and tr.user != self:
+		if asked:
+			Game.say("%s is bouncing on it right now. Wait for a turn! 🤸" % tr.user.data.name)
+		return
+	var job := _start_job("to_toy")
+	tr.user = self
+	_toy = tr
+	var side := position - tr.position
+	side.y = 0.0
+	var edge := tr.position + (side.normalized() if side.length() > 0.1 else Vector3.BACK) * (tr.radius() + 0.4)
+	if not await _walk(job, edge, Tune.IDLE.RUN_SPEED):
+		return
+	# Up onto the mat.
+	hop(4.5)
+	if not await _wait(job, 0.25):
+		return
+	position = Vector3(tr.position.x, position.y, tr.position.z)
+	_perch_goal = float(T.MAT)
+	action = "bounce"
+	_face_toward(garden.camera_position())
+	if asked:
+		Game.say("%s is bouncing on the trampoline! 🤸" % data.name)
+	_happy = 3.0
+	_work_t = 0.0
+	_work_s = 0.0
+	var left := _session_seconds(T)
+	var i := 0
+	while left > 0.0:
+		if not await _wait(job, 0.12):
+			return
+		tr.squash()
+		hop(float(T.HOP) * randf_range(0.85, 1.05))
+		_flap = 0.7
+		_happy = maxf(_happy, 1.0)
+		i += 1
+		if i % 3 == 0:
+			_face_goal = _face + randf_range(-1.2, 1.2)   # a twist in the air
+		var air := 2.0 * float(T.HOP) / 14.0
+		if not await _wait(job, air):
+			return
+		left -= air + 0.12
+		if not _workout_tick(T, "fly", air + 0.12):
+			break
+	# And off again.
+	data.change("affection", T.AFFECTION)
+	hop(4.0)
+	_perch_goal = 0.0
+	_free_toy()
+	await _walk(job, edge, Tune.IDLE.WALK_SPEED)
+	_done(job, 1.0)
+
+
+## Hops onto the treadmill and runs on it, the belt sliding under it: a Run
+## exp section every few seconds (sooner racing someone on the next one).
+func run_treadmill(tm: Decor, asked: bool) -> void:
+	var T: Dictionary = Tune.TOYS.TREADMILL
+	if tm.user and is_instance_valid(tm.user) and tm.user != self:
+		if asked:
+			Game.say("%s is on the treadmill right now. Wait for a turn! 🏃" % tm.user.data.name)
+		return
+	var job := _start_job("to_toy")
+	tm.user = self
+	_toy = tm
+	var across: Vector3 = tm.global_transform.basis.z.normalized()
+	var beside: Vector3 = tm.position + across * (1.0 if (position - tm.position).dot(across) >= 0.0 else -1.0)
+	if not await _walk(job, beside, Tune.IDLE.WALK_SPEED * 1.3):
+		return
+	hop(4.0)
+	if not await _wait(job, 0.25):
+		return
+	position = Vector3(tm.position.x, position.y, tm.position.z)
+	_perch_goal = float(T.BELT)
+	var ahead: Vector3 = tm.global_transform.basis.x
+	_face_goal = atan2(ahead.x, ahead.z)
+	action = "treadmill"
+	_speed = float(T.SPEED)
+	_run_in_place = true
+	tm.running = true
+	if asked:
+		Game.say("%s is running on the treadmill! 🏃💨" % data.name)
+	_happy = 3.0
+	_work_t = 0.0
+	_work_s = 0.0
+	_work_with.clear()
+	if randf() < Tune.TOYS.GROUP.INVITE_CHANCE:
+		garden.invite_workout(self, tm)
+	var left := _session_seconds(T)
+	while left > 0.0:
+		if not await _wait(job, 0.25):
+			return
+		left -= 0.25
+		if not _workout_tick(T, "run", 0.25):
+			break
+	_run_in_place = false
+	tm.running = false
+	tm.pace = 1.0
+	data.change("affection", T.AFFECTION)
+	hop(4.0)
+	_perch_goal = 0.0
+	_free_toy()
+	await _walk(job, beside, Tune.IDLE.WALK_SPEED)
+	_done(job, 1.0)
+
+
+# ---- Grumpy moments and bullying (Tune.MEAN) ----
+
+## Tired or grumpy, and another dino's racket gets on its nerves.
+func bothered_by(noisy: Dino) -> void:
+	var M: Dictionary = Tune.MEAN
+	var job := _start_job("huff")
+	_face_toward(noisy.position)
+	_shake_no = 1.0
+	garden.float_text(self, "💢", Color("#e5533d"))
+	var level := data.befriend(noisy.data, M.BOTHER)
+	Game.say("%s is %s, and %s's %s is getting on its nerves. 💢%s" % [data.name,
+		"tired" if data.rest < M.BOTHER_REST else "hungry", noisy.data.name,
+		{"dance": "dancing", "bounce": "bouncing", "treadmill": "thumping on the treadmill"}.get(noisy.action, "racket"),
+		(" %s now." % level) if level != "" else ""])
+	if not await _wait(job, 1.2):
+		return
+	# Off somewhere quieter.
+	var away := position + (position - noisy.position).normalized() * 4.0
+	await _walk(job, garden.clamp_to_lawn(away), Tune.IDLE.WALK_SPEED)
+	_done(job)
+
+
+## A bossy dino that really doesn't get along with another pushes it around.
+## Someone may step in (garden.defender_for); if nobody does, it sulks.
+func bully(target: Dino) -> void:
+	var M: Dictionary = Tune.MEAN
+	_last_bully = _t
+	var job := _start_job("bully")
+	var to := target.position + (position - target.position).normalized() * 1.0
+	if not await _walk(job, garden.clamp_to_lawn(to), Tune.IDLE.RUN_SPEED * 0.85):
+		return
+	if not is_instance_valid(target) or target.is_asleep() or not target.is_free():
+		_done(job)
+		return
+	var tjob := target._start_job("bullied")
+	_face_toward(target.position)
+	target._face_toward(position)
+	hop(2.0)
+	_lunge = 1.0
+	Sfx.play("bonk", 0.8)
+	garden.float_text(self, "😠", Color("#e5533d"))
+	var push := (target.position - position) * Vector3(1, 0, 1)
+	push = push.normalized() * 0.8 if push.length() > 0.05 else Vector3.BACK * 0.8
+	var start := target.position
+	var t := 0.0
+	while t < 0.3:   # shoved back a step
+		await get_tree().create_timer(0.03).timeout
+		t += 0.03
+		if not (_alive(job) and target._alive(tjob)):
+			return
+		target.position = garden.clamp_to_lawn(start + push * t / 0.3)
+	target._shake_no = 0.6
+	target.sulk(2.0)
+	garden.float_text(target, "😢", Color("#7fb8f0"))
+	target.data.change("affection", M.BULLY_AFFECTION)
+	Game.say("%s is pushing %s around. 😠" % [data.name, target.data.name])
+	if not await _wait(job, 0.9):
+		if target._alive(tjob):
+			target._done(tjob)
+		return
+	var defender: Dino = garden.defender_for(target, self)
+	var stood := false
+	if defender:
+		stood = await defender.stand_up_for(target, self)
+	if stood and _alive(job):
+		var level := target.data.befriend(defender.data, M.DEFEND_FRIENDS)
+		data.befriend(defender.data, M.DEFEND_SOUR)
+		defender.data.traits["brave"] = minf(1.0, defender.data.traits.get("brave", 0.4) + M.BRAVE_UP)
+		target._sulk = 0.0
+		target._happy = 2.0
+		defender._happy = 2.0
+		if randf() < M.BACK_DOWN + (defender.data.traits.get("brave", 0.4) - 0.5) * 0.6:
+			data.traits["bossy"] = maxf(0.0, data.traits.get("bossy", 0.0) - M.BOSSY_DOWN)
+			_shake_no = 0.8
+			garden.float_text(self, "😳", Color.WHITE)
+			Game.say("%s stood up for %s, and %s backed off. 💛%s" % [defender.data.name, target.data.name, data.name,
+				(" %s and %s: %s now." % [target.data.name, defender.data.name, level]) if level != "" else ""])
+		else:
+			garden.float_text(self, "😤", Color("#e5533d"))
+			garden.float_text(defender, "💢", Color("#e5533d"))
+			Game.say("%s stood up for %s! A huffy stand-off, then %s stomps away. 😤" % [defender.data.name, target.data.name, data.name])
+		defender._done(defender._job, 1.5)
+		if target._alive(tjob):
+			target._done(tjob, 1.0)
+		if await _wait(job, 0.6):
+			var away := position + (position - target.position).normalized() * 5.0
+			await _walk(job, garden.clamp_to_lawn(away), Tune.IDLE.WALK_SPEED * 1.2)
+		_done(job, 2.0)
+		return
+	# Nobody stepped in.
+	var lv := data.befriend(target.data, M.BULLY_SOUR)
+	target.data.traits["shy"] = minf(1.0, target.data.traits.get("shy", 0.4) + 0.01)
+	if target._alive(tjob):
+		target.sulk(M.SULK_S)
+		target._done(tjob, 0.3)
+		target.wander()
+	Game.say("%s is upset and wanders off. 😢%s" % [target.data.name, (" %s and %s: %s." % [data.name, target.data.name, lv]) if lv != "" else ""])
+	_done(job, 2.0)
+
+
+## Rushes over, steps between them and stands tall. True if it got there.
+func stand_up_for(target: Dino, bully_dino: Dino) -> bool:
+	var job := _start_job("defend")
+	Game.say("%s rushes over to stand up for %s! ✋" % [data.name, target.data.name])
+	var mid := (target.position + bully_dino.position) * 0.5
+	var side := (bully_dino.position - target.position).cross(Vector3.UP).normalized() * 0.7
+	if not await _walk(job, garden.clamp_to_lawn(mid + side), Tune.IDLE.RUN_SPEED):
+		return false
+	if not (is_instance_valid(bully_dino) and is_instance_valid(target)):
+		return false
+	_face_toward(bully_dino.position)
+	bully_dino._face_toward(position)
+	hop(3.0)
+	_happy = 0.0
+	garden.float_text(self, "✋ Stop!", Color("#ffd166"))
+	Sfx.play("hop", 0.8)
+	return await _wait(job, 1.0)
 
 
 func _leave_nest() -> void:

@@ -295,7 +295,10 @@ logs "already in use" and exits.
   built in plus a frill and horns (`TRIKE`). The blob (babies too),
   triceratops and flyno wear the run dino's head, the owner's favorite face
   (`CUTE_HEAD` / `CUTE_FACE` in make_models.py: its pieces moved down to the
-  baby's head spot, its eyes and cheeks; the triceratops with a shorter
+  baby's head spot, its eyes and cheeks; from the owner's paintover, a
+  lower forehead and the back of the head sloping into the neck through a
+  `nape` instead of bulging back over the wings (the run dino's own head
+  is unchanged); the triceratops with a shorter
   snout, `TRIKE_SNOUT`, and its frill moved back behind it; the flyno with
   a slimmer, pointier snout, `FLY_HEAD`). `FACE_SLIM` 0.9 (the swim dino's
   own head isn't slimmed). Ink lines are 1.2x their old width and grow a
@@ -319,7 +322,14 @@ logs "already in use" and exits.
   every shore at the real waterline (`build_shore_stones`,
   `SHORE_STONES`; none where water runs into water, under bridges or at
   the cliffs). The temple keeps its marble basin (`garden_pond`). The water
-  sheet's UVs are kept small (big UVs came out white in the game). Babies (⚙️ "Hatch a baby
+  sheet's UVs are kept small (big UVs came out white in the game).
+  Refined from the owner's second concept: bluer water, lily pads on the
+  Orchard pond (`build_lily_pads`), chunky grey flat-topped boulders on the
+  banks (`boulder`, theme `"boulder"`), crowns shaded clump by clump
+  (`clump_color`: each puff lit on top, soft leafy patches) on sturdier
+  trunks, flowers in white / yellow / pink / blue on leaf rosettes,
+  broad-leaf plants by the cliffs and water, and stepping stones and
+  boulders on the lawn (`LAWN_BITS`). Babies (⚙️ "Hatch a baby
   blob", "Fast growing") lean toward
   their evolution with the blob's shape keys (power, run, swim, fly) and
   evolve in a blue cocoon (`Tune.EVOLVE`); the run dino (`RUN`) and swim dino
@@ -348,8 +358,28 @@ logs "already in use" and exits.
   two-tone, shiny/jewel finishes; `eggs.gd`, `Tune.EGGS`) that sit in the
   garden until they hatch (`egg.gd`). See the README's test flags. Accessories (bandana, scarf,
   party hat, earmuffs, aviator goggles, sunglasses, sweater) in every dino
-  color: shop 🧣 tab, card 🧣 Wear page; modeled over each body inside the
+  color, plus Neon Night's equalizer bandana, shutter shades and neon
+  headphones (glowing, pulsing to the beat): the shop 🧣 tab sells a
+  rotating stock of 6 kinds, each in one color (`Game.shop_gear`,
+  restocked with the eggs), card 🧣 Wear page; modeled over each body inside the
   dino glbs (`Acc_<kind>`, `build_accessories`), shown by `scripts/gear.gd`.
+  The menu buttons are all word buttons (Dinos, Food, Gardens, Settings on
+  `btn_blank_*.png`); the 🍎 Food tray is a compact pocket of small fruit
+  slots (`Tune.FOOD_POCKET`), no Quick feed. Trees and bushes dress for
+  their garden (`Look.garden_dress`: neon teal leaves, Frostlands snow);
+  pines get an unbroken ink line (`Look._smooth_outline`). Along the bottom (phones) the
+  card goes compact (`card._set_compact`: one line per stat, needs side by
+  side; `CARD_BOTTOM_SHARE` .5). Placing decor: `Tune.PLACING` spacing, and
+  `garden.spot_problem` says why a spot won't do (what it's too close to,
+  the water, off the grass): anywhere on dry ground inside the cliffs
+  (`GardenMap.on_ground`), fruit plants within `PLACING.PLANT_REACH` of
+  where dinos walk on the same side of the river (`lawn_edge_near`). The
+  Orchard / Neon / Frost walk area includes the strip in front of the
+  river's bend; walks that would cut across the river go round
+  (`_crosses_stream`, `_stream_detour`). Zoomed in, trees, decor and the
+  land's own props in front of the dino fade (`_fade_around_focus`,
+  `_gather_props`, `Tune.FADE_IN_FRONT`; scenery / neon / glass / portal
+  shaders include `dither_fade`).
   Soft contact shadows under everything (`Tune.SHADOW`); the sun shines from
   the front so things don't look like they float. The garden is a round
   disk floating in space (`LAYOUT["disk"]`, `build_disk_side`, space sky;
@@ -367,9 +397,10 @@ logs "already in use" and exits.
   (`Tune.FRUIT_SHINE`); lanterns glow (`Tune.LANTERN`) and stand 3/4 of a
   fruit tree tall (`Tune.DECOR` "scale"). Nests are straw beds (`NEST`
   in make_models.py). Heart fruit says why no egg is coming (too young,
-  no partner, not Friends, garden full). Four gardens (Orchard, Beach,
-  Frostlands, Temple Garden with Greek pillars, a bell to ring and stone
-  overpasses over a long pond; `Tune.GARDENS`, make_models.py `LAYOUTS` /
+  no partner, not Friends, garden full). Five gardens (Orchard, Sunny Shores (the Beach),
+  Frosty Fields (the Frostlands), Temple Terrace (the Temple Garden) with Greek pillars, a bell to ring and stone
+  overpasses over a long pond, and 🌴 Neon Night, a synthwave night
+  garden: README "Neon Night"; `Tune.GARDENS`, make_models.py `LAYOUTS` /
   `THEMES` / `PROPS`, one terrain + layout file each), switched from the
   🏡 Gardens tray; each keeps its own dinos, decor and eggs (save v3,
   `Game.gardens`), plus the 📦 Dino Box (`Game.box`). The card's 🏡 Home
@@ -404,7 +435,57 @@ logs "already in use" and exits.
   progress in `d.cups["colosseum_<tier>"]`; test `--colosseum=T[,B] --go
   --auto`. Dinos keep personal space (`Tune.PERSONAL_SPACE`,
   `_keep_apart`, two circles per body). Decor turns while placed or held
-  (Q / E, wheel, ⟲ ⟳; `Tune.DECOR_TURN`). Garden-themed decor per garden
+  (Q / E, wheel, ⟲ ⟳; `Tune.DECOR_TURN`). Tapping a tree, bush or decoration
+  picks it (`garden.pick_item`, it glows): 📦 Put away and ⟲ ⟳ show for it
+  until you tap the grass (how phones store and turn things). Neon
+  accessories swell on the beat (`Tune.GEAR_PULSE`); the headphones' colored
+  shells glow, not the speaker faces. The lantern, fence and nest have a
+  version per garden (`<id>_<garden>.glb`, make_models.py
+  `build_themed_decor`: tiki torch / snow lantern / brazier / neon orb;
+  driftwood-and-rope / log / marble balustrade / neon-tube fences; rattan,
+  knitted, marble-and-cushion and beanbag nests; `--only=themed`; the
+  lantern's light per garden in `Tune.LANTERN.THEMES`). Fences are grid
+  pieces (`Tune.FENCE.CELL` 1 m): a post plus a "Rails" half-span the game
+  copies toward each neighboring piece (`Decor.join`, `garden._join_fences`);
+  a lone piece runs the way it's turned. Toys (`Tune.TOYS`, Tune.DECOR
+  "toy"; models `deco_ball` / `deco_trampoline` / `deco_treadmill`): a beach
+  ball (tap kicks it away, hold-and-fling throws it, `Decor._roll`; dinos
+  chase and nose-bop it, `Dino.chase_ball`, `garden.ball_noticed`), a
+  trampoline (`bounce_on`: Stamina + Fly) and Neon Night's treadmill
+  (`run_treadmill`: Run; one stands in Neon's front left corner, added once
+  to older saves via `unlocks` "neon_treadmill"). Dinos use toys on their own
+  (`garden.toy_for`); standing on one raises them (`_perch`). Test
+  `--decor=trampoline,0,3 --toy=trampoline`. With the card along the bottom,
+  opening a tray parks the card and the camera stays on the dino
+  (`hud._card_parked`). Waterfalls: blue with white streaks, fraying and
+  fading into the pool (`shaders/waterfall.gdshader` `fade`).
+  Every garden's own props, flower clumps, grass patches, leafy plants and
+  stones are separate pieces you can move, turn and put away like decor
+  (make_models.py `scenery_<garden>.glb` + the layout's "scenery" list,
+  `FIXED_PROPS` stay in the land: the temple bell; Tune.DECOR "scn_…" with
+  "scenery"; `garden._add_scenery`, `_own` turns a moved piece into a saved
+  decor entry and lists it in `Game.scenery_taken()`; "tiny" pieces never
+  block placing or fade). Workouts tick by the second (`_workout_tick`:
+  an exp section every `EXP_EVERY` 3 s, longer sessions when `bored()` or
+  rested); treadmills side by side are group workouts (`Tune.TOYS.GROUP`,
+  `garden.workout_mates` / `invite_workout`; pairs who don't get along
+  become 🔥 Rivals, `DinoData.rivals`). Dancing round the boombox (any
+  `"music"` decor, `garden.music_spot`; it bounces and floats notes,
+  `Tune.BOOMBOX`) builds `DinoData.dance` skill (`Tune.DANCE` TICK…;
+  taught by better dancers, friendship for dancing together); clumsy
+  dancers `trip()` with a >~< face (`SquintL/R` + `Wobble` parts in every
+  dino glb, `dino_squint` / `dino_wobble`) and others cheer, giggle or
+  snicker (`garden.react_to_trip`). Grumpy moments and bullying
+  (`Tune.MEAN`, the rare "bossy" trait): `bothered_by`, `bully`,
+  `stand_up_for`, `garden.defender_for`; `sulk()` droops the tail.
+  Test: `--trip`, `--bully`, `--workout [--rivals]`, `--oops`, `--sulk`.
+  Neon glow lights its surroundings (`scripts/glow.gd`,
+  `shaders/glow_light.gdshaderinc` in every lit shader, `Tune.NEON.LIGHT`;
+  glow spots from make_models.py `glow_points` → `models/glows.json`;
+  README "Neon Night"; test `--noglow`). 🪴 Decorate (by 🛒 Shop):
+  your things plus every decoration, unowned ones marked 🛒 with their
+  price (`hud._fill_decorate` / `_fill_catalog`, `decorating`); the neon
+  palm is sold in Neon Night's set. Garden-themed decor per garden
   (`Tune.DECOR` "garden", make_models.py `DECO_PROPS`). Cliff layers roll
   smoothly and step back behind waterfalls (`fall_notch`). The Beach is
   open: low dunes at the back and a sea at the front right that spills off

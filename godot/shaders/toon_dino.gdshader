@@ -20,6 +20,7 @@ uniform float speck_dark = 0.84;             // speckles are this much of the sk
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);  // shadows lean cool, like hand shading
 uniform float rim = 0.18;                    // a soft light edge
 
+#include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
 varying vec4 mask;
 varying flat float v_finish;
 varying vec3 v_world;
@@ -65,6 +66,7 @@ void fragment() {
 	float cell = hash3(floor(v_world * 16.0));
 	float twinkle = step(0.975, cell) * (0.5 + 0.5 * sin(TIME * 5.0 + cell * 60.0));
 	EMISSION += jewel * (c * (1.0 - fres) * 0.12 + vec3(1.0) * fres * 0.28 + vec3(1.0) * twinkle * 0.8);
+	EMISSION += glow_on(c, v_world, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz));
 }
 
 void light() {

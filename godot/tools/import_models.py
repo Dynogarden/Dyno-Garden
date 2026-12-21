@@ -62,6 +62,13 @@ def real_mesh(obj):
         # each cone, so they looked flat): turn every face outward.
         bm = bmesh.new()
         bm.from_mesh(mesh)
+        if "Pine" in obj.name:
+            # Each tier is an open cone: close its underside, so the ink line
+            # has an edge to wrap round at the brim (it showed gaps there).
+            # (A fan from the middle: the brim is spiky, and one flat
+            # piece would stick out past its points.)
+            caps = bmesh.ops.holes_fill(bm, edges=bm.edges, sides=0)["faces"]
+            bmesh.ops.poke(bm, faces=caps)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(mesh)
         bm.free()

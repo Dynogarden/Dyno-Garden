@@ -49,6 +49,8 @@ var _pill: Label
 var _needs := {}           # need -> {"bar", "icon"}
 var _rows := {}            # stat -> {"grade", "badge", "value", "level", "bar", "pips"}
 var _stats_page: VBoxContainer
+var _needs_grid: GridContainer
+var _compact := false      # along the bottom (phones): one line per stat, the needs side by side
 var _stats_scroll: ScrollContainer   # the stat rows scroll if the screen's too short for them
 var _about_page: ScrollContainer
 var _wear_page: ScrollContainer
@@ -131,9 +133,12 @@ func _init() -> void:
 	pill.add_child(_pill)
 
 	# The needs: an icon and a soft bar each.
-	var needs := VBoxContainer.new()
-	needs.add_theme_constant_override("separation", 4)
+	var needs := GridContainer.new()
+	needs.columns = 1
+	needs.add_theme_constant_override("v_separation", 4)
+	needs.add_theme_constant_override("h_separation", 12)
 	col.add_child(needs)
+	_needs_grid = needs
 	for need in Tune.NEEDS:
 		needs.add_child(_need_row(need))
 
@@ -252,6 +257,7 @@ func fit(sz: Vector2, bottom_at: float) -> void:
 		_nat_h = maxf(_panel.get_combined_minimum_size().y + _stats_page.get_combined_minimum_size().y, 200.0)
 	if sz.x >= W + S.CARD_SIDE_ROOM + 3.0 * m:
 		docked = "side"
+		_set_compact(false)
 		var room := sz.y - 2.0 * m
 		var k := clampf(room / _nat_h, S.CARD_MIN_SCALE, 1.0)
 		size = Vector2(W, room / k)
@@ -260,6 +266,7 @@ func fit(sz: Vector2, bottom_at: float) -> void:
 		_away = Vector2((W * k + 40.0) * side, 0.0)
 	else:
 		docked = "bottom"
+		_set_compact(true)
 		var w := minf(sz.x - 2.0 * m, S.CARD_BOTTOM_W)
 		var room := minf(sz.y * S.CARD_BOTTOM_SHARE, bottom_at - m * 1.5 - 60.0)
 		var k := clampf(room / _nat_h, S.CARD_MIN_SCALE, 1.0)
@@ -303,6 +310,7 @@ func _bar(fill: Color, height: int) -> ProgressBar:
 func _need_row(need: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var icon := Label.new()
 	icon.text = NEED_INFO[need][0]
 	icon.custom_minimum_size.x = 24
@@ -385,8 +393,39 @@ func _row(stat: String) -> Control:
 		pips_row.add_child(p)
 		pips.append(p)
 
-	_rows[stat] = {"grade": grade, "badge": badge, "value": value, "level": level, "bar": bar, "pips": pips, "panel": panel}
+	_rows[stat] = {"grade": grade, "badge": badge, "value": value, "level": level, "bar": bar, "pips": pips, "panel": panel,
+		"top": top, "bottom": bottom, "spacer": spacer, "meters": meters, "label": label}
 	return panel
+
+
+## Compact (along the bottom, on phones): each stat on one line (name,
+## grade, level, bar and exp, value) and the three needs side by side, so
+## the card is short and the dino keeps most of the screen.
+func _set_compact(on: bool) -> void:
+	if on == _compact:
+		return
+	_compact = on
+	_needs_grid.columns = 3 if on else 1
+	for stat in _rows:
+		var r: Dictionary = _rows[stat]
+		var top: HBoxContainer = r.top
+		if on:
+			r.level.reparent(top, false)
+			r.meters.reparent(top, false)
+			top.move_child(r.level, 2)
+			top.move_child(r.meters, 3)
+		else:
+			r.level.reparent(r.bottom, false)
+			r.meters.reparent(r.bottom, false)
+		r.meters.size_flags_vertical = Control.SIZE_SHRINK_CENTER if on else Control.SIZE_FILL
+		r.spacer.visible = not on
+		r.bottom.visible = not on
+		r.level.custom_minimum_size.x = 36 if on else 50
+		r.label.add_theme_font_size_override("font_size", 17 if on else 20)
+		r.label.custom_minimum_size.x = 112 if on else 0   # (so the grades and bars line up)
+		r.value.add_theme_font_size_override("font_size", 18 if on else 22)
+		r.value.custom_minimum_size.x = 46 if on else 0
+		r.value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
 func _show_page(page: String) -> void:
@@ -527,7 +566,7 @@ func _fill_home() -> void:
 	var d := dino.data
 	var g = dino.garden
 	var here: Dictionary = Tune.GARDENS[Game.garden_id]
-	_home_box.add_child(_home_label("%s lives in the %s %s." % [d.name, here.icon, here.label], 16))
+	_home_box.add_child(_home_label("%s lives in %s%s %s." % [d.name, "the " if here.get("the", false) else "", here.icon, here.label], 16))
 	var busy := dino.action in ["cocoon", "carried"]
 	if busy:
 		_home_box.add_child(_home_label("(Not while it's %s.)" % ("in its cocoon" if dino.action == "cocoon" else "being carried"), 14, SOFT))
@@ -544,7 +583,7 @@ func _fill_home() -> void:
 		b.pressed.connect(func():
 			var who := dino
 			if Game.move_dino(who.data, id):
-				Game.say("%s went off to the %s %s! 👋" % [who.data.name, info.icon, info.label])
+				Game.say("%s went off to %s%s %s! 👋" % [who.data.name, "the " if info.get("the", false) else "", info.icon, info.label])
 				g.send_away(who, "👋 " + info.icon))
 		_home_box.add_child(b)
 	var store := Button.new()
@@ -637,6 +676,9 @@ func _about(d: DinoData) -> String:
 		var gain: Array = Tune.LEVELING.GAIN[g]
 		t += "%s %s  [color=#%s][b]%s[/b][/color]  [color=#a9cfdc]+%d–%d a level[/color]\n" % [
 			STAT_INFO[stat][0], STAT_INFO[stat][1], Tune.GRADE_COLORS[g].to_html(false), g, gain[0], gain[1]]
+	var steps := roundi(d.dance / 20.0)
+	t += "💃 Dancing  [color=#f2cd4a]%s[/color][color=#4a6f7c]%s[/color]  [color=#a9cfdc]%s[/color]\n" % ["●".repeat(steps), "●".repeat(5 - steps),
+		["two left feet", "finding the beat", "has some moves", "a good dancer", "a great dancer", "a dancing star"][mini(5, int(d.dance / 18.0))]]
 	t += "\n💖 Favorite fruit: %s\n" % Tune.FRUITS[d.favorite].label
 	t += "\n[b]🔮 Fortune[/b]  [color=#a9cfdc](life %d)[/color]\n" % d.lives
 	if d.fortune.is_empty():
@@ -662,8 +704,9 @@ func _about(d: DinoData) -> String:
 	for o in others:
 		var v := d.friendship(o)
 		var hearts := clampi(roundi((v + 20.0) / 24.0), 0, 5)
-		t += "%s  [color=#f06292]%s[/color][color=#4a6f7c]%s[/color]  [color=#a9cfdc]%s[/color]\n" % [
-			o.name, "♥".repeat(hearts), "♥".repeat(5 - hearts), DinoData.friend_level(v)]
+		var rival := "  [color=#ff9a4a]🔥 Rivals[/color]" if d.rivalry(o) >= Tune.TOYS.GROUP.get("RIVAL_AT", 30.0) else ""
+		t += "%s  [color=#f06292]%s[/color][color=#4a6f7c]%s[/color]  [color=#a9cfdc]%s[/color]%s\n" % [
+			o.name, "♥".repeat(hearts), "♥".repeat(5 - hearts), DinoData.friend_level(v), rival]
 	if others.is_empty():
 		t += "[color=#a9cfdc]No one else in the garden yet.[/color]\n"
 	return t

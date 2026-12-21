@@ -160,7 +160,19 @@ func _bind() -> void:
 	for id in Tune.GARDEN_ORDER:
 		if not gardens.has(id):
 			var empty_dinos: Array[DinoData] = []
-			gardens[id] = {"dinos": empty_dinos, "decor": Tune.GARDENS[id].decor.map(func(e): return e.duplicate()), "eggs": []}
+			gardens[id] = {"dinos": empty_dinos, "decor": Tune.GARDENS[id].decor.map(func(e): return e.duplicate()), "eggs": [], "taken": []}
+	# (An early Neon Night put its peach tree in the river: move it to the lawn.)
+	if gardens.has("neon"):
+		for e in gardens.neon.decor:
+			if e.id == "peach_tree" and is_equal_approx(float(e.x), 6.8) and is_equal_approx(float(e.z), -1.8):
+				e.x = 3.4
+				e.z = -4.4
+	# (Neon Night got a treadmill in its front left corner: once, for older saves too.)
+	if gardens.has("neon") and not "neon_treadmill" in unlocks:
+		unlocks.append("neon_treadmill")
+		var has: bool = storage.any(func(e): return e.id == "treadmill") or gardens.neon.decor.any(func(e): return e.id == "treadmill")
+		if not has:
+			gardens.neon.decor.append({"id": "treadmill", "x": -9.0, "z": 5.4, "rot": 0.0})
 	dinos = gardens[garden_id].dinos
 	decor = gardens[garden_id].decor
 	eggs = gardens[garden_id].eggs
@@ -229,17 +241,62 @@ func release_dino(d: DinoData) -> bool:
 	return true
 
 
-## The shop's eggs, restocked every few minutes.
+## The shop's eggs, restocked every few minutes (with the accessories).
 func shop_eggs() -> Array:
-	var now := Time.get_unix_time_from_system()
-	if now >= float(shop.get("restock_at", 0.0)) or shop.get("eggs", []).is_empty():
-		shop.eggs = []
-		for i in Tune.SHOP.EGG_SLOTS:
-			var e := Eggs.roll()
-			e["sold"] = false
-			shop.eggs.append(e)
-		shop.restock_at = now + randf_range(Tune.SHOP.RESTOCK_MIN[0], Tune.SHOP.RESTOCK_MIN[1]) * 60.0
+	_restock()
 	return shop.eggs
+
+
+## The accessories on sale: Tune.SHOP.GEAR_SLOTS items, each a different
+## kind in one color you don't own yet; a new pick at each restock.
+## Each is {"it": "kind:color", "sold": bool}.
+func shop_gear() -> Array:
+	_restock()
+	return shop.gear
+
+
+func _restock() -> void:
+	var now := Time.get_unix_time_from_system()
+	if now < float(shop.get("restock_at", 0.0)) and not shop.get("eggs", []).is_empty() and shop.has("gear"):
+		return
+	shop.eggs = []
+	for i in Tune.SHOP.EGG_SLOTS:
+		var e := Eggs.roll()
+		e["sold"] = false
+		shop.eggs.append(e)
+	shop.gear = _roll_gear()
+	shop.restock_at = now + randf_range(Tune.SHOP.RESTOCK_MIN[0], Tune.SHOP.RESTOCK_MIN[1]) * 60.0
+
+
+func _roll_gear() -> Array:
+	var pool := {}   # kind -> weight (kinds that are open and have a color you don't own)
+	for kind in Tune.ACCESSORIES:
+		if not Gear.unlocked(kind):
+			continue
+		for cid in Tune.COLORS:
+			if not wardrobe.has(Gear.item(kind, cid)):
+				var home: bool = Tune.ACCESSORIES[kind].get("garden", "") == garden_id
+				pool[kind] = Tune.SHOP.GEAR_HOME_WEIGHT if home else 1.0
+				break
+	var out := []
+	while out.size() < Tune.SHOP.GEAR_SLOTS and not pool.is_empty():
+		var total := 0.0
+		for k in pool:
+			total += pool[k]
+		var r := randf() * total
+		var kind: String = pool.keys()[0]
+		for k in pool:
+			r -= pool[k]
+			if r <= 0.0:
+				kind = k
+				break
+		pool.erase(kind)
+		var colors := []
+		for cid in Tune.COLORS:
+			if not wardrobe.has(Gear.item(kind, cid)):
+				colors.append(cid)
+		out.append({"it": Gear.item(kind, colors.pick_random()), "sold": false})
+	return out
 
 
 static func huge_id(id: String) -> String:
@@ -275,6 +332,15 @@ func new_game() -> void:
 	dinos[1].pos = Vector2(1.8, 0.8)
 
 
+## The shown garden's own scenery pieces that have been moved or put away
+## (they're ordinary decor entries now; make_models.py names).
+func scenery_taken() -> Array:
+	var g: Dictionary = gardens[garden_id]
+	if not g.has("taken"):
+		g["taken"] = []
+	return g.taken
+
+
 func save_game() -> void:
 	if save_path.is_empty():   # (--check)
 		return
@@ -282,7 +348,7 @@ func save_game() -> void:
 	var gs := {}
 	for id in gardens:
 		gs[id] = {"dinos": gardens[id].dinos.map(func(d): return d.to_dict()),
-			"decor": gardens[id].decor, "eggs": gardens[id].eggs}
+			"decor": gardens[id].decor, "eggs": gardens[id].eggs, "taken": gardens[id].get("taken", [])}
 	var data := {
 		"version": 3, "savedAt": saved_at, "coins": coins, "basket": basket,
 		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow,
@@ -327,7 +393,7 @@ func load_game() -> void:
 			var ds: Array[DinoData] = []
 			for src in g.get("dinos", []):
 				ds.append(DinoData.from_dict(src))
-			gardens[id] = {"dinos": ds, "decor": g.get("decor", []), "eggs": g.get("eggs", [])}
+			gardens[id] = {"dinos": ds, "decor": g.get("decor", []), "eggs": g.get("eggs", []), "taken": g.get("taken", [])}
 		garden_id = data.get("garden", "orchard")
 		if not Tune.GARDENS.has(garden_id):
 			garden_id = "orchard"

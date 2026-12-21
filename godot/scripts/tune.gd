@@ -76,7 +76,7 @@ const SCREEN := {
 	"STATUS_W": 760.0,            # the message line at most this wide
 	"CARD_SIDE_ROOM": 420.0,      # the dino card sits beside the dino if this much room is left beside it, else along the bottom
 	"CARD_BOTTOM_W": 560.0,       # along the bottom: at most this wide...
-	"CARD_BOTTOM_SHARE": 0.62,    # ...and this share of the screen's height
+	"CARD_BOTTOM_SHARE": 0.5,     # ...and this share of the screen's height (it's compact there: one line per stat)
 	"CARD_MIN_SCALE": 0.85,       # on short screens the card shrinks to this at most, then its stat rows scroll
 }
 
@@ -163,19 +163,27 @@ const DECOR := {
 	"peach_tree": {"label": "Peach tree", "price": 400, "icon": "🍑", "plant": "tree", "fruit": "peach", "radius": 1.3, "about": "Grows peaches."},
 	"blueberry_bush": {"label": "Blueberry bush", "price": 250, "icon": "🫐", "plant": "bush", "fruit": "blueberry", "radius": 0.9, "about": "Grows blueberries."},
 	"raspberry_bush": {"label": "Raspberry bush", "price": 250, "icon": "🍓", "plant": "bush", "fruit": "raspberry", "radius": 0.9, "about": "Grows raspberries."},
-	"nest": {"label": "Cozy nest", "price": 300, "icon": "🪺", "radius": 0.9, "use": "nap", "walk_over": true, "line": 1.4, "about": "Sleepy dinos curl up here and rest faster."},   # (line: a thin ink line, the straws are fine)
-	"pine_tree": {"label": "Pine tree", "price": 150, "icon": "🌲", "radius": 1.5, "line": 3.0, "about": "A big pine (the owner's model)."},
-	"little_pine": {"label": "Little pine", "price": 80, "icon": "🌲", "radius": 0.9, "line": 3.0, "about": "A small pine."},
+	"nest": {"label": "Cozy nest", "price": 300, "icon": "🪺", "radius": 0.9, "use": "nap", "walk_over": true, "line": 1.4, "about": "Sleepy dinos curl up here and rest faster. Each garden has its own kind."},   # (line: a thin ink line, the straws are fine)
+	"pine_tree": {"label": "Pine tree", "price": 150, "icon": "🌲", "radius": 1.5, "line": 3.0, "smooth_line": true, "about": "A big pine (the owner's model)."},
+	"little_pine": {"label": "Little pine", "price": 80, "icon": "🌲", "radius": 0.9, "line": 3.0, "smooth_line": true, "about": "A small pine."},
 	"flowers": {"label": "Daisies", "price": 50, "icon": "🌼", "radius": 0.45, "walk_over": true, "about": "A clump of daisies."},
 	"rock": {"label": "Mossy rock", "price": 90, "icon": "🪨", "radius": 0.8, "about": "A round boulder with moss on top."},
 	"lantern": {"label": "Lantern", "price": 120, "icon": "🏮", "radius": 0.9, "scale": 2.25,   # scale: about 3/4 of a fruit tree's height
-		"about": "A glowing paper lantern on a post."},
-	"fence": {"label": "Fence", "price": 40, "icon": "🪵", "radius": 1.1, "about": "A short piece of picket fence."},
+		"about": "A glowing lamp: a paper lantern, a tiki torch, a snow lantern, a brazier or a neon orb, to suit its garden."},
+	"fence": {"label": "Fence", "price": 40, "icon": "🪵", "radius": 0.5, "about": "A piece of fence. Pieces side by side join up; each garden has its own style."},
+	# Toys ("toy": what dinos do with it; Tune.TOYS).
+	"ball": {"label": "Beach ball", "price": 60, "icon": "🏐", "radius": 0.35, "toy": "ball", "walk_over": true, "low": true,
+		"about": "Tap it to kick it, or hold it and fling it. Dinos love to chase it (Run)."},
+	"trampoline": {"label": "Trampoline", "price": 250, "icon": "🤸", "radius": 1.05, "toy": "bounce", "low": true,
+		"about": "Dinos bounce on it (Stamina and Fly). Tap it to send your dino."},
+	"treadmill": {"label": "Neon treadmill", "price": 300, "icon": "🏃", "radius": 1.3, "toy": "run", "low": true, "garden": "neon",
+		"about": "A wide glowing treadmill: dinos run on it to train Run. Tap it to send your dino."},
 	# Garden-themed things ("garden": the shop shows each garden's own first;
 	# "low": short, so tapping above it doesn't pick it).
 	"hay_bale": {"label": "Hay bale", "price": 70, "icon": "🌾", "radius": 1.0, "low": true, "garden": "orchard", "about": "A round bale of sweet hay."},
 	"birdhouse": {"label": "Birdhouse", "price": 110, "icon": "🐦", "radius": 0.35, "garden": "orchard", "about": "A little red-roofed birdhouse on a post."},
 	"palm_tree": {"label": "Palm tree", "price": 180, "icon": "🌴", "radius": 0.6, "line": 3.0, "garden": "beach", "about": "A leaning palm with coconuts."},
+	"neon_palm": {"label": "Neon palm", "price": 220, "icon": "🌴", "radius": 0.6, "line": 3.0, "garden": "neon", "about": "A night-time palm with glowing pink and cyan bands round its trunk."},
 	"beach_umbrella": {"label": "Beach umbrella", "price": 90, "icon": "⛱️", "radius": 0.3, "garden": "beach", "about": "Red and white stripes for shade."},
 	"sandcastle": {"label": "Sandcastle", "price": 100, "icon": "🏰", "radius": 0.85, "low": true, "garden": "beach", "about": "Five towers, bumpy tops."},
 	"deck_chair": {"label": "Deck chair", "price": 120, "icon": "🪑", "radius": 0.65, "low": true, "garden": "beach", "about": "A striped chair for sunbathing."},
@@ -190,12 +198,52 @@ const DECOR := {
 	"broken_pillar": {"label": "Broken pillar", "price": 120, "icon": "🏛️", "radius": 0.5, "garden": "hero", "about": "An old column, broken off partway."},
 	"amphora": {"label": "Amphora", "price": 90, "icon": "🏺", "radius": 0.42, "garden": "hero", "about": "A painted clay vase with two handles."},
 	"stone_bench": {"label": "Stone bench", "price": 130, "icon": "🪨", "radius": 0.9, "low": true, "garden": "hero", "about": "A marble bench."},
+	# Each garden's own scenery (make_models.py scenery_<garden>.glb: its props,
+	# flower clumps, grass patches, plants and stones), placed where it was
+	# built and movable like any decoration; not sold ("scenery"). Each piece's
+	# entry has "piece" ("<garden>/<name>") and its own radius "r".
+	# "tiny": things can be put down over it, and it never fades.
+	"scn_flowers": {"label": "Flower clump", "icon": "🌸", "radius": 0.55, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
+	"scn_tufts": {"label": "Grass clump", "icon": "🌱", "radius": 0.55, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
+	"scn_plant": {"label": "Leafy plant", "icon": "🌿", "radius": 0.5, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
+	"scn_stone": {"label": "Stepping stone", "icon": "🪨", "radius": 0.35, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
+	"scn_rock": {"label": "Boulder", "icon": "🪨", "radius": 0.55, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
+	"scn_terrarium": {"label": "Terrarium", "icon": "🔮", "radius": 0.65, "scenery": true, "garden": "scenery"},
+	"scn_neon_palm": {"label": "Neon palm", "icon": "🌴", "radius": 0.6, "scenery": true, "garden": "scenery", "line": 3.0},
+	"scn_crystal": {"label": "Glowing crystal", "icon": "💎", "radius": 0.6, "scenery": true, "garden": "scenery", "low": true},
+	"scn_mushroom": {"label": "Glowing mushroom", "icon": "🍄", "radius": 0.6, "scenery": true, "garden": "scenery", "low": true},
+	"scn_boombox": {"label": "Boombox", "icon": "📻", "radius": 1.0, "scenery": true, "garden": "scenery", "low": true, "music": true},
+	"scn_neon_sign": {"label": "Neon sign", "icon": "💖", "radius": 0.6, "scenery": true, "garden": "scenery"},
+	"scn_star_lamp": {"label": "Star lamp", "icon": "⭐", "radius": 0.6, "scenery": true, "garden": "scenery"},
+	"scn_portal": {"label": "Portal", "icon": "🌀", "radius": 1.0, "scenery": true, "garden": "scenery"},
+	"scn_palm": {"label": "Palm tree", "icon": "🌴", "radius": 0.6, "scenery": true, "garden": "scenery", "line": 3.0},
+	"scn_umbrella": {"label": "Beach umbrella", "icon": "⛱️", "radius": 0.4, "scenery": true, "garden": "scenery"},
+	"scn_castle": {"label": "Sandcastle", "icon": "🏰", "radius": 0.85, "scenery": true, "garden": "scenery", "low": true},
+	"scn_starfish": {"label": "Starfish", "icon": "⭐", "radius": 0.45, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
+	"scn_shell": {"label": "Seashell", "icon": "🐚", "radius": 0.4, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
+	"scn_snow_pine": {"label": "Snowy pine", "icon": "🌲", "radius": 0.8, "scenery": true, "garden": "scenery"},
+	"scn_snowman": {"label": "Snowman", "icon": "⛄", "radius": 0.6, "scenery": true, "garden": "scenery"},
+	"scn_ice": {"label": "Ice crystals", "icon": "🧊", "radius": 0.6, "scenery": true, "garden": "scenery", "low": true},
+	"scn_pillar": {"label": "Greek pillar", "icon": "🏛️", "radius": 0.6, "scenery": true, "garden": "scenery"},
+	"scn_broken_pillar": {"label": "Broken pillar", "icon": "🏛️", "radius": 0.6, "scenery": true, "garden": "scenery"},
+}
+const GEAR_PULSE := 1.6   # glowing accessories (Neon Night's) swell this much on each beat of the music (0: steady)
+const FADE_IN_FRONT := 0.85   # zoomed in on a dino: trees, decor and props in front of it fade this much (dot pattern)
+# Where decor and plants may be put down (garden.spot_problem).
+const PLACING := {
+	"OVERLAP": 0.55,        # two things may overlap until their centers are this share of their radii apart (was .75)
+	"WATER_SHARE": 0.25,    # keep this share of its radius...
+	"WATER_GAP": 0.1,       # ...plus this many metres from the water's edge (was half its radius + .2)
+	"EDGE": 1.0,            # metres in from the cliffs and the disk's rim (anywhere on the ground inside them is fine)
+	"PLANT_REACH": 3.0,     # fruit plants: at most this far from where dinos walk, so they can get the fruit
 }
 const NEST_REST_BONUS := 1.6     # napping in a nest fills Rest this much faster
 const SHOP := {
 	"START_COINS": 600,          # a new game starts with this many
 	"HEART_PRICE": 300,          # heart fruit, always for sale
 	"EGG_SLOTS": 3,              # eggs on sale at a time
+	"GEAR_SLOTS": 6,             # accessories on sale at a time (each one kind in one color, all different kinds)
+	"GEAR_HOME_WEIGHT": 3.0,     # a garden's own accessories (Neon Night's) turn up this much more often there
 	"RESTOCK_MIN": [5.0, 6.0],   # minutes between restocks (picked at random between these)
 }
 # A new garden: the four fruit plants plus a few pines and flowers,
@@ -217,26 +265,107 @@ const STARTING_DECOR := [
 # props). Each keeps its own dinos, eggs and decorations; time only passes
 # in the one you're in. decor: what a new garden starts with. water: its
 # water colors (null: the usual). spawn: where a dino moved here arrives.
-const GARDEN_ORDER := ["orchard", "beach", "frost", "hero"]
+const GARDEN_ORDER := ["orchard", "beach", "frost", "hero", "neon"]
 const GARDENS := {
-	"orchard": {"label": "Orchard", "icon": "🍎", "decor": STARTING_DECOR, "water": null, "spawn": Vector2(-2.0, 2.0),
+	"orchard": {"label": "Orchard", "the": true,   # (said "the Orchard"; the others are names on their own)
+		"icon": "🍎", "decor": STARTING_DECOR, "water": null, "spawn": Vector2(-2.0, 2.0),
 		"about": "Fruit trees, a river round an island, two waterfalls."},
-	"beach": {"label": "Beach", "icon": "🏖️", "spawn": Vector2(-2.0, 4.0),
+	"beach": {"label": "Sunny Shores", "icon": "🏖️", "spawn": Vector2(-2.0, 4.0),
 		"about": "Warm sand, palm trees and the open sea to swim in, spilling off the edge of the world.",
 		"water": {"shallow": Color("#8ff2e4"), "deep": Color("#18b0c8"), "ripple": Color("#f2fffd")},
 		"decor": [{"id": "peach_tree", "x": -5.5, "z": -3.0}, {"id": "raspberry_bush", "x": 10.5, "z": -5.0},
 			{"id": "rock", "x": -12.0, "z": 3.0}, {"id": "flowers", "x": -1.5, "z": 8.0}]},
-	"frost": {"label": "Frostlands", "icon": "❄️", "spawn": Vector2(2.0, 2.0),
+	"frost": {"label": "Frosty Fields", "icon": "❄️", "spawn": Vector2(2.0, 2.0),
+		"plants": {"snow": 1.0},   # trees, bushes and decor wear powdery snow here
 		"about": "Snow, icy cliffs, a chilly river and a snowman.",
 		"water": {"shallow": Color("#c6e9f6"), "deep": Color("#6aa2d4"), "ripple": Color("#f1fbff")},
 		"decor": [{"id": "apple_tree", "x": 10.0, "z": -5.0}, {"id": "blueberry_bush", "x": 10.6, "z": -1.2},
 			{"id": "little_pine", "x": 13.0, "z": -5.5}, {"id": "rock", "x": 12.6, "z": 4.0}]},
-	"hero": {"label": "Temple Garden", "icon": "🏛️", "spawn": Vector2(0.0, 2.5),
+	"hero": {"label": "Temple Terrace", "icon": "🏛️", "spawn": Vector2(0.0, 2.5),
 		"about": "A long pond with stone overpasses, Greek pillars and a bell to ring.",
 		"water": {"shallow": Color("#86e6ec"), "deep": Color("#2a9bd8"), "ripple": Color("#f0fdff")},
 		"decor": [{"id": "apple_tree", "x": -10.5, "z": -0.8}, {"id": "peach_tree", "x": 10.0, "z": -0.5},
 			{"id": "blueberry_bush", "x": -5.8, "z": -10.4}, {"id": "raspberry_bush", "x": 5.8, "z": -10.4},
 			{"id": "flowers", "x": 3.0, "z": 1.0}, {"id": "flowers", "x": -3.0, "z": 0.5}]},
+	# Always night ("look": Tune.DAY.LOOKS.neon instead of the clock).
+	"neon": {"label": "Neon Night", "icon": "🌴", "spawn": Vector2(-1.5, 3.5), "look": "neon",
+		"plants": {"leaf": "#1f5a70", "leaf_amount": 0.9},   # leaves in the neon palms' dark teal
+		"falls": {"water": Color("#6c63e8"), "foam": Color("#e4dcff")},   # violet-blue waterfalls with pale lavender streaks
+		"about": "A dreamy synthwave night: glowing palms, crystals and mushrooms, a striped sunset and a boombox to dance to.",
+		"water": {"shallow": Color("#36c2e0"), "deep": Color("#1c2f86"), "ripple": Color("#ffa6ea")},
+		"decor": [{"id": "peach_tree", "x": 3.4, "z": -4.4}, {"id": "blueberry_bush", "x": 8.4, "z": -9.6},
+			{"id": "raspberry_bush", "x": -11.4, "z": -2.8}, {"id": "treadmill", "x": -9.0, "z": 5.4, "rot": 0.0}]},
+}
+
+# Dancing to the music (Neon Night's boombox, make_models.py NEON "music"):
+# dinos who can hear it now and then trot over and groove on the beat
+# (Music.beat): bobbing, swaying side to side, stomping, tail in time.
+const DANCE := {
+	"HEAR": 14.0,               # m: dinos this close to the boombox may come and dance
+	"CHANCE": 0.3,              # each idle moment within hearing (playful dinos more)
+	"RING": [1.6, 3.0],         # how far from the boombox they dance (m)
+	"SECONDS": [8.0, 16.0],     # how long a dance lasts
+	"BOB": 0.16,                # nodding forward on each beat (radians)
+	"SWAY": 0.12,               # leaning side to side over two beats (radians)
+	"BOUNCE": 0.09,             # a little bounce on each beat (m)
+	"STOMP": 0.3,               # leg stomps
+	"HOP_PLAYFUL": 0.6,         # dinos at least this playful hop on every other bar's downbeat
+	# Dance skill (DinoData.dance, 0–100): grows while dancing, faster next
+	# to a better dancer (they teach). Clumsy dancers trip (a >~< face) and
+	# the others react; dancing side by side makes friends.
+	"TICK": 2.0,                # seconds between dance-skill moments
+	"LEARN": 0.6,               # skill per tick dancing
+	"TEACH_GAP": 15.0,          # a dancer this much better nearby teaches...
+	"TEACH_MULT": 2.5,          # ...and you learn this much faster
+	"TEACH_FRIENDS": 0.6,       # friendship per tick for teacher and student
+	"TOGETHER": 0.5,            # friendship per tick for each pair dancing side by side
+	"NEAR": 4.5,                # m: dancing "together"
+	"TRIP": 0.22,               # chance per tick of tripping at skill 0...
+	"TRIP_POW": 1.6,            # ...falling off fast as it gets better (none at 100)
+	"OOPS_S": 1.8,              # seconds of the >~< face
+	"REACT_NEAR": 7.0,          # m: others this near react to a trip
+	"FANCY_AT": 60.0,           # skilled dancers spin and hop in time
+	"INVITE_CHANCE": 0.4,       # starting to dance, it may call a Pal over to join
+	"INVITE_AT": 12.0,          # (friendship)
+	"INVITE_REACH": 12.0,       # m
+}
+
+# The 🍎 Food tray: a compact pocket of small fruit slots (no Quick feed).
+const FOOD_POCKET := {
+	"SLOT": 52.0,               # each fruit slot's size (interface px)
+}
+
+# Neon Night (make_models.py NEON; the "Neon…" meshes, shaders/neon.gdshader).
+# Glowing things swell on every beat of the music (Music.beat).
+const NEON := {
+	"GLOW": 1.3,                # how brightly neon things glow (over 1 blooms)
+	"PULSE": 0.45,              # how much brighter on each beat (0.45: +45%, then easing off)
+	"GRID": 0.0,                # the lawn's faint glowing grid (0 off: the owner's concept has none; 1 on)
+	"GRID_STEP": 2.0,           # metres between the lawn's grid lines
+	"GRID_COLOR": Color("#6fd8ff"),
+	"BLOOM": 0.55,              # the soft glow round bright things (0 off)
+	"BLOOM_FROM": 0.95,         # only things brighter than this bloom
+	# Glowing things light up what's round them (scripts/glow.gd,
+	# shaders/glow_light.gdshaderinc): each strip, band, bulb string,
+	# mushroom, crystal and star is a soft pool of its own color on the
+	# lawn, the dinos, the water and everything else nearby.
+	"LIGHT": {
+		"REACH": 3.4,           # metres each glow reaches
+		"STRENGTH": 1.0,        # how bright (the light's color times this)
+		"WEB": 0.8,             # times this in the browser's renderer (it lights in screen colors)
+		"SPILL": 0.15,          # how much colored light lands even on dark things (the night lawn)
+		"PULSE": 0.35,          # brighter on each beat, like the neon itself
+		"MOST": 32,             # at most this many at once (the nearest the camera)
+		"MOST_PHONE": 20,       # on touch screens
+		"EVERY": 0.05,          # seconds between updates
+	},
+	"SUN": {"at": Vector3(0, 26, -150), "size": 58.0},   # the big striped sun, low behind the garden
+	# Two rings of soft purple mountains: the far one paler (hazier).
+	"MOUNTAINS": [
+		{"radius": 125.0, "base": -12.0, "height": [20.0, 40.0], "peaks": 34, "body": Color("#3a2468"), "haze": Color("#6a3d8e")},
+		{"radius": 100.0, "base": -14.0, "height": [12.0, 26.0], "peaks": 42, "body": Color("#25164a"), "haze": Color("#4a2b78")},
+	],
+	"FLOAT": {"bob": 0.18, "sway": 0.35, "size": 0.8, "tube": 0.06},   # neon outlines by the cliffs: bob (m), turn back and forth (rad), size, line thickness (m)
 }
 const GARDEN_MAX := 6   # dinos and eggs per garden
 const BELL := {"SWING": 0.35, "RINGS": 3}   # the temple garden's bell: how far it swings, how many dongs
@@ -340,6 +469,10 @@ const DAY := {
 		"day": {"sun": Color("#fff8ec"), "sun_energy": 0.75, "height": -64.0, "yaw": 152.0,
 			"ambient": Color("#dfe8f5"), "ambient_energy": 0.55, "sky_top": Color("#121233"),
 			"sky_low": Color("#4d387a"), "cloud": Color("#ffffff"), "lantern": 0.0},
+		# Neon Night's own: always night, a lavender moon, a purple horizon glow.
+		"neon": {"sun": Color("#c3b3ff"), "sun_energy": 0.42, "height": -42.0, "yaw": 165.0,
+			"ambient": Color("#9488ea"), "ambient_energy": 0.72, "sky_top": Color("#0b0626"),
+			"sky_low": Color("#6a2c8c"), "cloud": Color("#c8a2ea"), "lantern": 1.0},
 		"dusk": {"sun": Color("#ffb07a"), "sun_energy": 0.62, "height": -22.0, "yaw": 182.0,
 			"ambient": Color("#f1c8bb"), "ambient_energy": 0.5, "sky_top": Color("#1d1748"),
 			"sky_low": Color("#ee8a5e"), "cloud": Color("#ffc39e"), "lantern": 0.6},
@@ -381,6 +514,88 @@ const LANTERN := {
 	"HALO": 0.7,             # the halo's size round the lantern (grows with the lantern's scale)
 	"FLICKER": 0.12,         # how much it flickers (0: steady)
 	"AT": Vector3(0.3, 1.0, 0.0),   # where the paper lantern hangs on its post (in the model, before scaling)
+	# Each garden's own lantern (lantern_<garden>.glb): its light's color and where it shines from.
+	"THEMES": {
+		"beach": {"COLOR": Color("#ff9a4a"), "AT": Vector3(0.0, 1.38, 0.0)},   # tiki torch
+		"frost": {"COLOR": Color("#ffd9a0"), "AT": Vector3(0.0, 0.95, 0.0)},   # snow lantern
+		"hero": {"COLOR": Color("#ffa04a"), "AT": Vector3(0.0, 1.22, 0.0)},    # brazier
+		"neon": {"COLOR": Color("#ff7ad9"), "AT": Vector3(0.3, 1.0, 0.0)},     # neon orb
+	},
+}
+# Toys in the garden (Tune.DECOR "toy"). Dinos play with them on their own
+# now and then (playful ones more), or when you tap them.
+const TOYS := {
+	"NEAR": 10.0,   # m: how far a dino notices a toy to play with on its own
+	"BALL": {
+		"RADIUS": 0.32,          # (make_models.py TOY_BALL_R)
+		"KICK": 5.0,             # m/s a tap kicks it
+		"THROW_MAX": 10.0,       # m/s at most when flung
+		"FRICTION": 1.1,         # how quickly it slows down rolling
+		"BOUNCE": 0.6,           # speed kept bouncing off things
+		"HOP": 2.6,              # how high a kick pops it up
+		"NOTICE": 7.0,           # m: a free dino this near may chase it when you kick or throw it...
+		"CHASE_CHANCE": 0.75,    # ...this likely
+		"PLAY_CHANCE": 0.06,     # chance per idle moment a dino goes to play with it (playful more)
+		"BOPS": [1, 3],          # nose-bops per chase
+		"NOSE": 3.5,             # m/s a dino's nose-bop sends it
+		"RUN": 1, "AFFECTION": 2, "REST": 2,
+	},
+	# Workouts (trampoline, treadmill): every EXP_EVERY seconds on it is one
+	# exp section (Fly bouncing, Run running), plus Stamina every
+	# STAMINA_EVERY. A session lasts SECONDS, longer for a bored dino (it's
+	# been idling) or one full of energy (high Rest): up to +BORED_EXTRA and
+	# +ENERGY_EXTRA of it. It costs Rest and Fullness by the second and stops
+	# early once Rest is down to STOP_REST.
+	"TRAMPOLINE": {
+		"MAT": 0.42,             # mat height (make_models.py TOY_MAT_Z)
+		"HOP": 6.5,              # how hard each bounce (up to ~1.5 m)
+		"PLAY_CHANCE": 0.04,
+		"SECONDS": [10.0, 16.0], "EXP_EVERY": 3.0, "STAMINA_EVERY": 6.0,
+		"BORED_EXTRA": 1.0, "ENERGY_EXTRA": 0.8,
+		"REST_PER_S": 0.35, "FULLNESS_PER_S": 0.2, "STOP_REST": 25.0,
+		"AFFECTION": 3,
+	},
+	"TREADMILL": {
+		"BELT": 0.25,            # belt height (make_models.py TOY_BELT_Z)
+		"SPEED": 2.6,            # how fast the legs (and the belt) go
+		"STRIPES": 0.26,         # (the belt stripes' spacing in the model)
+		"PLAY_CHANCE": 0.04,
+		"SECONDS": [10.0, 16.0], "EXP_EVERY": 3.0, "STAMINA_EVERY": 6.0,
+		"BORED_EXTRA": 1.0, "ENERGY_EXTRA": 0.8,
+		"REST_PER_S": 0.45, "FULLNESS_PER_S": 0.3, "STOP_REST": 25.0,
+		"AFFECTION": 1,
+	},
+	# Working out together: dinos on treadmills this close egg each other on.
+	"GROUP": {
+		"NEAR": 4.5,             # m between treadmills that count as together
+		"INVITE_CHANCE": 0.6,    # starting a run, a dino asks someone nearby to take the next treadmill
+		"INVITE_REACH": 10.0,    # m
+		"EXP_EVERY": 2.4,        # seconds per exp section side by side (vs 3 alone)...
+		"RIVAL_EXP_EVERY": 2.0,  # ...and against a rival (they push each other hardest)
+		"SPEED_UP": 1.25,        # legs (and belts) go faster racing someone
+		"FRIENDS": 0.8,          # friendship per exp tick together (pairs who get along)
+		"RIVALRY": 3.0,          # rivalry per tick for pairs who don't (they one-up each other)
+		"RESPECT": 0.3,          # ...and a little grudging respect (friendship) for rivals
+		"RIVAL_AT": 30.0,        # rivalry this high: Rivals (🔥 on the card)
+	},
+}
+# Bored: a dino that's only idled or wandered this long is fully bored
+# (keener on toys and workouts, and stays on them longer).
+const BORED := {"FULL_AFTER": 120.0}
+# The boombox (Neon Night's, or anywhere you put it): it bounces to the
+# beat and music notes float up off it and trail away. Dinos dance round it.
+const BOOMBOX := {
+	"SQUASH": 0.06, "STRETCH": 0.14,   # squash and stretch on each beat
+	"ROCK": 0.06,                      # rocking side to side (radians)
+	"NOTES": ["♪", "♫", "♬", "♩"],
+	"COLORS": [Color("#ff7ad9"), Color("#6fe8ff"), Color("#ffe66d"), Color("#b78bff")],
+	"FROM": 1.0,                       # m up where a note appears
+	"RISE": 1.9,                       # m it floats up
+	"DRIFT": 0.9,                      # m it drifts sideways
+	"LIFE": 2.6,                       # seconds before it's faded away
+}
+const FENCE := {
+	"CELL": 1.0,   # m: fence pieces sit on a grid this size and join to the pieces next to them
 }
 
 # The web version: browsers only get Godot's simpler renderer
@@ -492,6 +707,17 @@ const ACCESSORIES := {
 		"about": "Cool dark lenses."},
 	"sweater": {"label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
+	# 🌴 Neon Night things (garden: turn up more often in the shop while
+	# you're there). glow_*: how much that part shines, pulsing to the music.
+	# base: a fixed cloth color, the item's color going to its trim instead.
+	"neon_bandana": {"label": "Equalizer bandana", "icon": "🎚️", "slot": "neck", "price": 220, "mesh": "bandana",
+		"pattern": 5, "base": "#231c45", "trim": "self", "glow_trim": 1.1, "garden": "neon",
+		"about": "A midnight kerchief with glowing equalizer bars that bounce to the music."},
+	"shutter_shades": {"label": "Shutter shades", "icon": "🕶️", "slot": "face", "price": 200, "glow_main": 0.6, "garden": "neon",
+		"about": "Slatted party glasses with a soft neon glow."},
+	"headphones": {"label": "Neon headphones", "icon": "🎵", "slot": "head", "price": 240, "trim": "#2c2748",
+		"part": "#3a3260", "glow_main": 0.85, "garden": "neon",   # (the cups' shells glow in the headphones' color; the speaker faces dark)
+		"about": "Big comfy headphones, glowing in their color to the beat."},
 }
 const GEAR := {
 	"RICHER": 1.35,                   # accessory colors: the dino palette, this much more colorful
@@ -642,7 +868,39 @@ const EVOLVE := {
 const GRADE_ORDER := ["E", "D", "C", "B", "A", "S"]
 
 # ---- Personality ----
-const TRAITS := ["social", "curious", "playful", "shy", "brave"]
+const TRAITS := ["social", "curious", "playful", "shy", "brave", "bossy"]
+# Bossy is rare: most dinos hatch with little of it (rolled as randf()^POW * MAX).
+const BOSSY_ROLL := {"POW": 2.2, "MAX": 0.95}
+
+# Grumpy moments and bullying. Dinos are never cruel, but they can be
+# bothered by each other and drift apart. A bossy dino that really doesn't
+# get along with another may push it around; a brave dino or the target's
+# friend may step in and stand up for it.
+const MEAN := {
+	"BOTHER_CHANCE": 0.05,      # an idle tired or grumpy dino near a noisy one (dancing, bouncing, running) gets bothered...
+	"BOTHER_REST": 40.0,        # (tired: Rest below this)
+	"BOTHER_NEAR": 5.0,         # m
+	"BOTHER": -3.0,             # ...friendship
+	"TEASE_BELOW": -10.0,       # friendship under this: a trip gets a snicker, not a giggle
+	"TEASE": -2.0,
+	"BULLY_BOSSY": 0.65,        # bossy at least this...
+	"BULLY_AT": -30.0,          # ...and friendship at most this ("Not getting along")...
+	"BULLY_CHANCE": 0.08,       # ...each idle moment, if the target's in reach...
+	"BULLY_REACH": 12.0,        # m
+	"BULLY_COOLDOWN": 150.0,    # s between a bully's pushes
+	"BULLY_AFFECTION": -6.0,    # the target's Affection
+	"BULLY_SOUR": -4.0,         # friendship (if nobody steps in)
+	"SULK_S": 10.0,             # how long the target sulks (droopy, slow) afterwards
+	"DEFEND_REACH": 10.0,       # m: who might step in...
+	"DEFEND_FRIENDS_AT": 30.0,  # ...the target's Friends...
+	"DEFEND_BRAVE": 0.6,        # ...or a brave dino...
+	"DEFEND_CHANCE": 0.55,      # ...this likely (more the braver)
+	"BACK_DOWN": 0.6,           # the bully backs down this likely (more for brave defenders; else a huffy stand-off)
+	"DEFEND_FRIENDS": 8.0,      # friendship between target and defender
+	"DEFEND_SOUR": -5.0,        # between bully and defender
+	"BRAVE_UP": 0.02,           # standing up makes a dino a little braver...
+	"BOSSY_DOWN": 0.03,         # ...and being stood up to a bully a little less bossy
+}
 
 const SAVE := {"EVERY": 5.0, "BACKUPS": 6}   # seconds between saves; backups kept
 

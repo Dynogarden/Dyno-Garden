@@ -56,6 +56,8 @@ static func color(color_id: String) -> Color:
 static func trim(kind: String, color_id: String) -> Color:
 	var info: Dictionary = Tune.ACCESSORIES[kind]
 	var t: String = info.get("trim", "same")
+	if t == "self":
+		return color(color_id).lightened(0.25)
 	if t == "same":
 		return color(color_id).darkened(0.25)
 	var tc := Color(t)
@@ -90,11 +92,13 @@ static func dress(model: Node, worn: Dictionary) -> Array[MeshInstance3D]:
 		var info: Dictionary = Tune.ACCESSORIES[kind]
 		var cid := color_id_of(wearing[mesh_name])
 		mi.material_override = material(info.get("wrap", false))
-		Look.param(mi, "main_color", color(cid))
+		Look.param(mi, "main_color", Color(info.base) if info.has("base") else color(cid))
 		Look.param(mi, "trim_color", trim(kind, cid))
 		Look.param(mi, "part_color", Color(info.get("part", "#ffffff")))
 		Look.param(mi, "part_glass", 1.0 if info.get("glass", false) else 0.0)
 		Look.param(mi, "pattern", float(info.get("pattern", 0)))
+		Look.param(mi, "glow", Vector3(info.get("glow_main", 0.0), info.get("glow_trim", 0.0), info.get("glow_part", 0.0)))
+		Look.param(mi, "pulse", Tune.GEAR_PULSE)
 	return all
 
 

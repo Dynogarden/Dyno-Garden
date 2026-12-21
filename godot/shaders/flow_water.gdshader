@@ -3,6 +3,7 @@
 // downstream (UV.x runs along the strip, in metres x uv_len).
 shader_type spatial;
 #include "res://shaders/water_toon.gdshaderinc"
+#include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
 
 uniform float uv_len = 1.0;    // metres per UV unit along the strip (set per strip)
 uniform float shore_from_uv2 = 0.0;   // 1: the mesh says how near the shore each point is (UV2.x)
@@ -17,5 +18,6 @@ void fragment() {
 		p = vec2(UV.x - TIME * speed * 0.8, UV.y * 1.2);
 	}
 	ALBEDO = water_color(p, depth, TIME * speed, shore, a);
+	ALBEDO += glow_on(ALBEDO * 0.5, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, vec3(0.0, 1.0, 0.0));   // (neon shimmering on the water)
 	ALPHA = a;
 }

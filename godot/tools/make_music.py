@@ -168,8 +168,75 @@ def flute(f, dur):
     return (s + breath) * a * 0.7
 
 
+def _saw(f, t, parts=10, detune=0.0):
+    out = np.zeros(len(t))
+    for k in range(1, parts + 1):
+        if f * k > RATE / 2.4:
+            break
+        out += np.sin(2 * np.pi * f * k * (1 + detune) * t) / k
+    return out
+
+
+def synth_lead(f, dur):
+    """A soft, dreamy synth lead: two detuned saws, mellowed (few partials), gentle vibrato."""
+    n = int((dur + 0.35) * RATE)
+    t = np.arange(n) / RATE
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.0 * t) * np.minimum(1, t / 0.3)
+    s = _saw(f, t * vib, 6, -0.003) + _saw(f, t * vib, 6, 0.003)
+    a = np.minimum(1.0, t / 0.03)
+    hold = int(dur * RATE)
+    a[hold:] *= np.exp(-np.arange(n - hold) / RATE * 9)
+    return s * a * 0.22
+
+
+def dream_lead(f, dur):
+    """A soft, glassy synth for slow dreamy melodies: a gentle swell, a
+    mellow tone (sine plus a little of its octave and fifth), slow vibrato,
+    and a long fade."""
+    n = int((dur + 1.4) * RATE)
+    t = np.arange(n) / RATE
+    vib = 0.003 * np.sin(2 * np.pi * 4.2 * t) * np.minimum(1, t / 0.6)
+    ph = 2 * np.pi * f * (t + vib / (2 * np.pi * 4.2))
+    s = np.sin(ph) + 0.18 * np.sin(2 * ph) + 0.06 * np.sin(3 * ph) + 0.5 * np.sin(ph * 1.004)
+    a = np.minimum(1.0, t / 0.07)
+    hold = int(dur * RATE)
+    a[hold:] *= np.exp(-np.arange(n - hold) / RATE * 2.6)
+    a[:hold] *= np.exp(-t[:hold] * 0.35)
+    return s * a * 0.28
+
+
+def synth_arp(f, dur):
+    """A short glassy synth pluck for arpeggios."""
+    n = int(0.45 * RATE)
+    t = np.arange(n) / RATE
+    s = (_saw(f, t, 5) * np.exp(-t * 9) + 0.5 * np.sin(2 * np.pi * f * 2 * t) * np.exp(-t * 14))
+    return s * attack(n, 0.004) * 0.25
+
+
+def synth_bass(f, dur):
+    """A round analog-style bass: saw with few partials, quick decay."""
+    n = int((dur + 0.08) * RATE)
+    t = np.arange(n) / RATE
+    s = _saw(f, t, 5) * np.exp(-t * 3.5)
+    s *= attack(n, 0.004)
+    hold = int(dur * RATE)
+    s[hold:] *= np.linspace(1, 0, n - hold)
+    return s * 0.8
+
+
+def gated_snare(vel=1.0):
+    """The 80s snare: a snap plus a short burst of 'room' cut off sharply."""
+    n = int(0.32 * RATE)
+    t = np.arange(n) / RATE
+    room = noise(n, 9) * (t < 0.24) * 0.32 * np.exp(-t * 3)
+    snap = snare(1.0)
+    snap = np.pad(snap, (0, max(0, n - len(snap))))[:n]
+    return (snap * 0.8 + room) * vel
+
+
 INSTR = {"marimba": marimba, "steelpan": steelpan, "celesta": celesta, "epiano": epiano,
-         "pluck": pluck, "brass": brass, "pad": pad, "strings": strings, "bass": bass, "flute": flute}
+         "pluck": pluck, "brass": brass, "pad": pad, "strings": strings, "bass": bass, "flute": flute,
+         "synth_lead": synth_lead, "synth_arp": synth_arp, "synth_bass": synth_bass, "dream_lead": dream_lead}
 
 # ---- Drums ----
 
@@ -307,8 +374,8 @@ class Composer:
         rng = self.rng
         notes = []
         m = center
-        R = RHYTHMS4 if self.beats == 4 else RHYTHMS3
-        E = ENDS4 if self.beats == 4 else ENDS3
+        R = self.s.get("rhythms") or (RHYTHMS4 if self.beats == 4 else RHYTHMS3)
+        E = self.s.get("ends") or (ENDS4 if self.beats == 4 else ENDS3)
         for b, ch in enumerate(chords):
             rhythm = list(E[rng.integers(len(E))] if b == 3 else R[rng.integers(len(R))])
             pos = 0
@@ -395,7 +462,10 @@ def render(spec):
             bar = i * 4 + b_
             t = eighth_time(bar, pos)
             vel = (1.0 if st else 0.8) * rng.uniform(0.9, 1.05)
-            add(lead(mfreq(m), dur_of(bar, pos, L)), t + rng.uniform(0, 0.006), spec["lead_gain"] * vel)
+            sig = lead(mfreq(m), dur_of(bar, pos, L))
+            add(sig, t + rng.uniform(0, 0.006), spec["lead_gain"] * vel)
+            for d, g in spec.get("echo", []):   # (soft repeats, like a big room)
+                add(sig, t + d * beat, spec["lead_gain"] * vel * g)
             # The second time round a countermelody joins, a third or sixth below.
             if i >= 4 and spec.get("counter_gain", 0) and st:
                 low = snap(m - (3 if rng.random() < 0.6 else 8), pcs_of(chords[b_]))
@@ -420,7 +490,7 @@ def render(spec):
         nroot = 36 + nr if nr >= 4 else 48 + nr
         bn = spec["bass_line"](root, nroot, q, bar, later, beats)
         for e, L, m in bn:
-            add(bass(mfreq(m), dur_of(bar, e, L)), eighth_time(bar, e), spec["bass_gain"])
+            add(INSTR[spec.get("bass_instr", "bass")](mfreq(m), dur_of(bar, e, L)), eighth_time(bar, e), spec["bass_gain"])
         if spec.get("pad_gain"):
             for m in voicing[:3]:
                 add(pad(mfreq(m + 12), beats * beat), bar * beats * beat, spec["pad_gain"])
@@ -448,7 +518,8 @@ def render(spec):
 DRUMS = {"kick": kick, "snare": lambda: snare(), "softsnare": lambda: snare(0.45), "hat": lambda: hat(),
          "softhat": lambda: hat(0.5), "openhat": lambda: hat(0.8, open_=True), "shaker": lambda: shaker(),
          "softshaker": lambda: shaker(0.55), "rim": lambda: rim(), "conga": lambda: conga(),
-         "congahi": lambda: conga(0.9, True), "sleigh": lambda: sleigh(), "softkick": lambda: kick(0.6)}
+         "congahi": lambda: conga(0.9, True), "sleigh": lambda: sleigh(), "softkick": lambda: kick(0.6),
+         "gated": lambda: gated_snare(0.75)}
 
 # ---- The tracks ----
 
@@ -556,6 +627,24 @@ def drums_tent(bar, later, fill, beats):
     return d
 
 
+def comp_calm(bar, later, beats):
+    """Soft electric-piano chords held long: twice a bar, a little busier later."""
+    return [(0, 4, 0.9), (4, 4, 0.65)] if not later else [(0, 3, 0.9), (3, 2, 0.55), (6, 2, 0.65)]
+
+
+def bass_calm(root, nroot, q, bar, later, beats):
+    """A round, unhurried bass: the root, its fifth, and (later) up an octave."""
+    return [(0, 3, root), (3, 3, root + 7), (6, 2, root + 12 if later else root)]
+
+
+def drums_calm(bar, later, fill, beats):
+    """Barely there: a soft kick, a rim tap on 2 and 4, a quiet shaker the second time round."""
+    d = [(0, "softkick", 0.6), (5, "softkick", 0.35), (2, "rim", 0.25), (6, "rim", 0.25)]
+    if later:
+        d += [(e, "softshaker", 0.32 if e % 2 else 0.22) for e in range(8)]
+    return d
+
+
 TRACKS = {
     # Lazy, sunny and jazzy: marimba over soft electric piano, a swung shuffle.
     "orchard": {"seed": 11, "key": "F", "mode": "major", "bpm": 102, "swing": 0.62,
@@ -582,6 +671,19 @@ TRACKS = {
              "comp": "strings", "comp_gain": 0.1, "comp_center": 62, "comp_rhythm": comp_march,
              "bass_line": bass_drive, "bass_gain": 0.4, "drums": drums_hero, "drum_gain": 0.75,
              "bells": [(0, 60, 0.35), (16, 60, 0.35)]},
+    # Neon Night: slow and dreamy, a calm night-time lounge feel. Long,
+    # sparse melody notes on a soft glassy synth with gentle echoes, jazzy
+    # major-7 chords on electric piano and a warm pad, a round bass, and
+    # barely-there drums.
+    "neon": {"seed": 91, "key": "C", "mode": "major", "bpm": 72, "swing": 0.56,
+             "prog": ["Fmaj7", "Em7", "Dm7", "Cmaj7", "Bbmaj7", "Am7", "Dm7", "Gsus"],
+             "rhythms": [[4, 4], [6, 2], [2, 6], [8], [-2, 6], [3, 5], [4, 2, 2], [-4, 4]],
+             "ends": [[8], [4, 4], [-2, 6]],
+             "lead": "dream_lead", "lead_gain": 0.42, "center": 69, "counter": "celesta", "counter_gain": 0.1,
+             "echo": [(0.75, 0.3), (1.5, 0.14)],
+             "comp": "epiano", "comp_gain": 0.09, "comp_center": 62, "comp_rhythm": comp_calm,
+             "bass_line": bass_calm, "bass_gain": 0.36, "pad_gain": 0.1,
+             "drums": drums_calm, "drum_gain": 0.7},
     # The Fortune Teller's tent: a mysterious minor waltz on harp and celesta.
     "fortune": {"seed": 67, "key": "A", "mode": "minor", "bpm": 96, "swing": 0.5, "beats": 3,
                 "prog": ["Am", "Fmaj7", "Dm7", "E7", "Am", "Dm7", "Bm7b5", "E7"],

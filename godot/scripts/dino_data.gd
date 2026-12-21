@@ -48,6 +48,8 @@ var dye_hex := ""             # the last dye's color (its burps and sneezes come
 var tummy_ache_until := 0.0   # too much dye: won't eat until then (unix seconds)
 var lives := 1                # which life it's on (rebirth adds one)
 var frown := false            # wears a little frown (Bramble)
+var dance := 0.0              # dance skill, 0 to 100 (Tune.DANCE; grows dancing, faster with a good teacher)
+var rivals := {}              # other dino's id -> rivalry (0 to 100): competitive, not unkind (Tune.TOYS.GROUP)
 var fortune := {}             # this life's tarot card: {"card", "reversed"} (Tune.TAROT_DECK)
 var fortunes := []            # every life's card: [{"card", "reversed", "life"}]
 
@@ -80,6 +82,7 @@ static func hatch(species_id: String, color_hex: String, dino_name: String) -> D
 		d.levels[s] = 0
 	for t in Tune.TRAITS:
 		d.traits[t] = randf_range(0.2, 0.6)
+	d.traits["bossy"] = pow(randf(), Tune.BOSSY_ROLL.POW) * Tune.BOSSY_ROLL.MAX   # (rare)
 	return d
 
 
@@ -302,7 +305,7 @@ func to_dict() -> Dictionary:
 		"stats": stats, "grades": grades, "exp": exp, "levels": levels, "traits": traits,
 		"bond": bond, "ageMin": age_min, "x": pos.x, "z": pos.y, "asleep": asleep,
 		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left,
-		"friends": friends, "mate": mate, "parents": parents,
+		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
 		"lives": lives, "fortune": fortune, "fortunes": fortunes,
 		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
 	}
@@ -343,6 +346,10 @@ static func from_dict(src: Dictionary) -> DinoData:
 	for k in fr:
 		d.friends[k] = float(fr[k])
 	d.mate = float(src.get("mate", 0.0))
+	d.dance = float(src.get("dance", 0.0))
+	var rv: Dictionary = src.get("rivals", {})
+	for k in rv:
+		d.rivals[k] = float(rv[k])
 	d.parents = src.get("parents", [])
 	d.lives = int(src.get("lives", 1))
 	d.original_color = src.get("originalColor", "")
@@ -371,6 +378,17 @@ func befriend(other: DinoData, amount: float) -> String:
 	other.friends[id] = v
 	var after := friend_level(v)
 	return after if after != before else ""
+
+
+## Rivalry grows both ways too (working out against each other).
+func rival_with(other: DinoData, amount: float) -> void:
+	var v := clampf(float(rivals.get(other.id, 0.0)) + amount, 0.0, 100.0)
+	rivals[other.id] = v
+	other.rivals[id] = v
+
+
+func rivalry(other: DinoData) -> float:
+	return float(rivals.get(other.id, 0.0))
 
 
 static func friend_level(v: float) -> String:

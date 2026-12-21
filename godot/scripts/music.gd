@@ -6,7 +6,13 @@ extends Node
 const VOLUME_DB := -9.0      # how loud the music is under the sound effects
 const FADE := 1.2            # seconds to crossfade between tracks
 
+## Each track's tempo (tools/make_music.py TRACKS bpm), for the beat clock.
+const BPM := {"orchard": 102.0, "beach": 110.0, "frost": 132.0, "hero": 124.0, "fortune": 96.0, "neon": 72.0}
+
 var current := ""
+## Beats since the playing track began (counting up through each loop):
+## glowing things pulse on it (the shader global fdw_beat) and dinos dance to it.
+var beat := 0.0
 var _players: Array[AudioStreamPlayer] = []
 var _on := 0                 # which player is playing now
 
@@ -18,6 +24,16 @@ func _ready() -> void:
 		p.volume_db = -80.0
 		add_child(p)
 		_players.append(p)
+
+
+func _process(_delta: float) -> void:
+	var p := _players[_on]
+	if p.playing:
+		var t := p.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
+		beat = maxf(0.0, t) * BPM.get(current, 100.0) / 60.0
+	else:
+		beat += _delta * BPM.get(current, 100.0) / 60.0   # (no sound yet, e.g. before the first tap on the web: keep time anyway)
+	RenderingServer.global_shader_parameter_set("fdw_beat", beat)
 
 
 func play(id: String) -> void:

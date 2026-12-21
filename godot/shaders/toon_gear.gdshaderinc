@@ -8,12 +8,18 @@ uniform float part_glass = 0.0;     // 1: the blue parts are glass (a glint)
 // 2 = polka dots, 3 = diagonal stripes, 4 = gingham checks, in trim_color.
 uniform float pattern = 0.0;
 uniform float pattern_size = 0.075; // meters between dots / stripes / checks
+// 5 = equalizer bars bouncing to the music (the Neon Night bandana).
+// How much the main / trim / part colors shine (neon), pulsing on the beat.
+uniform vec3 glow = vec3(0.0);
+uniform float pulse = 1.0;   // how much brighter on each beat (Tune.GEAR_PULSE)
+global uniform float fdw_beat;
 
 uniform float shadow_strength = 0.28;
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);
 uniform float rim = 0.15;
 uniform float knit_dark = 0.86;
 
+#include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
 varying vec4 mask;
 varying flat float v_glass;
 varying vec3 local_pos;
@@ -51,6 +57,13 @@ void fragment() {
 		} else if (pattern < 3.5) {   // diagonal stripes
 			float s = abs(fract((g.x + g.y) * 0.5) - 0.5);
 			trim = 1.0 - smoothstep(0.17 - aa, 0.17 + aa, s);
+		} else if (pattern > 4.5) {   // equalizer: rows of bars, each bouncing to its own height every beat
+			vec2 e = local_pos.xy / (pattern_size * vec2(0.55, 1.6));
+			float col = floor(e.x);
+			float beat = floor(fdw_beat);
+			float h = 0.25 + 0.65 * fract(sin(col * 12.9898 + beat * 78.233) * 43758.55);
+			float bar = 1.0 - smoothstep(0.32 - aa, 0.32 + aa, abs(fract(e.x) - 0.5));
+			trim = bar * (1.0 - smoothstep(h - aa, h + aa, fract(e.y)));
 		} else {                      // gingham: crossing bands, darker where they cross
 			float bx = 1.0 - smoothstep(0.25 - aa, 0.25 + aa, abs(fract(g.x * 0.5) - 0.5));
 			float by = 1.0 - smoothstep(0.25 - aa, 0.25 + aa, abs(fract(g.y * 0.5) - 0.5));
@@ -67,6 +80,16 @@ void fragment() {
 	SPECULAR = 0.0;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = c * fres * rim + part * v_glass * vec3(1.0) * fres * 0.35;
+	if (glow.x + glow.y + glow.z > 0.0) {
+		// Like the garden's neon: a quick swell on each beat, easing off till the next.
+		float swell = (0.45 + pulse * exp(-fract(fdw_beat) * 3.5)) / (0.45 + pulse * 0.5);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		swell *= 0.7;
+#endif
+		vec3 g = main_color.rgb * glow.x * (1.0 - trim) * (1.0 - part) + trim_color.rgb * glow.y * trim * (1.0 - part) + part_color.rgb * glow.z * part;
+		EMISSION += g * swell;
+	}
+	EMISSION += glow_on(c, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz));
 }
 
 void light() {
