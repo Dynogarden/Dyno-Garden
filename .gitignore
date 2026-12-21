@@ -14,3 +14,7 @@ web_build/
 
 # Full fonts that tools/make_fonts.py trims into godot/fonts (big; Google Fonts, SIL Open Font License)
 fonts_src/
+
+# The test server's own certificate authority (tools/local_https.py). Its private key
+# could vouch for local names to every device that installed it: never share or commit it.
+tools/certs/

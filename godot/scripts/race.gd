@@ -50,6 +50,7 @@ var _ui: CanvasLayer
 var _root: Control
 var _title: Label
 var _standings: Label
+var _standings_panel: PanelContainer
 var _strip: Control
 var _big: Label
 var _boost: Button
@@ -57,7 +58,7 @@ var _boost_bar: ProgressBar
 var _start_panel: PanelContainer
 var _result_panel: PanelContainer
 var _result_text: Label
-var _result_buttons: HBoxContainer
+var _result_buttons: HFlowContainer
 
 const WALL_RATIO := 0.35       # Mixed: meters climbed per meter of the last leg
 const REACH := 1.25            # Power: how far ahead of a dino its ball sits when shoved
@@ -167,6 +168,8 @@ func _leg_at(s: float) -> String:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_layout()
+	_cam.fov = Screen.fov(45.0)
 	match _state:
 		"count":
 			_count -= delta
@@ -205,7 +208,7 @@ func _wants_boost(r: Dictionary) -> bool:
 	if r.winded:
 		return false
 	if r.player and not auto:
-		return Input.is_key_pressed(KEY_SPACE) or _boost.button_pressed
+		return Input.is_key_pressed(KEY_SPACE) or _boost.button_pressed or Screen.held(_boost)
 	var progress: float = r.pos / _len
 	var full: float = r.stamina / r.bar
 	if progress >= Tune.RACE.FINAL_DASH:
@@ -949,31 +952,24 @@ func _build_ui(theme: Theme) -> void:
 	_title.add_theme_font_size_override("font_size", 26)
 	_title.add_theme_color_override("font_outline_color", Color.WHITE)
 	_title.add_theme_constant_override("outline_size", 10)
-	_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_title.position = Vector2(-300, 10)
-	_title.size = Vector2(600, 40)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_root.add_child(_title)
 
 	# How far along everyone is.
 	_strip = Control.new()
-	_strip.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_strip.position = Vector2(-260, 54)
 	_strip.size = Vector2(520, 26)
 	_strip.draw.connect(_draw_strip)
 	_root.add_child(_strip)
 
 	var sp := PanelContainer.new()
-	sp.position = Vector2(14, 14)
+	_standings_panel = sp
 	_standings = Label.new()
 	_standings.add_theme_font_size_override("font_size", 18)
 	sp.add_child(_standings)
 	_root.add_child(sp)
 
 	_big = Label.new()
-	_big.set_anchors_preset(Control.PRESET_CENTER)
-	_big.position = Vector2(-300, -120)
-	_big.size = Vector2(600, 120)
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_big.add_theme_font_size_override("font_size", 96)
 	_big.add_theme_color_override("font_color", Color("#ffd166"))
@@ -984,12 +980,12 @@ func _build_ui(theme: Theme) -> void:
 
 	# The boost button: hold it (or Space). Its fill is the boost bar.
 	_boost = Button.new()
-	_boost.text = "💨 Hold to boost (Space)"
+	_boost.text = "💨 Hold to boost" + Screen.key_hint("Space")
 	_boost.add_theme_font_size_override("font_size", 24)
-	_boost.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_boost.position = Vector2(-170, -110)
 	_boost.size = Vector2(340, 80)
+	_boost.clip_text = true
 	_boost.focus_mode = Control.FOCUS_NONE
+	Screen.multi_touch(_boost)   # (one finger boosting, another jumping)
 	_boost.visible = false
 	_root.add_child(_boost)
 	_boost_bar = ProgressBar.new()
@@ -1006,17 +1002,14 @@ func _build_ui(theme: Theme) -> void:
 	# ⬆: jump (Run), ring dash (Fly), oomph (Power). Up arrow or W too.
 	_act = Button.new()
 	_act.add_theme_font_size_override("font_size", 22)
-	_act.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_act.position = Vector2(-250, -110)
 	_act.size = Vector2(220, 80)
+	_act.clip_text = true
 	_act.focus_mode = Control.FOCUS_NONE
+	Screen.multi_touch(_act)
 	_act.visible = false
 	_act.button_down.connect(func(): _act_queued = true)
 	_root.add_child(_act)
 	_cue = Label.new()
-	_cue.set_anchors_preset(Control.PRESET_CENTER)
-	_cue.position = Vector2(-300, 20)
-	_cue.size = Vector2(600, 70)
 	_cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cue.add_theme_font_size_override("font_size", 46)
 	_cue.add_theme_color_override("font_outline_color", Color("#3a2a10"))
@@ -1032,16 +1025,19 @@ func _build_ui(theme: Theme) -> void:
 	for r in _racers:
 		if not r.player:
 			rivals.append(r.data.name)
-	info.text = "%s\n%s vs %s\nHold Space (or the 💨 button) to boost. Empty the bar and you'll be winded!" % [
-		ev.about, player.name, ", ".join(rivals)]
-	var tip: String = {"run": "Press ↑ (or 🦘) to jump each log, or you'll trip!",
-		"swim": "Press ↑ on the beat as the button pulses. Strokes in a row glide farther!",
-		"fly": "Every ring gives a burst of speed. Press ↑ right as you fly through for a bigger one!",
-		"power": "Your Power sets how far each shove goes. Press ↑ just as you reach the ball for extra oomph!",
-		"mixed": "Press ↑ to jump the logs, stroke on the beat, and dash through the ring."}.get(event_id, "")
+	# (Playing by touch, the how-to names the buttons instead of the keys.)
+	var t := Screen.touch
+	info.text = "%s\n%s vs %s\n%s to boost. Empty the bar and you'll be winded!" % [
+		ev.about, player.name, ", ".join(rivals), "Hold the 💨 button" if t else "Hold Space (or the 💨 button)"]
+	var tip: String = {"run": "%s to jump each log, or you'll trip!" % ("Tap 🦘" if t else "Press ↑ (or 🦘)"),
+		"swim": "%s on the beat as the button pulses. Strokes in a row glide farther!" % ("Tap 🌊" if t else "Press ↑"),
+		"fly": "Every ring gives a burst of speed. %s right as you fly through for a bigger one!" % ("Tap 💫" if t else "Press ↑"),
+		"power": "Your Power sets how far each shove goes. %s just as you reach the ball for extra oomph!" % ("Tap 💪" if t else "Press ↑"),
+		"mixed": "%s to jump the logs, stroke on the beat, and dash through the ring." % ("Tap the button" if t else "Press ↑")}.get(event_id, "")
 	if tip != "":
 		info.text += "\n" + tip
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(info)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1055,30 +1051,65 @@ func _build_ui(theme: Theme) -> void:
 	var rcol: VBoxContainer = _result_panel.get_child(0)
 	_result_text = Label.new()
 	_result_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_result_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_text.add_theme_font_size_override("font_size", 20)
 	rcol.add_child(_result_text)
-	_result_buttons = HBoxContainer.new()
-	_result_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	_result_buttons.add_theme_constant_override("separation", 12)
+	_result_buttons = HFlowContainer.new()
+	_result_buttons.alignment = FlowContainer.ALIGNMENT_CENTER
+	_result_buttons.add_theme_constant_override("h_separation", 12)
+	_result_buttons.add_theme_constant_override("v_separation", 8)
 	rcol.add_child(_result_buttons)
 
 
 func _panel() -> PanelContainer:
 	var p := PanelContainer.new()
-	p.anchor_left = 0.5
-	p.anchor_right = 0.5
-	p.anchor_top = 1.0
-	p.anchor_bottom = 1.0
-	p.offset_left = -340
-	p.offset_right = 340
-	p.offset_top = -24
-	p.offset_bottom = -24
-	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	p.add_child(col)
 	_root.add_child(p)
 	return p
+
+
+## Puts the race screen's parts where they fit (every frame, so turning a
+## phone or resizing the window rearranges them at once): the standings top
+## left, the title and the progress strip centered at the top (below the
+## standings when there isn't room beside them), the boost button at the
+## bottom (moved left to make room for ⬆ on narrow screens), and the
+## start / result panel along the bottom.
+func _layout() -> void:
+	var sz := Screen.size()
+	var m: float = Tune.SCREEN.MARGIN
+	_standings_panel.position = Vector2(m, m)
+	var st := Rect2(_standings_panel.position, _standings_panel.size)
+	var tw := minf(600.0, sz.x - 2.0 * m)
+	_title.size = Vector2(tw, 0.0)
+	var tx := (sz.x - tw) * 0.5
+	var ty := 10.0
+	if tx < st.end.x + m:   # no room beside the standings: below them
+		ty = st.end.y + 6.0
+	_title.position = Vector2(tx, ty)
+	_strip.size = Vector2(minf(520.0, sz.x - 2.0 * m), 26.0)
+	_strip.position = Vector2((sz.x - _strip.size.x) * 0.5, ty + _title.size.y + 4.0)
+	_big.size = Vector2(sz.x, 120.0)
+	_big.position = Vector2(0.0, sz.y * 0.5 - 120.0)
+	_cue.size = Vector2(sz.x - 2.0 * m, 70.0)
+	_cue.position = Vector2(m, sz.y * 0.5 + 20.0)
+	# Boost (and ⬆ beside it): big buttons along the bottom, thumb-sized on phones.
+	var aw := minf(220.0, (sz.x - 3.0 * m) * 0.4)
+	var bw := minf(340.0, sz.x - 2.0 * m - ((aw + m) if _act.visible else 0.0))
+	var by := sz.y - m - 80.0
+	_act.size = Vector2(aw, 80.0)
+	_act.position = Vector2(sz.x - m - aw, by)
+	var bx := (sz.x - bw) * 0.5
+	if _act.visible:
+		bx = minf(bx, _act.position.x - m - bw)
+	_boost.size = Vector2(bw, 80.0)
+	_boost.position = Vector2(bx, by)
+	_boost_bar.size = Vector2(bw - 28.0, 12.0)
+	for p: PanelContainer in [_start_panel, _result_panel]:
+		var pw := minf(680.0, sz.x - 2.0 * m)
+		p.size = Vector2(pw, 0.0)
+		p.position = Vector2((sz.x - pw) * 0.5, sz.y - 2.0 * m - p.size.y)
 
 
 func _button(text: String, cb: Callable) -> Button:
@@ -1120,18 +1151,20 @@ func _update_ui() -> void:
 	_boost_bar.value = 100.0 * me.stamina / me.bar
 	var fill: StyleBoxFlat = _boost_bar.get_theme_stylebox("fill")
 	fill.bg_color = Color("#f2a7a7") if me.winded else (Color("#ffd166") if me.boosting else Color("#7fdc7a"))
-	_boost.text = "😮‍💨 Winded… wait for the bar" if me.winded else "💨 Hold to boost (Space)"
+	_boost.text = "😮‍💨 Winded… wait for the bar" if me.winded else "💨 Hold to boost" + Screen.key_hint("Space")
 	var act := ""
 	if _state == "racing" and me.place < 0:
 		match _leg_at(me.pos):
-			"run": act = "🦘 Jump (↑)"
-			"fly": act = "💫 Ring dash (↑)"
-			"swim": act = "🌊 Stroke (↑)" + (" ×%d" % me.streak if me.streak >= 2 else "")
-			"power": act = "💪 Oomph! (↑)" if event_id == "power" else ""
+			"run": act = "🦘 Jump" + Screen.key_hint("↑")
+			"fly": act = "💫 Ring dash" + Screen.key_hint("↑")
+			"swim": act = "🌊 Stroke" + Screen.key_hint("↑") + (" ×%d" % me.streak if me.streak >= 2 else "")
+			"power": act = "💪 Oomph!" + Screen.key_hint("↑") if event_id == "power" else ""
 	_act.visible = act != ""
 	if _leg_at(me.pos) != "swim":
 		_act.self_modulate = Color.WHITE
 	_act.text = act
+	Screen.fit_text(_boost, 24)
+	Screen.fit_text(_act, 22)
 	_strip.queue_redraw()
 
 

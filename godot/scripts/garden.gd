@@ -41,6 +41,7 @@ var item_turn := 0                    # the ⟲ ⟳ buttons held while placing: 
 var _placing := {}                   # placing something from the shop: {"node", "entry"}
 var _last_tap := {"dino": null, "at": -10.0}
 var _edge_wait := 0.0
+var _pinch := {}                     # two fingers on the garden: {"a", "b" (finger ids), "pa", "pb" (where), "item" (a held decoration they turn)}
 var _clouds: Array[Node3D] = []
 var daylight: Daylight
 var colosseum: Colosseum
@@ -348,11 +349,12 @@ func color_puff(at: Vector3, color: Color, amount: int) -> void:
 	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
 
 
-## White spray and foam bubbling up where a waterfall hits the water.
+## White spray and a soft cloud of mist billowing up where a waterfall
+## hits the water (Tune.SPRAY).
 func _add_spray(at: Vector3, width: float) -> void:
 	var p := GPUParticles3D.new()
-	p.amount = int(24 * width)
-	p.lifetime = 1.3
+	p.amount = int(Tune.SPRAY.PER_M * width)
+	p.lifetime = Tune.SPRAY.LIFE
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(width * 0.5, 0.05, 0.4)
@@ -361,8 +363,8 @@ func _add_spray(at: Vector3, width: float) -> void:
 	pm.initial_velocity_min = 1.0
 	pm.initial_velocity_max = 2.4
 	pm.gravity = Vector3(0, -3.0, 0)
-	pm.scale_min = 0.6
-	pm.scale_max = 1.3
+	pm.scale_min = Tune.SPRAY.SIZE.x
+	pm.scale_max = Tune.SPRAY.SIZE.y
 	var curve := CurveTexture.new()
 	var cv := Curve.new()
 	cv.add_point(Vector2(0, 0.4))
@@ -372,7 +374,7 @@ func _add_spray(at: Vector3, width: float) -> void:
 	pm.scale_curve = curve
 	p.process_material = pm
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.45, 0.45)
+	quad.size = Vector2(0.45, 0.45) * Tune.SPRAY.PUFF
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -467,12 +469,13 @@ func _update_camera(delta: float) -> void:
 	var c := Tune.CAMERA
 	_steer(delta)
 	Look.set_cliff_target(focus.global_position if focus and is_instance_valid(focus) else _target)
+	camera.fov = Screen.fov(c.FOV)
 	var pos: Vector3
 	var look: Vector3
 	if focus and is_instance_valid(focus):
 		var target := focus.global_position + Vector3(0, 0.6, 0)
-		look = target + _cam_right() * c.FOCUS_SIDE * _card_side
-		pos = look + _orbit(_yaw, deg_to_rad(c.FOCUS_PITCH), c.FOCUS_DIST)
+		look = target + _focus_shift()
+		pos = look + _orbit(_yaw, deg_to_rad(c.FOCUS_PITCH), _focus_dist())
 	else:
 		if _touch.get("mode") != "pan":
 			_target.x += _target_v.x * delta
@@ -487,6 +490,28 @@ func _update_camera(delta: float) -> void:
 	_cam_pos = _cam_pos.lerp(pos, k)
 	_cam_look = _cam_look.lerp(look, k)
 	camera.look_at_from_position(_cam_pos, _cam_look)
+
+
+## Zoomed in on a dino: how far to shift the camera so the dino sits in the
+## middle of the open space beside (or above) its card, wherever the card is
+## on this screen.
+func _focus_shift() -> Vector3:
+	var sz := Screen.size()
+	var off := hud.open_space().get_center() - sz * 0.5   # where the dino should sit, from the screen's middle
+	var per_px := 2.0 * _focus_dist() * tan(deg_to_rad(camera.fov) * 0.5) / maxf(sz.y, 1.0)
+	return (-_cam_right() * off.x + camera.global_transform.basis.y * off.y) * per_px
+
+
+## Zoomed in: how far back the camera stands so the open space shows at
+## least FOCUS_VIEW m of garden top to bottom and FOCUS_VIEW_W m across,
+## however much room the card leaves.
+func _focus_dist() -> float:
+	var sz := Screen.size()
+	var open := hud.open_space()
+	var t := 2.0 * tan(deg_to_rad(camera.fov) * 0.5)   # screen heights of garden per m away
+	var tall := clampf(open.size.y / maxf(sz.y, 1.0), 0.15, 1.0)
+	var wide := clampf(open.size.x / maxf(sz.y, 1.0), 0.15, 4.0)
+	return maxf(Tune.CAMERA.FOCUS_VIEW / (tall * t), Tune.CAMERA.FOCUS_VIEW_W / (wide * t))
 
 
 func _clamp_target() -> void:
@@ -582,7 +607,7 @@ func _edge_pan(delta: float) -> float:
 	var m := vp.get_mouse_position()
 	var edge: float = Tune.CAMERA.EDGE * size.x
 	var dir := 0.0
-	if m.y > size.y * 0.12 and m.y < size.y * 0.8 and DisplayServer.window_is_focused():
+	if m.y > size.y * 0.12 and m.y < size.y * 0.8 and DisplayServer.window_is_focused() and not Screen.touch:
 		if m.x >= 0 and m.x < edge:
 			dir = -1.0
 		elif m.x > size.x - edge and m.x <= size.x:
@@ -819,8 +844,8 @@ func start_placing(entry: Dictionary) -> void:
 	node.set_lifted(true)
 	_placing = {"node": node, "entry": entry}
 	hud.show_put_away(true)
-	Game.say("Tap where the %s should go. Turn it with ⟲ ⟳, Q / E or the mouse wheel. (Esc or 📦 keeps it for later.)" % Tune.DECOR[entry.id].label.to_lower())
-	_place_follow(get_viewport().get_mouse_position())
+	Game.say("Tap or drag to where the %s should go. Turn it with ⟲ ⟳, two fingers, Q / E or the mouse wheel. (📦 keeps it for later.)" % Tune.DECOR[entry.id].label.to_lower())
+	_place_follow(Screen.size() * Vector2(0.5, 0.55) if Screen.touch else get_viewport().get_mouse_position())
 
 
 func cancel_placing() -> void:
@@ -1516,6 +1541,13 @@ func _update_hover(pos: Vector2) -> void:
 	hud.hover_hint(_hover_text(p), pos)
 
 
+func _clear_hover() -> void:
+	if _hover_node != null:
+		_set_glow(_hover_node, false)
+		_hover_node = null
+	hud.hover_hint("", Vector2.ZERO)
+
+
 func _set_glow(node: Variant, on: bool) -> void:
 	if node == null or not is_instance_valid(node):
 		return
@@ -1561,7 +1593,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed:
 		if not _placing.is_empty():
 			if e.button_index == MOUSE_BUTTON_LEFT:
-				_place_here(e.position)
+				_placing["down"] = true   # it follows the pointer (or finger) and goes down when let go
+				_place_follow(e.position)
 			elif e.button_index == MOUSE_BUTTON_RIGHT:
 				cancel_placing()
 			elif e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -1586,6 +1619,14 @@ func _unhandled_input(e: InputEvent) -> void:
 					turn_item(held_item(), -deg_to_rad(Tune.DECOR_TURN.WHEEL_STEP))
 				else:
 					zoom_view(Tune.CAMERA.ZOOM_STEP)
+	elif e is InputEventScreenTouch and e.pressed:
+		# A second finger on the garden: pinch to zoom, twist to turn, both up
+		# or down to tilt (or twist to turn a held decoration).
+		if _pinch.is_empty():
+			for i in Screen.fingers:
+				if i != e.index:
+					_start_pinch(i, Screen.fingers[i], e.index, e.position)
+					break
 	elif e is InputEventMagnifyGesture:
 		zoom_view(1.0 / e.factor)
 	elif e is InputEventPanGesture:
@@ -1596,10 +1637,6 @@ func _unhandled_input(e: InputEvent) -> void:
 			cancel_placing()
 		else:
 			zoom_out()
-	elif e.is_action_pressed("next_dino"):
-		step_dino(1)
-	elif e.is_action_pressed("prev_dino"):
-		step_dino(-1)
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_H:
 		if focus:
 			zoom_out()
@@ -1611,11 +1648,37 @@ func _unhandled_input(e: InputEvent) -> void:
 func _input(e: InputEvent) -> void:
 	if _shot.has("hold"):
 		return   # testing: the real mouse over the window mustn't interfere
-	if not _placing.is_empty() and e is InputEventMouseMotion:
-		_place_follow(e.position)
+	# ← / → pick the previous / next dino. Heard here, before the menus: a
+	# button that was clicked keeps the keyboard and would take the arrows to
+	# move between buttons instead (so they only worked until a button was
+	# clicked). Not while typing a name.
+	if e is InputEventKey and (e.is_action("next_dino") or e.is_action("prev_dino")) \
+			and not get_viewport().gui_get_focus_owner() is LineEdit:
+		get_viewport().set_input_as_handled()
+		if e.is_action_pressed("next_dino"):
+			step_dino(1)
+		elif e.is_action_pressed("prev_dino"):
+			step_dino(-1)
 		return
+	if not _pinch.is_empty():
+		if e is InputEventScreenDrag and (e.index == _pinch.a or e.index == _pinch.b):
+			_pinch_move(e.index, e.position)
+		elif e is InputEventScreenTouch and not e.pressed and (e.index == _pinch.a or e.index == _pinch.b):
+			_pinch = {}
+	if not _placing.is_empty():
+		if e is InputEventMouseMotion:
+			if _placing.get("down", false) or not Screen.touch:
+				_place_follow(e.position)
+			return
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed and _placing.get("down", false):
+			_placing.down = false
+			_place_here(e.position)
+			return
 	if e is InputEventMouseMotion:
-		_update_hover(e.position)
+		if Screen.touch:
+			_clear_hover()   # no hovering with a finger
+		else:
+			_update_hover(e.position)
 	if _touch.is_empty():
 		return
 	if e is InputEventMouseMotion:
@@ -1627,6 +1690,39 @@ func _input(e: InputEvent) -> void:
 			_release(e.position)
 
 
+## Two fingers down on the garden.
+func _start_pinch(a: int, pa: Vector2, b: int, pb: Vector2) -> void:
+	if _touch.get("mode", "") in ["carry", "fruit", "tray_fruit", "longpet"]:
+		return   # busy with the first finger
+	var item := held_item()
+	if _touch.get("mode", "") != "move_item":
+		_touch = {}   # not a tap or a pan after all
+	_target_v = Vector2.ZERO
+	_pinch = {"a": a, "b": b, "pa": pa, "pb": pb, "item": item}
+
+
+func _pinch_move(i: int, pos: Vector2) -> void:
+	var pa: Vector2 = _pinch.pa
+	var pb: Vector2 = _pinch.pb
+	var na := pos if i == _pinch.a else pa
+	var nb := pos if i == _pinch.b else pb
+	var twist := wrapf((nb - na).angle() - (pb - pa).angle(), -PI, PI)
+	var item: Node3D = _pinch.item
+	if item and is_instance_valid(item):
+		turn_item(item, -twist)
+	else:
+		var d0 := pa.distance_to(pb)
+		var d1 := na.distance_to(nb)
+		if d0 > 10.0 and d1 > 10.0:
+			zoom_view(d0 / d1)
+		turn_view(twist)
+		var c := Tune.CAMERA
+		var dy := ((na + nb) - (pa + pb)).y * 0.5
+		_pitch = clampf(_pitch + deg_to_rad(dy * Tune.SCREEN.PINCH_TILT), deg_to_rad(c.MIN_PITCH), deg_to_rad(c.MAX_PITCH))
+	_pinch.pa = na
+	_pinch.pb = nb
+
+
 func _motion(pos: Vector2, rel: Vector2) -> void:
 	var mode: String = _touch.mode
 	if mode == "orbit":
@@ -1634,6 +1730,8 @@ func _motion(pos: Vector2, rel: Vector2) -> void:
 		turn_view(-deg_to_rad(rel.x * c.DRAG_TURN))
 		_pitch = clampf(_pitch + deg_to_rad(rel.y * c.DRAG_TURN * 0.6), deg_to_rad(c.MIN_PITCH), deg_to_rad(c.MAX_PITCH))
 		return
+	if mode == "longpet" and pos.distance_to(_touch.start) > Tune.TOUCH.PET_THEN_CARRY_PX:
+		mode = "pending"   # held still (a long pet), then moved off: pick it up after all
 	if mode == "pending" and pos.distance_to(_touch.start) > Tune.TOUCH.DRAG_PX:
 		match _touch.kind:
 			"dino" when _touch.node.can_carry():
@@ -1815,8 +1913,11 @@ func _mouse(at: Vector2, down: bool, move := false) -> void:
 		e = InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = down
-	e.position = at
-	e.global_position = at
+	# Input arrives in window pixels and is scaled into interface units (like
+	# `at`, from unproject_position) on the way in, so undo that first.
+	var px: Vector2 = get_tree().root.get_stretch_transform() * at
+	e.position = px
+	e.global_position = px
 	Input.parse_input_event(e)
 
 
@@ -1958,6 +2059,26 @@ func _run_test(delta: float) -> void:
 		focus_dino(dinos[int(_shot.focus) if _shot.focus is String else 0])
 		if _shot.has("page"):   # --page=about|wear|home: open that page of the card
 			hud.card._show_page(String(_shot.page))
+	# --arrows (with --focus): click-focus a card button, then press → as a
+	# player would; prints who's picked before and after.
+	if _shot.has("arrows") and _shot.has("focused") and not _shot.has("arrowed") and _shot.t > 1.2:
+		_shot["arrowed"] = true
+		var btn: Button = null
+		for b in hud.card.find_children("*", "Button", true, false):
+			if b.is_visible_in_tree() and b.focus_mode == Control.FOCUS_ALL:
+				btn = b
+				break
+		if btn:
+			btn.grab_focus()
+		print("arrows: before ", chosen.data.name, " | button holding the keyboard: ", btn.text if btn else "none")
+		var k := InputEventKey.new()
+		k.physical_keycode = KEY_RIGHT
+		k.keycode = KEY_RIGHT
+		k.pressed = true
+		Input.parse_input_event(k)
+	if _shot.has("arrowed") and not _shot.has("arrowed2") and _shot.t > 1.8:
+		_shot["arrowed2"] = true
+		print("arrows: after ", chosen.data.name)
 	if _shot.has("turn") and _shot.t < 0.6:
 		for d in dinos:
 			d.set_meta("test_turn", deg_to_rad(float(_shot.turn)))
@@ -2202,6 +2323,9 @@ func _run_test(delta: float) -> void:
 		var from := camera.unproject_position(dinos[0].global_position + Vector3(0, 0.6, 0))
 		var to := camera.unproject_position(GardenMap.pond_center())
 		_mouse(from, true)
+		if str(_shot.carry) == "hold":   # --carry=hold: hold still first (a long pet), then drag
+			await get_tree().create_timer(Tune.TOUCH.HOLD_MS / 1000.0 + 0.4).timeout
+			print("carry: before moving: ", _touch.get("mode"))
 		for i in 11:
 			_mouse(from.lerp(to, i / 10.0), true, true)
 			await get_tree().process_frame

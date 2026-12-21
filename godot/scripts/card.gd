@@ -3,7 +3,9 @@ extends Control
 ## The dino card: a glassy dark-teal panel with a gold rim. Up top the name and the three needs; then
 ## a row per stat (name, grade badge, value; level, bar and 8 exp pips).
 ## Pages: Stats and About. Play / Paddle / Fly along the bottom. It slides
-## in on the side of the screen away from the dino.
+## in on the side of the screen away from the dino, or along the bottom when
+## the screen is too narrow for that (`fit`, from the HUD's layout), and
+## shrinks to fit short screens.
 
 signal closed
 
@@ -33,11 +35,21 @@ const NEED_INFO := {
 
 var dino: Dino
 var side := 1
+var docked := "side"       # "side" (beside the dino) or "bottom" (along the bottom, on narrow screens)
+var _panel: PanelContainer
+var _prev: Button
+var _next: Button
+var _at := Vector2.ZERO    # where it sits when shown
+var _away := Vector2.ZERO  # how far it slides to hide
+var _slide := 1.0          # 0 shown … 1 slid away
+var _slide_tw: Tween
+var _nat_h := 600.0        # its height on the Stats page, unshrunk
 var _name: Label
 var _pill: Label
 var _needs := {}           # need -> {"bar", "icon"}
 var _rows := {}            # stat -> {"grade", "badge", "value", "level", "bar", "pips"}
 var _stats_page: VBoxContainer
+var _stats_scroll: ScrollContainer   # the stat rows scroll if the screen's too short for them
 var _about_page: ScrollContainer
 var _wear_page: ScrollContainer
 var _wear_box: VBoxContainer
@@ -62,13 +74,10 @@ static func box(bg: Color, radius: int, border := Color(0, 0, 0, 0), width := 0)
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	anchor_top = 0.0
-	anchor_bottom = 1.0
-	offset_top = 12
-	offset_bottom = -12
-	custom_minimum_size.x = W
+	size = Vector2(W, 600)
 
 	var panel := PanelContainer.new()
+	_panel = panel
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := box(BG, 24, RIM, 3)
 	bg.shadow_color = Color(0, 0, 0, 0.25)
@@ -80,15 +89,16 @@ func _init() -> void:
 	panel.add_theme_stylebox_override("panel", bg)
 	add_child(panel)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 6)
 	panel.add_child(col)
 
-	# The name, a little pill with species and age, and the close button.
+	# ❮ the name ❯ (the previous / next dino, like the arrow keys), a little
+	# pill with species and age, and the close button.
 	var head := HBoxContainer.new()
 	col.add_child(head)
-	var gap := Control.new()
-	gap.custom_minimum_size.x = 30
-	head.add_child(gap)
+	_prev = _round_button("❮", 38)
+	_prev.pressed.connect(func(): if dino: dino.garden.step_dino(-1))
+	head.add_child(_prev)
 	_name = Label.new()
 	_name.add_theme_font_size_override("font_size", 34)
 	_name.add_theme_color_override("font_color", Color.WHITE)
@@ -98,15 +108,10 @@ func _init() -> void:
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_name.clip_text = true
 	head.add_child(_name)
-	var x := Button.new()
-	x.text = "✕"
-	x.custom_minimum_size = Vector2(30, 30)
-	x.add_theme_font_size_override("font_size", 16)
-	for st in ["normal", "hover", "pressed"]:
-		x.add_theme_stylebox_override(st, box(Color(1, 1, 1, {"normal": 0.12, "hover": 0.25, "pressed": 0.35}[st]), 15))
-	x.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
-		x.add_theme_color_override(fc, TEXT)
+	_next = _round_button("❯", 38)
+	_next.pressed.connect(func(): if dino: dino.garden.step_dino(1))
+	head.add_child(_next)
+	var x := _round_button("✕", 40)
 	x.pressed.connect(func(): closed.emit())
 	head.add_child(x)
 
@@ -132,10 +137,14 @@ func _init() -> void:
 	for need in Tune.NEEDS:
 		needs.add_child(_need_row(need))
 
+	_stats_scroll = ScrollContainer.new()
+	_stats_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_stats_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(_stats_scroll)
 	_stats_page = VBoxContainer.new()
-	_stats_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_stats_page.add_theme_constant_override("separation", 6)
-	col.add_child(_stats_page)
+	_stats_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stats_page.add_theme_constant_override("separation", 4)
+	_stats_scroll.add_child(_stats_page)
 	for stat in Tune.STATS:
 		_stats_page.add_child(_row(stat))
 
@@ -215,6 +224,71 @@ func _init() -> void:
 		acts.add_child(b)
 
 
+func _round_button(text: String, d: float) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(d, d)
+	b.add_theme_font_size_override("font_size", 17)
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, box(Color(1, 1, 1, {"normal": 0.12, "hover": 0.25, "pressed": 0.35}[st]), int(d * 0.5)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for fc in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(fc, TEXT)
+	b.focus_mode = Control.FOCUS_NONE
+	return b
+
+
+# ---- Fitting the screen ----
+
+## Where the card goes on a screen this size (the HUD calls this every
+## frame): beside the dino if there's room for it and the dino, otherwise
+## along the bottom just above `bottom_at` (the menu). Either way, on a
+## short screen it shrinks a little (down to CARD_MIN_SCALE) and then the
+## stat rows scroll.
+func fit(sz: Vector2, bottom_at: float) -> void:
+	var S := Tune.SCREEN
+	var m: float = S.MARGIN
+	if _stats_scroll.visible:
+		_nat_h = maxf(_panel.get_combined_minimum_size().y + _stats_page.get_combined_minimum_size().y, 200.0)
+	if sz.x >= W + S.CARD_SIDE_ROOM + 3.0 * m:
+		docked = "side"
+		var room := sz.y - 2.0 * m
+		var k := clampf(room / _nat_h, S.CARD_MIN_SCALE, 1.0)
+		size = Vector2(W, room / k)
+		scale = Vector2(k, k)
+		_at = Vector2(sz.x - m - W * k if side > 0 else m, m)
+		_away = Vector2((W * k + 40.0) * side, 0.0)
+	else:
+		docked = "bottom"
+		var w := minf(sz.x - 2.0 * m, S.CARD_BOTTOM_W)
+		var room := minf(sz.y * S.CARD_BOTTOM_SHARE, bottom_at - m * 1.5 - 60.0)
+		var k := clampf(room / _nat_h, S.CARD_MIN_SCALE, 1.0)
+		k = minf(k, w / W)
+		size = Vector2(w / k, minf(_nat_h, room / k))
+		scale = Vector2(k, k)
+		_at = Vector2((sz.x - w) * 0.5, bottom_at - m * 0.5 - _nat_h * k)
+		_away = Vector2(0.0, sz.y - _at.y + 40.0)
+	position = _at + _away * _slide
+
+
+## Whether it's out (or sliding out), as opposed to hidden or going away.
+func showing() -> bool:
+	return visible and dino != null
+
+
+## The part of the screen it covers when it's out.
+func covered() -> Rect2:
+	return Rect2(_at, size * scale)
+
+
+func _slide_to(to: float, secs: float, ease_in: bool) -> Tween:
+	if _slide_tw:
+		_slide_tw.kill()
+	_slide_tw = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN if ease_in else Tween.EASE_OUT)
+	_slide_tw.tween_property(self, "_slide", to, secs)
+	return _slide_tw
+
+
 func _bar(fill: Color, height: int) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false
@@ -250,8 +324,8 @@ func _row(stat: String) -> Control:
 	var bg := box(ROW_BG, 14)
 	bg.content_margin_left = 10
 	bg.content_margin_right = 10
-	bg.content_margin_top = 4
-	bg.content_margin_bottom = 7
+	bg.content_margin_top = 3
+	bg.content_margin_bottom = 5
 	panel.add_theme_stylebox_override("panel", bg)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
@@ -316,7 +390,7 @@ func _row(stat: String) -> Control:
 
 
 func _show_page(page: String) -> void:
-	_stats_page.visible = page == "stats"
+	_stats_scroll.visible = page == "stats"
 	_about_page.visible = page == "about"
 	_wear_page.visible = page == "wear"
 	_home_page.visible = page == "home"
@@ -366,36 +440,21 @@ func _act(what: String) -> void:
 
 
 func show_for(d: Dino, card_side: int) -> void:
+	var was_out := showing() and side == card_side
 	dino = d
 	side = card_side
 	_show_page("stats")
-	if side > 0:
-		anchor_left = 1.0
-		anchor_right = 1.0
-		offset_left = -W - 14
-	else:
-		anchor_left = 0.0
-		anchor_right = 0.0
-		offset_left = 14
-	offset_right = offset_left + W
 	visible = true
 	refresh()
-	# Slide in from its side.
-	var to := offset_left
-	offset_left += side * (W + 40)
-	offset_right += side * (W + 40)
-	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).set_parallel()
-	tw.tween_property(self, "offset_left", to, 0.3)
-	tw.tween_property(self, "offset_right", to + W, 0.3)
+	if not was_out:   # slide in from its side (or from below)
+		_slide = 1.0
+		_slide_to(0.0, 0.3, false)
 
 
 func hide_card() -> void:
 	if not visible:
 		return
-	var tw := create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN).set_parallel()
-	tw.tween_property(self, "offset_left", offset_left + side * (W + 40), 0.22)
-	tw.tween_property(self, "offset_right", offset_right + side * (W + 40), 0.22)
-	tw.chain().tween_callback(func(): visible = false)
+	_slide_to(1.0, 0.22, true).tween_callback(func(): if dino == null: visible = false)
 	dino = null
 
 
@@ -416,6 +475,8 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	if not dino or not is_instance_valid(dino):
 		return
+	_prev.visible = dino.garden.dinos.size() > 1
+	_next.visible = _prev.visible
 	var d := dino.data
 	_name.text = d.name
 	var sp: String = Tune.SPECIES.get(d.species, {}).get("label", d.species)
@@ -429,7 +490,7 @@ func refresh() -> void:
 		_pill.text += ["", " · 🎨 feeling a bit… colorful", " · 🎨 feeling very… colorful", " · 🎨 feeling WAY too colorful"][d.dye_tier()]
 	for need in Tune.NEEDS:
 		_needs[need].bar.value = d.get(need)
-	if _stats_page.visible:
+	if _stats_scroll.visible:
 		for stat in Tune.STATS:
 			var r: Dictionary = _rows[stat]
 			var g: String = d.grades[stat]

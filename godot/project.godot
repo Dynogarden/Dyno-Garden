@@ -14,10 +14,12 @@ config/name="Funky Dino World 3D"
 config/description="Hatch, raise and race dinos. A 3D take on the Funky Dino World prototype."
 run/main_scene="res://scenes/garden.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
+config/icon="res://icon.png"
 
 [autoload]
 
 Tune="*res://scripts/tune.gd"
+Screen="*res://scripts/screen.gd"
 Game="*res://scripts/game.gd"
 Sfx="*res://scripts/sfx.gd"
 Music="*res://scripts/music.gd"

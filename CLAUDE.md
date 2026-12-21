@@ -16,13 +16,16 @@ paths are inside `2dproto/` (run its importers as `python 2dproto/import_art.py`
 The owner talks to Claude over Remote Control and tests on other computers and
 phones on the local network, through a test server on this PC,
 `tools/test_server.py` (port 8060; open `http://<this PC's address>:8060/`,
-status page `/status`). It starts by itself at login, hidden (pythonw), from a
+status page `/status`; the same over https on 8443, see "Secure address"
+below). It starts by itself at login, hidden (pythonw), from a
 shortcut in the Windows Startup folder made by `tools/autostart.ps1`
 (`-Stop` ends the running server, `-Remove` drops the shortcut; run it again
 to start it). Run the script from a Terminal tab, not from Claude's own
 shell: the Startup folder is in %APPDATA%, which this app only sees a private
 copy of. After changing test_server.py, restart it: `autostart.ps1 -Stop`
-then `autostart.ps1`. It claims the port exclusively, so a second copy just
+then `autostart.ps1` (it starts the server through Explorer, so closing
+that Terminal tab doesn't end it; a server started any other way from a tab
+dies with the tab). It claims the port exclusively, so a second copy just
 logs "already in use" and exits.
 
 - It watches `godot/` (not `.godot`, `tools`, folders with `.gdignore`, or
@@ -53,6 +56,36 @@ logs "already in use" and exits.
   Noto Color Emoji / Symbols 2 / Math / Symbols fallbacks), trimmed by
   `python godot/tools/make_fonts.py` (rerun after adding emoji or symbols; it
   lists characters no font has; full fonts in `fonts_src/`, not in git).
+- Installable app (PWA): `godot/web_shell/` (has a `.gdignore`, so Godot
+  skips it; the server still watches it) holds the manifest, `sw.js`,
+  `offline.html` and `icons/`, copied next to every build; the export
+  preset's `html/head_include` links them. The service worker never caches
+  the game (always the newest build, reload.js keeps working); it only
+  shows offline.html when the server can't be reached. Installing needs a
+  secure address (localhost or https): plain `http://10.x` on the LAN gets
+  iOS "Add to Home Screen" (full screen) and an Android shortcut, not a real
+  install; the secure address below is installable. The in-app browser can't run service workers at all; check them
+  in a real Chrome / Edge. Icons: `python godot/tools/make_icons.py` (from
+  the happy blob drawing; also `godot/icon.png`).
+- Secure address: the server also serves everything at
+  `https://<this PC>:8443/` (`HTTPS_PORT`, `SecureServer`), with
+  certificates from `tools/local_https.py` (needs `pip install --user
+  cryptography`; without it, plain http only and a log line says so). The
+  first run makes a small private CA in `tools/certs/` (not in git: its key
+  must never be shared; delete the folder to start over, and every device
+  then installs again) and signs a certificate for `localhost`,
+  `<hostname>.local`, 127.0.0.1, ::1 and the PC's LAN addresses. Every
+  `CHECK_S` (60 s) it remakes that certificate with the same CA if the PC's
+  address changed or it's within `RENEW_DAYS` of expiring, so devices
+  install the CA only once. The CA is name-limited (`ALLOWED_NAMES`:
+  localhost, .local, .lan, .home.arpa, .internal) so it can't vouch for
+  real websites. Each device sets up once from `/https` (download
+  `/__dev/funky-dino-test-ca.crt` + steps for iPhone, Android, Windows,
+  Mac). Saves are per address, so the https game starts its own save on
+  each device. Checking it here: Git's curl (schannel) needs
+  `--ssl-no-revoke`, and can't match IP addresses (a bug in that curl), so
+  use `https://localhost:8443/` with `--cacert tools/certs/ca.pem`, or
+  Python's ssl with that cafile.
 - Godot 4.8 web templates (no-threads only) are in
   `%APPDATA%\Godot\export_templates\4.8.stable`. Each device keeps its own
   save in the browser, separate from the desktop `save.json`.
@@ -74,7 +107,9 @@ logs "already in use" and exits.
   another folder). Serve that folder (`python -m http.server 8061 --directory web_build`)
   and open it; opening index.html from disk doesn't work.
 - **Before a build, if needed:** after adding emoji or symbols, run
-  `python godot/tools/make_fonts.py`; after adding a non-resource file the
+  `python godot/tools/make_fonts.py` (it also gives the symbol fonts
+  Gaegu's line height: their tall lines once made the dino card 30% too
+  tall); after adding a non-resource file the
   game reads with FileAccess, add its pattern to `include_filter` in
   `godot/export_presets.cfg` (it has `*.json` for the garden layouts).
 - **Setting up on a new computer:**
@@ -84,7 +119,9 @@ logs "already in use" and exits.
      `Godot_v4.8-stable_export_templates.tpz` (1.35 GB); only
      `web_nothreads_debug.zip`, `web_nothreads_release.zip` and
      `version.txt` are needed, in `%APPDATA%\Godot\export_templates\4.8.stable`.
-  3. Python with `pip install fonttools brotli` (for make_fonts.py) and the
+  3. Python with `pip install --user cryptography` (the test server's
+     https; run it from a Terminal tab, as the user site-packages are in
+     %APPDATA%) and `pip install fonttools brotli` (for make_fonts.py) and the
      full fonts in `fonts_src/` (Gaegu, Noto Color Emoji, Noto Sans Symbols 2
      from Google Fonts; Noto Sans Math and Noto Sans Symbols from Blender's
      `datafiles/fonts`); only needed to remake the packed fonts.
@@ -255,7 +292,34 @@ logs "already in use" and exits.
   owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`,
   `BABY_WINGS` in make_models.py): a grown blob is the same model, just
   bigger (`blob.glb`); the triceratops is the baby with the power hint
-  built in plus a frill and horns (`TRIKE`). Babies (⚙️ "Hatch a baby
+  built in plus a frill and horns (`TRIKE`). The blob (babies too),
+  triceratops and flyno wear the run dino's head, the owner's favorite face
+  (`CUTE_HEAD` / `CUTE_FACE` in make_models.py: its pieces moved down to the
+  baby's head spot, its eyes and cheeks; the triceratops with a shorter
+  snout, `TRIKE_SNOUT`, and its frill moved back behind it; the flyno with
+  a slimmer, pointier snout, `FLY_HEAD`). `FACE_SLIM` 0.9 (the swim dino's
+  own head isn't slimmed). Ink lines are 1.2x their old width and grow a
+  little as the camera comes closer (up to 1.6x zoomed in on a dino) so
+  they look about as bold at every zoom (`Tune.INK`,
+  `shaders/ink_width.gdshaderinc`). Scenery look inspired by the owner's
+  painted reference: turquoise water glowing paler at the shore with soft
+  white brush-stroke ripples (`water_toon.gdshaderinc`), white waterfalls
+  with turquoise streaks and a mist cloud (`Tune.SPRAY`), sunny yellow-green
+  grass, pale cream cliffs with grass hanging over their tops
+  (`CLIFF_DRAPE`) and moss on the ledges, beige stone edges where land
+  meets water (theme `"shore"`), little pink flowers and grass tufts
+  dotted over the lawn (`build_lawn_bits`, `LAWN_BITS`; meshes named
+  `Plain_…` get no ink line), trees and bushes with sunlit tops
+  (`BUSH_LEAVES`). Tree crowns and fruit bushes are even, scalloped clouds
+  of overlapping round puffs (`fluffy_crown`, `FLUFF`: a core plus
+  same-size puffs on a Fibonacci spiral, so nothing juts out). In the
+  Orchard and Frostlands the pond is part of the one water sheet with an
+  organic outline (`pond_wobble` / `pond_sx` in the layout, `pond_k`; the
+  game's `GardenMap.in_pond` uses the same wobble), and little stones line
+  every shore at the real waterline (`build_shore_stones`,
+  `SHORE_STONES`; none where water runs into water, under bridges or at
+  the cliffs). The temple keeps its marble basin (`garden_pond`). The water
+  sheet's UVs are kept small (big UVs came out white in the game). Babies (⚙️ "Hatch a baby
   blob", "Fast growing") lean toward
   their evolution with the blob's shape keys (power, run, swim, fly) and
   evolve in a blue cocoon (`Tune.EVOLVE`); the run dino (`RUN`) and swim dino
@@ -345,6 +409,19 @@ logs "already in use" and exits.
   smoothly and step back behind waterfalls (`fall_notch`). The Beach is
   open: low dunes at the back and a sea at the front right that spills off
   the disk; dinos swim in it (`SEA`, `build_sea`, `GardenMap.has_sea`).
+  Any screen, one adaptive layout (README "Any screen"): the `Screen`
+  autoload (`scripts/screen.gd`, `Tune.SCREEN`) sets the interface size
+  from the window and pixel density (1280 × 720-like on computers, never
+  under 0.75 CSS px on phones), widens camera views on narrow screens
+  (`Screen.fov`), and tracks touch (`Screen.touch`, two-finger buttons
+  `multi_touch` / `held`, `key_hint`, `fit_text`). Every screen lays
+  itself out from `Screen.size()` each frame (`hud._layout`, `card.fit`,
+  race / colosseum `_layout`, fortune `_fit`): no fixed anchors or
+  offsets, button rows are HFlowContainers. The card docks at the side or,
+  on narrow screens, along the bottom; the zoomed-in camera frames the dino
+  in `hud.open_space()`. Touch: pinch zoom, twist turn, two-finger tilt,
+  tap/drag to place decor. Test sizes with `--resolution 750x1624` +
+  `--dpr=2`. No gamepad support yet ("console" = TV-size scaling only).
 
 ## Running (2D prototype)
 

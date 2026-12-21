@@ -13,6 +13,7 @@ var _status: Label
 var _status_t := 0.0
 var _menu: HBoxContainer
 var _tray: PanelContainer
+var _tray_scroll: ScrollContainer
 var _tray_box: VBoxContainer
 var _tray_open := ""
 var _buttons := {}
@@ -25,7 +26,10 @@ var _start_over_armed := 0.0
 var _turn_box: HBoxContainer
 var _shop_set := ""                    # which garden's things the shop shows
 var _put_away: PanelContainer
-var _cam_pad: HBoxContainer
+var _cam_pad: HFlowContainer
+var _open := Rect2()                 # the open part of the screen (not under the card, the top row or the menu)
+var _bottom := 0.0                   # where trays and messages sit on (above the menu, or the card)
+var _toast_bottom := 0.0
 var _shop_tab := "garden"            # the shop's tab: "garden" (decor), "eggs" (eggs and treats) or "wear" (accessories)
 var _shop_kind := "bandana"          # the accessory picked in the 🧣 tab
 var _race_folds := {}                # races tray: "dino id:level" -> shown open (if you've toggled it)
@@ -39,9 +43,9 @@ func setup(g: Node) -> void:
 	_root.theme = _make_theme()
 	add_child(_root)
 
+	# Everything is put in place by _layout, every frame, from the room there is.
 	# Coins and the garden shop, top left.
 	wallet = PanelContainer.new()
-	wallet.position = Vector2(14, 12)
 	var wrow := HBoxContainer.new()
 	wrow.add_theme_constant_override("separation", 12)
 	wallet.add_child(wrow)
@@ -55,15 +59,12 @@ func setup(g: Node) -> void:
 	wrow.add_child(shop)
 	_root.add_child(wallet)
 
-	# Camera buttons, top right (the keys and mouse do the same).
-	_cam_pad = HBoxContainer.new()
-	_cam_pad.anchor_left = 1.0
-	_cam_pad.anchor_right = 1.0
-	_cam_pad.offset_left = -330
-	_cam_pad.offset_right = -14
-	_cam_pad.offset_top = 12
-	_cam_pad.alignment = BoxContainer.ALIGNMENT_END
-	_cam_pad.add_theme_constant_override("separation", 6)
+	# Camera buttons, top right (the keys, mouse and fingers do the same);
+	# they wrap onto more rows when the screen is narrow.
+	_cam_pad = HFlowContainer.new()
+	_cam_pad.alignment = FlowContainer.ALIGNMENT_END
+	_cam_pad.add_theme_constant_override("h_separation", 6)
+	_cam_pad.add_theme_constant_override("v_separation", 6)
 	_root.add_child(_cam_pad)
 	for b in [["⟲", "left", "Turn left (Q)"], ["⟳", "right", "Turn right (E)"], ["▲", "up", "Look from higher (R)"],
 			["▼", "down", "Look from lower (F)"], ["＋", "in", "Zoom in (mouse wheel, +)"], ["－", "out", "Zoom out (mouse wheel, -)"],
@@ -72,14 +73,7 @@ func setup(g: Node) -> void:
 
 	# "Put away": shown while you hold or place a tree or decoration.
 	_put_away = PanelContainer.new()
-	_put_away.anchor_left = 1.0
-	_put_away.anchor_right = 1.0
-	_put_away.anchor_top = 1.0
-	_put_away.anchor_bottom = 1.0
-	_put_away.offset_left = -190
-	_put_away.offset_right = -16
-	_put_away.offset_top = -120
-	_put_away.offset_bottom = -16
+	_put_away.size = Vector2(150, 96)
 	_put_away.visible = false
 	_put_away.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var pa := Label.new()
@@ -91,14 +85,6 @@ func setup(g: Node) -> void:
 	_root.add_child(_put_away)
 	# ⟲ ⟳: hold to turn what's being placed (beside 📦).
 	_turn_box = HBoxContainer.new()
-	_turn_box.anchor_left = 1.0
-	_turn_box.anchor_right = 1.0
-	_turn_box.anchor_top = 1.0
-	_turn_box.anchor_bottom = 1.0
-	_turn_box.offset_left = -330
-	_turn_box.offset_right = -200
-	_turn_box.offset_top = -92
-	_turn_box.offset_bottom = -30
 	_turn_box.add_theme_constant_override("separation", 8)
 	_turn_box.visible = false
 	for b in [["⟲", 1], ["⟳", -1]]:
@@ -111,6 +97,7 @@ func setup(g: Node) -> void:
 		var dir: int = b[1]
 		tb.button_down.connect(func(): garden.item_turn = -dir)
 		tb.button_up.connect(func(): garden.item_turn = 0)
+		Screen.multi_touch(tb)   # (a second finger can turn what the first is holding)
 		_turn_box.add_child(tb)
 	_root.add_child(_turn_box)
 	_update_coins()
@@ -118,14 +105,6 @@ func setup(g: Node) -> void:
 
 	# The message line, above the menu.
 	_status = Label.new()
-	_status.anchor_left = 0.5
-	_status.anchor_right = 0.5
-	_status.anchor_top = 1.0
-	_status.anchor_bottom = 1.0
-	_status.offset_left = -380
-	_status.offset_right = 380
-	_status.offset_top = -168
-	_status.offset_bottom = -112
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -139,14 +118,6 @@ func setup(g: Node) -> void:
 
 	# The four menu buttons.
 	_menu = HBoxContainer.new()
-	_menu.anchor_left = 0.5
-	_menu.anchor_right = 0.5
-	_menu.anchor_top = 1.0
-	_menu.anchor_bottom = 1.0
-	_menu.offset_left = -290
-	_menu.offset_right = 290
-	_menu.offset_top = -104
-	_menu.offset_bottom = -8
 	_menu.alignment = BoxContainer.ALIGNMENT_CENTER
 	_menu.add_theme_constant_override("separation", 6)
 	_root.add_child(_menu)
@@ -154,30 +125,22 @@ func setup(g: Node) -> void:
 			["gardens", "btn_blank_purple.png", "Gardens"], ["settings", "btn_settings.png", ""]]:
 		_menu.add_child(_menu_button(b[0], b[1], b[2]))
 
-	# The tray a menu button opens, just above the buttons.
+	# The tray a menu button opens, just above the buttons. Taller than the
+	# room there, it scrolls.
 	_tray = PanelContainer.new()
-	_tray.anchor_left = 0.5
-	_tray.anchor_right = 0.5
-	_tray.anchor_top = 1.0
-	_tray.anchor_bottom = 1.0
-	_tray.offset_left = -330
-	_tray.offset_right = 330
-	_tray.offset_bottom = -110
-	_tray.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_tray.visible = false
+	_tray_scroll = ScrollContainer.new()
+	_tray_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_tray.add_child(_tray_scroll)
 	_tray_box = VBoxContainer.new()
+	_tray_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tray_box.add_theme_constant_override("separation", 8)
-	_tray.add_child(_tray_box)
+	_tray_scroll.add_child(_tray_box)
 	_root.add_child(_tray)
 	Game.basket_changed.connect(func(): if _tray_open == "food": _fill_tray("food"))
 
 	# The training note, bottom left.
 	_toast = PanelContainer.new()
-	_toast.anchor_top = 1.0
-	_toast.anchor_bottom = 1.0
-	_toast.offset_left = 14
-	_toast.offset_bottom = -116
-	_toast.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_toast.visible = false
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_box = VBoxContainer.new()
@@ -260,8 +223,7 @@ func _menu_button(id: String, pic: String, word: String) -> Control:
 	b.ignore_texture_size = true
 	b.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	b.custom_minimum_size = Vector2(140, 90)
-	b.pivot_offset = Vector2(70, 45)
-	b.mouse_entered.connect(func(): b.scale = Vector2(1.05, 1.05))
+	b.mouse_entered.connect(func(): b.scale = Vector2.ONE if Screen.touch else Vector2(1.05, 1.05))
 	b.mouse_exited.connect(func(): b.scale = Vector2.ONE)
 	b.pressed.connect(toggle_tray.bind(id))
 	if word != "":
@@ -294,12 +256,15 @@ func toggle_tray(id: String) -> void:
 	if _tray_open == id:
 		close_tray()
 		return
+	if card.showing() and card.docked == "bottom":
+		garden.zoom_out()   # (along the bottom, the card and a tray would sit on each other)
 	_tray_open = id
 	if id == "shop":
 		_shop_set = ""   # (opens on this garden's things)
 	for k in _buttons:
 		_buttons[k].visible = k == id
 	_fill_tray(id)
+	_tray_scroll.scroll_vertical = 0
 	_tray.visible = true
 
 
@@ -308,6 +273,13 @@ func close_tray() -> void:
 	_tray.visible = false
 	for k in _buttons:
 		_buttons[k].visible = false
+
+
+## Notes in a tray wrap to its width (on a narrow screen they'd run off it).
+func _wrap_notes() -> void:
+	for c in _tray_box.get_children():
+		if c is Label:
+			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 func _clear_tray() -> void:
@@ -387,6 +359,7 @@ func _fill_gardens() -> void:
 
 func _fill_tray(id: String) -> void:
 	_clear_tray()
+	_wrap_notes.call_deferred()
 	var who: Dino = garden.chosen
 	match id:
 		"dinos":
@@ -445,8 +418,9 @@ func _fill_tray(id: String) -> void:
 			_fill_colosseum(who)
 		"settings":
 			_tray_box.add_child(_title("⚙️ Settings"))
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
+			var row := HFlowContainer.new()
+			row.add_theme_constant_override("h_separation", 10)
+			row.add_theme_constant_override("v_separation", 8)
 			_tray_box.add_child(row)
 			var snd := Button.new()
 			snd.text = "🔇 Sound off" if not Game.muted else "🔊 Sound on"
@@ -474,8 +448,9 @@ func _fill_tray(id: String) -> void:
 				close_tray()
 				garden.add_baby())
 			row.add_child(baby)
-			var row2 := HBoxContainer.new()
-			row2.add_theme_constant_override("separation", 10)
+			var row2 := HFlowContainer.new()
+			row2.add_theme_constant_override("h_separation", 10)
+			row2.add_theme_constant_override("v_separation", 8)
 			_tray_box.add_child(row2)
 			var fast := Button.new()
 			fast.text = "⏩ Fast growing: %s" % ("on (3 min)" if Game.fast_grow else "off (1 hour)")
@@ -493,7 +468,7 @@ func _fill_tray(id: String) -> void:
 			over.pressed.connect(_start_over.bind(over))
 			row.add_child(over)
 			var hint := Label.new()
-			hint.text = "Tap a dino to pet it · double-tap for its card · hold to pet · drag to carry · ← → pick a dino\nDrag the grass to look around · right-drag or Q/E/R/F to turn and tilt · wheel or +/- to zoom · WASD to move · H whole garden\nTap a tree to bash it · hold a tree or decoration to move it (drop it on 📦 to put it away) · Esc zooms out"
+			hint.text = "Tap a dino to pet it · double-tap for its card · hold to pet · drag to carry · ← → or ❮ ❯ pick a dino\nDrag the grass to look around · two fingers: pinch to zoom, twist to turn, slide up or down to tilt\nMouse and keys: right-drag or Q/E/R/F to turn and tilt · wheel or +/- to zoom · WASD to move · H whole garden · Esc zooms out\nTap a tree to bash it · hold a tree or decoration to move it (drop it on 📦 to put it away)"
 			hint.add_theme_font_size_override("font_size", 15)
 			_tray_box.add_child(hint)
 
@@ -502,8 +477,9 @@ func _fill_tray(id: String) -> void:
 
 func _fill_shop() -> void:
 	_tray_box.add_child(_title("🛒 Shop · 🪙 %d" % Game.coins))
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
+	var tabs := HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 8)
+	tabs.add_theme_constant_override("v_separation", 6)
 	_tray_box.add_child(tabs)
 	for t in [["garden", "🌳 Garden"], ["eggs", "🥚 Eggs & treats"], ["wear", "🧣 Accessories"]]:
 		var b := Button.new()
@@ -522,8 +498,9 @@ func _fill_shop() -> void:
 		return
 	# Each garden's own things (this garden's at first), then the everyday
 	# ones; the other gardens' sets are a tap away.
-	var sets := HBoxContainer.new()
-	sets.add_theme_constant_override("separation", 6)
+	var sets := HFlowContainer.new()
+	sets.add_theme_constant_override("h_separation", 6)
+	sets.add_theme_constant_override("v_separation", 6)
 	_tray_box.add_child(sets)
 	if _shop_set == "" or not Tune.GARDENS.has(_shop_set):
 		_shop_set = Game.garden_id
@@ -1044,9 +1021,10 @@ func _cam_button(text: String, id: String, tip: String) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.tooltip_text = tip
-	b.custom_minimum_size = Vector2(38, 38)
+	b.custom_minimum_size = Vector2(44, 44)
 	b.add_theme_font_size_override("font_size", 20)
 	b.focus_mode = Control.FOCUS_NONE
+	Screen.multi_touch(b)
 	if id == "home":
 		b.pressed.connect(func():
 			if garden.focus:
@@ -1186,7 +1164,85 @@ func pat_hand(screen: Vector2) -> void:
 	tw.tween_property(_hand, "modulate:a", 0.0, 0.35).set_delay(0.25)
 
 
+# ---- Fitting the screen ----
+
+## Puts everything where it fits on this screen. Runs every frame, so
+## turning a phone or resizing the window rearranges things at once. The
+## same rules at every size: the card sits beside the dino when there's room
+## (else along the bottom, above the menu), the menu buttons share the open
+## width, the coins and camera buttons share the top (the camera buttons
+## wrap onto more rows), and trays and messages fill the open space
+## between; a tray taller than that scrolls.
+func _layout() -> void:
+	var sz := Screen.size()
+	var S := Tune.SCREEN
+	var m: float = S.MARGIN
+	var gap := 6.0
+	var menu_w := func(width: float) -> float:
+		return clampf((width - 2.0 * m - 3.0 * gap) / 4.0, S.MENU_MIN_W, S.MENU_W)
+	# The card, and the open part of the screen it leaves.
+	var bw: float = menu_w.call(sz.x)
+	var menu_top := sz.y - m * 0.5 - bw * 90.0 / 140.0
+	card.fit(sz, menu_top)
+	var open := Rect2(Vector2.ZERO, sz)
+	if card.showing():
+		var r := card.covered()
+		if card.docked == "bottom":
+			open.size.y = r.position.y
+		elif card.side > 0:
+			open.size.x = r.position.x
+		else:
+			open = Rect2(r.end.x, 0.0, sz.x - r.end.x, sz.y)
+	# The menu buttons, sharing the open width along the bottom.
+	if card.docked == "side" or not card.showing():
+		bw = menu_w.call(open.size.x)
+	var bh := bw * 90.0 / 140.0
+	for b: Control in _menu.get_children():
+		b.custom_minimum_size = Vector2(bw, bh)
+		b.pivot_offset = Vector2(bw, bh) * 0.5
+	_menu.size = Vector2.ZERO
+	_menu.position = Vector2(open.position.x + (open.size.x - _menu.size.x) * 0.5, sz.y - m * 0.5 - bh)
+	# The top row: coins and shop on the left, camera buttons on the right.
+	wallet.position = Vector2(open.position.x + m, m)
+	var left := open.position.x + m + (wallet.size.x + m if wallet.visible else 0.0)
+	_cam_pad.position = Vector2(left, m)
+	_cam_pad.size = Vector2(maxf(open.end.x - m - left, 50.0), 0.0)
+	var top := maxf(_cam_pad.position.y + _cam_pad.get_combined_minimum_size().y, m + (wallet.size.y if wallet.visible else 0.0)) + m
+	_bottom = _menu.position.y - m * 0.5
+	if card.showing() and card.docked == "bottom":
+		_bottom = card.covered().position.y - m * 0.5
+	_open = Rect2(open.position.x, top, open.size.x, maxf(_bottom - top, 0.0))
+	# The message line at the bottom of the open space, the training note above it.
+	var status_h := _status.get_line_height() * 2.0 + 4.0   # (two lines)
+	_status.size = Vector2(minf(S.STATUS_W, open.size.x - 2.0 * m), status_h)
+	_status.position = Vector2(open.position.x + (open.size.x - _status.size.x) * 0.5, _bottom - status_h)
+	_toast_bottom = _bottom - status_h - 4.0
+	if _toast.visible:
+		_toast.size = Vector2.ZERO
+		_toast.position = Vector2(open.position.x + m, _toast_bottom - _toast.size.y)
+	# 📦 and ⟲ ⟳ in the open space's bottom right corner.
+	_put_away.position = Vector2(open.end.x - m - _put_away.size.x, _bottom - _put_away.size.y)
+	_turn_box.size = Vector2.ZERO
+	_turn_box.position = Vector2(_put_away.position.x - 10.0 - _turn_box.size.x, _bottom - _turn_box.size.y - 18.0)
+	# The open tray: as wide as fits, as tall as its contents up to the room there is.
+	if _tray.visible:
+		var tw := minf(S.TRAY_W, open.size.x - 2.0 * m)
+		var pad := _tray.get_theme_stylebox("panel").get_minimum_size().y
+		var room := maxf(_bottom - top - pad, 60.0)
+		var want := minf(_tray_box.get_combined_minimum_size().y, room)
+		_tray_scroll.custom_minimum_size.y = want
+		_tray.size = Vector2(tw, 0.0)
+		_tray.position = Vector2(open.position.x + (open.size.x - tw) * 0.5, _bottom - _tray.size.y)
+
+
+## The open part of the screen (not under the card, the top row or the
+## menu): the camera frames a zoomed-in dino in its middle.
+func open_space() -> Rect2:
+	return _open if _open.size.x > 0.0 else Rect2(Vector2.ZERO, Screen.size())
+
+
 func _process(delta: float) -> void:
+	_layout()
 	if _status_t > 0.0:
 		_status_t -= delta
 		if _status_t < 1.0:

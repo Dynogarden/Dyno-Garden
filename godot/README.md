@@ -15,11 +15,53 @@ Or run it straight from the project folder: `godot --path godot`.
 - Tap a dino: pet it (its tail ball turns into a heart). Hold: a long pet.
 - Double-tap a dino: zoom in with its card (Play, Paddle, Fly at the bottom).
   ← / → pick the previous / next dino, Escape or a tap on the grass zooms out.
-- Drag a dino to carry it; drop it in the pond and it paddles.
+- Drag a dino to carry it, right away or after holding (a long pet that moves
+  `Tune.TOUCH.PET_THEN_CARRY_PX` turns into a carry); drop it in the pond and
+  it paddles. Test: `--carry` / `--carry=hold`.
 - Tap a tree or bush: the chosen dino bashes it and fruit falls on the grass.
   Tap fallen fruit to put it in the basket.
 - 🍎 Food: tap a fruit to feed the chosen dino, or drag it onto any dino.
 - Drag the grass (or rest the mouse at a side) to look around.
+- Two fingers: pinch to zoom, twist to turn the view, slide up or down to
+  tilt it. Placing or holding decor, a twist turns it.
+- In races, one finger can hold 💨 boost while another taps the jump /
+  stroke / dash button; in the Colosseum, mash 💤 with two fingers.
+
+## Any screen: phones, tablets, computers, TVs
+
+Everything is laid out from the room there is, every frame, so resizing the
+window or turning a phone rearranges it at once; there's one layout that
+adapts, never a separate phone version.
+
+- `scripts/screen.gd` (the `Screen` autoload) sets the interface size: like
+  1280 × 720 on a computer (and bigger on big screens, up to 3×), but never
+  smaller than 0.75 of the browser's own pixel size, so text stays readable on
+  phones and the layouts reflow instead (`Tune.SCREEN`). It re-fits when the
+  window changes size or its pixel density changes (browser zoom, another
+  monitor). `Screen.size()` is the screen in interface units, which every
+  layout uses.
+- Narrow screens (a phone held upright) see more to the sides: `Screen.fov()`
+  widens the cameras' view partway (`FOV_KEEP_WIDTH`).
+- The garden HUD (`hud.gd` `_layout`): coins top left, camera buttons
+  filling the rest of the top row (wrapping), the menu buttons sharing the
+  bottom, trays above them (scrolling if taller than the room), the message
+  line at the bottom of the open space. `hud.open_space()` is the part of the
+  screen nothing covers; the zoomed-in camera puts the dino in its middle and
+  backs off to fit it (`Tune.CAMERA.FOCUS_VIEW` / `FOCUS_VIEW_W`).
+- The dino card (`card.gd` `fit`) docks at the side when there's room
+  (`CARD_SIDE_ROOM`), shrinking a little on short screens (not below
+  `CARD_MIN_SCALE`; the stats scroll instead), else along the bottom above
+  the menu (phones held upright). ❮ ❯ in its header switch dinos.
+- Races, the Colosseum and the fortune tent place their parts the same way
+  each frame (`_layout` / `_fit`); rows of buttons wrap (HFlowContainer).
+- Touch: `Screen.touch` is true while fingers are used (mouse hover effects
+  and edge panning are off then; buttons drop keyboard hints like "(Space)",
+  `Screen.key_hint`, and shrink their words to fit, `Screen.fit_text`).
+  Godot turns the first finger into the mouse; buttons registered with
+  `Screen.multi_touch` can also be pressed by a second finger (they must
+  listen to `button_down`, and held ones are read with `Screen.held`).
+- Test any size: `--resolution 750x1624` (before `--`) plus `--dpr=2` (after
+  `--`) pretends to be a phone; the in-app browser's mobile preset works too.
 
 ## Files
 
@@ -47,6 +89,20 @@ Or run it straight from the project folder: `godot --path godot`.
 	`swim_dino.glb` (`SWIM`: a plesiosaur, long neck, fin ears, four
 	flippers as its legs) are built the same way from the owner's drawings.
 	`-- --only=run_dino,swim_dino` rebuilds just those.
+	The blob (babies and grown), the triceratops and the flyno wear the run
+	dino's head (`CUTE_HEAD`: its skull, dome, snout and jaw moved down to
+	where the baby's head sits, with its eyes and rosy cheeks, `CUTE_FACE`);
+	the triceratops has a shorter snout (`TRIKE_SNOUT`) and its frill sits
+	further back; the flyno's snout is slimmer and pointier (`FLY_HEAD`).
+	`FACE_SLIM` narrows heads (0.9; not the swim dino).
+
+	Scenery look (from the owner's painted reference): see `THEMES`
+	("shore" stone edges, "lawn_bits" flowers and tufts), `CLIFF_DRAPE`,
+	`LAWN_BITS`, `BUSH_LEAVES`, `fluffy_crown` / `FLUFF` (tree and bush
+	crowns), `pond_wobble` (the pond's organic outline, also read by
+	`GardenMap.in_pond`), `build_shore_stones` / `SHORE_STONES`, and in the game `water_toon.gdshaderinc`,
+	`waterfall.gdshader`, `Tune.SPRAY`. Ink line width: `Tune.INK`. Eyes,
+	horns, cheeks and accessories find the head's surface, so they follow it.
   - Wings: four shapes per side (`WingL_nub/_small/_medium/_big`,
 	`BABY_WINGS` in the script): soft and plump at every stage, rounded
 	lobes filled in by one soft wing body (`WING_FILL`): two petals, then
@@ -83,7 +139,9 @@ use their own save (`test_save.json`), never your real one.
 
 `godot --path godot -- --shot=$env:TEMP/a.png --wait=3` saves a screenshot and
 quits. Extras: `--focus=0` (zoom in on a dino), `--about`, `--tray=food`,
-`--feed`, `--paddle`, `--bash`, `--carry`, `--dbl`, `--turn=90`.
+`--feed`, `--paddle`, `--bash`, `--carry`, `--dbl`, `--turn=90`, `--focus=0 --arrows` (a card button holds the keyboard,
+then → is pressed: prints who's picked before and after; ← / → are heard
+before the menus, in `garden._input`, so a clicked button can't take them).
 Add `--rendering-method gl_compatibility` (before `--`) to see it the way
 browsers draw it.
 
@@ -99,7 +157,31 @@ show a red note saying what's wrong. Open games show the build number in the
 bottom-left corner and, when a new build is live, save and reload by
 themselves. One-off build: `godot --headless --path godot --export-debug "Web"`.
 After adding emoji or symbols to the game, run `python godot/tools/make_fonts.py`
-so the web version has them.
+so the web version has them (it also gives the symbol fonts Gaegu's line
+height, so a stray symbol doesn't make a line taller).
+
+**Installing it as an app (PWA):** `web_shell/` holds the app's
+`manifest.webmanifest` (name, icons, full screen), `sw.js` (a service worker
+that never keeps a copy of the game, so it's always the newest build; it only
+shows `offline.html` when the game can't be reached) and `icons/`. The test
+server copies them next to every build; for a build by hand, copy
+`web_shell/*` (not `.gdignore`) next to `index.html`. The export preset's
+`html/head_include` links them. Icons: `python godot/tools/make_icons.py`
+(from the owner's happy blob; also writes `icon.png`, the window / tab /
+iPhone Home Screen icon). Browsers only allow installing from a secure
+address: `localhost`, or https. On the local network (`http://10.x…`) an
+iPhone or iPad can still "Add to Home Screen" (it opens full screen), and
+Android Chrome adds a shortcut.
+
+**The secure address:** the test server also serves the game at
+`https://<this PC>:8443/`, where it can be installed properly. It makes its
+own certificates (`tools/local_https.py`, needs `pip install --user
+cryptography`): a private certificate authority in `tools/certs/` (not in
+git; never share it), which signs a certificate for this PC's addresses and
+remakes it by itself when the address changes. Each phone, tablet or other
+computer installs the certificate authority once: open
+`http://<this PC>:8060/https` on it for the steps. The https game keeps its
+own save on each device (saves are per address).
 
 ## Four gardens, moving and storing dinos
 

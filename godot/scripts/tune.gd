@@ -61,10 +61,30 @@ const FLY_PRACTICE := {"FLY": 2, "STAMINA": 1, "REST": 6, "FULLNESS": 6, "AFFECT
 const BASH := {"POWER_EXP": 2, "UNRIPE_POWER_EXP": 1}
 
 # ---- Touch ----
+# ---- Screens: phones, tablets, computers (the Screen autoload) ----
+const SCREEN := {
+	"BASE": Vector2(1280, 720),   # the layout's design size: bigger windows show it scaled up to fit
+	"MIN_SCALE": 0.75,            # but never smaller than this x the browser's own text size (readable on phones); past that, screens rearrange to fit
+	"MAX_SCALE": 3.0,
+	"MARGIN": 12.0,               # room between things and the screen's edge
+	"FOV_ASPECT": 16.0 / 9.0,     # cameras show what they were made for at this shape or wider...
+	"FOV_KEEP_WIDTH": 0.5,        # ...on narrower screens they widen to keep this share of the side-to-side view (0 none, 1 all)
+	"PINCH_TILT": 0.25,           # degrees of tilt per pixel two fingers move up or down together
+	# Laying out the garden screen (in interface units: 1280 x 720 on a computer)
+	"MENU_W": 140.0, "MENU_MIN_W": 78.0,   # each menu button's width: as wide as fits, between these
+	"TRAY_W": 660.0,              # trays at most this wide
+	"STATUS_W": 760.0,            # the message line at most this wide
+	"CARD_SIDE_ROOM": 420.0,      # the dino card sits beside the dino if this much room is left beside it, else along the bottom
+	"CARD_BOTTOM_W": 560.0,       # along the bottom: at most this wide...
+	"CARD_BOTTOM_SHARE": 0.62,    # ...and this share of the screen's height
+	"CARD_MIN_SCALE": 0.85,       # on short screens the card shrinks to this at most, then its stat rows scroll
+}
+
 const TOUCH := {
 	"PICK_RANK": {"fruit": 0, "dino": 1, "egg": 1, "plant": 2, "decor": 3, "bell": 3},   # what a click prefers when several things are under the pointer (lower wins)
 	"DRAG_PX": 8.0,          # moving this far while pressing picks a dino up (or drags fruit)
 	"HOLD_MS": 350,          # pressing this long without moving starts a long pet
+	"PET_THEN_CARRY_PX": 16.0,   # moving this far during a long pet picks the dino up after all
 	"PET_EVERY": 0.7,        # seconds between pats while holding
 	"PET_AFFECTION": 3.0,    # Affection per pat (a sleeping dino: 1)
 	"CARRY_AFFECTION": 2.0,  # dinos like a cuddle
@@ -203,7 +223,7 @@ const GARDENS := {
 		"about": "Fruit trees, a river round an island, two waterfalls."},
 	"beach": {"label": "Beach", "icon": "🏖️", "spawn": Vector2(-2.0, 4.0),
 		"about": "Warm sand, palm trees and the open sea to swim in, spilling off the edge of the world.",
-		"water": {"shallow": Color("#9cf0e6"), "deep": Color("#2bb7c9"), "ripple": Color("#dcfdf8")},
+		"water": {"shallow": Color("#8ff2e4"), "deep": Color("#18b0c8"), "ripple": Color("#f2fffd")},
 		"decor": [{"id": "peach_tree", "x": -5.5, "z": -3.0}, {"id": "raspberry_bush", "x": 10.5, "z": -5.0},
 			{"id": "rock", "x": -12.0, "z": 3.0}, {"id": "flowers", "x": -1.5, "z": 8.0}]},
 	"frost": {"label": "Frostlands", "icon": "❄️", "spawn": Vector2(2.0, 2.0),
@@ -213,7 +233,7 @@ const GARDENS := {
 			{"id": "little_pine", "x": 13.0, "z": -5.5}, {"id": "rock", "x": 12.6, "z": 4.0}]},
 	"hero": {"label": "Temple Garden", "icon": "🏛️", "spawn": Vector2(0.0, 2.5),
 		"about": "A long pond with stone overpasses, Greek pillars and a bell to ring.",
-		"water": {"shallow": Color("#8fd8f5"), "deep": Color("#3a8fdc"), "ripple": Color("#e4f6ff")},
+		"water": {"shallow": Color("#86e6ec"), "deep": Color("#2a9bd8"), "ripple": Color("#f0fdff")},
 		"decor": [{"id": "apple_tree", "x": -10.5, "z": -0.8}, {"id": "peach_tree", "x": 10.0, "z": -0.5},
 			{"id": "blueberry_bush", "x": -5.8, "z": -10.4}, {"id": "raspberry_bush", "x": 5.8, "z": -10.4},
 			{"id": "flowers", "x": 3.0, "z": 1.0}, {"id": "flowers", "x": -3.0, "z": 0.5}]},
@@ -479,6 +499,23 @@ const GEAR := {
 }
 
 ## Soft shadows right under dinos, plants, decor and eggs.
+# ---- Waterfall spray (the mist where a waterfall lands) ----
+const SPRAY := {
+	"PER_M": 34,                  # puffs per metre of waterfall width
+	"LIFE": 1.8,                  # seconds each puff lasts
+	"PUFF": 1.9,                  # puff size (x the old 0.45 m)
+	"SIZE": Vector2(0.6, 1.5),    # each puff this much smaller or bigger
+}
+
+# ---- Ink lines (the dark outline round everything) ----
+const INK := {
+	"THICKER": 1.2,     # every line this much thicker than its own setting
+	"REF_DIST": 20.0,   # at this distance (m, the whole-garden view) a line is just its width...
+	"ZOOM_K": 0.5,      # ...and it grows as (REF_DIST / distance) ^ this as the camera comes closer
+	"MIN": 0.8,         # (never thinner than this share far off...)
+	"MAX": 1.6,         # (...nor thicker than this up close: zoomed in on a dino it reaches this)
+}
+
 const SHADOW := {
 	"COLOR": Color("#2f5a2a"),        # a deep grass green, not black
 	"STRENGTH": 0.42,                 # how dark at the middle
@@ -505,9 +542,9 @@ const CAMERA := {
 	"DRAG_TURN": 0.3,                 # degrees per pixel of right-drag
 	"EDGE": 0.04,                     # mouse this close to a side pans (share of the width)
 	"EDGE_SPEED": 6.0,                # m per second
-	"FOCUS_DIST": 5.8,                # zoomed in on a dino: this far away...
-	"FOCUS_PITCH": 20.0,              # ...this many degrees from above
-	"FOCUS_SIDE": 0.9,                # ...and shifted sideways so the dino sits beside its card
+	"FOCUS_VIEW": 3.0,                # zoomed in on a dino: the open space beside its card shows at least this many m of garden top to bottom...
+	"FOCUS_VIEW_W": 3.2,              # ...and this many across
+	"FOCUS_PITCH": 20.0,              # ...this many degrees from above (and shifted so the dino sits in the open space beside or above its card)
 	"SMOOTH": 4.0,                    # how quickly the camera eases (higher = snappier)
 	"GLIDE": 0.92,                    # drag-panning glides on, slowing by this each frame
 }

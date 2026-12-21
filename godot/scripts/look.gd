@@ -71,9 +71,19 @@ static func outline(width: float) -> ShaderMaterial:
 	if not _cache.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/outline.gdshader")
-		m.set_shader_parameter("width", width)
+		_ink(m, width)
 		_cache[key] = m
 	return _cache[key]
+
+
+## The ink line's width and how it changes with distance (Tune.INK).
+static func _ink(m: ShaderMaterial, width: float) -> void:
+	var k: Dictionary = Tune.INK
+	m.set_shader_parameter("width", width * k.THICKER)
+	m.set_shader_parameter("ref_dist", k.REF_DIST)
+	m.set_shader_parameter("zoom_k", k.ZOOM_K)
+	m.set_shader_parameter("min_k", k.MIN)
+	m.set_shader_parameter("max_k", k.MAX)
 
 
 ## The dino skin (recolored per dino with instance parameters).
@@ -96,7 +106,7 @@ static func cliff(line := 2.5) -> ShaderMaterial:
 		m.shader = load("res://shaders/cliff.gdshader")
 		var o := ShaderMaterial.new()
 		o.shader = load("res://shaders/outline_fade.gdshader")
-		o.set_shader_parameter("width", line)
+		_ink(o, line)
 		m.next_pass = o
 		_cache["cliff"] = m
 	return _cache["cliff"]
@@ -237,7 +247,7 @@ static func glowing(line := 3.0) -> ShaderMaterial:
 
 ## Gives every mesh under `root` the scenery look. By name: "Waterfall_N"
 ## falls, "Water_Flow" (pool, river, creek) / "…_Stream" flow, other "Water…"
-## is still water (the pond, the pool), "Glow_…" shines.
+## is still water (the pond, the pool), "Glow_…" shines, "Plain_…" has no ink line.
 static func dress(root: Node, line := 3.0) -> void:
 	for mi in meshes(root):
 		var n := String(mi.name)
@@ -256,6 +266,8 @@ static func dress(root: Node, line := 3.0) -> void:
 				Look.param(mi, "oval", Vector2(float(GardenMap.L.pond[2]), float(GardenMap.L.pond[3])))
 		elif n.begins_with("Glow"):
 			mi.material_override = glowing(line)
+		elif n.begins_with("Plain"):   # tiny lawn flowers and grass tufts: no ink line
+			mi.material_override = scenery(0.0)
 		else:
 			mi.material_override = scenery(line)
 

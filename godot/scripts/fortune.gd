@@ -19,6 +19,8 @@ var _picked := false
 var _line: Label
 var _reading: VBoxContainer
 var _row: HBoxContainer
+var _row_box: Control       # holds the cards' row, shrunk to fit the screen (_fit)
+var _col: VBoxContainer
 
 
 static func open(h: Node, d: Dino) -> FortuneTent:
@@ -41,12 +43,12 @@ func _ready() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	# Twinkling stars and the tent's draped stripes.
-	var vp := get_viewport().get_visible_rect().size
+	# (Placed by anchors, as shares of the screen, so they stretch with it.)
 	for i in 9:
 		var drape := ColorRect.new()
 		drape.color = Color(0.45, 0.2, 0.55, 0.16 if i % 2 else 0.08)
-		drape.position = Vector2(vp.x / 9.0 * i, 0)
-		drape.size = Vector2(vp.x / 9.0, vp.y)
+		drape.anchor_left = i / 9.0
+		drape.anchor_right = (i + 1) / 9.0
 		drape.anchor_bottom = 1.0
 		drape.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(drape)
@@ -57,12 +59,16 @@ func _ready() -> void:
 		s.text = ["✦", "✧", "·", "⋆"][i % 4]
 		s.modulate = Color(1, 0.9, 0.6, rng.randf_range(0.25, 0.8))
 		s.add_theme_font_size_override("font_size", rng.randi_range(10, 26))
-		s.position = Vector2(rng.randf() * vp.x, rng.randf() * vp.y)
+		s.anchor_left = rng.randf()
+		s.anchor_right = s.anchor_left
+		s.anchor_top = rng.randf()
+		s.anchor_bottom = s.anchor_top
 		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		s.set_meta("tw", rng.randf() * TAU)
 		add_child(s)
 
 	var col := VBoxContainer.new()
+	_col = col
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 14)
@@ -86,10 +92,12 @@ func _ready() -> void:
 	_line.add_theme_color_override("font_color", Color("#f3e9ff"))
 	col.add_child(_line)
 
+	_row_box = Control.new()
+	col.add_child(_row_box)
 	_row = HBoxContainer.new()
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_row.add_theme_constant_override("separation", 28)
-	col.add_child(_row)
+	_row_box.add_child(_row)
 
 	_reading = VBoxContainer.new()
 	_reading.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -133,10 +141,29 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_fit()
 	var t := Time.get_ticks_msec() / 1000.0
 	for s in get_children():
 		if s.has_meta("tw"):
 			s.modulate.a = 0.35 + 0.35 * sin(t * 1.5 + float(s.get_meta("tw")))
+
+
+## Fits the tent to the screen (every frame): the words wrap to its width,
+## and the cards shrink when the screen is too narrow or too short for them.
+func _fit() -> void:
+	var sz := Screen.size()
+	var room := sz.x - 2.0 * Tune.SCREEN.MARGIN
+	_line.custom_minimum_size.x = minf(700.0, room)
+	for c in _reading.get_children():
+		if c is Label and c.autowrap_mode != TextServer.AUTOWRAP_OFF:
+			c.custom_minimum_size.x = minf(640.0, room)
+	var need := _row.get_combined_minimum_size()
+	var others := _col.get_combined_minimum_size().y - _row_box.custom_minimum_size.y
+	var k := clampf(minf(room / maxf(need.x, 1.0), (sz.y - 24.0 - others) / maxf(need.y, 1.0)), 0.35, 1.0)
+	_row.size = need
+	_row.scale = Vector2(k, k)
+	_row_box.custom_minimum_size = need * k
+	_row.position = Vector2((_row_box.size.x - need.x * k) * 0.5, 0.0)
 
 
 func _input(e: InputEvent) -> void:
@@ -301,6 +328,8 @@ func _show_reading(id: String, reversed: bool, fresh: bool) -> void:
 	var say := Label.new()
 	say.text = "“%s”" % side.say
 	say.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	say.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	say.add_theme_font_size_override("font_size", 24)
 	say.add_theme_color_override("font_color", GOLD)
 	_reading.add_child(say)
@@ -317,7 +346,7 @@ func _small(text: String) -> Label:
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = 640
+	l.custom_minimum_size.x = minf(640.0, Screen.size().x - 2.0 * Tune.SCREEN.MARGIN)
 	l.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	l.add_theme_font_size_override("font_size", 17)
 	l.add_theme_color_override("font_color", Color("#d9c8f0"))

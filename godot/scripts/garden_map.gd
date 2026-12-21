@@ -123,7 +123,17 @@ static func in_pond(p: Vector3, margin := 0.0) -> bool:
 	var r := pond_radius()
 	var dx := (p.x - c.x) / (r.x + margin)
 	var dz := (p.z - c.z) / (r.y + margin)
-	return dx * dx + dz * dz < 1.0
+	var f := pond_wobble(atan2(dz, dx * float(L.get("pond_sx", 1))))
+	return dx * dx + dz * dz < f * f
+
+
+## How much the pond's outline swells (> 1) or dips (< 1) at angle a round
+## it (make_models.py's pond_wobble: it isn't a plain oval).
+static func pond_wobble(a: float) -> float:
+	var f := 1.0
+	for w in L.get("pond_wobble", []):
+		f += float(w[0]) * sin(float(w[1]) * a + float(w[2]))
+	return f
 
 
 ## In the river, its pool or the creek (but not on a bridge).

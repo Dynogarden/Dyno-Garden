@@ -7,6 +7,11 @@ stars, moons, the camera buttons' ⟲ ⟳ ⌂ and other symbols). The full fonts
 are big (the emoji one is 25 MB), so this keeps only the letters every name
 might use plus each emoji and symbol found in the game's scripts and scenes.
 
+The emoji and symbol fonts get Gaegu's line height (`match_line_height`):
+Godot makes every line of text as tall as the tallest font behind it, and
+the symbol fonts' tall lines made every label and button in the game much
+taller than its writing.
+
 Run it again after adding new emoji or symbols to the game:
     python godot/tools/make_fonts.py
 The full fonts live in ../fonts_src (not in git; all SIL Open Font License:
@@ -46,11 +51,22 @@ def used_characters() -> set:
     return {c for c in chars if ord(c) > 0x7E}
 
 
+def match_line_height(font: TTFont, letters: TTFont) -> None:
+    """Gives a fallback font the letters font's line height (scaled to its own
+    units). Its pictures still draw full size; they just don't stretch lines."""
+    k = font["head"].unitsPerEm / letters["head"].unitsPerEm
+    for attr in ("ascent", "descent", "lineGap"):
+        setattr(font["hhea"], attr, round(getattr(letters["hhea"], attr) * k))
+    for attr in ("sTypoAscender", "sTypoDescender", "sTypoLineGap", "usWinAscent", "usWinDescent"):
+        setattr(font["OS/2"], attr, round(getattr(letters["OS/2"], attr) * k))
+
+
 def main() -> None:
     DST.mkdir(exist_ok=True)
     used = used_characters()
     covered = set()
-    letters_font = set(TTFont(SRC / FONTS[0][0]).getBestCmap())
+    letters = TTFont(SRC / FONTS[0][0])
+    letters_font = set(letters.getBestCmap())
     for src_name, dst_name, role in FONTS:
         cmap = set(TTFont(SRC / src_name).getBestCmap())
         if role == "letters":
@@ -72,6 +88,8 @@ def main() -> None:
         sub = subset.Subsetter(opts)
         sub.populate(text="".join(sorted(text)))
         sub.subset(font)
+        if role != "letters":
+            match_line_height(font, letters)
         font.flavor = None                 # a plain .ttf (some sources are packed .woff2)
         font.save(DST / dst_name)
         print(f"{dst_name}: {len(text)} characters, {(DST / dst_name).stat().st_size // 1024} KB")

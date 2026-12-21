@@ -35,6 +35,8 @@ var _go: Button
 var _back: Button
 var _nap: Button
 var _nap_bar: ProgressBar
+var _panels: Array[PanelContainer] = []   # the two fighters' cards
+var _bottom: PanelContainer               # what's happening, and the buttons
 
 const HALF := 0.62            # meters from a dino's middle to its nose (they meet nose to nose)
 const C := Tune.COLOSSEUM
@@ -440,6 +442,9 @@ func _place(gap_l: float, gap_r: float, snap := false) -> void:
 
 
 func _process(delta: float) -> void:
+	if _root:
+		_layout()
+		_cam.fov = Screen.fov(42.0)
 	for f in _f:
 		if f.node and is_instance_valid(f.node):
 			f.node.position.x = lerpf(f.node.position.x, f.goal, minf(1.0, delta * 10.0))
@@ -456,8 +461,9 @@ func _process(delta: float) -> void:
 	if _nap.visible:
 		var f: Dictionary = _f[0]
 		_nap_bar.value = 100.0 * f.stamina / maxf(1.0, f.max)
-		_nap.text = ("💤 Mash to rest! (tap or Space)" if f.mashed * C.MASH_REFILL < C.MASH_PER_CLASH - 1e-6 else "💤 Deep breaths… (wait for the next clash)") if f.napping > 0 \
-			else ("💤 Curling up for a nap…" if f.nap_req else ("💤 Power nap (out of stamina!)" if f.tired else "💤 Power nap (Space)"))
+		_nap.text = ("💤 Mash to rest!" + ("" if Screen.touch else " (tap or Space)") if f.mashed * C.MASH_REFILL < C.MASH_PER_CLASH - 1e-6 else "💤 Deep breaths… (wait for the next clash)") if f.napping > 0 \
+			else ("💤 Curling up for a nap…" if f.nap_req else ("💤 Power nap (out of stamina!)" if f.tired else "💤 Power nap" + Screen.key_hint("Space")))
+		Screen.fit_text(_nap, 20)
 
 
 func _say(text: String) -> void:
@@ -568,33 +574,28 @@ func _build_ui(theme: Theme) -> void:
 	_title.add_theme_font_size_override("font_size", 26)
 	_title.add_theme_color_override("font_outline_color", Color.WHITE)
 	_title.add_theme_constant_override("outline_size", 10)
-	_title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_title.position = Vector2(-320, 10)
-	_title.size = Vector2(640, 40)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_root.add_child(_title)
 
 	# A card for each fighter: name, stats, stamina bar, what it's up to.
 	for i in 2:
 		var p := PanelContainer.new()
-		p.custom_minimum_size = Vector2(300, 0)
-		if i == 0:
-			p.position = Vector2(14, 56)
-		else:
-			p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-			p.position = Vector2(-314, 56)
+		_panels.append(p)
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 3)
 		p.add_child(col)
 		var nm := Label.new()
 		nm.add_theme_font_size_override("font_size", 20)
+		nm.clip_text = true
 		col.add_child(nm)
 		var st := Label.new()
 		st.add_theme_font_size_override("font_size", 14)
+		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		col.add_child(st)
 		var bar := ProgressBar.new()
 		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(270, 14)
+		bar.custom_minimum_size = Vector2(0, 14)
 		var fill := StyleBoxFlat.new()
 		fill.bg_color = Color("#7fdc7a")
 		fill.set_corner_radius_all(6)
@@ -602,6 +603,7 @@ func _build_ui(theme: Theme) -> void:
 		col.add_child(bar)
 		var tag := Label.new()
 		tag.add_theme_font_size_override("font_size", 13)
+		tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tag.add_theme_color_override("font_color", Color("#7a6a7a"))
 		col.add_child(tag)
 		_root.add_child(p)
@@ -609,29 +611,22 @@ func _build_ui(theme: Theme) -> void:
 
 	# Along the bottom: what's happening, and the buttons.
 	var panel := PanelContainer.new()
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_top = 1.0
-	panel.anchor_bottom = 1.0
-	panel.offset_left = -360
-	panel.offset_right = 360
-	panel.offset_top = -20
-	panel.offset_bottom = -20
-	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_bottom = panel
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size = Vector2(680, 0)
 	_status.add_theme_font_size_override("font_size", 18)
 	col.add_child(_status)
 	_nap = Button.new()
 	_nap.add_theme_font_size_override("font_size", 20)
 	_nap.custom_minimum_size = Vector2(420, 58)
 	_nap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_nap.clip_text = true
 	_nap.focus_mode = Control.FOCUS_NONE
+	Screen.multi_touch(_nap)   # (mash it with two fingers)
 	_nap.visible = false
 	_nap.button_down.connect(_nap_tap)
 	_nap_bar = ProgressBar.new()
@@ -641,15 +636,37 @@ func _build_ui(theme: Theme) -> void:
 	_nap_bar.size = Vector2(392, 8)
 	_nap.add_child(_nap_bar)
 	col.add_child(_nap)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 8)
 	col.add_child(row)
 	_go = _button("🤼 Start bout", _start_bout)
 	row.add_child(_go)
 	_back = _button("🏡 Back to the garden", func(): done.emit())
 	row.add_child(_back)
 	_root.add_child(panel)
+
+
+## Puts the ring screen's parts where they fit (every frame): the title
+## at the top, a card for each fighter in the top corners (narrower on
+## narrow screens), and what's happening with the buttons along the bottom.
+func _layout() -> void:
+	var sz := Screen.size()
+	var m: float = Tune.SCREEN.MARGIN
+	var tw := minf(640.0, sz.x - 2.0 * m)
+	_title.size = Vector2(tw, 0.0)
+	_title.position = Vector2((sz.x - tw) * 0.5, 10.0)
+	var cw := minf(300.0, (sz.x - 3.0 * m) * 0.5)
+	for i in _panels.size():
+		var p := _panels[i]
+		p.size = Vector2(cw, 0.0)
+		p.position = Vector2(m if i == 0 else sz.x - m - cw, _title.position.y + _title.size.y + 6.0)
+	var bw := minf(720.0, sz.x - 2.0 * m)
+	_nap.custom_minimum_size.x = minf(420.0, bw - 28.0)
+	_nap_bar.size = Vector2(_nap.custom_minimum_size.x - 28.0, 8.0)
+	_bottom.size = Vector2(bw, 0.0)
+	_bottom.position = Vector2((sz.x - bw) * 0.5, sz.y - 2.0 * m - _bottom.size.y)
 
 
 func _button(text: String, cb: Callable) -> Button:

@@ -17,8 +17,14 @@ What it does:
 - Adds a small script to the game's page: a build number in the bottom-left
   corner, and when a newer build goes live the game saves itself and the page
   reloads into it.
+- Copies godot/web_shell/ (the installable app's manifest, service worker,
+  offline page and icons) next to every build.
 - /status shows the live build, whether one is being made, and the last
   error and log lines (handy from a phone).
+- Also serves everything over https on HTTPS_PORT, with certificates it makes
+  and renews by itself (tools/local_https.py), so phones can install the game
+  as an app. Each device installs the test server's certificate once: open
+  /https on it for the steps.
 
 Stop it with Ctrl+C. Builds and the log live in web_build/ (not in git).
 """
@@ -31,11 +37,14 @@ import os
 import pathlib
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
 import time
 import urllib.parse
+
+import local_https   # (tools/local_https.py: the https certificates)
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECT = ROOT / "godot"
@@ -45,6 +54,8 @@ STATE_FILE = OUT / "state.json"
 LOG_FILE = OUT / "server.log"
 
 PORT = 8060              # the address is http://<this computer>:8060
+HTTPS_PORT = 8443        # the secure address, https://<this computer>:8443 (installable as an app)
+CONNECTION_TIMEOUT_S = 60   # an https connection that goes quiet this long is closed
 QUIET_S = 3.0            # wait for this many quiet seconds after a change before building
 POLL_S = 1.0             # how often the project is checked for changes
 KEEP_BUILDS = 3          # old builds kept on disk (a page mid-load may still want one)
@@ -55,6 +66,9 @@ SAVE_WAIT_MS = 1200      # after asking the game to save, wait this long before 
 # Not watched: Godot's own cache, files Godot rewrites while exporting
 # (so a build doesn't set off another), and things that aren't in the game.
 SKIP_DIRS = {".godot", "tools"}
+# The installable app's files (manifest, service worker, icons): not part of
+# Godot's project (it has a .gdignore), but copied next to every build, so watched.
+WEB_SHELL = PROJECT / "web_shell"
 SKIP_SUFFIXES = {".import", ".uid", ".md", ".tmp"}
 SKIP_FILES = {"export_presets.cfg"}
 # Lines in Godot's output that mean the build is broken even if it finished.
@@ -64,6 +78,7 @@ FAIL_MARKERS = ("SCRIPT ERROR", "Parse Error", "Failed to load script", "Failed 
 NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 
 mimetypes.add_type("application/wasm", ".wasm")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/octet-stream", ".pck")
 
@@ -78,6 +93,7 @@ state = {
     "error_at": 0.0,
     "etags": {},         # file name -> content hash, for the live build
 }
+https = {"on": False, "why": ""}   # whether the https server is running, and why not
 
 
 def log(msg: str) -> None:
@@ -112,7 +128,7 @@ def fingerprint() -> str:
         here = pathlib.Path(dirpath)
         # Folders with a .gdignore aren't part of the game (backups, Blender files).
         dirnames[:] = sorted(d for d in dirnames
-                             if d not in SKIP_DIRS and not (here / d / ".gdignore").exists())
+                             if d not in SKIP_DIRS and (here / d == WEB_SHELL or not (here / d / ".gdignore").exists()))
         for name in sorted(filenames):
             p = here / name
             if p.suffix in SKIP_SUFFIXES or name in SKIP_FILES:
@@ -229,7 +245,9 @@ def build(sources: str) -> None:
             save_state()
         log(f"Build {n} FAILED after {took:.0f} s: {problem} (full output: web_build/build_{n}.log)")
         return
-    etags = {p.name: file_hash(p) for p in out.iterdir() if p.is_file()}
+    if WEB_SHELL.is_dir():   # the installable app's files go next to the game
+        shutil.copytree(WEB_SHELL, out, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".gdignore"))
+    etags = {p.relative_to(out).as_posix(): file_hash(p) for p in out.rglob("*") if p.is_file()}
     with lock:
         state.update(build=n, built_at=time.time(), sources=sources, building=False,
                      error="", error_at=0.0, etags=etags)
@@ -323,6 +341,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.do_GET()
 
+    def secure(self) -> bool:
+        return isinstance(self.connection, ssl.SSLSocket)
+
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
         try:
@@ -334,13 +355,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.send_body(RELOAD_JS.encode(), "text/javascript; charset=utf-8")
             if path == "/status":
                 return self.send_body(status_page().encode(), "text/html; charset=utf-8")
+            if path in ("/https", "/https/"):
+                return self.send_body(https_page(self.headers.get("Host", ""), self.secure()).encode(),
+                                      "text/html; charset=utf-8")
+            if path == "/__dev/" + local_https.CA_DOWNLOAD.name:
+                cert = local_https.ca_download()
+                if not cert:
+                    return self.send_body(b"Not found", "text/plain", status=404)
+                return self.send_body(cert, "application/x-x509-ca-cert")
             with lock:
                 n = state["build"]
                 etags = dict(state["etags"])
             if not n:
                 return self.send_body(waiting_page().encode(), "text/html; charset=utf-8")
-            name = "index.html" if path in ("/", "") else path.lstrip("/")
-            if "/" in name or "\\" in name or name.startswith("."):
+            name = "index.html" if path in ("/", "") else urllib.parse.unquote(path.lstrip("/"))
+            parts = name.split("/")
+            if "\\" in name or len(parts) > 2 or any(not x or x.startswith(".") for x in parts):
                 return self.send_body(b"Not found", "text/plain", status=404)
             f = BUILDS / str(n) / name
             if not f.is_file():
@@ -386,7 +416,8 @@ def status_page() -> str:
     tail = ""
     if LOG_FILE.exists():
         tail = "\n".join(LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()[-30:])
-    addrs = "".join(f"<li>http://{a}:{PORT}/</li>" for a in lan_addresses())
+    addrs = "".join(f"<li>http://{a}:{PORT}/" + (f" · secure: https://{a}:{HTTPS_PORT}/" if https["on"] else "")
+                    + "</li>" for a in lan_addresses())
     return f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
 <meta http-equiv=refresh content=5><title>Test server status</title>
 <body style="font:15px/1.5 system-ui;padding:1em 1.5em;max-width:60em">
@@ -394,9 +425,69 @@ def status_page() -> str:
 <p><b>Live build:</b> {s['build'] or 'none yet'} (made {when(s['built_at'])})<br>
 <b>Building now:</b> {'yes' if s['building'] else 'no'}<br>
 <b>Last problem:</b> {html.escape(s['error']) or 'none'}</p>
-<p><a href="/">Open the game</a> · this page refreshes every 5 s</p>
+<p><a href="/">Open the game</a> · <a href="/https">🔒 Secure address &amp; installing it as an app</a>
+· this page refreshes every 5 s</p>
 <p>Addresses on this network:</p><ul>{addrs}</ul>
 <p>Recent log:</p><pre style="background:#f4f1ea;padding:.8em;overflow:auto;font-size:13px">{html.escape(tail)}</pre>"""
+
+
+def https_page(host_header: str, secure: bool) -> str:
+    """How to set a device up for the secure address (open /https on it)."""
+    host = urllib.parse.urlsplit("//" + host_header).hostname or (lan_addresses() or ["localhost"])[0]
+    if ":" in host:
+        host = f"[{host}]"
+    link = html.escape(f"https://{host}:{HTTPS_PORT}/")
+    ca = html.escape(local_https.ca_name() or "Funky Dino World test server CA")
+    head = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+            "<title>Secure address</title><body style='font:16px/1.5 system-ui;padding:1em 1.3em;max-width:42em'>"
+            "<h2>🔒 The secure address</h2>")
+    if not https["on"]:
+        return head + f"<p>The secure address isn't running on the test computer: {html.escape(https['why'])}</p>"
+    done = ("<p style='background:#e3f6e3;padding:.6em .9em;border-radius:10px'>✅ This page came over the secure "
+            "address. If your browser showed no warning, this device is all set: open the game and install it "
+            "(step 3).</p>") if secure else ""
+    box = "background:#f4f1ea;padding:.2em 1em;border-radius:10px;margin:.6em 0"
+    btn = ("display:inline-block;background:#2a9d8f;color:#fff;text-decoration:none;padding:.5em 1em;"
+           "border-radius:10px;font-weight:600")
+    return head + done + f"""
+<p>Phones and tablets only install the game as an app from a secure (https) address. For that, each device
+needs to trust this test server once, by installing its certificate.</p>
+<h3>1. Download the certificate</h3>
+<p><a style="{btn}" href="/__dev/{local_https.CA_DOWNLOAD.name}">Download the certificate</a></p>
+<p>It's called <b>{ca}</b>.</p>
+<h3>2. Install it</h3>
+<details style="{box}"><summary><b>iPhone / iPad</b></summary><ol>
+<li>Open this page in <b>Safari</b>, tap <i>Download the certificate</i> and then <i>Allow</i>.</li>
+<li>Open <b>Settings</b>, tap <i>Profile Downloaded</i> near the top (or <i>General → VPN &amp; Device
+Management</i>), then <i>Install</i>.</li>
+<li>Then <b>Settings → General → About → Certificate Trust Settings</b> (at the very bottom), and switch on
+<b>{ca}</b>.</li></ol></details>
+<details style="{box}"><summary><b>Android</b></summary><ol>
+<li>Tap <i>Download the certificate</i>.</li>
+<li>Open <b>Settings</b> and search for <b>CA certificate</b> (often <i>Security &amp; privacy → More security
+settings → Encryption &amp; credentials → Install a certificate → CA certificate</i>; it differs by phone).</li>
+<li>Tap <i>Install anyway</i> and pick <b>{local_https.CA_DOWNLOAD.name}</b> from Downloads.</li></ol></details>
+<details style="{box}"><summary><b>Windows computer</b></summary><ol>
+<li>Download the certificate and open it, then <i>Install Certificate…</i></li>
+<li>Pick <i>Current User</i>, then <i>Place all certificates in the following store → Browse → Trusted Root
+Certification Authorities</i>, <i>Finish</i>, and <i>Yes</i> to the warning.</li>
+<li>Close the browser completely and open it again.</li></ol></details>
+<details style="{box}"><summary><b>Mac</b></summary><ol>
+<li>Download the certificate and open it: it's added to Keychain Access.</li>
+<li>In Keychain Access, double-click <b>{ca}</b>, open <i>Trust</i> and set <i>When using this certificate</i>
+to <b>Always Trust</b>.</li></ol></details>
+<h3>3. Open the secure address and install the game</h3>
+<p><a style="{btn}" href="{link}">{link}</a></p>
+<p>No warning means it worked. Then install it: on an <b>iPhone / iPad</b>, Share → <i>Add to Home Screen</i>;
+on <b>Android</b>, Chrome's ⋮ menu → <i>Add to Home screen → Install</i>; on a <b>computer</b> (Chrome or Edge),
+the install button at the right end of the address bar.</p>
+<h3>Good to know</h3>
+<ul><li>Each address keeps its own save, so the game at the secure address starts with a new save on each
+device.</li>
+<li>The certificate only vouches for local names, so it can't be used to pretend to be real websites
+like google.com. Its secret half stays on the test computer.</li>
+<li>To remove it later: iPhone, <i>Settings → General → VPN &amp; Device Management</i>; Android, search
+Settings for <i>User credentials</i>.</li></ul>"""
 
 
 class Server(http.server.ThreadingHTTPServer):
@@ -411,6 +502,52 @@ class Server(http.server.ThreadingHTTPServer):
         super().server_bind()
 
 
+class SecureServer(Server):
+    """The same server over https, with the certificate from local_https."""
+
+    def __init__(self, address, handler, certs):
+        self.certs = certs
+        super().__init__(address, handler)
+
+    def get_request(self):
+        sock, address = self.socket.accept()
+        # The handshake happens in the connection's own thread (finish_request),
+        # so one slow device can't hold up the others.
+        return self.certs.context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), address
+
+    def finish_request(self, request, client_address):
+        request.settimeout(CONNECTION_TIMEOUT_S)
+        try:
+            request.do_handshake()
+        except OSError:
+            return   # a device that doesn't trust the certificate yet hangs up here: normal
+        super().finish_request(request, client_address)
+
+    def handle_error(self, request, client_address):
+        err = sys.exc_info()[1]
+        if not isinstance(err, OSError):   # (dropped connections are normal; anything else is a bug)
+            import traceback
+            log("https request failed:\n" + traceback.format_exc())
+
+
+def start_https() -> None:
+    if not local_https.available():
+        https["why"] = f"the cryptography package is missing (install it with: {local_https.INSTALL_HINT})."
+        log(f"No secure address: {https['why']}")
+        return
+    certs = local_https.Certificates(lan_addresses, log)
+    try:
+        certs.refresh()
+        server = SecureServer(("0.0.0.0", HTTPS_PORT), Handler, certs)
+    except OSError as e:
+        https["why"] = f"couldn't open port {HTTPS_PORT} ({e})."
+        log(f"No secure address: {https['why']}")
+        return
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=certs.keep_fresh, daemon=True).start()
+    https.update(on=True, why="")
+
+
 def main() -> None:
     BUILDS.mkdir(parents=True, exist_ok=True)
     try:
@@ -419,10 +556,13 @@ def main() -> None:
         log(f"Port {PORT} is already in use (is a test server already running?). Not starting another.")
         return
     load_state()
+    start_https()
     threading.Thread(target=watch, daemon=True).start()
     log(f"Test server running. Live build: {state['build'] or 'none yet'}.")
     for a in lan_addresses() or ["<this computer's address>"]:
         log(f"  Open on any device on this network: http://{a}:{PORT}/   (status: /status)")
+        if https["on"]:
+            log(f"  Secure, installable as an app: https://{a}:{HTTPS_PORT}/   (set a device up once: /https)")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

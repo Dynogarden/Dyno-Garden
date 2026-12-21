@@ -48,6 +48,8 @@ $shortcut.Save()
 if (Get-ServerProcess) {
     'A test server is already running on port 8060, so none was started now.'
 } else {
-    Start-Process -FilePath $link
+    # Opened through Explorer, so the server isn't tied to this window: closing
+    # the terminal (or the app it runs in) would otherwise end it too.
+    Start-Process -FilePath "$env:WINDIR\explorer.exe" -ArgumentList ('"' + $link + '"')
     'Started it now (no window). Status: http://localhost:8060/status'
 }
