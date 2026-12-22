@@ -31,6 +31,9 @@ var _slide := 1.0          # 0 shown … 1 slid away
 var _slide_tw: Tween
 var _nat_h := 600.0        # its height on the Stats page, unshrunk
 var _name: Label
+var _pen: Button
+var _edit: LineEdit            # the name, while you're typing a new one…
+var _renaming: Dino           # …for this dino
 var _pill: Label
 var _needs := {}           # need -> {"bar", "word"}
 var _rows := {}            # stat -> {"grade", "value", "bar", "pips"}
@@ -88,9 +91,48 @@ func _init() -> void:
 	names.add_theme_constant_override("separation", -2)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(names)
+	# Its name: tap it (or the pencil) to give it another.
+	var line := HBoxContainer.new()
+	line.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_theme_constant_override("separation", 0)
+	names.add_child(line)
 	_name = Ui.heading("", 28)
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	names.add_child(_name)
+	_name.mouse_filter = Control.MOUSE_FILTER_STOP
+	_name.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_name.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
+			rename())
+	line.add_child(_name)
+	_pen = Button.new()
+	_pen.focus_mode = Control.FOCUS_NONE
+	_pen.custom_minimum_size = Vector2(38, 38)
+	_pen.tooltip_text = "Give it another name"
+	for st in ["normal", "hover", "pressed"]:
+		_pen.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	_pen.draw.connect(_draw_pen)
+	_pen.pressed.connect(rename)
+	Ui.springy(_pen)
+	line.add_child(_pen)
+	_edit = LineEdit.new()
+	_edit.visible = false
+	_edit.max_length = DinoData.NAME_MAX
+	_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_edit.custom_minimum_size.y = 40
+	_edit.context_menu_enabled = false
+	_edit.add_theme_font_override("font", Ui.title_font())
+	_edit.add_theme_font_size_override("font_size", 22)
+	for k in [["font_color", Ui.INK], ["caret_color", Ui.INK], ["font_selected_color", Color.WHITE], ["selection_color", Ui.INK]]:
+		_edit.add_theme_color_override(k[0], k[1])
+	for st in ["normal", "focus"]:
+		_edit.add_theme_stylebox_override(st, Ui.pad(Ui.box(Ui.PAPER, 16, 7, 4), 8, 2))
+	_edit.text_submitted.connect(func(_text): _named(true))
+	_edit.gui_input.connect(func(e: InputEvent):
+		if e.is_action_pressed("ui_cancel"):
+			_edit.accept_event()
+			_named(false))
+	line.add_child(_edit)
 	_pill = Label.new()
 	_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pill.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -379,6 +421,7 @@ func show_for(d: Dino) -> void:
 
 
 func hide_card() -> void:
+	_named(true)
 	if not visible:
 		return
 	_slide_to(1.0, 0.22, true).tween_callback(func(): if dino == null: visible = false)
@@ -399,9 +442,84 @@ func _process(delta: float) -> void:
 		_needs[need].word.add_theme_color_override("font_color", Ui.INK.lerp(Color("#ff3b52"), 0.5 + 0.5 * sin(_t * 5.0)) if low else Ui.INK)
 
 
+# ---- Its name ----
+
+## Another name for this dino: typed right here, or (on phones) in a box of
+## the web page's own, which brings up the keyboard.
+func rename() -> void:
+	if not dino or _edit.visible:
+		return
+	Sfx.play("tap")
+	_renaming = dino
+	if NameBox.wanted():
+		var who := dino
+		NameBox.ask("A new name for %s" % who.data.name, who.data.name, func(text: String):
+			if is_instance_valid(who):
+				_give_name(who, text))
+		return
+	_edit.text = dino.data.name
+	_edit.visible = true
+	_name.visible = false
+	_pen.visible = false
+	_edit.grab_focus()
+	_edit.select_all()
+
+
+## Done typing: keep it, or not.
+func _named(keep: bool) -> void:
+	if not _edit.visible:
+		return
+	_edit.visible = false
+	_name.visible = true
+	_pen.visible = true
+	if keep and is_instance_valid(_renaming):
+		_give_name(_renaming, _edit.text)
+	else:
+		Sfx.play("close")
+
+
+func _give_name(who: Dino, text: String) -> void:
+	var was := who.data.name
+	if Game.rename_dino(who.data, text):
+		Sfx.play("pop")
+		if not who.is_asleep():
+			who.hop(2.6)
+		Game.say("%s is called %s now! 💛" % [was, who.data.name])
+	elif text.strip_edges() != "" and DinoData.clean_name(text) == "":
+		Sfx.play("no")
+		Game.say("The game doesn't have those letters. Try another name.")
+	refresh()
+	if _home_page.visible:
+		_fill_home()
+
+
+func _input(e: InputEvent) -> void:   # tapping anywhere else keeps what you typed
+	if _edit.visible and e is InputEventMouseButton and e.pressed:
+		var at: Vector2 = _edit.get_global_transform_with_canvas().affine_inverse() * e.position
+		if not Rect2(Vector2.ZERO, _edit.size).has_point(at):
+			_named(true)
+
+
+func _draw_pen() -> void:
+	var c := _pen.size * 0.5
+	var along := Vector2(1, -1).normalized()
+	var over := Vector2(1, 1).normalized()
+	var at := func(a: float, o: float) -> Vector2: return c + along * a + over * o
+	for q in [[[[-12, 0], [-6, -4.2], [-6, 4.2]], Color.WHITE], [[[-6, -4.2], [7, -4.2], [7, 4.2], [-6, 4.2]], Color.WHITE if _pen.is_hovered() else Ui.hot(Ui.LEMON)],
+			[[[7, -4.2], [11, -4.2], [11, 4.2], [7, 4.2]], Ui.PINK]]:
+		var ring := PackedVector2Array()
+		for p in q[0]:
+			ring.append(at.call(float(p[0]), float(p[1])))
+		_pen.draw_colored_polygon(ring, q[1])
+		ring.append(ring[0])
+		_pen.draw_polyline(ring, Ui.INK, 2.4, true)
+
+
 func refresh() -> void:
 	if not dino or not is_instance_valid(dino):
 		return
+	if _edit.visible and _renaming != dino:   # (on to another dino)
+		_named(true)
 	_prev.visible = dino.garden.dinos.size() > 1
 	_next.visible = _prev.visible
 	var d := dino.data
@@ -413,7 +531,7 @@ func refresh() -> void:
 	if _name.text != d.name:
 		_name.text = d.name
 		var px := 28
-		while px > 14 and Ui.title_font().get_string_size(d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > W - 126.0:
+		while px > 14 and Ui.title_font().get_string_size(d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > W - 164.0:
 			px -= 1
 		_name.add_theme_font_size_override("font_size", px)
 	var sp: String = Tune.SPECIES.get(d.species, {}).get("label", d.species)
@@ -664,6 +782,17 @@ func _dragon_row(d: DinoData) -> void:
 		flow.add_child(b)
 
 
+## Five hearts for a friendship: empty when they've just met (or don't get
+## along), filling from the first to the last, an eighth of a heart at a time
+## (tools/make_hearts.py), all full for the very best of friends (100).
+func _hearts(v: float) -> String:
+	var eighths := floori(clampf(v, 0.0, 100.0) / 100.0 * 40.0)
+	var t := ""
+	for i in 5:
+		t += "[img=22x20,center]res://art/ui/hearts/heart_%d.png[/img]" % clampi(eighths - i * 8, 0, 8)
+	return t
+
+
 func _about(d: DinoData) -> String:
 	var t := "[b]Personality[/b]\n"
 	for trait_name in Tune.TRAITS:
@@ -705,10 +834,8 @@ func _about(d: DinoData) -> String:
 	others.sort_custom(func(x, y): return d.friendship(x) > d.friendship(y))
 	for o in others:
 		var v := d.friendship(o)
-		var hearts := clampi(roundi((v + 20.0) / 24.0), 0, 5)
 		var rival := "  [color=#ff9a4a]🔥 Rivals[/color]" if d.rivalry(o) >= Tune.TOYS.GROUP.get("RIVAL_AT", 30.0) else ""
-		t += "%s  [color=#f06292]%s[/color][color=#d6cfde]%s[/color]  [color=#6f6679]%s[/color]%s\n" % [
-			o.name, "♥".repeat(hearts), "♥".repeat(5 - hearts), DinoData.friend_level(v), rival]
+		t += "%s  %s  [color=#6f6679]%s[/color]%s\n" % [o.name, _hearts(v), DinoData.friend_level(v), rival]
 	if others.is_empty():
 		t += "[color=#6f6679]No one else in the garden yet.[/color]\n"
 	return t

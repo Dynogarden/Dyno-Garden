@@ -3,7 +3,9 @@ extends Node3D
 ## Garden minigames (Tune.MINIGAMES): 45 seconds of quick play right in the
 ## garden, one per stat. You steer your dino: hold a finger (or point the
 ## mouse) where it should go, and it heads there, or on a computer steer with
-## WASD or the arrow keys. Its stat sets how fast it goes;
+## WASD or the arrow keys. Hold Boost (Space, or the button) to go faster
+## while the stamina bar lasts; empty it and the dino's worn out until it
+## fills up again. Its stat sets how fast it goes;
 ## your steering sets the score. Grabbing things quickly one after another
 ## builds a combo (x2, x3, x4). The score gives exp in the game's stat (and
 ## some Stamina) and coins; each game keeps today's best and the best ever
@@ -26,6 +28,12 @@ var _over := false
 var _job := 0
 var _target := Vector3.ZERO
 var _steer := false           # a finger or the mouse is down
+var _boost: Button            # hold it (or Space); it's its own gauge
+var _stamina := 1.0           # seconds of boost left…
+var _full := 1.0              # …of this many
+var _boosting := false
+var _tired := false
+var _puff_t := 0.0
 var _by_keys := false         # steered with the keys last: the mouse has to really move (or click) to take over
 var _nudged := 0.0
 var _auto := false
@@ -94,6 +102,12 @@ func _restart() -> void:
 	_speed = lerpf(M.SPEED[0], M.SPEED[1], clampf(float(dino.data.stats.get(stat, 0)) / float(M.STAT_FULL), 0.0, 1.0))
 	if game == "boulder":   # (strength is its thing: it moves at a middling pace)
 		_speed = lerpf(M.SPEED[0], M.SPEED[1], 0.45)
+	var B: Dictionary = M.BOOST
+	_full = clampf(Tune.RACE.HOLD_SECONDS * float(dino.data.stats.get("stamina", 0)) / maxf(1.0, float(dino.data.stats.get(stat, 0))), B.MIN_S, B.MAX_S)
+	_stamina = _full
+	_boosting = false
+	_tired = false
+	_boost.visible = true
 	_side = GardenMap.side(dino.position)
 	match game:
 		"fish":   # straight into the water
@@ -151,7 +165,9 @@ func _process(delta: float) -> void:
 	_dizzy = maxf(0.0, _dizzy - delta)
 	if _auto:
 		_auto_steer()
+	_touch_steer()
 	_key_steer()
+	_spend(delta)
 	_move_dino(delta)
 	_spawn(delta)
 	_update_things(delta)
@@ -194,7 +210,8 @@ func _keep_pose() -> void:
 func _move_dino(delta: float) -> void:
 	var to := Vector3(_target.x - dino.position.x, 0, _target.z - dino.position.z)
 	var dist := to.length()
-	var speed := _speed * (0.45 if _dizzy > 0.0 else 1.0)
+	var B: Dictionary = Tune.MINIGAMES.BOOST
+	var speed: float = _speed * (0.45 if _dizzy > 0.0 else 1.0) * (B.TIRED if _tired else (1.0 + B.SPEED if _boosting else 1.0))
 	var moving := dist > 0.12
 	dino._run_in_place = moving and game != "balloon"
 	dino._speed = speed
@@ -221,6 +238,56 @@ func _can_be(p: Vector3) -> bool:
 			return GardenMap.on_lawn(p) or GardenMap.in_water(p)
 		_:
 			return GardenMap.on_lawn(p) and not GardenMap.in_water(p, 0.2) and not garden.blocked(p, 0.1)
+
+
+## The boost bar: spent while it's boosting (and actually going somewhere),
+## filling up again otherwise. Emptied, the dino droops along, puffing, until
+## the bar is full.
+func _spend(delta: float) -> void:
+	var B: Dictionary = Tune.MINIGAMES.BOOST
+	var want: bool = Input.is_physical_key_pressed(KEY_SPACE) or _boost.button_pressed or Screen.held(_boost)
+	if _auto:   # (--auto paces itself; --auto=silly never lets go)
+		want = "--silly" in OS.get_cmdline_user_args() or _stamina > _full * (0.25 if _boosting else 0.8)
+	var going := _flat(_target).distance_to(_flat(dino.position)) > 0.12
+	_boosting = want and going and not _tired and _dizzy <= 0.0
+	_puff_t -= delta
+	if _boosting:
+		_stamina -= delta
+		if _stamina <= 0.0:
+			_stamina = 0.0
+			_boosting = false
+			_tired = true
+			Sfx.play("no")
+			_pop_text("Tired out!", dino.position + Vector3(0, 1.0 + dino._lift, 0), Ui.hot(Ui.PINK))
+		elif _puff_t <= 0.0:   # kicking up a bit of whatever's under it
+			_puff_t = 0.16
+			garden.crumbs(dino.position + Vector3(0, 0.12 + dino._lift, 0), {"fish": Color("#bfeeff"), "balloon": Color.WHITE}.get(game, Color("#dff0b0")))
+	else:
+		_stamina = minf(_full, _stamina + delta * B.REFILL)
+		if _tired:
+			dino._sulk = maxf(dino._sulk, 0.2)   # (droopy tail, wobbly mouth)
+			if _puff_t <= 0.0:
+				_puff_t = 0.9
+				_pop_text("💦", dino.position + Vector3(0, 0.7 + dino._lift, 0), Color.WHITE)
+			if _stamina >= _full:
+				_tired = false
+				Sfx.play("pop")
+	dino._dash = lerpf(dino._dash, 1.0 if _boosting else 0.0, minf(1.0, delta * 8.0))
+	Ui.set_meter(_boost, _stamina / _full, Ui.hot(Ui.PINK) if _tired else (Ui.hot(Ui.LEMON) if _boosting else Ui.hot(Ui.MINT)))
+	_boost.text = "Tired…" if _tired else "Boost" + Screen.key_hint("Space")
+	Screen.fit_text(_boost, 20)
+
+
+## Fingers: whichever one isn't on the boost button steers, in whatever
+## order they came down.
+func _touch_steer() -> void:
+	if not Screen.touch or _boost.get_global_rect().size.x < 1.0:
+		return
+	for i in Screen.fingers:
+		var at: Vector2 = Screen.fingers[i]
+		if not _boost.get_global_rect().grow(8.0).has_point(at) and not _bar.get_global_rect().has_point(at):
+			_aim(at)
+			return
 
 
 # ---- Steering ----
@@ -603,7 +670,8 @@ func _pop_text(text: String, at: Vector3, color: Color) -> void:
 	var tw := l.create_tween()
 	tw.tween_method(func(k: float):
 		l.position = at + Vector3(0, 0.6 + k * 1.2, 0)
-		l.modulate.a = 1.0 - k * k, 0.0, 1.0, 0.9)
+		l.modulate.a = 1.0 - k * k
+		l.outline_modulate.a = l.modulate.a, 0.0, 1.0, 0.9)
 	tw.tween_callback(l.queue_free)
 
 
@@ -613,6 +681,9 @@ func _finish() -> void:
 	var M: Dictionary = Tune.MINIGAMES
 	_over = true
 	_steer = false
+	_boosting = false
+	_boost.visible = false
+	dino._dash = 0.0
 	dino._run_in_place = false
 	for t in _things:
 		if not t.get("gone", false):
@@ -661,6 +732,7 @@ func _settle_dino() -> void:
 	if not is_instance_valid(dino):
 		return
 	dino._lift_goal = 0.0
+	dino._dash = 0.0
 	dino._run_in_place = false
 	if game == "fish" and GardenMap.in_water(dino.position):
 		dino._done(_job, 0.0)
@@ -710,6 +782,9 @@ func _build_ui() -> void:
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_big)
+	_boost = Ui.meter_button(20)
+	Screen.multi_touch(_boost)   # (one finger steers, another boosts)
+	root.add_child(_boost)
 	_results = PanelContainer.new()
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
@@ -768,6 +843,10 @@ func _layout() -> void:
 	var fit := minf(1.0, (sz.x - m * 2.0) / maxf(bw, 1.0))   # (shrinks to fit a narrow phone)
 	_bar.scale = Vector2.ONE * fit
 	_bar.position = Vector2((sz.x - bw * fit) * 0.5, m)
+	# Boost: in the middle at the bottom; playing by touch, by the left thumb.
+	var bs := Vector2(minf(280.0, sz.x * 0.46), 74.0)
+	_boost.size = bs
+	_boost.position = Vector2(m * 1.5 if Screen.touch else (sz.x - bs.x) * 0.5, sz.y - bs.y - m * 2.0)
 	_big.size = Vector2(sz.x, 120)
 	_big.position = Vector2(0, sz.y * 0.3)
 	var w := minf(sz.x - m * 2.0, 560.0)

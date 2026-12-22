@@ -305,9 +305,9 @@ logs "already in use" and exits.
   Eyewear (swimming goggles `swim_goggles`, sunglasses, shutter shades) is one
   piece across the front of the face, resting on the snout, from the owner's
   references (make_models.py `EYEWEAR`, `GOGGLES`, `SHADES`, `FaceCurve`;
-  drafts in `concepts/glasses/`). The goggles used to be "aviator goggles":
-  `Gear.renamed` carries old saves over, and that name is free for real aviator
-  goggles, which the owner wants to try later. Esc backs out of everything
+  drafts in `concepts/glasses/`). Aviator goggles (two round lenses, brass
+  and leather) are `pilot_goggles` in saves, because the swimming goggles used
+  to be `aviator_goggles` (`Gear.renamed` carries old saves over). Esc backs out of everything
   (`hud.back_out`; keep new screens doing it). Flying through a ring in races
   plays a flying-fast burst (`racer.rush`, `Tune.RACE_SKILL.RUSH`,
   `race._burst_ring`).
@@ -378,7 +378,7 @@ logs "already in use" and exits.
   by a slanted line through the neck: `CURL` in make_models.py and
   `Tune.CURL`, kept in step). `--profile` makes a clean teal model shot; paintover
   references go in `paintover_refs/`. Races: Races on the card (or Stadium on the wheel) opens the plaza's cups
-  (Beginner run/swim/fly/power, Intermediate + Mixed; five races each, the
+  (Beginner run/swim/fly/power, Intermediate + Mixed, Expert, Grand Tour; five races each, the
   5th gives a prize the first time; `scripts/race.gd`, `cups.gd`,
   `Tune.CUPS`); the shop's 🥚 tab sells heart fruit and eggs (rarity,
   two-tone, shiny/jewel finishes; `eggs.gd`, `Tune.EGGS`) that sit in the
@@ -512,7 +512,7 @@ logs "already in use" and exits.
   `garden.minigame`): ⭐ Star Dash (Run), 🐟 Fish Catch (Swim, pond / the
   Beach's shallows only, `_swimmable`), 🎈 Balloon Pop (Fly, ⛈️ storm
   clouds cost points), 🪨 Boulder Bash (Power, guard the 🧺). Hold a finger
-  or the mouse where the dino should go, or steer with WASD / arrows (the minigame takes the pointer
+  or the mouse where the dino should go, or steer with WASD / arrows; hold Boost (Space) while the stamina bar lasts (`MINIGAMES.BOOST`) (the minigame takes the pointer
   before the garden); the stat sets speed; combos up to x4. Score → exp
   (`POINTS_PER_SECTION`) + Stamina + coins; today's best and best ever in
   `Game.minigames` (saved), bonus for beating today's. Test:
@@ -524,6 +524,38 @@ logs "already in use" and exits.
   `tools/make_dragons.py` (rerun after changing a dino's body). Test:
   `--dragon=pitaya|golden|moon|mix[,N]`, `--feeddragon=LOOK`. First concept
   pictures in `concepts/dragonfruit/`.
+  Practice course (`scripts/practice.gd`, `Tune.PRACTICE`; README "Practice
+  course"): a loop on every garden's front lawn (`SPOTS`; the Beach's is
+  shorter): start gate with a lap clock, rings, splash pool, logs, a bag to
+  bonk, a sparring mat in the middle. Tap a part, drop a dino on it or use
+  the Games menu; dinos also go by themselves (`OWN_CHANCE`). The hoops are
+  on the front straight so they stay behind the usual camera. Decor can't
+  stand on it (`garden.spot_problem`; older saves' things step aside,
+  `_beside_practice`). Best lap: `Game.minigames.lap`. Test
+  `--practice=lap|swim|fly|power|spar`. Scrolling over a menu or the card
+  never zooms the garden (`hud.over_panel`). A tray with a dino zoomed in on
+  docks at the side (`Tune.SCREEN.TRAY_SIDE_W`) so the dino stays in view.
+  Races run on raceway island (`scripts/raceway.gd`, `Tune.RACEWAY`; README
+  "Raceway island"): one five-lane track network (the owner asked for wide
+  tracks) round a stadium, four areas (Log Meadow, Boulder Quarry, Windy
+  Cliffs, Lily Lagoon), a turntable after each that goes home or on by one of
+  two ways: 60 courses. `Tune.RACEWAY.COURSES` says which each cup race runs.
+  Levels: Beginner, Rival, Intermediate, Expert, Grand Tour and "custom"
+  (Your own: flip the turntables on the map; `Game.minigames.raceway`). Land
+  and network: `tools/make_raceway.py`, then `tools/bake_raceway.gd`
+  (`models/raceway/`). Racers are `pos` meters along the course; five in a
+  race. Power stretches push a ball into a goal (`race._goal`; the owner
+  dropped the crates). Each race's own way is dressed when it's set
+  (`Raceway.dress_route`): flags, balloons, running arrows and name signs,
+  plus the "Next" sign on screen (`HudParts.Next`, `race._tell_next`).
+  The draft is in `concepts/tracks/`. Test
+  `--race=grand,mixed,1 --go --auto --stats=300`, `--race=custom,free,0`.
+  Renaming: tap the name or pencil on the dino card (`card.rename`,
+  `Game.rename_dino`, `DinoData.clean_name`); on phones the web page's own
+  text box asks (`scripts/name_box.gd`: iPhones only open their keyboard for
+  one of those). Best times per race: `DinoData.times` and `Game.records`
+  (`Cups.time_key` / `clock`), shown by `HudParts.Times` in the plaza and on
+  the map before a race.
   Neon glow lights its surroundings (`scripts/glow.gd`,
   `shaders/glow_light.gdshaderinc` in every lit shader, `Tune.NEON.LIGHT`;
   glow spots from make_models.py `glow_points` → `models/glows.json`;

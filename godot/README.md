@@ -111,6 +111,10 @@ Built from the owner's reference and draft (`concepts/ui/`).
 - Test: `--wheel=main|dinos|food|gardens|settings[,SLICE]`,
   `--plaza=stadium|colosseum[,LEVEL_EVENT]`, `--tray=shop|decorate|games|box|help|extras`.
 
+Friendship on the card's About page: five hearts, empty for strangers, filling
+an eighth of a heart at a time up to 100 (`card._hearts`; pictures from
+`tools/make_hearts.py`).
+
 ## Esc
 
 Esc backs out of whatever's open, one step at a time (`hud.back_out`, the same
@@ -119,13 +123,31 @@ wheel or card it came from (`_tray_from`); a picked item, the card. It leaves
 the plaza, the tent, and races and bouts before the start and after the end; in
 the middle of a race, bout or minigame it asks for a second press.
 
+## Practice course
+
+A little loop on each garden's front lawn (`scripts/practice.gd`, numbers in
+`Tune.PRACTICE`), in the garden's own colors: start gate, rings to fly
+through, a splash pool, logs to hop, a bag to bonk, and a sparring mat in the
+middle.
+
+- **Tap the gate** (or a log): your dino runs a timed lap of everything. The
+  best lap shows over the gate. Better stats make it quicker (`PACE`).
+- **Tap the rings, pool or bag** to practise just that. **Tap the mat** for a
+  friendly bout with the free dino it likes best: they take turns bonking
+  until one is pushed off, and end up better friends.
+- Dropping a dino on a part does the same, and so do the buttons in the Games
+  menu. Dinos also go by themselves now and then, for half the exp.
+- Decorations can't stand on it. Ones that already did are moved just beside.
+- Test: `--practice=lap|swim|fly|power|spar`.
+
 ## Flying fast
 
 Through each ring of a flying race a dino shoots ahead (`racer.rush`,
 `Tune.RACE_SKILL.RUSH`): a barrel roll (two for a perfect ring), wings swept
 back, streaks (rainbow for a perfect one), the camera moving in, and the ring
 bursting into sparks (`race._burst_ring`). Only for show; the speed is
-`RING_BURST_S`.
+`RING_BURST_S`. The show is short (`SECONDS` / `PERFECT_S`, however long the
+burst of speed lasts) and ends at the finish line (`racer.end_rush`).
 
 ## Eating
 
@@ -689,7 +711,10 @@ card's 🎮 Games button (`scripts/minigame.gd`, settings in
   one that reaches the basket costs points. They come faster near the end.
 
 Hold a finger (or point the mouse) where the dino should go, or steer with
-WASD or the arrow keys (`_key_steer`); its stat sets
+WASD or the arrow keys (`_key_steer`). Hold Boost (Space, or the button, by
+the left thumb on touch) to go faster while the stamina bar lasts, like in
+races (`BOOST`, `_spend`; its length from Stamina against the game's stat);
+emptied, the dino droops along tired until it's full. Its stat sets
 how fast it moves. Grabbing things within `COMBO_S` of each other builds a
 combo up to x4. The camera follows the dino (phones only see the middle of
 the garden otherwise) and anything in front of it fades. At the end the
@@ -763,6 +788,64 @@ fresh roll, `GRADE_MUTATION`). The card's 🌱 About page shows parents,
 babies and each friendship.
 
 
+## Raceway island
+
+Every race runs on one island (`scripts/raceway.gd`): a stadium in the middle,
+where all races finish, and four areas clockwise round it. Each starts at an
+arch, has its own stretch of track, and ends at a turntable that points home
+to the stadium or on to the next area by one of two ways:
+
+| Area | Skill | Home | On by |
+| --- | --- | --- | --- |
+| Log Meadow | Run | Home Straight | Climbing Wall (Power) or Crystal Cave (Run) |
+| Boulder Quarry | Power | Goal Rush | Cloud Rings (Fly) or Rope Bridge (Run) |
+| Windy Cliffs | Fly | Stadium Glide | Waterfall Slide (Swim) or Canyon Swoop (Fly) |
+| Lily Lagoon | Swim | Stadium Canal | Open Sea (Swim) or Sandy Shore (Run) |
+
+- That makes 60 courses. `Tune.RACEWAY.COURSES` picks one for each cup race
+  (start area, then the way each turntable points), `NAMES` names them.
+  Beginner: one area. Intermediate: two. Its Mixed cup and Expert: three.
+  Grand Tour: all four. `pace` in `Tune.CUPS.LEVELS` sets how fast they run.
+- Before a race you see the island from above with the course drawn on it.
+  **Your own** (level "custom") lets you tap the turntables and starts there
+  (`race._label_course`, `_new_course`); it's remembered in
+  `Game.minigames.raceway`. Rivals match your dino (`OWN_RIVALS`) and it pays
+  by its length (`OWN_COINS`). A race only tires your dino once it starts.
+- Tracks are five lanes wide with five racers. ⬆ jumps logs, dashes through
+  hoops, strokes on the beat, grabs holds on the wall, and puts oomph into
+  the ball. Where there's Power each dino pushes a ball to a goal (`_shove`,
+  `_goal`; `Raceway.shoves`, one stretch on into the next is one long push):
+  through the quarry, down Goal Rush into the net at the finish, and to the
+  foot of the climbing wall.
+- Finding the way: only this race's route is dressed (`dress_route`): flags in
+  each piece's color down both sides (on floats in the water, balloons where it
+  flies; `FLAG_EVERY`), arrows running into each new piece and a sign with its
+  name. On screen a "Next" sign (`HudParts.Next`) says what's coming and which
+  way it turns, `NEXT_S` seconds ahead. Arches and signs fade as you go under
+  them (`clear_overhead`).
+- Changing the island: `python godot/tools/make_raceway.py` (the track network
+  at the top, the land and its paint), then
+  `godot --headless --path godot --import` and
+  `godot --headless --path godot --script res://tools/bake_raceway.gd -- --check`
+  (stands, arches, cave, bridge, buoys… merged into a few pieces). Logs and
+  hoops: `THINGS` in make_raceway.py.
+- Test: `--race=LEVEL,EVENT,N [--go --auto --stats=300]`, e.g.
+  `--race=grand,mixed,1`, `--race=custom,free,0`.
+
+## Names and best times
+
+- Tap a dino's name (or its pencil) on the card to rename it: Enter or a tap
+  elsewhere keeps it, Esc doesn't. At most `DinoData.NAME_MAX` letters, only
+  ones the game's fonts have (`clean_name`). `Game.rename_dino` also updates
+  its children's family line, eggs and records. On phones the page asks with a
+  text box of its own (`scripts/name_box.gd`), since iPhones and iPads won't
+  open the keyboard for a box drawn by the game.
+- Every race is timed from GO to the line. Each dino keeps its best time per
+  race (`times`), and the save keeps the overall best of all your dinos and who
+  ran it (`Game.records`). Each cup race has its own (its rivals set the pace);
+  races of your own go by their course (`Cups.time_key`). The strip
+  (`HudParts.Times`) shows in the plaza for the picked race and on the map.
+
 ## Races, cups and the egg shop
 
 - 🏁 Races (on the dino card, or the tray): Beginner cups for Run, Swim, Fly
@@ -774,7 +857,7 @@ babies and each friendship.
 - Rules (`Tune.RACE`) follow the prototype: speed from the stat, hold Space or
   the 💨 button to boost, an empty bar leaves you winded. Power: nudge a ball
   down the pitch into the goal. Rivals per course in `Tune.CUPS.RIVALS`.
-- Code: `scripts/race.gd` (courses, made in code), `racer.gd` (the dino in a
+- Code: `scripts/race.gd` (runs it), `raceway.gd` (the island), `racer.gd` (the dino in a
   race), `cups.gd` (unlocks, rivals, prizes), `eggs.gd` (egg rolls and prices),
   `egg.gd` (an egg in the garden: tap to rock it).
 - 🛒 Shop has two tabs: 🌳 Garden (decor) and 🥚 Eggs & treats (heart fruit and
@@ -808,7 +891,7 @@ babies and each friendship.
 
 ## Accessories
 
-- Bandana, winter scarf (neck), party hat, earmuffs (head), swimming goggles,
+- Bandana, winter scarf (neck), party hat, earmuffs (head), aviator goggles (`pilot_goggles` in saves), swimming goggles,
   sunglasses (face) and sweater (body), in every dino color (`Tune.ACCESSORIES`,
   `Tune.GEAR`), plus 🌴 Neon Night ones: equalizer bandana (dark cloth,
   glowing bars in the item's color bouncing to the music: gear shader
@@ -823,7 +906,7 @@ babies and each friendship.
   `DinoData.accessories`). The chosen dino tries a new one on if that slot is free.
 - Eyewear is one piece across the front of the face, resting on the snout:
   `make_models.py` `acc_eyewear`, laid out on a curve in front of each head
-  (`FaceCurve`, `EYEWEAR` per species, outlines `GOGGLES` / `SHADES`). First
+  (`FaceCurve`, `EYEWEAR` per species, outlines `GOGGLES` / `AVIATOR` / `SHADES`). First
   drafts: `concepts/glasses/`. `Gear.renamed` keeps renamed items in old saves.
 - Models: `make_models.py` builds them over each species' own body (rays cast
   onto it; `ACC` per species, `build_accessories`) and saves them inside the

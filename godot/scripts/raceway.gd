@@ -1,0 +1,776 @@
+class_name Raceway
+extends Node3D
+## Raceway island, where races are run: a stadium in the middle, four areas
+## round it (Log Meadow, Boulder Quarry, Windy Cliffs, Lily Lagoon), and a
+## turntable at the end of each that sends a race home to the stadium or on to
+## the next area by one of two ways. A course is a list of pieces of track
+## (`route`); `spot` and `ahead` say where a racer is `s` meters along it.
+## The track network and the land come from tools/make_raceway.py, what stands
+## on it from tools/bake_raceway.gd. Settings: Tune.RACEWAY.
+
+const DIR := "res://models/raceway/"
+const ZONES := ["meadow", "quarry", "cliffs", "lagoon"]
+const WAYS := {"meadow": ["wall", "cave"], "quarry": ["clouds", "bridge"], "cliffs": ["falls", "canyon"], "lagoon": ["sea", "shore"]}
+const SKILLS := {"run": Color("#35c27a"), "power": Color("#f0606a"), "fly": Color("#a45fe0"), "swim": Color("#2aa6e6")}
+const SURFACE := {"run": Color("#e9bd86"), "power": Color("#d98f63")}
+const GOLD := Color("#ffd23f")
+const LINE := 1.87               # the ink lines here (their own width, so they can thin out from high above)
+const DISC := 0.2                # how high the turntables stand
+
+static var _net := {}
+static var _lines := {}          # piece -> its points…
+static var _longs := {}          # …and its length (m)
+
+var course: Array = []           # the pieces of track this race runs along
+var length := 0.0                # and how long it is (m)
+var logs: Array[float] = []      # how far along the logs lie…
+var rings: Array[float] = []     # …the hoops hang…
+var shoves: Array = []           # …and the stretches where a ball is pushed: Vector2(from, to)
+var _starts: Array[float] = []   # where each piece begins
+var _hoops := {}                 # "piece:which" -> its hoop
+var _ring_hoop := {}             # how far along -> the hoop there
+var _arrows := {}                # area -> its turntable's arrow
+var _arrow_to := {}              # …and the angle it's turning to
+var _gates := {}                 # way -> the barrier across it when it's shut
+var _gate_to := {}
+var _blades: Array[Node3D] = []
+var _crowds: Array[Node3D] = []
+var _hill: Array[MeshInstance3D] = []   # the cave's hill: fades while you're inside
+var _hill_f := 0.0
+var inside := false              # you're in the cave
+var _trees: Array = []           # [node, how wide, its fade now]
+var _route: Node3D                # flags, balloons, arrows and signs along this race's way
+var _balloons: Node3D
+var _over: Array = []            # what you go under: [how far along, its nodes, how faded]
+var _arches := {}                # "Start_meadow", "Gate_meadow"… -> its mesh
+var _line: Node3D                # the course drawn over the tracks (on the map)
+var _t := 0.0
+
+
+static func net() -> Dictionary:
+	if _net.is_empty():
+		_net = JSON.parse_string(FileAccess.get_file_as_string(DIR + "network.json"))
+		for id in _net.edges:   # (quicker to read, many times a frame)
+			var line := PackedVector3Array()
+			for p in _net.edges[id].pts:
+				line.append(Vector3(p[0], p[1], p[2]))
+			_lines[id] = line
+			_longs[id] = float(_net.edges[id].m)
+	return _net
+
+
+# ---- Courses ----
+
+## A course from its start area and the way each turntable after it points
+## ("home" or nothing: to the stadium). After four areas it always goes home.
+static func route(start: String, ways: Array) -> Array:
+	var out := []
+	var z := start
+	for i in 4:
+		out.append(z)
+		var way: String = ways[i] if i < ways.size() and i < 3 else ""
+		if not way in WAYS[z]:
+			out.append(z + "_home")
+			break
+		out.append(way)
+		z = ZONES[(ZONES.find(z) + 1) % 4]
+	return out
+
+
+static func long(pieces: Array) -> float:
+	var m := 0.0
+	for id in pieces:
+		m += float(net().edges[id].m)
+	return m
+
+
+## Meters of each skill in a course, the most first: [["run", 95.0], …].
+static func skills(pieces: Array) -> Array:
+	var m := {}
+	for id in pieces:
+		var e: Dictionary = net().edges[id]
+		m[e.skill] = m.get(e.skill, 0.0) + float(e.m)
+	var out := []
+	for k in m:
+		out.append([k, m[k]])
+	out.sort_custom(func(a, b): return a[1] > b[1])
+	return out
+
+
+static func areas(pieces: Array) -> int:
+	return pieces.filter(func(id): return id in ZONES).size()
+
+
+## What a course is called: its own name (Tune.RACEWAY.NAMES), or one made
+## from the ways it takes.
+static func title(pieces: Array) -> String:
+	for q in Tune.RACEWAY.NAMES:
+		if route(q[1], q[2]) == pieces:
+			return q[0]
+	var bits := []
+	for id in pieces:
+		if net().edges[id].kind == "link":
+			bits.append(String(net().edges[id].name).get_slice(" ", 1))
+	return "%s Run" % (", ".join(bits.slice(0, -1)) + " and " + bits[-1] if bits.size() > 1 else bits[0])
+
+
+func set_course(pieces: Array, now := false) -> void:
+	course = pieces
+	length = 0.0
+	_starts.clear()
+	logs.clear()
+	rings.clear()
+	shoves.clear()
+	_ring_hoop.clear()
+	for id in course:
+		var e: Dictionary = net().edges[id]
+		_starts.append(length)
+		for s in e.get("logs", []):
+			logs.append(length + float(s))
+		for d in e.does:   # (one stretch on into the next is one long push)
+			if d[0] == "shove":
+				var on := Vector2(length + float(d[1]), length + float(d[2]))
+				if not shoves.is_empty() and on.x - shoves[-1].y < 0.5:
+					shoves[-1].y = on.y
+				else:
+					shoves.append(on)
+		for i in e.get("rings", []).size():
+			rings.append(length + float(e.rings[i]))
+			_ring_hoop[rings[-1]] = _hoops["%s:%d" % [id, i]]
+		length += float(e.m)
+	for z in ZONES:   # the turntables, and barriers across the ways that are shut
+		var way: String = z + "_home"
+		var i := course.find(z)
+		if i >= 0:
+			way = course[i + 1]
+		point(z, way, now)
+
+
+## Turns an area's turntable to one of its ways.
+func point(z: String, way: String, now := false) -> void:
+	_arrow_to[z] = _yaw_at(way, 6.0)
+	if now:
+		_arrows[z].rotation.y = _arrow_to[z]
+	for w in WAYS[z] + [z + "_home"]:
+		_gate_to[w] = 0.0 if w == way else 1.0
+		if now:
+			_gates[w].scale = Vector3.ONE * maxf(0.001, _gate_to[w])
+
+
+func piece_at(s: float) -> int:
+	for i in range(course.size() - 1, -1, -1):
+		if s >= _starts[i]:
+			return i
+	return 0
+
+
+## What racers do here: "run", "swim", "fly", "shove" (a ball), "climb"
+##  or "dash" (out of the water, on to the line).
+func does(s: float) -> String:
+	var i := piece_at(s)
+	var in_it := s - _starts[i]
+	for d in net().edges[course[i]].does:
+		if in_it < float(d[2]):
+			return d[0]
+	return net().edges[course[i]].does[-1][0]
+
+
+func skill(s: float) -> String:
+	return net().edges[course[piece_at(s)]].skill
+
+
+## Where the piece at `s` begins and ends.
+func span(s: float) -> Vector2:
+	var i := piece_at(s)
+	return Vector2(_starts[i], _starts[i] + float(net().edges[course[i]].m))
+
+
+## `s` meters along the course, `side` meters to the right of its middle, at
+## the height racers go there.
+func spot(s: float, side := 0.0) -> Vector3:
+	var i := piece_at(clampf(s, 0.0, length))
+	var id: String = course[i]
+	var e: Dictionary = net().edges[id]
+	var in_it := s - _starts[i]
+	var p := _on(id, in_it)
+	if in_it > float(e.m):   # over the line: straight on
+		p += ahead(length) * (in_it - float(e.m))
+	if side != 0.0:
+		var a := ahead(s)
+		p += Vector3(-a.z, 0, a.x) * side
+	for d in e.does:   # up the wall's face, then over its top
+		if d[0] == "climb" and in_it > d[1] and in_it < d[2]:
+			var foot := _on(id, d[1])
+			var top := _on(id, d[2])
+			var u: float = (in_it - d[1]) / (d[2] - d[1])
+			var face := foot - (top - foot) * Vector3(1, 0, 1) * 0.12
+			var out := face.lerp(top, smoothstep(0.84, 1.0, u))
+			p += Vector3(out.x, lerpf(foot.y, top.y, minf(1.0, u / 0.9)), out.z) - _on(id, in_it)
+	for k in range(1, _starts.size(), 2):   # (up on the turntables they cross)
+		p.y += DISC * smoothstep(5.9, 5.1, absf(s - _starts[k]))
+	if e.skill == "fly":   # up in the middle of the hoops
+		p.y += Tune.RACEWAY.HOVER * smoothstep(0.0, 5.0, minf(in_it, float(e.m) - in_it))
+	return p
+
+
+## Which way the course runs there (flat), a little smoothed.
+func ahead(s: float) -> Vector3:
+	var d := Vector3.ZERO
+	s = minf(s, length - 1.0)   # (over the line: on the way it was going)
+	for o in [1.0, 2.5, 4.0]:
+		d += _flat(s + o) - _flat(s - o)
+	d.y = 0.0
+	return d.normalized() if d.length() > 0.001 else Vector3.FORWARD
+
+
+## How steep it is there (radians, up is positive).
+func slope(s: float) -> float:
+	var a := spot(clampf(s - 0.7, 0.0, length))
+	var b := spot(clampf(s + 0.7, 0.0, length))
+	return atan2(b.y - a.y, maxf(0.05, Vector2(b.x - a.x, b.z - a.z).length()))
+
+
+func _flat(s: float) -> Vector3:
+	s = clampf(s, 0.0, length)
+	var i := piece_at(s)
+	return _on(course[i], s - _starts[i])
+
+
+static func _on(id: String, s: float) -> Vector3:
+	if _lines.is_empty():
+		net()
+	var p: PackedVector3Array = _lines[id]
+	var t := clampf(s / float(_longs[id]), 0.0, 1.0) * (p.size() - 1)
+	var i := mini(int(t), p.size() - 2)
+	return p[i].lerp(p[i + 1], t - i)
+
+
+static func _ahead_on(id: String, s: float) -> Vector3:
+	return ((_on(id, s + 0.8) - _on(id, s - 0.8)) * Vector3(1, 0, 1)).normalized()
+
+
+static func _yaw_at(id: String, s: float) -> float:
+	var a := _ahead_on(id, s)
+	return atan2(a.x, a.z)
+
+
+## How high the ground is (m).
+static func ground(p: Vector3) -> float:
+	var g: Dictionary = net().ground
+	var n := int(g.nx)
+	var x: float = (p.x - g.x) / g.cell
+	var z: float = (p.z - g.z) / g.cell
+	var i := clampi(int(x), 0, n - 2)
+	var j := clampi(int(z), 0, g.y.size() / n - 2)
+	x = clampf(x - i, 0.0, 1.0)
+	z = clampf(z - j, 0.0, 1.0)
+	return maxf(0.0, lerpf(lerpf(g.y[j * n + i], g.y[j * n + i + 1], x), lerpf(g.y[(j + 1) * n + i], g.y[(j + 1) * n + i + 1], x), z))
+
+
+# ---- Building the island ----
+
+func build() -> void:
+	Look.outline(LINE).set_shader_parameter("min_k", 0.3)
+	var land: Node3D = load(DIR + "land.glb").instantiate()
+	add_child(land)
+	var grass := ShaderMaterial.new()
+	grass.shader = load("res://shaders/toon.gdshader")
+	grass.set_shader_parameter("use_vertex_color", false)
+	grass.set_shader_parameter("use_texture", true)
+	grass.set_shader_parameter("albedo_tex", load(DIR + "land.webp"))
+	grass.set_shader_parameter("shadow_strength", 0.24)
+	var tracks := {}
+	for k in ["run", "power", "shore", "swim"]:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/raceway_track.gdshader")
+		m.set_shader_parameter("half_wide", float(net().wide) * 0.5)
+		m.set_shader_parameter("surface", {"run": SURFACE.run, "power": SURFACE.power, "shore": Color("#f3cf92"), "swim": Color("#59c8ee")}[k])
+		m.set_shader_parameter("water", 1.0 if k == "swim" else 0.0)
+		tracks[k] = m
+	for mi in Look.meshes(land):
+		if mi.name.begins_with("Track_"):
+			var id := String(mi.name).trim_prefix("Track_").rsplit("_", true, 1)[0]
+			mi.material_override = tracks["shore" if id == "shore" else net().edges[id].skill]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		else:
+			mi.material_override = grass
+	_sea()
+	var sets: Node3D = load(DIR + "sets.scn").instantiate()
+	add_child(sets)
+	for mi in Look.meshes(sets):
+		var n := String(mi.name)
+		mi.material_override = Look.glowing(LINE) if n.ends_with("_Glow") else Look.scenery(0.0 if n.ends_with("_Plain") else LINE)
+		if n.begins_with("Clouds") or n.begins_with("Splash") or n.begins_with("Floor"):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if n.begins_with("CaveInside"):   # (shade inside)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		if n.begins_with("Clouds") or n.begins_with("Splash"):
+			Look.param(mi, "shadow_strength", 0.12)
+		if n.begins_with("CaveHill"):
+			_hill.append(mi)
+		elif n.begins_with("Blades"):
+			_blades.append(mi)
+		elif n.begins_with("Start_") or n.begins_with("Gate_"):
+			_arches[n] = mi
+		elif n.begins_with("Crowd"):
+			_crowds.append(mi)
+	for p in net().props:
+		var tree: Node3D = load("res://models/%s.glb" % {"palm": "palm_tree"}.get(p[0], p[0])).instantiate()
+		add_child(tree)
+		tree.position = Vector3(p[1], p[2], p[3])
+		tree.rotation.y = p[4]
+		tree.scale = Vector3.ONE * float(p[5])
+		Look.dress(tree, LINE)
+		_trees.append([tree, 1.4 * float(p[5]), 0.0])
+	_build_hoops()
+	_build_turntables()
+
+
+func _sea() -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/raceway_sea.gdshader")
+	m.set_shader_parameter("paint", load(DIR + "sea.webp"))
+	for q in [[Vector2(165.0, 125.4), 0.0, m], [Vector2(1600, 1600), -0.4, null]]:
+		var pl := PlaneMesh.new()
+		pl.size = q[0]
+		var mi := MeshInstance3D.new()
+		mi.mesh = pl
+		mi.position.y = q[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if q[2]:
+			mi.material_override = q[2]
+		else:
+			var flat := StandardMaterial3D.new()
+			flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			flat.albedo_color = Color("#35b4dc")
+			mi.material_override = flat
+		add_child(mi)
+
+
+func _mesh(p: Node3D, m: Mesh, at: Vector3, c: Color, line := LINE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = Look.flat(c, line)
+	mi.position = at
+	p.add_child(mi)
+	return mi
+
+
+func _build_hoops() -> void:
+	for id in net().edges:
+		var e: Dictionary = net().edges[id]
+		for i in e.get("rings", []).size():
+			var h := Node3D.new()
+			add_child(h)
+			var s := float(e.rings[i])
+			h.position = _on(id, s) + Vector3.UP * (Tune.RACEWAY.HOVER + 0.75)
+			h.rotation.y = _yaw_at(id, s)
+			var r: float = Tune.RACEWAY.HOOP * (0.94 if id == "canyon" else 1.0)
+			var t := TorusMesh.new()
+			t.inner_radius = r - 0.2
+			t.outer_radius = r + 0.2
+			t.rings = 40
+			t.ring_segments = 8
+			_mesh(h, t, Vector3.ZERO, Color("#ff9d5c") if id == "canyon" else GOLD).rotation.x = PI * 0.5
+			var ball := SphereMesh.new()
+			ball.radius = 0.29
+			ball.height = 0.58
+			ball.radial_segments = 10
+			ball.rings = 5
+			for k in 8:
+				var a := TAU * k / 8.0
+				_mesh(h, ball, Vector3(cos(a), sin(a), 0) * r, Color.WHITE, 0.0)
+			_hoops["%s:%d" % [id, i]] = h
+
+
+func hoop_at(s: float) -> Node3D:
+	return _ring_hoop.get(s)
+
+
+## Where the ways part: a big disc with an arrow on it that turns to the
+## way that's open, and a striped barrier across each that's shut.
+func _build_turntables() -> void:
+	for z in ZONES:
+		var at := _on(z, INF)
+		var disc := CylinderMesh.new()
+		disc.height = 0.3
+		disc.radial_segments = 48
+		disc.rings = 1
+		disc.top_radius = 5.2
+		disc.bottom_radius = 5.2
+		var rim := _mesh(self, disc, at + Vector3.UP * (DISC - 0.17), Color.WHITE)
+		var top := disc.duplicate()
+		top.top_radius = 4.75
+		top.bottom_radius = 4.75
+		_mesh(self, top, at + Vector3.UP * (DISC - 0.15), SKILLS[net().edges[z].skill].lerp(Color.WHITE, 0.25), 0.0)
+		rim.set_meta("disc", z)
+		var arrow := Node3D.new()
+		add_child(arrow)
+		arrow.position = at + Vector3.UP * (DISC + 0.03)
+		var shaft := BoxMesh.new()
+		shaft.size = Vector3(1.5, 0.06, 4.4)
+		_mesh(arrow, shaft, Vector3(0, 0, -0.95), Color("#fffaf0"))
+		var tip := PrismMesh.new()
+		tip.size = Vector3(3.9, 2.8, 0.06)
+		_mesh(arrow, tip, Vector3(0, 0, 2.4), Color("#fffaf0")).rotation.x = PI * 0.5
+		_arrows[z] = arrow
+		for w in WAYS[z] + [z + "_home"]:
+			var g := Node3D.new()
+			add_child(g)
+			g.position = _on(w, 7.6)
+			g.position.y = maxf(at.y, ground(g.position))
+			g.rotation.y = _yaw_at(w, 7.6)
+			var post := CylinderMesh.new()
+			post.top_radius = 0.17
+			post.bottom_radius = 0.17
+			post.height = 1.4
+			for s in [-1.0, 1.0]:
+				_mesh(g, post, Vector3(s * 3.4, 0.7, 0), Color.WHITE)
+			var bar := BoxMesh.new()
+			bar.size = Vector3(0.62, 0.46, 0.16)
+			for k in 11:
+				_mesh(g, bar, Vector3((k - 5) * 0.62, 1.12, 0), Color("#f0606a") if k % 2 == 0 else Color.WHITE)
+			_gates[w] = g
+
+
+# ---- The course, drawn over the tracks (the map before a race) ----
+
+func show_line(on: bool) -> void:
+	if _line:
+		_line.queue_free()
+		_line = null
+	if not on:
+		return
+	_line = Node3D.new()
+	add_child(_line)
+	for layer in [[2.6, Ui.INK, 0.0], [2.0, Color.WHITE, 0.25], [1.4, null, 0.5]]:
+		for id in course:
+			var e: Dictionary = net().edges[id]
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+			var n: int = e.pts.size()
+			for i in range(0, n, 2):
+				var s: float = float(e.m) * i / (n - 1)
+				var a := _ahead_on(id, s)
+				var side: Vector3 = Vector3(-a.z, 0, a.x) * layer[0] * 0.5
+				for q in [-1.0, 1.0]:
+					st.add_vertex(_on(id, s) + side * q)
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.no_depth_test = true
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.render_priority = 10 + int(layer[2] * 8.0)
+			m.albedo_color = layer[1] if layer[1] != null else SKILLS[e.skill]
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_line.add_child(mi)
+
+
+# ---- This race's way ----
+
+## Flags down both sides of every piece this race runs along, in its skill's
+## color (balloons where it flies, flags on floats in the water); at each
+## place it goes on to another piece, arrows running that way and a sign with
+## its name.
+func dress_route() -> void:
+	for q in _over:
+		_fade_over(q, 0.0)
+	_over.clear()
+	for i in course.size():
+		if course[i] in ZONES:
+			_over.append([_starts[i] + float(net().start), [_arches["Start_" + course[i]]], 0.0])
+	if _route:
+		_route.queue_free()
+	_route = Node3D.new()
+	add_child(_route)
+	var poles: Array = []
+	var cloths: Array = []
+	var floats: Array = []
+	var balloons: Array = []
+	var others := {}   # (points of every track, to keep flags off them)
+	for id in net().edges:
+		var few := PackedVector2Array()
+		var line: PackedVector3Array = _lines[id]
+		for i in range(0, line.size(), 5):
+			few.append(Vector2(line[i].x, line[i].z))
+		others[id] = few
+	for k in course.size():
+		var id: String = course[k]
+		var e: Dictionary = net().edges[id]
+		var c: Color = SKILLS[e.skill].lightened(0.12)
+		var gap: float = Tune.RACEWAY.FLAG_EVERY
+		var n := int(float(e.m) / gap)
+		for i in n:
+			var s := (i + 0.5) * float(e.m) / n
+			var doing := ""
+			for d in e.does:
+				if s >= d[1]:
+					doing = d[0]
+			if doing == "climb" or id == "cave" and s < float(e.m) * 0.86:
+				continue
+			var a := _ahead_on(id, s)
+			var right := Vector3(-a.z, 0, a.x)
+			for side in [-1.0, 1.0]:
+				var p := _on(id, s)
+				if doing == "fly":
+					balloons.append([p + right * side * 5.6 + Vector3.UP * (1.2 + 0.5 * (i % 2)), c if i % 2 else GOLD])
+					continue
+				var y := p.y
+				p += right * side * (4.25 if id == "bridge" else 5.0)
+				var clear := true
+				for o in others:
+					if o == id:
+						continue
+					for q in others[o]:
+						if q.distance_squared_to(Vector2(p.x, p.z)) < 23.0:
+							clear = false
+							break
+					if not clear:
+						break
+				if not clear:
+					continue
+				p.y = ground(p)
+				if id == "bridge" and y - p.y > 0.5:
+					p.y = y   # (on the bridge's own posts)
+				if p.y < 0.12:
+					p.y = 0.0
+					floats.append([p, Color.WHITE])
+				elif absf(p.y - y) > 3.0:
+					continue   # (down a cliff)
+				poles.append([p, Color.WHITE])
+				cloths.append([p, c if i % 2 == 0 else GOLD, atan2(a.x, a.z)])
+	var pole := CylinderMesh.new()
+	pole.top_radius = 0.07
+	pole.bottom_radius = 0.07
+	pole.height = 2.5
+	pole.radial_segments = 8
+	pole.rings = 1
+	_many(_route, pole, poles, Vector3(0, 1.25, 0))
+	var cloth := PrismMesh.new()
+	cloth.size = Vector3(0.95, 1.35, 0.07)
+	cloth.left_to_right = 0.5
+	_many(_route, cloth, cloths, Vector3(0, 1.98, 0), true)
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.42
+	disc.bottom_radius = 0.5
+	disc.height = 0.34
+	disc.radial_segments = 14
+	disc.rings = 1
+	_many(_route, disc, floats, Vector3(0, 0.08, 0))
+	_balloons = Node3D.new()
+	_route.add_child(_balloons)
+	var ball := SphereMesh.new()
+	ball.radius = 0.62
+	ball.height = 1.42
+	ball.radial_segments = 14
+	ball.rings = 7
+	_many(_balloons, ball, balloons, Vector3.ZERO)
+	var knot := CylinderMesh.new()
+	knot.top_radius = 0.02
+	knot.bottom_radius = 0.13
+	knot.height = 0.2
+	knot.radial_segments = 8
+	_many(_balloons, knot, balloons, Vector3(0, -0.78, 0))
+	for k in range(1, course.size()):
+		_arrows_at(k)
+		_sign(k)
+
+
+## Lots of the same shape: [where, color, (which way)] each.
+func _many(parent: Node3D, mesh: Mesh, spots: Array, up: Vector3, pennant := false) -> void:
+	if spots.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		var b := Basis.IDENTITY
+		var at: Vector3 = spots[i][0] + up
+		if pennant:   # (pointing back from the pole, the way the wind of the race blows it)
+			b = Basis(Vector3.UP, spots[i][2] - PI * 0.5 + 0.35) * Basis(Vector3.BACK, PI * 0.5)
+			at += b * Vector3(0, 0.7, 0)
+		mm.set_instance_transform(i, Transform3D(b, at))
+		mm.set_instance_color(i, spots[i][1])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (lots of little ones: easier on phones)
+	mi.material_override = Look.scenery(LINE)
+	parent.add_child(mi)
+
+
+## Arrows running over the ground into the next piece, before and after the
+## place they meet.
+func _arrows_at(k: int) -> void:
+	var c: Color = SKILLS[net().edges[course[k]].skill]
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/raceway_arrows.gdshader")
+	m.set_shader_parameter("tint", c)
+	for part in [Vector2(_starts[k] - 15.0, _starts[k] - 5.0), Vector2(_starts[k] + 5.0, _starts[k] + 17.0)]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		var n := 24
+		for i in n + 1:
+			var s: float = lerpf(part.x, part.y, float(i) / n)
+			var a := ahead(s)
+			var p := _flat(s) + Vector3.UP * 0.16
+			for q in [-1.0, 1.0]:
+				st.set_color(Color(1, 1, 1, 0.92 * smoothstep(0.0, 0.2, float(i) / n) * smoothstep(1.0, 0.8, float(i) / n)))
+				st.set_uv(Vector2(1.7 * q, s))
+				st.add_vertex(p + Vector3(-a.z, 0, a.x) * 1.7 * q)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_route.add_child(mi)
+
+
+## A sign over the track with the name of the piece ahead: on posts of its
+## own, over an area's arch, or held up by balloons out over the sea.
+func _sign(k: int) -> void:
+	var id: String = course[k]
+	var e: Dictionary = net().edges[id]
+	var zone: bool = id in ZONES
+	var s: float = float(net().start) if zone else (5.1 if id == "cave" else 9.5)
+	var p := _on(id, s)
+	var n := Node3D.new()
+	_route.add_child(n)
+	n.position = p + Vector3.UP * (7.7 if zone else 6.6)
+	_over.append([_starts[k] + s, [n], 0.0])
+	n.rotation.y = _yaw_at(id, s) + PI   # (facing whoever's coming)
+	var c: Color = SKILLS[e.skill].lightened(0.1)
+	var board := BoxMesh.new()
+	board.size = Vector3(8.4, 1.5, 0.26)
+	_mesh(n, board, Vector3.ZERO, c)
+	var rim := BoxMesh.new()
+	rim.size = Vector3(8.8, 1.9, 0.16)
+	_mesh(n, rim, Vector3(0, 0, -0.06), Color.WHITE)
+	var l := Label3D.new()
+	l.text = e.name
+	l.font = Ui.title_font()
+	l.font_size = 120
+	l.outline_size = 26
+	l.outline_modulate = Ui.INK
+	l.pixel_size = minf(0.0088, 7.6 / maxf(1.0, Ui.title_font().get_string_size(e.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 120).x))
+	l.position = Vector3(0, 0, 0.16)
+	n.add_child(l)
+	if zone or id == "cave":
+		return
+	if ground(p) > p.y - 2.5 or p.y < 0.6:
+		var post := CylinderMesh.new()
+		post.top_radius = 0.2
+		post.bottom_radius = 0.2
+		post.radial_segments = 12
+		post.height = 8.4
+		for side in [-4.7, 4.7]:
+			_mesh(n, post, Vector3(side, -3.3, -0.05), Color.WHITE)
+	else:
+		var ball := SphereMesh.new()
+		ball.radius = 0.95
+		ball.height = 2.2
+		for side in [-3.6, 0.0, 3.6]:
+			_mesh(n, ball, Vector3(side, 2.0 + (0.3 if side == 0.0 else 0.0), 0), [Color("#f4989a"), GOLD, Color("#8bd7ea")][int(side / 3.6) + 1])
+
+
+## Something more to go under, `s` meters along (the words on an arch).
+func overhead(s: float, nodes: Array) -> void:
+	_over.append([s, nodes, 0.0])
+
+
+func gate_of(home: String) -> Node3D:
+	return _arches["Gate_" + home.trim_suffix("_home")]
+
+
+## Arches and signs fade as your dino goes under them, so the camera behind
+## it doesn't run into them; they're back once it's well past.
+func clear_overhead(s: float, delta: float) -> void:
+	for q in _over:
+		if not q[1].all(func(n): return is_instance_valid(n)):
+			continue
+		var goal := 1.0 if s > q[0] - 1.5 and s < q[0] + 13.0 else 0.0
+		if goal != q[2]:
+			_fade_over(q, move_toward(q[2], goal, delta * 4.5))
+
+
+func _fade_over(q: Array, f: float) -> void:
+	q[2] = f
+	for n in q[1]:
+		if not is_instance_valid(n):
+			continue
+		var all: Array = [n]
+		all.append_array(n.find_children("*", "", true, false))
+		n.visible = f < 1.0
+		for m in all:
+			if m is Label3D:
+				m.modulate.a = 1.0 - f
+				m.outline_modulate.a = 1.0 - f
+			elif m is MeshInstance3D:
+				Look.param(m, "fade", f, true)
+
+
+## How far the way turns at the start of piece `k`, for an arrow on screen
+## (radians, right is positive).
+func turn_into(k: int) -> float:
+	var a := ahead(_starts[k] - 7.0)
+	var b := (_flat(_starts[k] + 13.0) - _flat(_starts[k] - 4.0)) * Vector3(1, 0, 1)
+	return Vector2(a.x, a.z).angle_to(Vector2(b.x, b.z))
+
+
+func start_of(k: int) -> float:
+	return _starts[k]
+
+
+# ---- Living scenery ----
+
+func _process(delta: float) -> void:
+	_t += delta
+	if _balloons:
+		_balloons.position.y = sin(_t * 1.6) * 0.18
+	for b in _blades:
+		b.rotation.z += delta * 1.1
+	for i in _crowds.size():
+		_crowds[i].position.y = absf(sin(_t * 4.2 + i * 1.1)) * 0.16
+	for z in _arrow_to:
+		_arrows[z].rotation.y = lerp_angle(_arrows[z].rotation.y, _arrow_to[z], 1.0 - exp(-9.0 * delta))
+	for w in _gate_to:
+		var k := move_toward(_gates[w].scale.x, maxf(0.001, _gate_to[w]), delta * 5.0)
+		_gates[w].scale = Vector3.ONE * k
+		_gates[w].visible = k > 0.01
+	var f := move_toward(_hill_f, 1.0 if inside else 0.0, delta * 3.0)
+	if f != _hill_f:
+		_hill_f = f
+		for mi in _hill:
+			Look.param(mi, "fade", f, true)
+			mi.visible = f < 1.0
+
+
+## A rival right in front of the camera fades out of the way too.
+func clear_racer(r: Racer, cam: Vector3) -> void:
+	var f := smoothstep(5.6, 3.6, r.global_position.distance_to(cam - Vector3.UP * 2.0))
+	var was: float = r.get_meta("fade", 0.0)
+	if absf(f - was) > 0.02 or f != was and f in [0.0, 1.0]:
+		r.set_meta("fade", f)
+		r.visible = f < 1.0
+		for mi in Look.meshes(r):
+			if mi.material_override is ShaderMaterial or mi.mesh and mi.get_active_material(0) is ShaderMaterial:
+				Look.param(mi, "fade", f, true)
+
+
+## Trees between the camera and your dino fade out of the way.
+func clear_view(cam: Vector3, dino: Vector3, delta: float) -> void:
+	var a := Vector2(cam.x, cam.z)
+	var b := Vector2(dino.x, dino.z)
+	for t in _trees:
+		var p := Vector2(t[0].position.x, t[0].position.z)
+		var goal := 0.0
+		if p.distance_squared_to(a) < 900.0 and p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)) < t[1] + 0.7:
+			goal = 1.0
+		if goal != t[2]:
+			t[2] = move_toward(t[2], goal, delta * 5.0)
+			t[0].visible = t[2] < 1.0
+			for mi in Look.meshes(t[0]):
+				Look.param(mi, "fade", t[2], true)

@@ -89,6 +89,7 @@ var _stoop := 0.0                      # leaning down to pick something up
 var _stoop_goal := 0.0
 var _head := 0.0                       # the head's angle on the neck now (+ = nose down)
 var _head_shown := 0.0
+var _butt_t := 9.0                     # seconds into a head-swing bonk (practice bouts)
 var _bow := 0.0                        # the chest's bow now
 var _next_fruit := ""                  # what it eats after this one (you offered it while it was munching)
 var _fruit_in := ""                    # where the held fruit is: "mouth", "hands" or "grass"
@@ -103,6 +104,7 @@ var _toy: Decor                        # the trampoline or treadmill it's using
 var _last_beat := 0
 var _oops := 0.0                       # seconds of the >~< face (tripped)
 var _sulk := 0.0                       # seconds of sulking (droopy, a wobbly mouth)
+var _dash := 0.0                       # boosting in a minigame: leaning into it (0 to 1)
 var _twirl := 0.0                      # a dance spin (1 → 0)
 var _idle_s := 0.0                     # seconds it's only idled or wandered (bored())
 var _last_bully := -999.0
@@ -236,7 +238,7 @@ func footprint() -> Array:
 ## Can it be nudged aside? 0: not at all (carried, flying), a little when
 ## settled (asleep, eating, bashing), 1: freely.
 func give() -> float:
-	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame", "huddle"] or _lift > 0.3 or _hop_y > 0.6:
+	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame", "huddle", "practice", "spar"] or _lift > 0.3 or _hop_y > 0.6:
 		return 0.0
 	if is_asleep() or action in ["eat", "bash", "court", "ache"]:
 		return Tune.PERSONAL_SPACE.SETTLED_GIVE
@@ -557,6 +559,9 @@ func _animate(delta: float) -> void:
 	var down := smoothstep(0.0, 1.0, _munch)
 	_head = _eat_cfg.HEAD * down * (1.0 - Tune.EATING.LIFT * chew) + sin(_t * 27.0) * 0.035 * chew
 	_head += 0.35 * smoothstep(0.0, 1.0, _stoop)
+	_butt_t += delta
+	if _butt_t < 0.62:   # rear back, swing down, and up again
+		_head += lerpf(0.0, -0.5, smoothstep(0.0, 0.2, _butt_t)) if _butt_t < 0.2 else (lerpf(-0.5, 0.65, smoothstep(0.2, 0.3, _butt_t)) if _butt_t < 0.3 else lerpf(0.65, 0.0, smoothstep(0.32, 0.62, _butt_t)))
 	_bow = _eat_cfg.BOW * down * (1.0 - 0.3 * chew) + _eat_cfg.get("STOOP", 0.0) * smoothstep(0.0, 1.0, _stoop)
 
 	# Hops: a little jump with gravity.
@@ -612,7 +617,7 @@ func _animate(delta: float) -> void:
 	var dizzy := sin(_t * 11.0) * 0.16 * minf(1.0, _oops * 1.5)   # tripped: a wobble
 	var clumsy := (1.0 - data.dance / 100.0) * 0.6   # (clumsy dancers sway a little off the beat)
 	_pivot.rotation = Vector3(
-		_nod * 0.18 + _curl * 0.05 - _lunge * 0.25 + _groove * on_beat * D.BOB + (0.1 if _sulk > 0.0 else 0.0),
+		_nod * 0.18 + _dash * 0.2 + _curl * 0.05 - _lunge * 0.25 + _groove * on_beat * D.BOB + (0.1 if _sulk > 0.0 else 0.0),
 		sin(_shake_no * 25.0) * 0.25 * minf(1.0, _shake_no * 3.0) + (TAU * (1.0 - _twirl) if _twirl > 0.0 else 0.0),
 		sin(_t * 1.6) * 0.06 * _wade + (sin(_t * 2.0) * 0.12 if carried else 0.0) + _groove * sin(beat * PI + clumsy) * D.SWAY + dizzy)
 	_pivot.scale = Vector3(1.0, breathe, 1.0)
@@ -986,6 +991,10 @@ func _start_job(what: String) -> int:
 	_next_fruit = ""
 	_stop_walk()
 	_perch_goal = 0.0
+	if action == "practice":   # (called away in mid-air, or from the pool)
+		_lift_goal = 0.0
+		_wade_goal = 0.0
+		_flap = 0.0
 	_run_in_place = false
 	_free_toy()
 	action = what
@@ -1094,6 +1103,9 @@ func _think() -> void:
 		if not pals.is_empty():
 			garden.huddle(self, pals)
 			return
+	if garden.practice and data.rest > 45.0 and data.fullness > 35.0 and randf() < Tune.PRACTICE.OWN_CHANCE * (0.6 + playful) * (1.0 + 1.5 * bored()):
+		garden.practice.use(self, "spar" if randf() < 0.4 and garden.practice._spar.is_empty() and garden.practice._partner(self) else ["lap", "swim", "fly", "power"].pick_random(), false)
+		return
 	var toy: Decor = garden.toy_for(self)
 	if toy and data.rest > 30.0 and data.fullness > 25.0:
 		var T: Dictionary = Tune.TOYS
@@ -1217,6 +1229,12 @@ func trip() -> void:
 ## Sulks a while: droopy tail, a wobbly mouth, slow steps, keeps to itself.
 func sulk(seconds: float) -> void:
 	_sulk = maxf(_sulk, seconds)
+
+
+## A bonk with a swing of its head (it lands 0.3 s in).
+func butt() -> void:
+	_butt_t = 0.0
+	get_tree().create_timer(0.2).timeout.connect(func(): _lunge = 0.8)
 
 
 func hop(height := 3.2) -> void:
@@ -2008,7 +2026,14 @@ func carry_to(p: Vector3) -> void:
 
 func set_down() -> void:
 	_lift_goal = 0.0
-	position = garden.clamp_to_lawn(position)
+	var part: String = garden.practice.part_at(position) if garden.practice else ""
+	if part != "":   # dropped on the practice course: off it goes
+		position.y = 0.0
+		action = "idle"
+		garden.practice.use(self, part, true)
+		return
+	if not (garden.practice and garden.practice.covers(position)):
+		position = garden.clamp_to_lawn(position)
 	action = "idle"
 	_next_think = _t + 1.0
 	if garden.in_pond(position):

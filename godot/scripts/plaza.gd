@@ -89,7 +89,7 @@ func _first_open() -> void:
 	for lv in Tune.CUPS.LEVELS:
 		var found := false
 		for ev in lv.events:
-			if not found and Cups.cup_open(d, lv.id, ev) and Cups.won(d, lv.id, ev) < 5:
+			if not found and lv.id != "custom" and Cups.cup_open(d, lv.id, ev) and Cups.won(d, lv.id, ev) < 5:
 				level_id = lv.id
 				event_id = ev
 				found = true
@@ -367,15 +367,25 @@ func _layout() -> void:
 	if not _frame.tall:
 		_left.position = Vector2(_right.position.x - 16.0 * u - _left.size.x, _right.position.y)
 	var w := minf(room.size.x - 20.0, 1120.0)
-	var h := minf(_sheet.get_combined_minimum_size().y, room.size.y * (0.52 if _frame.tall else 0.5))
+	var h := minf(_sheet.get_combined_minimum_size().y, room.size.y * (0.52 if _frame.tall else 0.58))
 	_scroll.size = Vector2(w, h)
 	_scroll.position = Vector2((sz.x - w) * 0.5, room.end.y - h - 10.0)
 	_who.size = Vector2.ZERO
-	_who.position = Vector2((sz.x - _who.size.x) * 0.5 if _frame.tall else _scroll.position.x, _scroll.position.y - _who.size.y + (-8.0 if _frame.tall or which == "colosseum" else 44.0))
+	_who.position = Vector2((sz.x - _who.size.x) * 0.5 if _frame.tall else _scroll.position.x, _scroll.position.y - _who.size.y + (44.0 if not _frame.tall and _room_beside() else -8.0))
 	for id in _signs:
 		var s: Button = _signs[id]
 		s.add_theme_font_size_override("font_size", int((14.0 if _frame.tall else 20.0) * u))
 		s.size = Vector2((166.0 if _frame.tall else 236.0) * u, (50.0 if _frame.tall else 66.0) * u)
+
+
+## Is there room for who's going beside the row of levels?
+func _room_beside() -> bool:
+	if which == "colosseum" or _sheet.get_child_count() == 0:
+		return false
+	var row := 0.0
+	for b: Control in _sheet.get_child(0).get_children():
+		row += b.get_combined_minimum_size().x + 6.0
+	return (_scroll.size.x - row) * 0.5 > _who.size.x + 8.0
 
 
 func _pick_gate(id: String) -> void:
@@ -481,21 +491,41 @@ func _fill() -> void:
 			race_n = _next_race()
 			_fill())
 		row.add_child(b)
+	if level_id == "custom":   # flip the turntables on the island itself
+		var own := Cups.own_course()
+		var now := Raceway.route(own.start, Cups.own_ways(own))
+		_sheet.add_child(_ticket("Make your own race", "Pick a start and flip the turntables: 60 different races. Last time: %s, %d m." % [Raceway.title(now), roundi(Raceway.long(now) - float(Raceway.net().start) + 1.6)],
+			true, true, -1, -1, func(_n): enter()))
+		_add_times(Cups.time_key("custom", "free", 0, now))
+		return
 	_sheet.add_child(grid)
 	grid.columns = lv.events.size() if _wide else mini(2, lv.events.size())
 	for ev in lv.events:
 		var open := Cups.cup_open(d, lv.id, ev)
 		var won := Cups.won(d, lv.id, ev)
 		var picked: bool = ev == event_id
-		var note: String = "🔒 " + ("Win all four Beginner cups" if ev == "mixed" else "Win the Beginner %s cup" % Tune.CUPS.EVENTS[ev].label)
+		var note: String = "🔒 " + Cups.why_locked(lv.id, ev).trim_suffix(" to open it.")
 		if open:
-			note = "Race %d of 5" % (race_n + 1) if picked else ("Cup won! 🏆" if won >= 5 else "%d of 5 won" % won)
+			note = "Race %d of 5 · %s" % [race_n + 1, Raceway.title(Cups.course(lv.id, ev, race_n))] if picked else ("Cup won! 🏆" if won >= 5 else "%d of 5 won" % won)
 			if picked and race_n == 4 and won < 5 and not Cups.prize(lv.id, ev).is_empty():
 				note += " · 🎁 " + Cups.prize_text(Cups.prize(lv.id, ev))
 		grid.add_child(_ticket(Tune.CUPS.EVENTS[ev].label if not lv.has("rival") else "Bramble", note, open, picked, won, race_n if picked else -1, func(n: int):
 			event_id = ev
 			race_n = clampi(n, 0, _next_race()) if n >= 0 else _next_race()
 			_fill()))
+	if Cups.cup_open(d, level_id, event_id):
+		_add_times(Cups.time_key(level_id, event_id, race_n, []))
+
+
+## How your dino's best time in the picked race compares, between the levels
+## and the tickets.
+func _add_times(k: String) -> void:
+	var t := HudParts.Times.new()
+	_sheet.add_child(t)
+	_sheet.move_child(t, 1)
+	t.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	t.custom_minimum_size.x = minf(560.0, Screen.size().x - 60.0)
+	t.show_times(_dino(), k)
 
 
 ## A ticket: a name, a line about it and five boxes, black once won. Tap it
@@ -535,7 +565,7 @@ func _ticket(title: String, note: String, open: bool, picked: bool, won: int, at
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 5)
 	col.add_child(row)
-	for i in 5:
+	for i in 5 if won >= 0 else 0:
 		var p := Button.new()
 		p.custom_minimum_size = Vector2(30, 26)
 		p.focus_mode = Control.FOCUS_NONE

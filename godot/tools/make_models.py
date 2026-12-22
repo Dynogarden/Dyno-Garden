@@ -1802,6 +1802,9 @@ EYEWEAR = {
 # The outlines' right halves, from the middle of the top edge round to the
 # middle of the bottom (which then rests wherever the snout is).
 GOGGLES = [(0, .165), (20, .185), (46, .185), (67, .155), (74, .03), (67, -.10), (48, -.15), (29, -.125), (17, -.02), (0, .06)]
+# Aviator goggles: one round, slightly teardrop lens per eye (whole outline,
+# right side), in soft leather cups with brass rims.
+AVIATOR = [(17, .125), (29, .185), (46, .195), (62, .15), (70, .045), (67, -.075), (55, -.155), (40, -.155), (26, -.095), (16, .01), (13, .075)]
 SHADES = [(0, .125), (16, .135), (80, .235), (72, .05), (50, -.155), (24, -.03), (10, .07), (0, .078)]
 SHADES_LENS = [(9, .106), (17, .112), (68, .182), (63, .04), (49.5, -.112), (27, -.01), (14, .083)]
 
@@ -1976,7 +1979,8 @@ def eyewear_shine(bm, face, strips, out):
 
 
 def acc_eyewear(body, species, kind):
-    """Swimming goggles (a chunky rounded frame on a strap; the lens is open,
+    """Aviator goggles (a round lens per eye in leather cups with brass rims,
+    joined by a bridge), swimming goggles (a chunky rounded frame on a strap; the lens is open,
     with just the shine, so the eyes show), sunglasses (sharp dark lenses in a
     pointy frame) or shutter shades (the same frame with glowing slats)."""
     face = FaceCurve(body, species)
@@ -1991,7 +1995,43 @@ def acc_eyewear(body, species, kind):
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         parts.append((bm, mask))
 
-    if kind == "swim_goggles":
+    if kind == "pilot_goggles":
+        for s in (1, -1):
+            half = [(s * d, h) for d, h in AVIATOR]
+            loop = face.outline(half if s > 0 else half[::-1], 0.034 * k, 26)
+            out = [face.way(d) for d, h in loop]
+            mid = sum((face.at(d, h) for d, h in loop), Vector()) / len(loop)
+
+            def cup(bm):   # the soft leather, from the face out to the rim
+                rows = []
+                for d, h in loop:
+                    p = face.at(d, h, 0.004)
+                    r = min(face.skin_r(d, h), face.curve(d, h) - 0.01) - 0.02
+                    q = Vector((0, face.cy, face.z + h)) + face.way(d) * max(r, 0.12)
+                    away = (p - mid)
+                    away = (away - face.way(d) * away.dot(face.way(d))).normalized()
+                    puff = (p + q) / 2 + away * 0.044 * k   # (it bulges, like padding)
+                    rows.append([bm.verts.new(x) for x in (p + away * 0.022 * k, puff, q + away * 0.03 * k, q - away * 0.004, p - away * 0.010 * k)])
+                for a, b in zip(rows, rows[1:] + rows[:1]):
+                    for j in range(5):
+                        bm.faces.new((a[j], b[j], b[(j + 1) % 5], a[(j + 1) % 5]))
+            part(MAIN, cup)
+            part(TRIM, lambda bm: eyewear_tube(bm, [face.at(d, h, 0.012 * k) for d, h in loop], out, 0.020 * k, 0.020 * k, 10))
+        # The bridge over the snout, and the strap with a brass buckle each side.
+        b = [(d, 0.105 * k) for d in range(-17, 18, 2)]
+        part(TRIM, lambda bm: eyewear_tube(bm, [face.at(d, h, 0.012 * k) for d, h in b], [face.way(d) for d, h in b], 0.017 * k, 0.015 * k, 8, closed=False))
+        part(MAIN, lambda bm: eyewear_band(bm, face, 64, face.fit["strap"], 0.02 * k, 0.0, 0.034 * k, 0.034 * k, 0.010, 0.022))
+
+        def buckles(bm):
+            for s in (1, -1):
+                d = 84
+                c = Vector((0, face.cy, face.z + 0.016 * k)) + face.way(s * d) * (face.skin_r(s * d, 0.016 * k) + 0.036)
+                t, u = Vector((-face.way(s * d).y, face.way(s * d).x, 0)), Vector((0, 0, 1))
+                P = [c + t * x * 0.030 * k + u * y * 0.046 * k for x, y in ((-1, -1), (0, -1.08), (1, -1), (1.08, 0), (1, 1), (0, 1.08), (-1, 1), (-1.08, 0))]
+                eyewear_tube(bm, P, [face.way(s * d)] * len(P), 0.009 * k, 0.009 * k, 8)
+        part(TRIM, buckles)
+        part(PART, lambda bm: eyewear_shine(bm, face, [(51, 55, -0.01, 0.105, 6), (58, 59.5, 0.01, 0.095, 6)], 0.010 * k), False)
+    elif kind == "swim_goggles":
         loop = face.outline(GOGGLES, 0.022 * k, 5)
         P = [face.at(d, h) for d, h in loop]
 
@@ -2089,6 +2129,7 @@ def acc_sweater(body, species):
 def build_accessories(body, species, under):   # (under: the body without a frill in the way)
     parts = [acc_bandana(under, species), acc_scarf(under, species), acc_party_hat(body, species),
              acc_earmuffs(body, species), acc_eyewear(body, species, "swim_goggles"),
+             acc_eyewear(body, species, "pilot_goggles"),
              acc_eyewear(body, species, "sunglasses"), acc_sweater(under, species),
              acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones")]
     return parts

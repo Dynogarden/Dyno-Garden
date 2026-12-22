@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raceway island: track draft</title>
+<style>
+@font-face{font-family:Title;src:url(data:font/ttf;base64,@@TITLE@@)}
+@font-face{font-family:Hand;src:url(data:font/ttf;base64,@@HAND@@)}
+:root{--ink:#17121f;--soft:#6f6679;--run:#35c27a;--power:#f0606a;--fly:#a45fe0;--swim:#2aa6e6;--lemon:#fbdf72}
+*{box-sizing:border-box;margin:0}
+body{background:var(--ink);color:var(--ink);font:400 18px/1.35 Hand,"Comic Sans MS",sans-serif;padding:14px;-webkit-text-size-adjust:100%}
+.wrap{max-width:1500px;margin:auto;display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 380px;align-items:start}
+h1,h2,h3,button,.t{font-family:Title,sans-serif;font-weight:400;letter-spacing:.02em}
+header{grid-column:1/-1;color:#fff;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}
+h1{font-size:26px}header p{color:#d8d2e2}
+.map{position:relative;border-radius:26px;overflow:hidden;background:#35b4dc}
+.map img{display:block;width:100%}.map svg{position:absolute;inset:0;width:100%;height:100%}
+.panel{background:#fff;border-radius:22px;padding:16px}
+.now h2{font-size:23px;line-height:1.15}
+.tag{display:inline-block;transform:skewX(-11deg);border-radius:8px;padding:3px 12px;margin-bottom:8px;font:14px Title}
+.tag b{display:block;transform:skewX(11deg);font-weight:400}
+.nums{display:flex;gap:18px;margin:8px 0 10px;font:19px Title}.nums small{font:16px Hand;color:var(--soft);margin-left:4px}
+.bar{display:flex;height:20px;border:3px solid var(--ink);border-radius:9px;overflow:hidden;transform:skewX(-11deg);margin:0 3px}
+.bar i{display:block}
+.key{display:flex;flex-wrap:wrap;gap:2px 14px;margin:7px 0 10px;color:var(--soft)}.key b{font-weight:400;color:var(--ink)}
+.dot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:5px;vertical-align:-1px}
+ol{list-style:none;padding:0;border-top:2px solid #eee9f1}
+li{display:flex;gap:9px;padding:7px 0;border-bottom:2px solid #eee9f1;align-items:baseline}
+li .dot{flex:none;margin:0;transform:translateY(1px)}li .t{font-size:14.5px}li p{color:var(--soft);line-height:1.2;font-size:17px}li em{margin-left:auto;font-style:normal;color:var(--soft);white-space:nowrap}
+.go{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px 4px}
+button{border:4px solid var(--ink);background:#fff;color:var(--ink);border-radius:11px;font-size:15px;padding:0 16px;min-height:46px;cursor:pointer;transform:skewX(-11deg)}
+button>span{display:block;transform:skewX(11deg)}
+button:hover{filter:brightness(1.05)}button:active{translate:0 2px}
+:focus-visible{outline:4px solid #ffcb1f;outline-offset:2px}
+.play{background:#8fe3b0}.dice{background:var(--lemon)}
+.list{grid-column:1/-1}.list h2{font-size:20px;margin-bottom:2px}.list>p{color:var(--soft);margin-bottom:12px}
+.tiers{display:grid;gap:14px 20px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.tiers h3{font-size:15px;margin-bottom:6px}
+.c{display:block;width:100%;transform:none;text-align:left;padding:9px 12px;margin-bottom:8px;border-width:3px;min-height:52px}
+.c span{transform:none}.c .bar{height:9px;border-width:0;margin:6px 0 0;border-radius:4px;transform:none}
+.c small{float:right;font:16px Hand;color:var(--soft)}
+.c[aria-pressed=true]{background:var(--lemon)}
+.hit{cursor:pointer}.hit:focus{outline:none}.hit:focus-visible circle.o{stroke:#ffcb1f}
+.lab{font:25px Title;fill:#fff;stroke:var(--ink);stroke-width:8px;paint-order:stroke;stroke-linejoin:round;text-anchor:middle;pointer-events:none}
+@media(max-width:1050px){.wrap{grid-template-columns:minmax(0,1fr)}.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){body{padding:8px}.map{border-radius:16px}.tiers{grid-template-columns:1fr}.lab{font-size:50px;stroke-width:14px}.lab.s{display:none}h1{font-size:21px}}
+</style></head><body><div class="wrap">
+<header><h1>Raceway island</h1><p>One track, @@N@@ different races. Tap a turntable on the map to flip it, or a start arch to begin there.</p></header>
+<div class="map"><img src="data:image/jpeg;base64,@@MAP@@" alt="The raceway island from above: a stadium in the middle, with a meadow, a quarry, cliffs and a lagoon around it"><svg id="svg" viewBox="0 0 @@W@@ @@H@@"></svg></div>
+<section class="panel now" aria-live="polite"><div class="go"><button class="play" id="play"><span>Run it</span></button><button class="dice" id="dice"><span>Surprise me</span></button></div><div id="now"></div></section>
+<section class="panel list"><h2>A first set of races</h2><p>Beginner races use one skill and one area. Each step up adds another area, so races get longer and mix more skills.</p><div class="tiers" id="tiers"></div></section>
+</div><script>
+const D=@@DATA@@, DINO="data:image/png;base64,@@DINO@@";
+const COL={run:'#35c27a',power:'#f0606a',fly:'#a45fe0',swim:'#2aa6e6'},CAP=s=>s[0].toUpperCase()+s.slice(1);
+const Z=['meadow','quarry','cliffs','lagoon'],E=D.edges;
+const WAYS={meadow:['wall','cave'],quarry:['clouds','bridge'],cliffs:['falls','canyon'],lagoon:['sea','shore']};
+const TIER=[['Beginner','#8fe3b0'],['Intermediate','#8bd7ea'],['Expert','#d799ec'],['Grand tour','#fbdf72']];
+const PACE=4;                       // meters a second, about what races run at now
+// The first set: where it starts, then which way each turntable points.
+const SET=[
+ [['Meadow Dash','meadow'],['Boulder Bowl','quarry'],['Breezy Glide','cliffs'],['Lily Paddle','lagoon']],
+ [['Up and Over','meadow','wall'],['Head in the Clouds','quarry','clouds'],['Big Splash','cliffs','falls'],['Beach Day','lagoon','shore']],
+ [['Rock and Rope','meadow','cave','bridge'],['Sky to Sea','quarry','clouds','falls'],['Canyon Coast','cliffs','canyon','shore'],['Salt and Stone','lagoon','sea','wall']],
+ [['The Long Way Round','meadow','wall','clouds','falls'],['Dino Marathon','lagoon','shore','cave','bridge'],['Champion Circuit','quarry','clouds','falls','sea']]];
+let start='meadow',turn={meadow:'meadow_home',quarry:'quarry_home',cliffs:'cliffs_home',lagoon:'lagoon_home'},token=0;
+const $=q=>document.querySelector(q),svg=$('#svg');
+function route(s=start,t=turn){const r=[];let z=s;for(let i=0;i<4;i++){r.push(z);const w=i==3?z+'_home':t[z];r.push(w);if(w.endsWith('_home'))break;z=Z[(Z.indexOf(z)+1)%4]}return r}
+const areas=r=>r.filter(k=>E[k].kind=='zone').length,len=r=>r.reduce((a,k)=>a+E[k].m,0);
+function skills(r){const o={};r.forEach(k=>o[E[k].skill]=(o[E[k].skill]||0)+E[k].m);return Object.entries(o).sort((a,b)=>b[1]-a[1])}
+const bar=r=>'<div class="bar" aria-hidden="true">'+r.map(k=>`<i style="flex:${E[k].m};background:${COL[E[k].skill]}"></i>`).join('')+'</div>';
+const same=(a,b)=>a.join()==b.join();
+function routeOf(c){const t={};let z=c[1];Z.forEach(q=>t[q]=q+'_home');c.slice(2).forEach(w=>{t[z]=w;z=Z[(Z.indexOf(z)+1)%4]});return[c[1],t]}
+function nameOf(r){for(const tier of SET)for(const c of tier)if(same(route(...routeOf(c)),r))return c[0];return r.filter(k=>E[k].kind=='link').map(k=>E[k].name.split(' ').pop()).join(', ').replace(/, ([^,]*)$/,' and $1')+' Run'}
+const path=k=>'M'+E[k].pts.map(p=>p.join(' ')).join('L');
+const mid=(k,f)=>E[k].pts[Math.round(f*(E[k].pts.length-1))];
+function draw(){
+ token++;const big=innerWidth<560?1.75:1,r=route(),on=new Set(r);let h='<g fill="none" stroke-linecap="round" stroke-linejoin="round">';
+ for(const k in E)if(!on.has(k))h+=`<path d="${path(k)}" stroke="#17121f" stroke-opacity=".28" stroke-width="7" stroke-dasharray="2 17"/>`;
+ h+=r.map(k=>`<path d="${path(k)}" stroke="#17121f" stroke-width="40"/>`).join('')+r.map(k=>`<path d="${path(k)}" stroke="#fff" stroke-width="31"/>`).join('')+r.map(k=>`<path d="${path(k)}" stroke="${COL[E[k].skill]}" stroke-width="22"/>`).join('')+'</g>';
+ r.forEach(k=>{const p=mid(k,.5);h+=`<text class="lab s" x="${p[0]}" y="${p[1]-32}">${E[k].name}</text>`});
+ Z.forEach(z=>{const c=COL[E[z].skill],p=mid(z,1),used=on.has(z),w=r.indexOf(z)==6?z+'_home':turn[z],q=E[w].pts[9],a=Math.atan2(q[1]-p[1],q[0]-p[0])*180/Math.PI;
+  h+=`<g class="hit" role="button" tabindex="0" data-turn="${z}" aria-label="Turntable after ${E[z].name}: now to ${E[w].name}. Flip it"><g transform="translate(${p[0]} ${p[1]}) scale(${big}) translate(${-p[0]} ${-p[1]})"><circle cx="${p[0]}" cy="${p[1]}" r="80" fill="transparent"/><circle class="o" cx="${p[0]}" cy="${p[1]}" r="43" fill="#fff" stroke="#17121f" stroke-width="7"/><circle cx="${p[0]}" cy="${p[1]}" r="34" fill="${c}" opacity="${used?1:.45}"/><path transform="translate(${p[0]} ${p[1]}) rotate(${a})" d="M-23-6H3V-19L27 0 3 19V6H-23Z" fill="#fff" stroke="#17121f" stroke-width="5" stroke-linejoin="round"/></g></g>`;
+  const s=mid(z,.07),me=start==z;
+  h+=`<g class="hit" role="button" tabindex="0" data-start="${z}" aria-label="Start at ${E[z].name}"><circle cx="${s[0]}" cy="${s[1]}" r="${72*big}" fill="transparent"/><g transform="translate(${s[0]} ${s[1]-74}) scale(${(me?1.1:.92)*(big>1?1.6:1)})"><path class="o" d="M-62-25H62V17H12L0 36-12 17H-62Z" fill="${me?'#fbdf72':'#fff'}" stroke="#17121f" stroke-width="6" stroke-linejoin="round"/><text text-anchor="middle" y="6" font-family="Title" font-size="25" fill="#17121f">Start</text></g></g>`});
+ svg.innerHTML=h+`<image id="dino" href="${DINO}" width="150" height="139" style="display:none;pointer-events:none"/>`;
+ const n=areas(r),L=len(r),t=TIER[n-1];
+ $('#now').innerHTML=`<span class="tag" style="background:${t[1]}"><b>${t[0]}</b></span><h2>${nameOf(r)}</h2><div class="nums"><span>${L} m</span><span>about ${Math.round(L/PACE)} s</span></div>${bar(r)}<div class="key">${skills(r).map(([s,m])=>`<span><i class="dot" style="background:${COL[s]}"></i><b>${CAP(s)}</b> ${Math.round(m/L*100)}%</span>`).join('')}</div><ol>${r.map(k=>`<li><i class="dot" style="background:${COL[E[k].skill]}"></i><div><span class="t">${E[k].name}</span><p>${E[k].about}</p></div><em>${E[k].m} m</em></li>`).join('')}</ol>`;
+ document.querySelectorAll('.c').forEach(b=>b.setAttribute('aria-pressed',same(route(...routeOf(SET[b.dataset.i][b.dataset.j])),r)));
+}
+function flip(z){const o=[z+'_home',...WAYS[z]];turn[z]=o[(o.indexOf(turn[z])+1)%3];const f=document.activeElement?.dataset?.turn;draw();if(f)svg.querySelector(`[data-turn=${f}]`).focus()}
+function hit(e){const g=e.target.closest('.hit');if(!g)return;if(g.dataset.turn)flip(g.dataset.turn);else{start=g.dataset.start;draw()}}
+svg.addEventListener('click',hit);svg.addEventListener('keydown',e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();hit(e)}});
+function run(){draw();const me=token,r=route(),d=$('#dino'),pts=[];r.forEach(k=>E[k].pts.forEach((p,i)=>pts.push([p[0],p[1],E[k].skill])));
+ const s=[0];for(let i=1;i<pts.length;i++)s.push(s[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+ const all=s[s.length-1],T=Math.max(3500,all/430*1000);let t0=null,face=1;d.style.display='';
+ requestAnimationFrame(function f(t){if(me!=token)return;t0??=t;const g=Math.min(1,(t-t0)/T)*all;let i=1;while(i<s.length-1&&s[i]<g)i++;
+  const a=pts[i-1],b=pts[i],k=(g-s[i-1])/((s[i]-s[i-1])||1),x=a[0]+(b[0]-a[0])*k,y=a[1]+(b[1]-a[1])*k,dx=b[0]-a[0];if(Math.abs(dx)>.6)face=dx<0?1:-1;
+  const w=t/1000,hop=b[2]=='fly'?26+Math.sin(w*5)*6:b[2]=='swim'?-10+Math.sin(w*6)*4:Math.abs(Math.sin(w*11))*13,end=g>=all;
+  d.setAttribute('transform',`translate(${x} ${y-hop}) scale(${face} 1) rotate(${b[2]=='run'||b[2]=='power'?Math.sin(w*11)*5:0}) translate(-75 -126)`);
+  if(!end||t-t0<T+1800)requestAnimationFrame(f);else d.style.display='none'})}
+$('#play').onclick=()=>{run();if(innerWidth<1050)$('.map').scrollIntoView({behavior:'smooth',block:'nearest'})};
+$('#dice').onclick=()=>{const was=route();do{start=Z[Math.random()*4|0];Z.forEach(z=>{const o=[z+'_home',...WAYS[z]];turn[z]=o[Math.random()<.2?0:1+(Math.random()*2|0)]})}while(same(route(),was));run()};
+$('#tiers').innerHTML=SET.map((s,i)=>`<div><h3>${TIER[i][0]}</h3>${s.map((c,j)=>{const r=route(...routeOf(c));return`<button class="c" data-i="${i}" data-j="${j}"><span><small>${len(r)} m</small>${c[0]}</span>${bar(r)}</button>`}).join('')}</div>`).join('');
+document.querySelectorAll('.c').forEach(b=>b.onclick=()=>{[start,turn]=routeOf(SET[b.dataset.i][b.dataset.j]);run();if(innerWidth<1050)$('.map').scrollIntoView({behavior:'smooth',block:'nearest'})});
+let wide=innerWidth;addEventListener('resize',()=>{if(innerWidth!=wide){wide=innerWidth;draw()}});[start,turn]=routeOf(SET[2][1]);draw();
+</script></body></html>

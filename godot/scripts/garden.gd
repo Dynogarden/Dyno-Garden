@@ -59,6 +59,7 @@ var _bonked := {}        # "idA|idB" -> time they last bonked
 var _world_env: WorldEnvironment   # space round the garden (set aside during races: they have their own sky)
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
+var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
 var _came_from := ""                 # races started from the plaza go back to it
 var _bell: Node3D                    # the temple garden's bell (it swings when rung)
@@ -68,6 +69,10 @@ var _bell_swing := 0.0
 func _ready() -> void:
 	GardenMap.load_layout(Game.garden_id)
 	_build_world()
+	if Practice.here():
+		practice = Practice.new()
+		add_child(practice)
+		practice.setup(self)
 	for e in Game.decor:
 		# Something left where the land has changed (the beach's new sea): onto dry sand.
 		var at := Vector3(float(e.get("x", 0.0)), 0, float(e.get("z", 0.0)))
@@ -76,6 +81,10 @@ func _ready() -> void:
 			var dry := GardenMap.nearest_dry(at, r * 0.5 + 0.4)
 			e.x = snappedf(dry.x, 0.01)
 			e.z = snappedf(dry.z, 0.01)
+		elif practice and Tune.DECOR.has(e.id) and practice.covers(at, r * 0.7):   # (the practice course is there now: just beside it)
+			var free := _beside_practice(at, r, e)
+			e.x = snappedf(free.x, 0.01)
+			e.z = snappedf(free.z, 0.01)
 		_add_item(e)
 	_add_scenery()
 	add_child(Glow.new())   # (glowing things lighting up what's round them)
@@ -129,8 +138,31 @@ func _add_scenery() -> void:
 		var id := "scn_" + String(s[1])
 		if s[0] in taken or not Tune.DECOR.has(id):
 			continue
+		if practice and practice.covers(Vector3(float(s[2]), 0, float(s[3])), 0.35):
+			continue   # (the practice course is there)
 		_add_item({"id": id, "piece": "%s/%s" % [Game.garden_id, s[0]], "x": float(s[2]), "z": float(s[3]),
 			"rot": 0.0, "r": float(s[4]), "default": true})
+
+
+## The nearest free ground to `from` that's clear of the practice course.
+func _beside_practice(from: Vector3, r: float, mine: Dictionary) -> Vector3:
+	var best := from
+	var best_d := INF
+	for i in 60:
+		for k in 60:
+			var p := Vector3(-15.0 + k * 0.5, 0, -10.0 + i * 0.5)
+			var d := p.distance_to(from)
+			if d >= best_d or practice.covers(p, r * 0.7 + 0.2) or not GardenMap.on_ground(p, 1.0) or GardenMap.in_water(p, r * 0.5 + 0.2):
+				continue
+			var clear := true
+			for o in Game.decor:
+				if o != mine and Tune.DECOR.has(o.id) and Vector2(p.x - float(o.x), p.z - float(o.z)).length() < (r + float(Tune.DECOR[o.id].get("radius", 0.5))) * 0.8:
+					clear = false
+					break
+			if clear:
+				best = p
+				best_d = d
+	return best
 
 
 ## A piece of the garden's own scenery was moved, turned or put away: from
@@ -851,7 +883,7 @@ func _fade_around_focus(delta: float) -> void:
 		var fp := fd.global_position
 		fd_rect = _screen_rect(AABB(fp - Vector3(0.6, 0.0, 0.6), Vector3(1.2, 1.5, 1.2)))
 	var things: Array = []
-	for it in items():
+	for it: Node3D in items() + (practice.parts if practice else []):
 		if it is Decor and it.info.get("tiny", false):
 			continue   # (little ground things never hide a dino)
 		var f0 := float(it.get_meta("fade", 0.0))
@@ -869,7 +901,7 @@ func _fade_around_focus(delta: float) -> void:
 			var box: AABB = t.box
 			var base := Vector3(box.get_center().x, 0.0, box.get_center().z)
 			if cam.distance_to(base) < cam.distance_to(fd.global_position) and _screen_rect(box).intersects(fd_rect):
-				goal = Tune.FADE_IN_FRONT
+				goal = 1.0 if practice and t.get("node") in practice.parts else Tune.FADE_IN_FRONT   # (the course stands right by the camera: all gone)
 		var f := move_toward(float(t.f), goal, delta * 3.0)
 		if is_equal_approx(f, float(t.f)) and f == goal:
 			continue
@@ -1155,6 +1187,8 @@ func spot_problem(p: Vector3, r: float, except: Node3D = null) -> String:
 		return "Too close to the water there. Try a little further onto the grass. 🌱"
 	if not GardenMap.on_ground(p, P.EDGE):
 		return "That's off the grass. Try somewhere on the lawn. 🌱"
+	if practice and practice.covers(p, r * 0.5):
+		return "That's the practice course! Try beside it. 🌱"
 	if except is Plant and GardenMap.lawn_distance(p) > P.PLANT_REACH:
 		return "The dinos couldn't reach its fruit there. Try a little closer to the middle. 🌱"
 	var fence: bool = except is Decor and except.is_fence()
@@ -2105,13 +2139,17 @@ func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> bool:
 	hud.close_all()
 	if focus:
 		zoom_out()
-	d.data.change("rest", -Tune.RACE.REST_COST)
-	d.data.change("fullness", -Tune.RACE.FULLNESS_COST)
-	Game.save_game()
+	Game.save_game()   # (racing tires it once it starts: race.gd `_start`)
 	race = Race.new()
 	get_tree().root.add_child(race)
 	_garden_env = _world_env.environment
 	_world_env.environment = _race_env()
+	var sky: ProceduralSkyMaterial = _world_env.environment.sky.sky_material
+	sky.ground_bottom_color = Color("#35b4dc")   # (the sea, out to the horizon)
+	sky.ground_horizon_color = Color("#bfe9f5")
+	_world_env.environment.ambient_light_color = Color("#eef4ff")
+	_world_env.environment.ambient_light_energy = Look.light(0.42)
+	_world_env.environment.fog_enabled = false   # (it would hide the island from above)
 	race.setup(d.data, level_id, event_id, tier, hud.theme_of())
 	race.done.connect(_end_race.bind(d, level_id, event_id))
 	visible = false
@@ -2273,10 +2311,14 @@ func _pick(screen: Vector2) -> Dictionary:
 			kind = "egg"
 		if body.has_meta("bell"):
 			kind = "bell"
+		if body.has_meta("practice"):
+			kind = "practice"
 		var rank: int = Tune.TOUCH.PICK_RANK.get(kind, 9)
 		if rank < best_rank:
 			best_rank = rank
 			best = {"kind": kind, "node": body.get_parent(), "screen": screen}
+			if kind == "practice":
+				best["what"] = body.get_meta("practice")
 	return best
 
 
@@ -2328,6 +2370,8 @@ func _hover_text(p: Dictionary) -> String:
 			return "Rock the egg"
 		"bell":
 			return "Ring the bell 🔔"
+		"practice":
+			return Practice.WHAT[p.what].hint % who if who != "" else "The practice course"
 		"plant":
 			var pl: Plant = p.node
 			var nm: String = pl.info.model.replace("_", " ")
@@ -2351,6 +2395,12 @@ func ground_point(screen: Vector2) -> Vector3:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if minigame:
+		return
+	# Scrolling over the card or a menu: not a zoom. (Buttons and lists pass on
+	# scrolls they don't need, like at the end of a page.)
+	if (e is InputEventGesture or (e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT])) \
+			and hud.over_panel(e.position):
+		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventMouseButton and e.pressed:
 		if not _placing.is_empty():
@@ -2626,6 +2676,11 @@ func _tap(t: Dictionary) -> void:
 			collect_ground_fruit(t.node)
 		"bell":
 			ring_bell()
+		"practice":
+			if chosen:
+				practice.use(chosen, t.what, true)
+			else:
+				Game.say("Pick a dino first (menu: Dinos), then tap the course to send it over.")
 		"egg":
 			t.node.rock()
 			var left := ceili(float(t.node.entry.left))
@@ -2999,6 +3054,9 @@ func _run_test(delta: float) -> void:
 		hud.open_wheel(wa[0])
 		if wa.size() > 1:
 			hud.wheel._point_at(int(wa[1]))
+	if _shot.has("practice") and not _shot.has("practised") and _shot.t > 0.6:   # --practice=lap|swim|fly|power|spar
+		_shot["practised"] = true
+		practice.use(chosen, String(_shot.practice), true)
 	if _shot.has("plaza") and not _shot.has("plazaed") and _shot.t > 0.5:
 		_shot["plazaed"] = true
 		var pa := String(_shot.plaza).split(",")

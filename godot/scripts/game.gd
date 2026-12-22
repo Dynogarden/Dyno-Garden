@@ -22,6 +22,7 @@ var dinos: Array[DinoData] = []          # (the shown garden's: these three poin
 var decor := []                          # placed things: {"id", "x", "z", "rot"} (+ "growth", "huge" for plants)
 var storage := []                        # bought or put away, not placed (same entries)
 var wardrobe: Array = []           # accessories owned: "kind:color" (Gear)
+var records := {}                # the best time anyone's run each race in: Cups.time_key -> {"time", "id", "who"}
 var minigames := {}              # garden minigames: id -> {"day", "today" (today's best), "best" (ever)}
 var unlocks: Array = []            # things opened for good (patterned bandanas)
 var eggs := []                           # eggs in the garden: an egg (see Eggs) + "x", "z", "left" (seconds), "rocks"
@@ -314,6 +315,7 @@ func new_game() -> void:
 	coins = Tune.SHOP.START_COINS
 	basket = {"apple": 2, "peach": 1}
 	minigames = {}
+	records = {}
 	gardens = {}
 	box = []
 	garden_id = "orchard"
@@ -343,6 +345,39 @@ func scenery_taken() -> Array:
 	return g.taken
 
 
+## Gives a dino another name, wherever the old one was written down too: its
+## children's family line, eggs, and its records. False if that's no name.
+func rename_dino(d: DinoData, text: String) -> bool:
+	var to := DinoData.clean_name(text)
+	if to == "" or to == d.name:
+		return false
+	var was := d.name
+	d.name = to
+	var all: Array = box.duplicate()
+	var eggs_too: Array = []
+	for id in gardens:
+		all.append_array(gardens[id].dinos)
+		eggs_too.append_array(gardens[id].eggs)
+	var same := false
+	for o in all:
+		same = same or o != d and o.name == was
+		for p in o.parents:
+			if p.get("id", "") == d.id:
+				p.name = to
+	for e in eggs_too:
+		for p in e.get("parents", []):
+			if p.get("id", "") == d.id:
+				p.name = to
+	for k in records:
+		if records[k].get("id", "") == d.id:
+			records[k].who = to
+	var lap: Dictionary = minigames.get("lap", {})
+	if lap.get("id", "") == d.id or not lap.has("id") and lap.get("who", "") == was and not same:
+		lap["who"] = to
+	save_game()
+	return true
+
+
 func save_game() -> void:
 	if save_path.is_empty():   # (--check)
 		return
@@ -354,7 +389,7 @@ func save_game() -> void:
 	var data := {
 		"version": 3, "savedAt": saved_at, "coins": coins, "basket": basket,
 		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow,
-		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks, "minigames": minigames,
+		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks, "minigames": minigames, "records": records,
 		"garden": garden_id, "gardens": gs,
 		"box": box.map(func(d): return d.to_dict()),
 	}
@@ -383,6 +418,7 @@ func load_game() -> void:
 	wardrobe = data.get("wardrobe", []).map(func(it): return Gear.renamed(String(it)))
 	unlocks = data.get("unlocks", [])
 	minigames = data.get("minigames", {})
+	records = data.get("records", {})
 	shop = data.get("shop", {"eggs": [], "restock_at": 0.0})
 	for e in shop.get("gear", []):
 		e.it = Gear.renamed(String(e.it))

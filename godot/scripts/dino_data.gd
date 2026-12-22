@@ -11,6 +11,7 @@ var species := "blob"
 var color := "#80a8a0"        # main color (hex)
 var tummy := ""               # second color for the pale parts, "" = the usual pale
 var finish := "plain"         # plain, shiny or jewel (from its egg)
+var times := {}               # its best time in each race it's run (s): Cups.time_key -> seconds
 var cups := {}                # races won per cup: "beginner_run" -> 0 to 5
 var accessories := {}         # what it wears: slot -> "kind:color" (Gear)
 var favorite := "apple"
@@ -356,9 +357,28 @@ func receive_fortune(card: String, reversed: bool) -> void:
 		traits[k] = clampf(float(traits.get(k, 0.3)) + float(tr[k]), 0.0, 1.0)
 
 
+const NAME_MAX := 14            # letters in a name
+
+## What somebody typed, made fit to be a name: letters the game's fonts have,
+## no odd signs, not too long. "" if nothing's left.
+static func clean_name(text: String) -> String:
+	var fonts: Array = [Look.hand_font()]
+	for n in ["emoji", "symbols", "math", "symbols_more"]:
+		fonts.append(load("res://fonts/%s.ttf" % n))
+	var out := ""
+	for ch in text.replace("\n", " ").replace("\t", " "):
+		var c := ch.unicode_at(0)
+		if ch in "[]{}%\\<>" or not fonts.any(func(f): return f.has_char(c)):
+			continue   # (signs that mean something to the text on the card)
+		out += ch
+	while out.contains("  "):
+		out = out.replace("  ", " ")
+	return out.strip_edges().left(NAME_MAX).strip_edges()
+
+
 func to_dict() -> Dictionary:
 	return {
-		"id": id, "name": name, "species": species, "color": color, "tummy": tummy, "finish": finish, "cups": cups, "accessories": accessories,
+		"id": id, "name": name, "species": species, "color": color, "tummy": tummy, "finish": finish, "cups": cups, "times": times, "accessories": accessories,
 		"favorite": favorite, "affection": affection, "rest": rest, "fullness": fullness,
 		"stats": stats, "grades": grades, "exp": exp, "levels": levels, "traits": traits,
 		"bond": bond, "ageMin": age_min, "x": pos.x, "z": pos.y, "asleep": asleep,
@@ -382,6 +402,9 @@ static func from_dict(src: Dictionary) -> DinoData:
 	var cups: Dictionary = src.get("cups", {})
 	for k in cups:
 		d.cups[k] = int(cups[k])
+	var best: Dictionary = src.get("times", {})
+	for k in best:
+		d.times[k] = float(best[k])
 	d.favorite = src.get("favorite", d.favorite)
 	d.affection = float(src.get("affection", 70))
 	d.rest = float(src.get("rest", 90))

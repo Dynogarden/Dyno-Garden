@@ -1010,7 +1010,21 @@ func _fill_games(who: Dino) -> void:
 		go.custom_minimum_size.y = 40
 		go.pressed.connect(func(): Minigame.begin(garden, who, id))
 		col.add_child(go)
-	_tray_box.add_child(Ui.note("%d seconds each. %s Quick grabs in a row make a combo! Points give exp and coins, and beating today's best pays a bonus." % [
+	if garden.practice:   # the course on the front lawn
+		var lap: Dictionary = Game.minigames.get("lap", {})
+		_tray_box.add_child(Ui.words("Practice course", 16))
+		_tray_box.add_child(Ui.note("On the front lawn. Tap a part of it, or drop a dino on it, any time.%s" % (" Best lap: %.1f s, by %s." % [float(lap.best), lap.get("who", "someone")] if lap.has("best") else "")))
+		var parts := _flow(4)
+		_tray_box.add_child(parts)
+		for q in [["lap", "Run a lap", Ui.MINT], ["spar", "Spar", Ui.LEMON], ["swim", "Pool", Ui.BLUE], ["fly", "Rings", Ui.PURPLE], ["power", "Bag", Ui.PINK]]:
+			var b := Ui.pill(q[1], q[2], 14)
+			b.custom_minimum_size.y = 44
+			b.pressed.connect(func():
+				close_tray()
+				garden.focus_dino(who, false)
+				garden.practice.use(who, q[0], true))
+			parts.add_child(b)
+	_tray_box.add_child(Ui.note("%d seconds each. %s Hold Boost to go faster, but don't run out of stamina! Quick grabs in a row make a combo. Points give exp and coins, and beating today's best pays a bonus." % [
 		int(Tune.MINIGAMES.SECONDS), "Hold a finger where %s should go." % d.name if Screen.touch else "Steer %s with WASD, or point with the mouse." % d.name]))
 
 
@@ -1077,6 +1091,17 @@ func hover_hint(text: String, screen: Vector2) -> void:
 ## Whether the pointer is over a button or panel (not the garden).
 func pointer_over_ui(_screen: Vector2) -> bool:
 	return get_viewport().gui_get_hovered_control() != null
+
+
+## Whether a spot is on the card, a tray, the wheel or its words: scrolling
+## there scrolls that (or nothing), never the garden's view behind it.
+func over_panel(screen: Vector2) -> bool:
+	if card.showing() and card.covered().has_point(screen):
+		return true
+	for c: Control in [_tray, _chip, _left, _right, _wheel_btn, _cam_pad]:
+		if c.is_visible_in_tree() and c.get_global_rect().has_point(screen):
+			return true
+	return wheel.is_open() and wheel._has_point(screen - wheel.position)
 
 
 func over_put_away(screen: Vector2) -> bool:
@@ -1276,13 +1301,21 @@ func _layout() -> void:
 		_toast_bottom = _put_away.position.y - 4.0
 	# The open tray: as wide as fits, as tall as its contents up to the room there is.
 	if _tray.visible:
-		var tw := minf(Tune.SCREEN.TRAY_W, open.size.x - 2.0 * m)
+		# With a dino zoomed in on, it keeps the dino in view: at the side
+		# where there's width for both, else never more than TRAY_SHARE tall.
+		var aside: bool = garden.focus != null and not tall and open.size.x >= Tune.SCREEN.TRAY_SIDE_W * 1.1
+		var tw := minf(Tune.SCREEN.TRAY_SIDE_W, open.size.x * 0.56) if aside else minf(Tune.SCREEN.TRAY_W, open.size.x - 2.0 * m)
 		var pad := _tray.get_theme_stylebox("panel").get_minimum_size().y
 		var room := maxf(_bottom - top - pad - 2.0 * m, 60.0)
+		if garden.focus and not aside:
+			room = minf(room, maxf((_bottom - top) * Tune.SCREEN.TRAY_SHARE - pad, 60.0))
 		_tray_scroll.custom_minimum_size.y = minf(_tray_box.get_combined_minimum_size().y, room)
 		_tray.size = Vector2(tw, 0.0)
 		_tray.position = Vector2(open.position.x + (open.size.x - tw) * 0.5, _bottom - _tray.size.y)
-		if garden.focus:   # (a dino zoomed in on is framed above the tray)
+		if aside:
+			_tray.position.x = open.end.x - tw - m
+			_open.size.x = _tray.position.x - _open.position.x
+		elif garden.focus:   # (a dino zoomed in on is framed above the tray)
 			_open.size.y = maxf(_tray.position.y - _open.position.y, 80.0)
 		_toast_bottom = _tray.position.y - 4.0
 	# The training notes, stacked up from the bottom left.

@@ -1,18 +1,20 @@
 class_name Race
 extends Node3D
-## A race: builds a simple course for the event (a track with logs to hop,
-## water lanes, a cliff-to-cliff flight through rings, a pitch with balls to
-## shove into goals, or all four in a row ending with a wall to climb), puts
-## your dino and three rivals in lanes, and runs it.
+## A race on raceway island (scripts/raceway.gd): puts your dino and its
+## rivals in lanes on this race's course and runs it. Before the start you
+## see the island from above with the course drawn on it; in a race of your
+## own (level "custom") you flip the turntables and pick the start there.
 ##
-## Racing works like the prototype: speed comes from the race's stat
-## compared with the others' (every race takes about the same time to watch),
-## pace wobbles a little, and everyone has a boost bar (its length from
-## Stamina compared with the speed stat). Hold Space or the 💨 button to
-## boost; empty the bar and your dino is winded until it fills up again.
-## Rivals boost in their own styles (Tune.RACE.AI).
+## Racing works like the prototype: speed comes from the skill each piece of
+## track uses compared with the others' (every race takes about the same time
+## to watch), pace wobbles a little, and everyone has a boost bar (its length
+## from Stamina compared with the race's skills). Hold Space or the Boost
+## button to boost; empty the bar and your dino is winded until it fills up
+## again. Rivals boost in their own styles (Tune.RACE.AI). ⬆ is the timing
+## press: jump logs, dash through rings, stroke on the beat, put oomph into
+## shoving the ball, grab holds on the wall (Tune.RACE_SKILL).
 ##
-## The course runs from z = 0 toward -z; lanes sit side by side along x.
+## Racers are `pos` meters along the course; Raceway says where that is.
 
 signal done(next: Dictionary)   # {} = back to the garden; else {"tier": n} for another race
 
@@ -23,8 +25,12 @@ var player: DinoData
 var auto := false              # testing: your dino boosts by itself
 
 var _len := 80.0               # course length (meters)
+var _from := 7.4               # they line up here, just before the start arch
 var _secs := 22.0              # about how long it takes to watch
-var _legs: Array = []          # the stats raced with: one, or four for Mixed
+var way: Raceway               # the island, with this race's course on it
+var pieces: Array = []         # the pieces of track it runs along
+var _legs: Array = []          # the skills raced with, the most used first
+var _share := {}               # and how much of the course each takes (0 to 1)
 var _racers: Array = []        # see _make_racer
 var _norm := {}                # each leg's average speed in this field
 var _state := "ready"          # ready, count, racing, done
@@ -32,12 +38,12 @@ var _t := 0.0
 var _count := 0.0
 var _finish_order: Array = []
 var _player_done_at := -1.0
-var _logs: Array[float] = []   # where the logs lie (Run legs)
+var _go_at := 0.0               # when the race began…
+var _time := -1.0               # …and how long your dino took (s)
 const RAINBOW := [Color("#ff6f78"), Color("#ffcb1f"), Color("#35d583"), Color("#2fc4ea"), Color("#c765f2"), Color.WHITE]   # a perfect ring's streaks
 var _spark_mesh: SphereMesh
 var _spark_looks := []
-var _ring_nodes := {}           # "where:lane" -> its ring (it bursts as its racer flies through)
-var _rings: Array[float] = []  # where the rings hang (Fly legs)
+var _goals: Array = []          # where a ball is pushed: [Vector2(from, to), its goal, how far to push it]
 var _act_queued := false       # ⬆ was pressed (Up / W / the button) this frame
 var _act_held := false
 var _act: Button
@@ -47,7 +53,14 @@ var _rng := RandomNumberGenerator.new()
 var _cam: Camera3D
 var _cam_pos := Vector3.ZERO
 var _cam_look := Vector3.ZERO
-var _wall_h := 0.0             # Mixed: the wall's height
+var _heading := Vector3.FORWARD # which way the camera faces along the course
+var _drop := 0.0               # how much it looks down a waterfall…
+var _low := 0.0                # …or ducks under the cave's roof (0 to 1)
+var _new := 4                  # frames until everything's in its place (covered till then)
+var _cover: ColorRect
+var _fly_in := 0.0              # 0: looking at the map; 1: behind your dino
+var _map_view: Array = []       # the map camera, worked out for this screen
+var _own := {}                  # a race of your own: {"start", "turns"}
 
 # UI
 var _ui: CanvasLayer
@@ -57,15 +70,23 @@ var _standings: HudParts.Standings
 var _faces: Portraits
 var _result_title: Label
 var _strip: HudParts.Track
+var _next: HudParts.Next         # what's coming up
 var _big: Label
 var _boost: Button
 var _start_panel: PanelContainer
+var _course_name: Label
+var _course_info: Label
+var _course_bar: HudParts.Course
+var _times: HudParts.Times
+var _beside := false           # the panel stands beside the map
+var _names: Control            # names and buttons over the map
+var _pins: Array = []          # [what, where on the island, its kind]
 var _result_panel: PanelContainer
 var _result_text: Label
 var _result_buttons: HFlowContainer
 
-const WALL_RATIO := 0.35       # Mixed: meters climbed per meter of the last leg
-const REACH := 1.25            # Power: how far ahead of a dino its ball sits when shoved
+const REACH := 1.5             # how far ahead of a dino its ball sits when shoved
+const BALL := 0.7              # a ball's size (m from its middle)
 
 
 func setup(d: DinoData, lv: String, ev: String, t: int, theme: Theme) -> void:
@@ -73,17 +94,38 @@ func setup(d: DinoData, lv: String, ev: String, t: int, theme: Theme) -> void:
 	level_id = lv
 	event_id = ev
 	tier = t
-	var lvd := Cups.level(lv)
-	_len = lvd.meters
-	_secs = lvd.seconds
-	_legs = Cups.legs_of(ev)
-	_rng.seed = hash("%s%s%d" % [lv, ev, t])
+	_rng.randomize()   # (everyone's good and bad days are new each race)
 	_build_light()
-	_build_course()
+	way = Raceway.new()
+	add_child(way)
+	way.build()
+	if lv == "custom":
+		_own = Cups.own_course()
+		pieces = Raceway.route(_own.start, Cups.own_ways(_own))
+	else:
+		pieces = Cups.course(lv, ev, t)
+	_take_course(true)
 	_build_racers()
+	_build_props()
 	_build_ui(theme)
 	_place_all(0.0)
 	_snap_camera()
+
+
+## This race's course (or, in a race of your own, the one you've just made).
+func _take_course(now := false) -> void:
+	way.set_course(pieces, now)
+	way.dress_route()
+	way.show_line(_state == "ready")
+	_len = way.length
+	_from = float(Raceway.net().start) - 1.6
+	_secs = (_len - _from) / float(Cups.level(level_id).pace)
+	_legs.clear()
+	_share.clear()
+	for q in Raceway.skills(pieces):
+		_legs.append(q[0])
+		_share[q[0]] = q[1] / _len
+	_map_view.clear()
 
 
 # ---- Who's racing ----
@@ -104,10 +146,10 @@ func _roll(spread: float, care: float) -> float:
 
 func _build_racers() -> void:
 	var field := [{"data": player, "style": "", "player": true}]
-	for r in Cups.rivals(level_id, event_id, tier):
+	for r in Cups.rivals(level_id, event_id, tier, player, _share):
 		r["player"] = false
 		field.append(r)
-	var lanes := [1, 0, 2, 3]
+	var lanes := [2, 1, 3, 0, 4] if field.size() > 2 else [1, 3]
 	for i in field.size():
 		var f: Dictionary = field[i]
 		var d: DinoData = f.data
@@ -116,39 +158,23 @@ func _build_racers() -> void:
 		var avg_stat := 0.0
 		for leg in _legs:
 			speeds[leg] = _base_speed(d.stats.get(leg, 0))
-			avg_stat += d.stats.get(leg, 0)
-		avg_stat /= _legs.size()
+			avg_stat += d.stats.get(leg, 0) * _share[leg]
 		var bar := clampf(Tune.RACE.HOLD_SECONDS * float(d.stats.get("stamina", 0)) / maxf(1.0, avg_stat) * _roll(Tune.RACE.FORM_STAMINA, care),
 			Tune.RACE.MIN_HOLD, Tune.RACE.MAX_HOLD)
 		var node := Racer.new()
 		add_child(node)
 		node.setup(d)
-		node.rotation.y = PI   # face down the course
 		var r := {
 			"data": d, "node": node, "lane": lanes[i], "player": f.player,
 			"ai": Tune.RACE.AI.get(f.style, Tune.RACE.AI["all-rounder"]),
 			"speeds": speeds, "form": _roll(Tune.RACE.FORM_SPEED, care),
 			"bar": bar, "stamina": bar, "boosting": false, "winded": false,
-			"pos": 0.0, "pace": 1.0, "pace_target": 1.0, "pace_next": 0.0,
-			"place": -1, "ball": null, "ball_s": REACH, "ball_target": REACH, "hopped": {},
+			"pos": _from, "pace": 1.0, "pace_target": 1.0, "pace_next": 0.0,
+			"place": -1, "ball": null, "ball_s": 0.0, "ball_target": 0.0, "ball_end": 0.0, "hopped": {}, "doing": "",
 			"air": 0.0, "jump_mid": -99.0, "trip": 0.0, "burst": 0.0, "pause": 0.0,
 			"ring_press": -99.0, "ring_at": -99.0, "ring_hit": -1.0, "oomph": false, "spent": false,
 			"beat0": -1.0, "last_beat": -1, "streak": 0, "glide": 0.0, "glide_t": 0.0,
 		}
-		if event_id == "power":
-			r.ball = _ball(Color(d.color).lightened(0.35))
-			if f.player:   # "now!": shows while ⬆ would add oomph
-				var cue := Label3D.new()
-				cue.text = "⬆"
-				cue.font_size = 96
-				cue.outline_size = 18
-				cue.modulate = Color("#ffd166")
-				cue.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-				cue.no_depth_test = true
-				cue.position = Vector3(0, 1.3, 0)
-				cue.visible = false
-				r.ball.add_child(cue)
-				r["cue"] = cue
 		_racers.append(r)
 	for leg in _legs:
 		var total := 0.0
@@ -157,21 +183,29 @@ func _build_racers() -> void:
 		_norm[leg] = total / _racers.size()
 
 
-func _lane_x(lane: int) -> float:
-	return (lane - 1.5) * Tune.RACE.LANE_W
+## How far a lane is from the middle of the track (five lanes).
+func _side(lane: int) -> float:
+	return (lane - 2) * float(Raceway.net().wide) / 5.0
 
 
-## Which leg of the course a spot is on (Mixed has four equal legs).
+## Which skill a spot on the course uses.
 func _leg_at(s: float) -> String:
-	if _legs.size() == 1:
-		return _legs[0]
-	return _legs[clampi(int(s / (_len / 4.0)), 0, 3)]
+	return way.skill(clampf(s, 0.0, _len - 0.01))
+
+
+## What racers do there: "run", "swim", "fly", "shove", "climb", "dash".
+func _does(s: float) -> String:
+	return way.does(clampf(s, 0.0, _len - 0.01))
 
 
 # ---- Running the race ----
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _new > 0:
+		_new -= 1
+		if _new == 0:
+			_cover.create_tween().tween_property(_cover, "modulate:a", 0.0, 0.25)
 	_layout()
 	var rushing := 0.0
 	for r in _racers:
@@ -188,6 +222,7 @@ func _process(delta: float) -> void:
 				Sfx.play("go" if n <= 0 else "beep")
 			if _count <= 0.0:
 				_state = "racing"
+				_go_at = _t
 				_boost.visible = true
 				for r in _racers:
 					r.node.mode = _mode_for(r)
@@ -249,7 +284,7 @@ func _step(delta: float) -> void:
 	for r in _racers:
 		if r.place >= 0:
 			# Over the line: ease to a stop a little past it.
-			r.pos = move_toward(r.pos, _len + (0.0 if event_id == "power" else 3.0), delta * 2.0)
+			r.pos = move_toward(r.pos, _len + (0.0 if r.ball else 3.0), delta * 2.0)   # (not into the goal after its ball)
 			continue
 		# Pace wobbles now and then.
 		if _t >= r.pace_next:
@@ -271,9 +306,14 @@ func _step(delta: float) -> void:
 			if r.winded and r.stamina >= r.bar:
 				r.winded = false
 		var leg := _leg_at(r.pos)
-		var v: float = _len / _secs * r.speeds[leg] / _norm[leg] * r.form * r.pace
-		if r.ball:   # Power: everyone runs up at the same pace; Power is in the shove
-			v = _len / _secs * Tune.RACE_SKILL.RUN_UP * r.pace
+		var v: float = (_len - _from) / _secs * r.speeds[leg] / _norm[leg] * r.form * r.pace
+		var doing := _does(r.pos)
+		if doing != r.doing:
+			_changed(r, doing)
+		if doing == "shove" and r.ball:   # everyone runs up at the same pace; Power is in the shove
+			v = (_len - _from) / _secs * Tune.RACE_SKILL.RUN_UP * r.pace
+		elif doing == "climb":
+			v *= Tune.RACE_SKILL.CLIMB_SPEED
 		if r.boosting:
 			v *= 1.0 + rc.HOLD_BOOST
 		if r.winded:
@@ -293,31 +333,36 @@ func _step(delta: float) -> void:
 			v = 0.0
 		var was: float = r.pos
 		r.pos += v * delta
-		r.node.speed = clampf(v / (_len / _secs), 0.6, 2.0)
+		r.node.speed = clampf(v / ((_len - _from) / _secs), 0.6, 2.0)
 		r.node.boosting = r.boosting or r.burst > 0.0
 		r.node.winded = r.winded
 		r.node.mode = _mode_for(r)
-		match leg:
+		match doing:
 			"run": _hurdles(r, was, v)
 			"fly": _ring_dash(r, was, v)
-			"swim": _strokes(r)
-		if r.ball:
-			_shove(r, v)
+			"swim", "climb": _strokes(r)
+			"shove": _shove(r, v)
 		if r.pos >= _len:
+			var over: float = r.pos - _len
 			r.pos = _len
 			r.place = _finish_order.size()
 			_finish_order.append(r)
 			r.node.boosting = false
 			r.node.winded = false
+			r.node.end_rush()
 			r.node.mode = "cheer" if r.place == 0 else "stand"
-			if r.ball:
-				r.ball_target = _len + REACH + 2.5   # into the net!
+			if r.has("cue") and is_instance_valid(r.cue):
+				r.cue.visible = false
+			if r.ball:   # into the net!
+				r.ball_target = _len + REACH + 1.2
+				_cheer_goal(r, way.spot(_len) + way.ahead(_len) * (REACH + 1.0))
 			if r.place == 0:
 				r.node.show_heart(true)
 			if r.player:
 				_player_done_at = _t
+				_time = snappedf(_t - _go_at - (over / v if v > 0.1 else 0.0), 0.1)   # (to the moment it crossed, not the end of the frame)
 				Sfx.play("cheer" if r.place == 0 else "pop")
-				_big.text = ["1st!", "2nd!", "3rd!", "4th"][r.place]
+				_big.text = ["1st!", "2nd!", "3rd!", "4th", "5th"][r.place]
 				_count = 0.0
 	# Everyone in, or a little while after you: done.
 	var all_in := _finish_order.size() == _racers.size()
@@ -352,7 +397,7 @@ func _flash(text: String, color := Color("#ffd166")) -> void:
 func _hurdles(r: Dictionary, was: float, v: float) -> void:
 	var sk := Tune.RACE_SKILL
 	var next := -1.0
-	for lg in _logs:
+	for lg in way.logs:
 		if lg > was:
 			next = lg
 			break
@@ -384,16 +429,23 @@ func _hurdles(r: Dictionary, was: float, v: float) -> void:
 				_flash("Tripped!", Color("#f2a7a7"))
 
 
-## A ring somebody just flew through: it swells, bursts into sparks and is gone.
-func _burst_ring(z: float, lane: Variant, perfect: bool) -> void:
-	var ring: MeshInstance3D = _ring_nodes.get("%s:%s" % [z, lane])
-	if not ring:
-		return
-	_ring_nodes.erase("%s:%s" % [z, lane])
-	var tw := ring.create_tween()   # it swells and is gone, and sparks fly off it
-	tw.tween_property(ring, "scale", Vector3.ONE * (1.6 if perfect else 1.35), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ring, "scale", Vector3.ONE * 0.01, 0.2).set_ease(Tween.EASE_IN)
-	tw.tween_callback(ring.queue_free)
+## Somebody flies through a hoop: it swells for a moment, and sparks fly
+## off round them.
+func _burst_ring(z: float, r: Dictionary, perfect: bool) -> void:
+	var hoop := way.hoop_at(z)
+	if hoop and hoop.visible and not (hoop.has_meta("yours") and not r.player):
+		if r.player:
+			hoop.set_meta("yours", true)
+		var tw := hoop.create_tween()
+		tw.tween_property(hoop, "scale", Vector3.ONE * (1.12 if perfect else 1.07), 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		if r.player:   # (yours is gone after that, so it can't hang in front of the camera)
+			tw.tween_property(hoop, "scale", Vector3.ONE * 0.01, 0.22).set_ease(Tween.EASE_IN)
+			tw.tween_callback(hoop.hide)
+		else:
+			tw.tween_property(hoop, "scale", Vector3.ONE, 0.35)
+	var at: Vector3 = way.spot(z, _side(r.lane)) + Vector3.UP * 0.75
+	var go_on := way.ahead(z)
+	var right := Vector3(-go_on.z, 0, go_on.x)
 	if not _spark_mesh:   # (one little ball and four colors, shared by every spark)
 		_spark_mesh = SphereMesh.new()
 		_spark_mesh.radius = 0.12
@@ -404,15 +456,15 @@ func _burst_ring(z: float, lane: Variant, perfect: bool) -> void:
 	var n := 14 if perfect else 8
 	for i in n:
 		var a := TAU * i / n
-		var out := Vector3(cos(a), sin(a), 0)
+		var out := right * cos(a) + Vector3.UP * sin(a)
 		var s := MeshInstance3D.new()
 		s.mesh = _spark_mesh
 		s.material_override = _spark_looks[i % (4 if perfect else 2)]
 		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(s)
-		s.position = ring.position + out * 0.9
+		s.position = at + out * 0.9
 		var go := s.create_tween().set_parallel()
-		go.tween_property(s, "position", s.position + out * randf_range(0.9, 1.7) + Vector3(0, 0, -1.6), 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		go.tween_property(s, "position", s.position + out * randf_range(0.9, 1.7) + go_on * 1.6, 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 		go.tween_property(s, "scale", Vector3.ONE * 0.01, 0.55).set_ease(Tween.EASE_IN)
 		go.chain().tween_callback(s.queue_free)
 
@@ -427,10 +479,10 @@ func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
 		if _t - r.ring_at <= sk.RING_WINDOW_S and r.ring_hit < 0.0:
 			r.ring_hit = 1.0
 			r.burst = maxf(r.burst, sk.RING_BURST_S * sk.RING_PERFECT)
-			r.node.rush(r.burst, 1.0, RAINBOW)
+			r.node.rush(sk.RUSH.PERFECT_S, 1.0, RAINBOW)
 			Sfx.play("whoosh", 1.25)
 			_flash("Perfect ring! ✨")
-	for z in _rings:
+	for z in way.rings:
 		if was < z and r.pos >= z:
 			r.ring_at = _t
 			r.ring_hit = -1.0
@@ -439,10 +491,10 @@ func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
 				r.ring_hit = 1.0
 			r.burst = maxf(r.burst, sk.RING_BURST_S * (sk.RING_PERFECT if perfect else 1.0))
 			if perfect:
-				r.node.rush(r.burst, 2.0, RAINBOW)
+				r.node.rush(sk.RUSH.PERFECT_S, 2.0, RAINBOW)
 			else:
-				r.node.rush(r.burst, 1.0)
-			_burst_ring(z, r.lane, perfect)
+				r.node.rush(sk.RUSH.SECONDS, 1.0)
+			_burst_ring(z, r, perfect)
 			if r.player:
 				Sfx.play("ring", 1.2 if perfect else 1.0)
 				Sfx.play("whoosh", 1.25 if perfect else 1.0)
@@ -492,13 +544,77 @@ func _strokes(r: Dictionary) -> void:
 		if r.player:
 			Sfx.play("stroke", 1.0 + 0.04 * mini(r.streak, sk.GLIDE_MAX_STREAK))
 			if r.streak in [2, 3, 4] or r.streak % 5 == 0:   # (not every stroke: it'd cover the view)
-				_flash("Stroke streak ×%d 🌊" % r.streak, Color("#9fd8ff"))
+				_flash(("Good grip ×%d 💪" if r.doing == "climb" else "Stroke streak ×%d 🌊") % r.streak, Color("#9fd8ff"))
 	if r.player and _act:   # the button pulses on the beat
 		var k := 1.0 - smoothstep(0.0, 0.18, absf(off))
 		Ui.set_meter(_act, 1.0, Ui.hot(Ui.BLUE).lerp(Color("#c9f4ff"), k))   # (it brightens on the beat)
 
 
-## Power: run up to the ball, shove it (Power sets how far), run after it.
+## On to something else: into the water, out of it, up the wall…
+func _changed(r: Dictionary, doing: String) -> void:
+	var was: String = r.doing
+	r.doing = doing
+	r.beat0 = -1.0   # (the first stroke or hold finds its own beat)
+	r.streak = 0
+	r.spent = false
+	r.oomph = false
+	if doing == "shove":
+		_next_ball(r)
+	if (doing == "swim") != (was == "swim") and was != "":
+		_splash(r.node.position)
+		if r.player:
+			Sfx.play("splash")
+
+
+func _splash(at: Vector3) -> void:
+	for i in 8:
+		var a := TAU * i / 8.0
+		_bit(at + Vector3.UP * 0.2, Vector3(cos(a) * 1.1, 1.0 + 0.4 * (i % 2), sin(a) * 1.1), Color("#e4f8ff"), 0.16)
+
+
+## A little ball that flies off and is gone.
+func _bit(at: Vector3, fly: Vector3, c: Color, size: float) -> void:
+	var s := _sphere(size, at, c, 0.0)
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var tw := s.create_tween()
+	tw.tween_method(func(t: float): s.position = at + fly * t + Vector3.DOWN * 1.8 * t * t, 0.0, 1.0, 0.5)
+	tw.parallel().tween_property(s, "scale", Vector3.ONE * 0.2, 0.5).set_ease(Tween.EASE_IN)
+	tw.tween_callback(s.queue_free)
+
+
+## The ball for the stretch it's on (or coming to).
+func _next_ball(r: Dictionary) -> void:
+	for i in _goals.size():
+		if r.balls[i] and r.pos < _goals[i][0].y - 0.5:
+			r.ball = r.balls[i]
+			r.ball_end = _goals[i][2]
+			r.ball_s = r.starts[i]
+			r.ball_target = r.ball_s
+			return
+
+
+## A ball's in the goal: it's gone in a burst of confetti.
+func _score(r: Dictionary) -> void:
+	var b: Node3D = r.ball
+	r.balls[r.balls.find(b)] = null
+	r.ball = null
+	_cheer_goal(r, b.position)
+	var tw := b.create_tween()
+	tw.tween_property(b, "scale", Vector3.ONE * 1.25, 0.08)
+	tw.tween_property(b, "scale", Vector3.ONE * 0.01, 0.16)
+	tw.tween_callback(b.queue_free)
+
+
+func _cheer_goal(r: Dictionary, at: Vector3) -> void:
+	for i in 12:
+		var a := TAU * i / 12.0
+		_bit(at + Vector3.UP * 0.7, Vector3(cos(a) * 1.7, 2.2 + 0.7 * (i % 3), sin(a) * 1.7), RAINBOW[i % RAINBOW.size()], 0.13)
+	if r.player:
+		Sfx.play("cheer")
+		_flash("Goal! ⚽")
+
+
+## A ball to shove: run up to it, shove it (Power sets how far), run after it.
 ## ⬆ just before reaching it puts some oomph in; pressed too soon, no oomph
 ## this time.
 func _shove(r: Dictionary, v: float) -> void:
@@ -511,21 +627,30 @@ func _shove(r: Dictionary, v: float) -> void:
 		else:
 			r.spent = true
 			_flash("Too soon!", Color("#c9c9c9"))
-	if r.player and r.has("cue"):
+	if not r.ball:
+		if r.has("cue") and is_instance_valid(r.cue):
+			r.cue.visible = false
+		return
+	if r.player and r.has("cue") and is_instance_valid(r.cue):
+		r.cue.global_position = r.ball.global_position + Vector3.UP * 1.3
 		r.cue.visible = not r.spent and not r.oomph and r.ball_target - r.ball_s < 0.6 and to_go <= sk.OOMPH_S and r.pause <= 0.0
-	if r.ball_target >= _len + REACH and r.ball_s >= _len + REACH - 0.2:
-		return   # it's in the goal: run on in to the line
+	if not r.ball:
+		return
+	if r.ball_target >= r.ball_end + REACH and r.ball_s >= r.ball_end + REACH - 0.2:
+		if r.ball_end < _len - 0.5:
+			_score(r)
+		return   # (the last one goes in as its dino crosses the line)
 	if r.pos < contact:
 		return
 	r.pos = contact
-	if r.pause > 0.0 or r.ball_target - r.ball_s > 0.15 or r.ball_target >= _len + REACH:
+	if r.pause > 0.0 or r.ball_target - r.ball_s > 0.15 or r.ball_target >= r.ball_end + REACH:
 		return
 	var oomph: bool = r.oomph if (r.player and not auto) else randf() < sk.RIVAL_PERFECT
 	var kick: float = sk.KICK * r.speeds.power / _norm.power * r.form
 	kick *= sk.BOOST_KICK if r.boosting else 1.0
 	kick *= sk.WINDED_KICK if r.winded else 1.0
 	kick *= sk.OOMPH if oomph else 1.0
-	r.ball_target = minf(r.ball_target + kick, _len + REACH)
+	r.ball_target = minf(r.ball_target + kick, r.ball_end + REACH)
 	r.pause = sk.SHOVE_PAUSE
 	r.oomph = false
 	r.spent = false
@@ -539,46 +664,26 @@ func _shove(r: Dictionary, v: float) -> void:
 func _mode_for(r: Dictionary) -> String:
 	if r.place >= 0:
 		return "cheer" if r.place == 0 else "stand"
-	match _leg_at(r.pos):
-		"swim": return "swim"
-		"fly": return "fly"
-		"power": return "climb" if event_id == "mixed" else "push"
-	return "run"
-
-
-## Where a racer is drawn: its lane, how far along, and the height the
-## course has there (water, sky, the wall).
-func _spot(s: float, lane: int) -> Vector3:
-	var x := _lane_x(lane)
-	match event_id:
-		"fly":
-			var y := 6.0 + 2.2 * sin(PI * clampf(s / _len, 0.0, 1.0))
-			if s >= _len:
-				y = 6.0
-			return Vector3(x, y, -s)
-		"mixed":
-			var q := _len / 4.0
-			if s < q * 2.0:
-				return Vector3(x, 0.0, -s)
-			if s < q * 3.0:
-				return Vector3(x, 3.0 * sin(PI * (s - q * 2.0) / q), -s)
-			var up := minf(s, _len) - q * 3.0
-			if s >= _len:
-				return Vector3(x, _wall_h, -q * 3.0 - 1.2 - (s - _len) * 0.4)
-			return Vector3(x, up * WALL_RATIO, -q * 3.0 + 0.5)
-	return Vector3(x, 0.0, -s)
+	return {"swim": "swim", "fly": "fly", "shove": "push" if r.ball else "run", "climb": "climb"}.get(_does(r.pos), "run")
 
 
 func _place_all(delta: float) -> void:
 	for r in _racers:
-		var p := _spot(r.pos, r.lane)
-		r.node.position = p
+		var n: Racer = r.node
+		n.position = way.spot(r.pos, _side(r.lane))
+		var a := way.ahead(clampf(r.pos, 0.0, _len))
+		n.rotation.y = atan2(a.x, a.z)
+		var tip := 0.0   # (nose up or down the slope it's on)
+		if r.pos < _len and n.mode != "climb":
+			tip = -clampf(way.slope(r.pos), -1.1, 0.9) * 0.85
+		n.rotation.x = lerp_angle(n.rotation.x, tip, minf(1.0, delta * 8.0))
 		if r.ball:
+			var was: float = r.ball_s
 			r.ball_s += (r.ball_target - r.ball_s) * minf(1.0, delta * 4.0)
 			var b: Node3D = r.ball
-			var old_z := b.position.z
-			b.position = Vector3(_lane_x(r.lane), 0.55, -r.ball_s)
-			b.rotate_x((old_z - b.position.z) / 0.55)
+			b.position = way.spot(r.ball_s, _side(r.lane)) + Vector3.UP * BALL
+			var f := way.ahead(r.ball_s)
+			b.global_rotate(Vector3.UP.cross(f).normalized(), (r.ball_s - was) / BALL)
 
 
 # ---- The end ----
@@ -592,9 +697,22 @@ func _finish() -> void:
 	var me: Dictionary = _racers.filter(func(x): return x.player)[0]
 	var place: int = me.place
 	var lines := []
-	lines.append(["🥇 %s won!", "🥈 %s came 2nd.", "🥉 %s came 3rd.", "%s came 4th."][place] % player.name)
+	lines.append(["🥇 %s won!", "🥈 %s came 2nd.", "🥉 %s came 3rd.", "%s came 4th.", "%s came 5th."][place] % player.name)
+	if _time > 0.0:
+		var k := Cups.time_key(level_id, event_id, tier, pieces)
+		var c := Cups.clock(player, k, _time)
+		var said := "Time: %s" % HudParts.secs(_time)
+		if c.record and not c.old.is_empty():
+			said += " · New record! 🏆 (It was %s, by %s.)" % [HudParts.secs(float(c.old.time)), c.old.get("who", "someone")]
+		elif c.record:
+			said += " · The first time on the board! 🏆"
+		elif c.mine and c.was > 0.0:
+			said += " · %s's best yet! (It was %s.)" % [player.name, HudParts.secs(c.was)]
+		else:
+			said += " · %s's best %s, overall best %s" % [player.name, HudParts.secs(float(player.times[k])), HudParts.secs(float(Game.records[k].time))]
+		lines.append(said)
 	# Coins.
-	var coins := Cups.coins(level_id, tier, place)
+	var coins := Cups.coins(level_id, tier, place, _len)
 	if coins > 0 and player is DinoData:
 		coins = roundi(coins * player.coins_mult())   # (its fortune card)
 	if coins > 0:
@@ -605,7 +723,7 @@ func _finish() -> void:
 	var rc := Tune.RACE
 	var exp_bits := []
 	for leg in _legs:
-		var n: int = (rc.STAT_EXP if _legs.size() == 1 else 1) + (rc.WIN_STAT_EXP if place == 0 else 0)
+		var n: int = (rc.STAT_EXP if leg == _main_skill() else 1) + (rc.WIN_STAT_EXP if place == 0 else 0)
 		Game.train(player, leg, n)
 		exp_bits.append("%s +%d" % [leg.capitalize(), n])
 	Game.train(player, "stamina", rc.STAMINA_EXP)
@@ -615,6 +733,8 @@ func _finish() -> void:
 	var next := {}
 	if place == 0:
 		player.change("affection", 3)
+	if place == 0 and level_id != "custom":
+		var had := Cups.all_open(player)
 		var first := Cups.record_win(player, level_id, event_id, tier)
 		if tier < 4:
 			next = {"tier": tier + 1}
@@ -634,12 +754,12 @@ func _finish() -> void:
 		elif tier == 4 and first:
 			lines.append("🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label])
 			lines.append(_give_prize(Cups.prize(level_id, event_id)))
-			if level_id == "beginner" and event_id != "mixed":
-				lines.append("⭐ The Intermediate %s cup is open!" % Tune.CUPS.EVENTS[event_id].label)
-			if level_id == "beginner" and event_id == "power":
-				lines.append("⚔️ Bramble wants a rematch! His rival races are open (🏁 Races → ⚔️ Rival).")
+			for k in Cups.all_open(player):
+				if not k in had:
+					var l := Cups.level(k.get_slice("_", 0))
+					lines.append("⚔️ Bramble wants a rematch! His rival races are open." if l.has("rival") else "⭐ The %s %s cup is open!" % [l.label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label])
 	Game.save_game()
-	_result_title.text = ["1st place!", "2nd place!", "3rd place!", "4th place"][mini(place, 3)]
+	_result_title.text = ["1st place!", "2nd place!", "3rd place!", "4th place", "5th place"][mini(place, 4)]
 	_result_text.text = "\n".join(lines)
 	for c in _result_buttons.get_children():
 		c.queue_free()
@@ -648,6 +768,12 @@ func _finish() -> void:
 	_result_buttons.add_child(_button("Again", func(): done.emit({"tier": tier})))
 	_result_buttons.add_child(_button("Back", func(): done.emit({})))
 	_result_panel.visible = true
+
+
+## The skill this race is mostly about: its cup's, or the one used most.
+func _main_skill() -> String:
+	var own: String = Tune.CUPS.EVENTS[event_id].get("stat", "")
+	return own if own in _legs else _legs[0]
 
 
 func _give_prize(p: Dictionary) -> String:
@@ -672,45 +798,130 @@ func _give_prize(p: Dictionary) -> String:
 
 # ---- Camera ----
 
+func _me() -> Dictionary:
+	return _racers.filter(func(x): return x.player)[0]
+
+
+## Behind your dino, a little to one side, looking on down the track.
 func _cam_goal() -> Array:
-	var me: Dictionary = _racers.filter(func(x): return x.player)[0]
+	var C: Dictionary = Tune.RACEWAY.CAMERA
+	var me := _me()
 	var p: Vector3 = me.node.position
-	var look := Vector3(0.6, p.y + 0.9, p.z - 5.0)
-	var pos := Vector3(9.0, p.y + 4.6, p.z + 8.0)
-	if _leg_at(me.pos) == "power" and event_id == "mixed":
-		pos = Vector3(10.0, p.y + 2.0, p.z + 10.0)
-		look = Vector3(0.0, p.y + 0.5, p.z - 1.0)
+	var side := Vector3(-_heading.z, 0, _heading.x)
+	var look: Vector3 = p + _heading * C.AHEAD + Vector3.UP * 0.9
+	var pos: Vector3 = p - _heading * C.BACK + side * C.SIDE + Vector3.UP * C.UP
+	if me.doing == "climb":
+		look = p + _heading * 1.5 + Vector3.UP * 0.8
+		pos = p - _heading * C.BACK * 0.95 + side * C.SIDE * 1.6 + Vector3.UP * C.UP * 0.45
+	var drop := 0.0
+	if me.place < 0:   # (a little before it starts, till a little after)
+		for o in [-9.0, -7.0, -5.0, -3.0, -1.5, 0.0, 1.5, 3.0]:   # (the cliff's behind it for a while)
+			drop = maxf(drop, smoothstep(0.5, 0.9, -way.slope(me.pos + o)))
+	_drop = move_toward(_drop, drop, 0.045)
+	if _drop > 0.01:   # over the waterfall: from above, looking down after it
+		pos = pos.lerp(p - _heading * 1.6 + Vector3.UP * 10.5, smoothstep(0.0, 1.0, _drop))
+		look = look.lerp(p + _heading * 1.2, smoothstep(0.0, 1.0, _drop))
+	_low = move_toward(_low, 1.0 if way.inside else 0.0, 0.03)
+	if _low > 0.0:   # in the cave: low, under its roof
+		var u := smoothstep(0.0, 1.0, _low)
+		pos = pos.lerp(p - _heading * 6.6 + side * 0.9 + Vector3.UP * 3.0, u)
 	pos = pos.lerp(look, Tune.RACE_SKILL.RUSH.CLOSER * smoothstep(0.0, 1.0, me.node._rush_k))
+	pos.y = maxf(pos.y, Raceway.ground(pos) + 1.8)
 	return [pos, look]
 
 
+## The island from above, as big as fits in the room between the title and
+## the panel (turned on its side on upright phones). [pos, look].
+func _map_goal() -> Array:
+	var sz := Screen.size()
+	var top := _strip.position.y + 4.0
+	var room := Rect2(8.0, top, sz.x - 16.0, _start_panel.position.y - top - 6.0)
+	if _beside:
+		room = Rect2(8.0, top, _start_panel.position.x - 16.0, sz.y - top - 12.0)
+	var key := [sz, room]
+	if _map_view.size() == 3 and _map_view[2] == key:
+		return _map_view
+	var turned := room.size.x < room.size.y
+	var from := Vector3(0, 0.80, 0.60) if not turned else Vector3(0.52, 0.85, 0)
+	var B := Vector3(75.0, 0, 52.0)
+	var corners := []
+	for a in 16:   # (an oval round the island, and its highest hoops)
+		corners.append(Vector3(cos(TAU * a / 16.0) * B.x, 0.0, sin(TAU * a / 16.0) * B.z))
+	for q in [Vector3(3, 18, -52), Vector3(40, 18, -36), Vector3(32, 0, 58)]:
+		corners.append(q)
+	var dist := 240.0
+	var at := Vector3.ZERO
+	var t := tan(deg_to_rad(Tune.RACEWAY.MAP_FOV) * 0.5)
+	for i in 8:
+		var basis := Basis.looking_at(-from.normalized(), Vector3.UP)
+		var eye := at + from.normalized() * dist
+		var lo := Vector2.INF
+		var hi := -Vector2.INF
+		for c in corners:   # (where each lands on the screen)
+			var v: Vector3 = basis.inverse() * (c - eye)
+			var q := Vector2(v.x / -v.z, -v.y / -v.z) / t * sz.y * 0.5 + sz * 0.5
+			lo = lo.min(q)
+			hi = hi.max(q)
+		var grow := maxf((hi.x - lo.x) / room.size.x, (hi.y - lo.y) / maxf(room.size.y, 60.0))
+		var off := (lo + hi) * 0.5 - room.get_center()
+		var per := 2.0 * t * dist / sz.y
+		at += (basis.x * off.x - basis.y * off.y) * per
+		dist *= grow * (1.03 if i == 7 else 1.0)
+	_map_view = [at + from.normalized() * dist, at, key]
+	return _map_view
+
+
 func _snap_camera() -> void:
+	_heading = way.ahead(_from)
 	var g := _cam_goal()
 	_cam_pos = g[0]
 	_cam_look = g[1]
-	_cam.look_at_from_position(_cam_pos, _cam_look)
 
 
 func _follow_camera(delta: float) -> void:
+	var me := _me()
+	_heading = _heading.slerp(way.ahead(clampf(me.pos + 1.5, 0.0, _len)), minf(1.0, delta * 3.2)).normalized()
 	var g := _cam_goal()
-	var k := minf(1.0, delta * 3.0)
-	_cam_pos = _cam_pos.lerp(g[0], k)
-	_cam_look = _cam_look.lerp(g[1], k)
-	_cam.look_at_from_position(_cam_pos, _cam_look)
+	var k := minf(1.0, delta * (3.0 if me.place < 0 else 1.5))
+	_cam_pos = _cam_pos.lerp(g[0], minf(1.0, delta * 7.0) if me.place < 0 else k)
+	_cam_look = _cam_look.lerp(g[1], minf(1.0, delta * 8.0) if me.place < 0 else k)
+	_fly_in = move_toward(_fly_in, 0.0 if _state == "ready" else 1.0, delta / 1.7)
+	var pos := _cam_pos
+	var look := _cam_look
+	if _fly_in < 1.0:   # down from the map to your dino
+		var m := _map_goal()
+		var u := smoothstep(0.0, 1.0, _fly_in)
+		pos = (m[0] as Vector3).lerp(_cam_pos, u)
+		look = (m[1] as Vector3).lerp(_cam_look, minf(1.0, u * 1.25))
+		_cam.fov = lerpf(Tune.RACEWAY.MAP_FOV, _cam.fov, u)
+	_cam.near = clampf(pos.distance_to(look) * 0.03, 0.15, 6.0)
+	_cam.look_at_from_position(pos, look)
+	var i := way.piece_at(clampf(me.pos, 0.0, _len))
+	var sp := way.span(clampf(me.pos, 0.0, _len))
+	way.inside = _state != "ready" and pieces[i] == "cave" and me.pos > sp.x + 1.0 and me.pos < sp.y - 1.0
+	if _state != "ready":
+		way.clear_view(pos, me.node.position, delta)
+		way.clear_overhead(me.pos, delta)
+		for r in _racers:
+			if not r.player and me.place < 0:
+				way.clear_racer(r.node, pos)
 
 
 # ---- Building the course ----
 
 func _build_light() -> void:
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = Look.light(1.1)
+	sun.rotation_degrees = Vector3(-52, 38, 0)
+	sun.light_energy = Look.light(0.82)
+	sun.light_color = Color("#fff8ec")
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
+	sun.shadow_opacity = 0.7
+	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	_cam = Camera3D.new()
 	_cam.fov = 45.0
-	_cam.far = 600.0
+	_cam.far = 900.0
 	add_child(_cam)
 	_cam.make_current()
 
@@ -730,14 +941,6 @@ func _box(size: Vector3, pos: Vector3, color: Color, line := 2.0) -> MeshInstanc
 	return _mesh(b, pos, color, line)
 
 
-func _cyl(r: float, h: float, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3D:
-	var c := CylinderMesh.new()
-	c.top_radius = r
-	c.bottom_radius = r
-	c.height = h
-	return _mesh(c, pos, color, line)
-
-
 func _sphere(r: float, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3D:
 	var s := SphereMesh.new()
 	s.radius = r
@@ -745,24 +948,14 @@ func _sphere(r: float, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3
 	return _mesh(s, pos, color, line)
 
 
-func _prop(name: String, pos: Vector3, scale := 1.0, line := 2.5) -> void:
-	var path := "res://models/%s.glb" % name
-	if not ResourceLoader.exists(path):
-		return
-	var m: Node3D = load(path).instantiate()
-	m.position = pos
-	m.scale = Vector3.ONE * scale
-	m.rotation.y = _rng.randf() * TAU
-	add_child(m)
-	Look.dress(m, line)
-
-
 func _ball(color: Color) -> Node3D:
 	var holder := Node3D.new()
 	add_child(holder)
 	var s := SphereMesh.new()
-	s.radius = 0.55
-	s.height = 1.1
+	s.radius = BALL
+	s.height = BALL * 2.0
+	s.radial_segments = 14
+	s.rings = 7
 	var mi := MeshInstance3D.new()
 	mi.mesh = s
 	mi.material_override = Look.flat(color, 2.5)
@@ -770,8 +963,8 @@ func _ball(color: Color) -> Node3D:
 	# A stripe so you can see it roll.
 	var band := MeshInstance3D.new()
 	var t := TorusMesh.new()
-	t.inner_radius = 0.5
-	t.outer_radius = 0.58
+	t.inner_radius = BALL - 0.05
+	t.outer_radius = BALL + 0.03
 	band.mesh = t
 	band.rotation.z = PI / 2.0
 	band.material_override = Look.flat(Color.WHITE, 0.0)
@@ -779,232 +972,118 @@ func _ball(color: Color) -> Node3D:
 	return holder
 
 
-const GRASS := Color("#8fd987")
-const DIRT := Color("#e2c08f")
-const ROCK := Color("#d9b48c")
-const WOOD := Color("#a7764f")
+## A ball in each lane for every stretch of shoving, a goal at its end, and
+## the words on the arches.
+func _build_props() -> void:
+	_goals.clear()
+	for r in _racers:
+		r["balls"] = []
+	for sp: Vector2 in way.shoves:
+		var last := sp.y > _len - 0.5
+		var end := sp.y if last else sp.y - (4.4 if _does(sp.y + 0.2) == "climb" else 8.4)
+		var goal := _goal(end + REACH + (0.35 if last else 0.0), last)
+		_goals.append([sp, goal, end])
+		for r in _racers:
+			var b := _ball(Color(r.data.color).lightened(0.3))
+			var at := maxf(sp.x, _from if sp.x < 1.0 else 0.0) + REACH + 2.6
+			b.position = way.spot(at, _side(r.lane)) + Vector3.UP * BALL
+			r.balls.append(b)
+	for r in _racers:
+		if not way.shoves.is_empty():
+			r["starts"] = way.shoves.map(func(sp): return maxf(sp.x, _from if sp.x < 1.0 else 0.0) + REACH + 2.6)
+		if r.player and not way.shoves.is_empty():   # "now!": shows while ⬆ would add oomph
+			var cue := Label3D.new()
+			cue.text = "⬆"
+			cue.font_size = 96
+			cue.outline_size = 18
+			cue.modulate = Color("#ffd166")
+			cue.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			cue.no_depth_test = true
+			cue.visible = false
+			add_child(cue)
+			r["cue"] = cue
+			cue.set_meta("arch", true)
+	var arch: float = Raceway.net().start
+	var foot := Raceway._on(pieces[0], arch)
+	way.overhead(arch, [_words("START", foot + Vector3.UP * 7.1, way.ahead(arch))])
+	var gate := _len
+	while gate > 1.0 and Vector2(way.spot(gate).x, way.spot(gate).z).length() < 14.2:
+		gate -= 0.4
+	way.overhead(gate, [_words("FINISH", way.spot(gate) * Vector3(1, 0, 1) + Vector3.UP * 8.7, way.ahead(gate)), way.gate_of(pieces[-1])])
 
 
-func _build_course() -> void:
-	var width := Tune.RACE.LANE_W * 4.0 + 1.2
-	# The ground: a low floor everywhere, with grass slabs on both sides and
-	# at both ends, so the course itself (track, pool, pitch) fills the middle.
-	# (The fly race's meadow is the floor, far below the cliffs.)
-	var g := PlaneMesh.new()
-	g.size = Vector2(400, 400)
-	var floor_y := -0.02 if event_id == "fly" else -1.3
-	_mesh(g, Vector3(0, floor_y, -_len * 0.5), GRASS, 0.0)
-	if event_id != "fly":
-		for side in [-1, 1]:
-			_box(Vector3(80.0, 1.3, _len + 120.0), Vector3(side * (width * 0.5 + 40.0), -0.65, -_len * 0.5), GRASS, 0.0)
-		_box(Vector3(width, 1.3, 40.0), Vector3(0, -0.65, 20.0 + 2.0), GRASS, 0.0)
-		_box(Vector3(width, 1.3, 40.0), Vector3(0, -0.65, -_len - 12.0 - 20.0), GRASS, 0.0)
-	match event_id:
-		"run":
-			_track(0.0, _len + 12.0, width)
-			_lay_logs(10.0, _len - 6.0)
-		"swim":
-			_pool(-2.0, _len + 14.0, width)
-		"fly":
-			_cliffs(width)
-		"power":
-			_pitch(width)
-		"mixed":
-			var q := _len / 4.0
-			_track(0.0, q, width)
-			_lay_logs(8.0, q - 4.0)
-			_pool(q, q, width)
-			_flowers_field(q * 2.0, q, width)
-			_wall(q * 3.0, width)
-	_banner(0.2, "START", Color("#7fb6e8"), 0.0)
-	var finish_y := 6.0 if event_id == "fly" else 0.0
-	if event_id == "mixed":
-		finish_y = _wall_h
-	_banner(_len if event_id != "mixed" else _len / 4.0 * 3.0 + 1.0, "FINISH", Color("#f2a7c3"), finish_y)
-	_scatter(width)
+## A goal across all five lanes: white posts, a bar and a net. At the end of
+## the race the net's closed; on the way dinos run on through under the bar.
+func _goal(s: float, closed: bool) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	n.set_meta("arch", true)
+	n.position = way.spot(s)
+	var a := way.ahead(s)
+	n.rotation.y = atan2(a.x, a.z)
+	var half := 4.15
+	var tall := 2.9
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.14
+	tube.bottom_radius = 0.14
+	tube.height = 1.0
+	tube.radial_segments = 12
+	var white := Look.flat(Color.WHITE, 2.2)
+	var put := func(at: Vector3, long: float, turn: Vector3) -> void:
+		var mi := MeshInstance3D.new()
+		mi.mesh = tube
+		mi.material_override = white
+		mi.position = at
+		mi.rotation = turn
+		mi.scale.y = long
+		n.add_child(mi)
+	for side in [-half, half]:
+		put.call(Vector3(side, tall * 0.5, 0), tall, Vector3.ZERO)
+		put.call(Vector3(side, 0.14, 0.8), 1.6, Vector3(PI * 0.5, 0, 0))
+		put.call(Vector3(side, tall * 0.5, 0.85), 3.3, Vector3(-0.53, 0, 0))
+	put.call(Vector3(0, tall, 0), half * 2.0 + 0.28, Vector3(0, 0, PI * 0.5))
+	var st := SurfaceTool.new()   # the net: fine cords
+	st.begin(Mesh.PRIMITIVE_LINES)
+	var back := func(u: float) -> Vector3: return Vector3(0, tall * (1.0 - u), 1.65 * u)
+	if closed:
+		for i in 27:
+			var x := lerpf(-half, half, i / 26.0)
+			st.add_vertex(back.call(0.0) + Vector3(x, 0, 0))
+			st.add_vertex(back.call(1.0) + Vector3(x, 0, 0))
+		for i in 10:
+			st.add_vertex(back.call(i / 9.0) + Vector3(-half, 0, 0))
+			st.add_vertex(back.call(i / 9.0) + Vector3(half, 0, 0))
+	for side in [-half, half]:
+		for i in 9:
+			var u := i / 8.0
+			st.add_vertex(Vector3(side, tall * (1.0 - u), 0))
+			st.add_vertex(back.call(u) + Vector3(side, 0, 0))
+			st.add_vertex(Vector3(side, 0, 1.65 * u))
+			st.add_vertex(Vector3(side, tall * (1.0 - u), 1.65 * u))
+	var net := MeshInstance3D.new()
+	net.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(1, 1, 1, 0.85)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	net.material_override = m
+	n.add_child(net)
+	return n
 
 
-func _track(from: float, length: float, width: float) -> void:
-	_box(Vector3(width, 1.3, length), Vector3(0, -0.6, -from - length * 0.5), DIRT, 0.0)
-	for i in range(1, 4):
-		var x := (i - 2.0) * Tune.RACE.LANE_W
-		_box(Vector3(0.07, 0.11, length), Vector3(x, 0.01, -from - length * 0.5), Color.WHITE, 0.0)
-	for side in [-1, 1]:
-		for z in range(int(from), int(from + length), 3):
-			_box(Vector3(0.12, 0.7, 0.12), Vector3(side * (width * 0.5 + 0.4), 0.35, -z), WOOD, 1.5)
-		_box(Vector3(0.08, 0.08, length), Vector3(side * (width * 0.5 + 0.4), 0.6, -from - length * 0.5), WOOD, 1.5)
-
-
-func _lay_logs(from: float, to: float) -> void:
-	var s := from
-	while s < to:
-		_logs.append(s)
-		for lane in 4:
-			var lg := _cyl(0.16, Tune.RACE.LANE_W * 0.7, Vector3(_lane_x(lane), 0.16, -s), WOOD)
-			lg.rotation.z = PI / 2.0
-		s += _rng.randf_range(11.0, 16.0)
-
-
-func _pool(from: float, length: float, width: float) -> void:
-	var w := PlaneMesh.new()
-	w.size = Vector2(length, width)   # turned below so the ripples flow along the course
-	var water := MeshInstance3D.new()
-	water.mesh = w
-	water.rotation.y = -PI / 2.0
-	water.material_override = Look.flow_water()
-	Look.param(water, "uv_len", length)
-	water.position = Vector3(0, -0.08, -from - length * 0.5)
-	add_child(water)
-	_box(Vector3(width, 0.1, length), Vector3(0, -1.2, -from - length * 0.5), Color("#3f7fbf"), 0.0)
-	for side in [-1, 1]:
-		_box(Vector3(1.2, 0.45, length), Vector3(side * (width * 0.5 + 0.6), 0.1, -from - length * 0.5), Color("#cfe0a0"), 1.5)
-	# Lane ropes of red and white floats.
-	for i in range(1, 4):
-		var x := (i - 2.0) * Tune.RACE.LANE_W
-		var z := from
-		var k := 0
-		while z < from + length:
-			_sphere(0.09, Vector3(x, 0.02, -z), Color("#e8665f") if k % 2 == 0 else Color.WHITE, 0.0)
-			z += 0.8
-			k += 1
-	# Lily pads along the edges.
-	for n in int(length / 4.0):
-		var side := -1 if n % 2 == 0 else 1
-		_cyl(_rng.randf_range(0.25, 0.45), 0.04, Vector3(side * (width * 0.5 - 0.3), 0.0, -from - _rng.randf() * length), Color("#6fbf6a"), 1.0)
-
-
-func _cliffs(width: float) -> void:
-	# Take off from one cliff, land on another; a meadow and a lake far below.
-	_box(Vector3(width + 4.0, 6.0, 14.0), Vector3(0, 3.0, 7.0), ROCK)
-	_box(Vector3(width + 4.0, 0.3, 14.0), Vector3(0, 6.1, 7.0), GRASS, 1.5)
-	_box(Vector3(width + 4.0, 6.0, 16.0), Vector3(0, 3.0, -_len - 8.0), ROCK)
-	_box(Vector3(width + 4.0, 0.3, 16.0), Vector3(0, 6.1, -_len - 8.0), GRASS, 1.5)
-	var lake := PlaneMesh.new()
-	lake.size = Vector2(26.0, _len * 0.6)
-	var water := MeshInstance3D.new()
-	water.mesh = lake
-	water.material_override = Look.water()
-	water.position = Vector3(-4.0, 0.03, -_len * 0.5)
-	add_child(water)
-	# Rings to fly through, and clouds.
-	var z := 12.0
-	while z < _len - 6.0:
-		for lane in 4:
-			var ring := MeshInstance3D.new()
-			var t := TorusMesh.new()
-			t.inner_radius = 0.75
-			t.outer_radius = 0.92
-			ring.mesh = t
-			ring.material_override = Look.flat(Color("#ffd166"), 1.5)
-			ring.rotation.x = PI / 2.0
-			ring.position = _spot(z, lane) + Vector3(0, 0.6, 0)
-			add_child(ring)
-			_ring_nodes["%s:%s" % [z, lane]] = ring
-		_rings.append(z)
-		z += 15.0
-	for n in 14:
-		var c := Vector3(_rng.randf_range(-30, 30), _rng.randf_range(9, 16), -_rng.randf() * _len)
-		if absf(c.x) < 7.0:
-			c.x += 14.0 * signf(c.x + 0.01)
-		for k in 3:
-			_sphere(_rng.randf_range(0.9, 1.6), c + Vector3(k * 1.3 - 1.3, _rng.randf() * 0.4, 0), Color.WHITE, 0.0)
-
-
-func _pitch(width: float) -> void:
-	_box(Vector3(width, 1.3, _len + 14.0), Vector3(0, -0.62, -_len * 0.5 - 6.0), Color("#7fcf73"), 0.0)
-	for i in range(0, 5):
-		var x := (i - 2.0) * Tune.RACE.LANE_W
-		_box(Vector3(0.08, 0.08, _len + 6.0), Vector3(x, 0.02, -_len * 0.5 - 2.0), Color.WHITE, 0.0)
-	# Mowing stripes.
-	var z := 0.0
-	var k := 0
-	while z < _len:
-		if k % 2 == 0:
-			_box(Vector3(width, 0.065, 5.0), Vector3(0, 0.0, -z - 2.5), Color("#8ad87d"), 0.0)
-		z += 5.0
-		k += 1
-	# A goal at the end of every lane.
-	for lane in 4:
-		var x := _lane_x(lane)
-		var gz := -_len - REACH - 0.6
-		for side in [-1, 1]:
-			_cyl(0.07, 1.6, Vector3(x + side * 0.95, 0.8, gz), Color.WHITE, 1.5)
-		var bar := _cyl(0.07, 1.9, Vector3(x, 1.6, gz), Color.WHITE, 1.5)
-		bar.rotation.z = PI / 2.0
-		var net := _box(Vector3(1.9, 1.6, 1.2), Vector3(x, 0.8, gz - 0.6), Color(1, 1, 1), 0.0)
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(1, 1, 1, 0.25)
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		net.material_override = m
-
-
-func _flowers_field(from: float, length: float, width: float) -> void:
-	_box(Vector3(width, 1.3, length), Vector3(0, -0.61, -from - length * 0.5), Color("#7fcf73"), 0.0)
-	for n in int(length * 1.2):
-		var p := Vector3(_rng.randf_range(-width * 0.5, width * 0.5), 0.0, -from - _rng.randf() * length)
-		_sphere(0.12, p + Vector3(0, 0.25, 0), [Color("#f7a1c4"), Color("#fff3a6"), Color.WHITE, Color("#b9a6f2")][n % 4], 1.0)
-	for lane in 4:
-		var ring := MeshInstance3D.new()
-		var t := TorusMesh.new()
-		t.inner_radius = 0.75
-		t.outer_radius = 0.92
-		ring.mesh = t
-		ring.material_override = Look.flat(Color("#ffd166"), 1.5)
-		ring.rotation.x = PI / 2.0
-		ring.position = _spot(from + length * 0.5, lane) + Vector3(0, 0.6, 0)
-		add_child(ring)
-		_ring_nodes["%s:%s" % [from + length * 0.5, lane]] = ring
-	_rings.append(from + length * 0.5)
-
-
-func _wall(at: float, width: float) -> void:
-	var q := _len / 4.0
-	_wall_h = q * WALL_RATIO
-	_box(Vector3(width + 2.0, _wall_h, 6.0), Vector3(0, _wall_h * 0.5, -at - 3.0), ROCK)
-	_box(Vector3(width + 2.0, 0.25, 6.0), Vector3(0, _wall_h + 0.1, -at - 3.0), GRASS, 1.5)
-	# Handholds.
-	for n in int(_wall_h * 6.0):
-		_sphere(0.12, Vector3(_rng.randf_range(-width * 0.5, width * 0.5), _rng.randf() * _wall_h, -at + 0.05), Color("#b98a64"), 1.0)
-
-
-func _banner(s: float, text: String, color: Color, y: float) -> void:
-	var half := Tune.RACE.LANE_W * 2.0 + 0.8
-	var z := -s
-	if event_id == "mixed" and text == "FINISH":
-		z = -s - 1.6
-	for side in [-1, 1]:
-		_cyl(0.12, 3.4, Vector3(side * half, y + 1.7, z), Color("#f6f1e6"))
-	_box(Vector3(half * 2.0 + 0.4, 0.7, 0.15), Vector3(0, y + 3.2, z), color)
+func _words(text: String, at: Vector3, facing: Vector3) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
 	l.font = Ui.title_font()
 	l.outline_modulate = Ui.INK
-	l.font_size = 130
-	l.pixel_size = 0.004
-	l.outline_size = 24
-	l.position = Vector3(0, y + 3.2, z + 0.1)
+	l.font_size = 150
+	l.pixel_size = 0.009
+	l.outline_size = 34
 	add_child(l)
-	if text == "FINISH":
-		# A checkered line on the ground.
-		for i in 16:
-			var x := -half + (i + 0.5) * half * 2.0 / 16.0
-			_box(Vector3(half * 2.0 / 16.0, 0.03, 0.3), Vector3(x, y + 0.04, z), Color.WHITE if i % 2 == 0 else Color("#333333"), 0.0)
-
-
-## Trees, rocks and flowers along both sides.
-func _scatter(width: float) -> void:
-	var props := ["apple_tree", "pine_tree", "little_pine", "rock", "flowers", "flowers", "peach_tree"]
-	var z := -4.0
-	while z < _len + 12.0:
-		for side in [-1, 1]:
-			var x: float = side * (width * 0.5 + _rng.randf_range(2.5, 9.0))
-			if side > 0:   # the camera's side: past it, so nothing stands between it and the racers
-				x = maxf(x, 11.5 + _rng.randf_range(0.0, 3.0))
-			var y := 0.0
-			if event_id == "fly" and (z < 0.0 or z > _len):
-				y = 6.2
-			_prop(props[_rng.randi() % props.size()], Vector3(x, y, -z), _rng.randf_range(0.8, 1.2))
-		z += _rng.randf_range(3.5, 7.0)
+	l.position = at
+	l.rotation.y = atan2(-facing.x, -facing.z)
+	l.set_meta("arch", true)
+	return l
 
 
 # ---- UI ----
@@ -1020,7 +1099,9 @@ func _build_ui(theme: Theme) -> void:
 	var ev: Dictionary = Tune.CUPS.EVENTS[event_id]
 	var lv := Cups.level(level_id)
 
-	_title = Ui.heading("%s cup · race %d of 5" % [lv.label + " " + ev.label, tier + 1], 20)
+	_title = Ui.heading("%s cup · race %d of 5" % [(lv.label if ev.label == "Mixed" and lv.id == "grand" else lv.label + " " + ev.label), tier + 1], 20)
+	if level_id == "custom":
+		_title.text = "Your own race"
 	if lv.has("rival"):
 		_title.text = "%s's rival race · %d of 5" % [lv.rival, tier + 1]
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1034,6 +1115,8 @@ func _build_ui(theme: Theme) -> void:
 	_strip.size = Vector2(520, 40)
 	_root.add_child(_strip)
 
+	_next = HudParts.Next.new()
+	_root.add_child(_next)
 	_standings = HudParts.Standings.new()
 	_root.add_child(_standings)
 
@@ -1060,37 +1143,47 @@ func _build_ui(theme: Theme) -> void:
 	_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_cue)
 
-	# Before the start: who's racing, and Go.
+	_cover = ColorRect.new()
+	_cover.color = Color("#35b4dc")
+	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui.add_child(_cover)
+
+	# Before the start: the course on the map (its names, and in a race of
+	# your own the starts and turntables to tap), what it's like, and Go.
+	_names = Control.new()
+	_names.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_names.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_names)
+	_root.move_child(_names, 0)
 	_start_panel = _panel()
 	var col: VBoxContainer = _start_panel.get_child(0)
-	var head := Ui.words("%s vs %s" % [player.name, "Bramble" if lv.has("rival") else "the pack"], 20)
-	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(head)
-	var info := Label.new()
-	var rivals := []
-	for r in _racers:
-		if not r.player:
-			rivals.append(r.data.name)
-	# (Playing by touch, the how-to names the buttons instead of the keys.)
-	var t := Screen.touch
-	info.text = "%s\nRacing %s.\n%s to boost. Empty it and you'll be winded!" % [
-		ev.about, ", ".join(rivals), "Hold the Boost button" if t else "Hold Space (or the Boost button)"]
-	var tip: String = {"run": "%s to jump each log, or you'll trip!" % ("Tap Jump" if t else "Press ↑"),
-		"swim": "%s on the beat as the button pulses. Strokes in a row glide farther!" % ("Tap Stroke" if t else "Press ↑"),
-		"fly": "Every ring gives a burst of speed. %s right as you fly through for a bigger one!" % ("Tap Dash" if t else "Press ↑"),
-		"power": "Your Power sets how far each shove goes. %s just as you reach the ball for extra oomph!" % ("Tap Oomph" if t else "Press ↑"),
-		"mixed": "%s to jump the logs, stroke on the beat, and dash through the ring." % ("Tap the button" if t else "Press ↑")}.get(event_id, "")
-	if tip != "":
-		info.text += "\n" + tip
-	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(info)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 6)
+	_course_name = Ui.words("", 24)
+	_course_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_course_name)
+	_course_bar = HudParts.Course.new()
+	_course_bar.custom_minimum_size = Vector2(0, 26)
+	col.add_child(_course_bar)
+	_course_info = Label.new()
+	_course_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_course_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_course_info.add_theme_font_size_override("font_size", 18)
+	col.add_child(_course_info)
+	_times = HudParts.Times.new()
+	col.add_child(_times)
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 6)
 	col.add_child(row)
 	row.add_child(_button("Start!", _start))
+	if level_id == "custom":
+		var dice := _button("Surprise me", _surprise)
+		Ui.color_pill(dice, Ui.LEMON)
+		row.add_child(dice)
 	row.add_child(_button("Back", func(): done.emit({})))
+	_label_course()
 
 	_result_panel = _panel()
 	_result_panel.visible = false
@@ -1108,6 +1201,120 @@ func _build_ui(theme: Theme) -> void:
 	_result_buttons.add_theme_constant_override("h_separation", 12)
 	_result_buttons.add_theme_constant_override("v_separation", 8)
 	rcol.add_child(_result_buttons)
+
+
+## What this course is called, how long it is and what it takes; and its
+## pieces' names over the map.
+func _label_course() -> void:
+	_course_name.text = Raceway.title(pieces)
+	_course_bar.parts = pieces.map(func(id): return [Raceway.net().edges[id].m, Raceway.SKILLS[Raceway.net().edges[id].skill]])
+	_course_bar.queue_redraw()
+	var bits := []
+	for q in Raceway.skills(pieces):
+		bits.append("%s %d%%" % [String(q[0]).capitalize(), roundi(q[1] / _len * 100.0)])
+	var text := "%d m · about %d s · %s" % [roundi(_len - _from), roundi(_secs * 0.75), ", ".join(bits)]   # (boosts and all)
+	var t := Screen.touch
+	if level_id == "custom":
+		text += "\nTap a turntable to flip it, or a Start to begin there. Rivals match %s." % player.name
+	else:
+		var key := "Tap the button" if t else "Press ↑"
+		if _legs.size() > 1:
+			text += "\n%s to jump logs, dash through rings, stroke on the beat and shove the ball." % key
+		else:
+			text += "\n" + {"run": "%s to jump each log, or you'll trip!", "swim": "%s on the beat. Strokes in a row glide farther!",
+				"fly": "Every ring gives a burst. %s as you fly through for a bigger one!", "power": "%s just as you reach the ball for extra oomph!"}[_legs[0]] % key
+		text += " %s to boost." % ("Hold Boost" if t else "Hold Space")
+	_course_info.text = text
+	_times.show_times(player, Cups.time_key(level_id, event_id, tier, pieces))
+	for c in _names.get_children():
+		c.queue_free()
+	_pins.clear()
+	for id in pieces:
+		var l := Ui.heading(Raceway.net().edges[id].name, 15)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_names.add_child(l)
+		var m := float(Raceway.net().edges[id].m)
+		_pins.append([l, Raceway._on(id, m * 0.5), "name"])
+	if level_id != "custom":
+		return
+	for z in Raceway.ZONES:
+		var b := Ui.pill("Start", Ui.LEMON if z == pieces[0] else Color.WHITE, 14)
+		b.custom_minimum_size = Vector2(84, 44)
+		b.pressed.connect(func():
+			_own.start = z
+			_new_course())
+		_names.add_child(b)
+		_pins.append([b, Raceway._on(z, Raceway.net().start) + Vector3.UP * 7.0, "start"])
+		var turn := Button.new()
+		turn.focus_mode = Control.FOCUS_NONE
+		turn.tooltip_text = "Flip the turntable"
+		for st in ["normal", "hover", "pressed"]:
+			turn.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		turn.draw.connect(_draw_turn.bind(turn, z))
+		turn.pressed.connect(func():
+			var ways: Array = [""] + Raceway.WAYS[z]
+			_own.turns[z] = ways[(ways.find(_own.turns.get(z, "")) + 1) % 3]
+			_new_course())
+		_names.add_child(turn)
+		_pins.append([turn, Raceway._on(z, INF), "turn"])
+
+
+## A turntable's button: a disc in its area's color, its arrow pointing the
+## way it's open on the map.
+func _draw_turn(b: Button, z: String) -> void:
+	var mid := b.size * 0.5
+	var r := minf(b.size.x, 58.0) * 0.5
+	var to: String = _own.turns.get(z, "")
+	var way_on: String = to if to != "" else z + "_home"
+	var dir := (_cam.unproject_position(Raceway._on(way_on, 13.0)) - _cam.unproject_position(Raceway._on(z, INF))).angle()
+	var used := z in pieces
+	var c: Color = Raceway.SKILLS[Raceway.net().edges[z].skill]
+	b.draw_circle(mid, r, Ui.INK, true, -1.0, true)
+	b.draw_circle(mid, r - 3.5, Color.WHITE, true, -1.0, true)
+	b.draw_circle(mid, r - 6.5, (c if used else c.lerp(Color.WHITE, 0.55)).lightened(0.2 if b.is_hovered() else 0.0), true, -1.0, true)
+	var k := r / 29.0
+	var pts := PackedVector2Array()
+	for q in [[-14, -4], [2, -4], [2, -12], [16, 0], [2, 12], [2, 4], [-14, 4]]:
+		pts.append(mid + (Vector2(q[0], q[1]) * k).rotated(dir))
+	b.draw_colored_polygon(pts, Color.WHITE)
+	pts.append(pts[0])
+	b.draw_polyline(pts, Ui.INK, 2.6 * k, true)
+
+
+## A race of your own: a turntable was flipped, or another start picked.
+func _new_course() -> void:
+	Sfx.play("open")
+	Cups.keep_own(_own)
+	pieces = Raceway.route(_own.start, Cups.own_ways(_own))
+	_take_course()
+	for z in Raceway.ZONES:   # (the ones this course doesn't reach still show where they point)
+		if not z in pieces:
+			var to: String = _own.turns.get(z, "")
+			way.point(z, to if to != "" else z + "_home")
+	for r in _racers:
+		r.node.queue_free()
+		for b in r.balls:
+			if b:
+				b.queue_free()
+	_racers.clear()
+	for c in get_children():
+		if c.has_meta("arch"):
+			c.queue_free()
+	_build_racers()
+	_build_props()
+	_place_all(0.0)
+	_snap_camera()
+	_label_course()
+
+
+func _surprise() -> void:
+	var was := pieces
+	while pieces == was:
+		_own.start = Raceway.ZONES.pick_random()
+		for z in Raceway.ZONES:
+			_own.turns[z] = "" if randf() < 0.2 else Raceway.WAYS[z].pick_random()
+		pieces = Raceway.route(_own.start, Cups.own_ways(_own))
+	_new_course()
 
 
 func _panel() -> PanelContainer:
@@ -1139,10 +1346,11 @@ func _layout() -> void:
 	_title.position = Vector2(tx, ty)
 	_strip.size = Vector2(minf(520.0, sz.x - 2.0 * m), 42.0)
 	_strip.position = Vector2((sz.x - _strip.size.x) * 0.5, ty + _title.size.y + 4.0)
+	_next.position = Vector2((sz.x - _next.size.x) * 0.5, _strip.position.y + _strip.size.y + 8.0)
 	_big.size = Vector2(sz.x, 120.0)
 	_big.position = Vector2(0.0, sz.y * 0.5 - 120.0)
 	_cue.size = Vector2(sz.x - 2.0 * m, 70.0)
-	_cue.position = Vector2(m, sz.y * 0.27)   # (above the racers, not over them)
+	_cue.position = Vector2(m, maxf(sz.y * 0.27, _next.position.y + _next.size.y + 2.0 if _next.visible else 0.0))   # (above the racers, not over them)
 	# Boost (and ⬆ beside it): big buttons along the bottom, thumb-sized on phones.
 	var aw := minf(220.0, (sz.x - 3.0 * m) * 0.4)
 	var bw := minf(340.0, sz.x - 2.0 * m - ((aw + m) if _act.visible else 0.0))
@@ -1158,11 +1366,44 @@ func _layout() -> void:
 		var pw := minf(680.0, sz.x - 2.0 * m)
 		p.size = Vector2(pw, 0.0)
 		p.position = Vector2((sz.x - pw) * 0.5, sz.y - 2.0 * m - p.size.y)
+	_beside = _state == "ready" and sz.x > sz.y * 1.3   # (wide screens: the map gets the whole height)
+	if _beside:
+		var pw := clampf(sz.x * 0.34, 270.0, 430.0)
+		_start_panel.size = Vector2(pw, 0.0)
+		_start_panel.position = Vector2(sz.x - pw - 2.0 * m, maxf(m, (sz.y - _start_panel.size.y) * 0.5))
+		_title.size.x = sz.x - pw - 6.0 * m
+		_title.position.x = 2.0 * m
+	_standings.visible = _state != "ready"
+	_strip.visible = _state != "ready"
+	if _state == "ready":
+		_title.position.y = 10.0
+		_strip.position.y = 10.0 + _title.size.y
+	_names.visible = _state == "ready"
+	if _names.visible:
+		var small := sz.x < 700.0 or sz.y < 520.0
+		for q in _pins:
+			var c: Control = q[0]
+			var at := _cam.unproject_position(q[1]) * sz / Vector2(get_viewport().get_visible_rect().size)
+			if q[2] == "turn":
+				var r := maxf(48.0, at.distance_to(_cam.unproject_position(q[1] + _cam.global_basis.x * 5.4) * sz / Vector2(get_viewport().get_visible_rect().size)) * 2.0)
+				r = clampf(r, 48.0, 58.0)
+				if c.size.x != r or _map_view.size() < 3:
+					c.size = Vector2(r, r)
+				c.queue_redraw()
+			elif q[2] == "name":
+				c.visible = not small
+				at.y -= 20.0
+				c.size = c.get_combined_minimum_size()
+			else:
+				c.size = c.get_combined_minimum_size()
+			c.position = at - c.size * 0.5
+			var right := (_start_panel.position.x if _beside else sz.x) - 6.0
+			c.position.x = clampf(c.position.x, 4.0, right - c.size.x)
 
 
 func _button(text: String, cb: Callable) -> Button:
 	var b := Ui.pill(text, Ui.BLUE if text.begins_with("Back") else Ui.MINT, 18)
-	b.custom_minimum_size = Vector2(150, 56)
+	b.custom_minimum_size = Vector2(150 if Screen.size().x > 700.0 else 104, 56)
 	b.pressed.connect(cb)
 	return b
 
@@ -1172,6 +1413,9 @@ func _start() -> void:
 		return
 	_start_panel.visible = false
 	_state = "count"
+	way.show_line(false)
+	player.change("rest", -Tune.RACE.REST_COST)
+	player.change("fullness", -Tune.RACE.FULLNESS_COST)
 	_count = 3.0
 	for r in _racers:
 		r.node.mode = "stand"
@@ -1179,6 +1423,24 @@ func _start() -> void:
 
 func start_now() -> void:   # testing
 	_start()
+
+
+## The "Next" sign, a few seconds before each new piece and a moment into it.
+func _tell_next(me: Dictionary) -> void:
+	if _state != "racing" or me.place >= 0:
+		_next.done()
+		return
+	var i := way.piece_at(me.pos)
+	var pace := (_len - _from) / _secs * 1.25
+	var ahead_s: float = Tune.RACEWAY.NEXT_S
+	if i + 1 < pieces.size() and way.start_of(i + 1) - me.pos < pace * ahead_s:
+		var e: Dictionary = Raceway.net().edges[pieces[i + 1]]
+		var what: String = {"run": "Run", "swim": "Swim", "fly": "Fly", "shove": "Push the ball"}.get(e.does[0][0], String(e.skill).capitalize())
+		if pieces[i + 1] == "wall":
+			what = "Goal, then climb"
+		_next.tell(e.name, "Next: %s" % what if e.kind != "home" else "Next: %s to the finish!" % (what if what != "Push the ball" else "push"), Raceway.SKILLS[e.skill], way.turn_into(i + 1))
+	elif i == 0 or me.pos - way.start_of(i) > 3.0:
+		_next.done()
 
 
 func _update_ui() -> void:
@@ -1196,17 +1458,22 @@ func _update_ui() -> void:
 	_boost.text = "Winded…" if me.winded else "Boost" + Screen.key_hint("Space")
 	var act := ""
 	if _state == "racing" and me.place < 0:
-		match _leg_at(me.pos):
+		match _does(me.pos):
 			"run": act = "Jump" + Screen.key_hint("↑")
 			"fly": act = "Dash" + Screen.key_hint("↑")
 			"swim": act = "Stroke" + Screen.key_hint("↑") + (" ×%d" % me.streak if me.streak >= 2 else "")
-			"power": act = "Oomph!" + Screen.key_hint("↑") if event_id == "power" else ""
+			"climb": act = "Grab" + Screen.key_hint("↑") + (" ×%d" % me.streak if me.streak >= 2 else "")
+			"shove": act = "Oomph!" + Screen.key_hint("↑") if me.ball else ""
 	_act.visible = act != ""
-	if _leg_at(me.pos) != "swim":
+	if not _does(me.pos) in ["swim", "climb"]:
 		Ui.set_meter(_act, 1.0, Ui.hot(Ui.PEACH))
 	_act.text = act
 	Screen.fit_text(_boost, 22)
 	Screen.fit_text(_act, 20)
 	_strip.marks = _racers.map(func(r): return [clampf(r.pos / _len, 0.0, 1.0), r.data.color, r.player])
 	_strip.face = _faces.of(player)
+	_strip.parts = _course_bar.parts
+	if _state == "racing" and me.place < 0:   # (where you are now)
+		_title.text = Raceway.net().edges[pieces[way.piece_at(me.pos)]].name
 	_strip.queue_redraw()
+	_tell_next(me)

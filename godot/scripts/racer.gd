@@ -49,6 +49,7 @@ var _gear: Array[MeshInstance3D] = []
 var _rush := 0.0          # seconds of it left
 var _rush_k := 0.0        # how much it shows now (0 to 1)
 var _spin := 0.0          # turns of barrel roll still to go
+var _spin_s := 0.4        # seconds a turn takes
 var _streaks: Array[MeshInstance3D] = []
 var _streak_at := []      # each streak's place round the body: [angle, how far out, where along, how fast]
 var _points := PackedVector3Array()   # points on its skin (model space), and how much
@@ -269,11 +270,12 @@ func _head_weight(p: Vector3) -> float:
 	return smoothstep(pl[4], pl[5], (-p.z - pl[0]) * pl[2] + (p.y - pl[1]) * pl[3])
 
 
-## Through a ring: it shoots forward for `secs`, spinning `turns` times,
-## wings swept back, streaks rushing past.
+## Through a ring: it shoots forward for `secs`, spinning `turns` times
+## (never more than two left to go), wings swept back, streaks rushing past.
 func rush(secs: float, turns: float, colors := [Color.WHITE, Color("#7fe3ff")]) -> void:
 	_rush = maxf(_rush, secs)
-	_spin = ceilf(_spin) + turns if _spin > 0.0 else turns
+	_spin = minf(_spin + turns, 2.0)
+	_spin_s = Tune.RACE_SKILL.RUSH.SPIN_S if _spin <= 1.0 else Tune.RACE_SKILL.RUSH.PERFECT_SPIN_S
 	if _streaks.is_empty():
 		var ball := SphereMesh.new()   # (squashed into a long thin sliver)
 		ball.radius = 0.5
@@ -293,11 +295,17 @@ func rush(secs: float, turns: float, colors := [Color.WHITE, Color("#7fe3ff")]) 
 		_streaks[i].material_override.albedo_color = colors[i % colors.size()]
 
 
+## Over the finish line: it just rounds off the turn it's in.
+func end_rush() -> void:
+	_rush = 0.0
+	_spin = minf(_spin, fmod(_spin, 1.0))
+
+
 func _rush_tick(delta: float) -> void:
 	var R: Dictionary = Tune.RACE_SKILL.RUSH
 	_rush = maxf(0.0, _rush - delta)
-	_rush_k = move_toward(_rush_k, 1.0 if _rush > 0.0 and mode == "fly" else 0.0, delta / (0.12 if _rush > 0.0 else 0.35))
-	_spin = maxf(0.0, _spin - delta / R.SPIN_S)
+	_rush_k = move_toward(_rush_k, 1.0 if _rush > 0.0 and mode == "fly" else 0.0, delta / (0.12 if _rush > 0.0 else 0.25))
+	_spin = maxf(0.0, _spin - delta / _spin_s)
 	for i in _streaks.size():
 		var s := _streaks[i]
 		s.visible = _rush_k > 0.02

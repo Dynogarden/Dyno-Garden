@@ -499,9 +499,152 @@ class Standings extends Control:
 			draw_string(f, Vector2(60, y + 19), rows[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Ui.INK if you else Color.WHITE)
 
 
+## "Next: Crystal Cave": what a race comes to next, with an arrow the way it
+## turns, in its skill's color. Slides in, and out again.
+class Next extends Control:
+	var _name := ""
+	var _what := ""
+	var _color := Color.WHITE
+	var _turn := 0.0
+	var _on := false
+	var _k := 0.0
+	var _t := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		size = Vector2(300, 64)
+
+	func tell(name: String, what: String, color: Color, turn: float) -> void:
+		_name = name
+		_what = what
+		_color = color
+		_turn = turn
+		_on = true
+
+	func done() -> void:
+		_on = false
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_k = move_toward(_k, 1.0 if _on else 0.0, delta * 4.5)
+		visible = _k > 0.0
+		if visible:
+			var f := Ui.title_font()
+			size.x = 88.0 + maxf(f.get_string_size(_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x, Look.hand_font().get_string_size(_what, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x)
+			queue_redraw()
+
+	func _draw() -> void:
+		var e := 1.0 - pow(1.0 - _k, 3.0)
+		modulate.a = e
+		draw_set_transform(Vector2(0, -22.0 * (1.0 - e)))
+		draw_style_box(Ui.box(Color.WHITE, 26, 11, 5), Rect2(Vector2.ZERO, size))
+		var mid := Vector2(35, size.y * 0.5)
+		draw_circle(mid, 24.0, Ui.INK, true, -1.0, true)
+		draw_circle(mid, 20.5, _color, true, -1.0, true)
+		var pts := PackedVector2Array()
+		var go := Vector2.UP.rotated(clampf(_turn, -2.0, 2.0))
+		var nudge := go * (1.5 + 1.8 * sin(_t * 8.0))
+		for q in [[-4.5, 13], [-4.5, -1], [-12, -1], [0, -15], [12, -1], [4.5, -1], [4.5, 13]]:
+			pts.append(mid + nudge + Vector2(q[0], q[1]).rotated(clampf(_turn, -2.0, 2.0)))
+		draw_colored_polygon(pts, Color.WHITE)
+		pts.append(pts[0])
+		draw_polyline(pts, Ui.INK, 2.4, true)
+		draw_string(Look.hand_font(), Vector2(68, 24), _what, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Ui.SOFT)
+		draw_string(Ui.title_font(), Vector2(68, 48), _name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Ui.INK)
+
+
+## A dino's best time in a race beside the best anyone's run it in, and how
+## far off it is.
+class Times extends PanelContainer:
+	var _mine: Array
+	var _best: Array
+	var _gap: Label
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_theme_stylebox_override("panel", Ui.pad(Ui.box(Ui.INK, 20, 9, 0), 16, 6))
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 16)
+		add_child(row)
+		_mine = _column(row, Ui.hot(Ui.MINT))
+		_best = _column(row, Ui.hot(Ui.LEMON))
+		_gap = Ui.note("", 16, Color.WHITE)
+		_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_gap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_gap.size_flags_stretch_ratio = 1.1
+		row.add_child(_gap)
+
+	func _column(row: Control, c: Color) -> Array:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", -3)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(col)
+		var head := Label.new()
+		head.add_theme_font_size_override("font_size", 15)
+		head.add_theme_color_override("font_color", Color("#cfc8da"))
+		head.clip_text = true
+		head.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		col.add_child(head)
+		var time := Ui.words("", 20, c)
+		col.add_child(time)
+		return [head, time]
+
+	func show_times(d: DinoData, k: String) -> void:
+		var mine := float(d.times.get(k, -1.0))
+		var rec: Dictionary = Game.records.get(k, {})
+		var best := float(rec.get("time", -1.0))
+		_mine[0].text = "%s's best" % d.name
+		_mine[1].text = HudParts.secs(mine)
+		_best[0].text = "Overall best"
+		_best[1].text = HudParts.secs(best)
+		if best < 0.0:
+			_gap.text = "No times yet. Set the first!"
+		elif rec.get("id", "") == d.id:
+			_gap.text = "%s holds the record! 🏆" % d.name
+		elif mine < 0.0:
+			_gap.text = "%s's time. Can %s beat it?" % [rec.get("who", "Somebody"), d.name]
+		elif mine - best < 0.05:
+			_gap.text = "Neck and neck with %s!" % rec.get("who", "the best")
+		else:
+			_gap.text = "%s is %.1f s ahead" % [rec.get("who", "Somebody"), mine - best]
+
+
+## "21.4 s", or "1:05.2" for a minute or more.
+static func secs(t: float) -> String:
+	if t < 0.0:
+		return "–"
+	t = snappedf(t, 0.1)
+	return "%.1f s" % t if t < 60.0 else "%d:%04.1f" % [int(t / 60.0), fmod(t, 60.0)]
+
+
+## A course at a glance: its pieces side by side in their skills' colors.
+class Course extends Control:
+	var parts := []           # [meters, color]
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w := minf(size.x, 520.0)
+		var x := (size.x - w) * 0.5
+		var h := 20.0
+		draw_style_box(Ui.slant(Ui.INK, h), Rect2(x, 3, w, h))
+		var all := 0.0
+		for p in parts:
+			all += p[0]
+		var at := x + 7.0
+		for p in parts:
+			var l: float = (w - 14.0) * p[0] / all
+			var k := (h - 8.0) * Ui.LEAN * 0.5
+			draw_colored_polygon(PackedVector2Array([Vector2(at + k, 7), Vector2(at + l - 2.0 + k, 7), Vector2(at + l - 2.0 - k, h - 1.0), Vector2(at - k, h - 1.0)]), p[1])
+			at += l
+
+
 ## How far along everyone is: a slanted track with a checkered end; your
 ## dino's face rides it.
 class Track extends Control:
+	var parts := []           # the course's pieces: [meters, color]
 	var marks := []           # [0 to 1, color, is it you]
 	var face: Texture2D
 
@@ -519,7 +662,18 @@ class Track extends Control:
 				mine = m[0]
 		var a := 12.0
 		var span := w - 40.0
-		if mine > 0.0:
+		if not parts.is_empty():   # each piece in its skill's color, bright once you've run it
+			var all := 0.0
+			for p in parts:
+				all += p[0]
+			var from := 0.0
+			for p in parts:
+				var to: float = from + p[0] / all
+				draw_rect(Rect2(a + span * from, y + 3, span * (to - from) - 1.5, h - 6.0), Color(p[1]).darkened(0.55))
+				if mine > from:
+					draw_rect(Rect2(a + span * from, y + 3, span * (minf(to, mine) - from) - 1.5, h - 6.0), Color(p[1]).lightened(0.15))
+				from = to
+		elif mine > 0.0:
 			draw_style_box(Ui.slant(Ui.hot(Ui.MINT), h - 6.0), Rect2(3, y + 3, a + span * mine, h - 6.0))
 		for r in 2:
 			for c in 4:

@@ -71,6 +71,7 @@ const SCREEN := {
 	"FOV_KEEP_WIDTH": 0.5,        # ...on narrower screens they widen to keep this share of the side-to-side view (0 none, 1 all)
 	"PINCH_TILT": 0.25,           # degrees of tilt per pixel two fingers move up or down together
 	# Laying out the garden screen (in interface units: 1280 x 720 on a computer)
+	"TRAY_SIDE_W": 480.0, "TRAY_SHARE": 0.7,   # with a dino zoomed in on: this wide at the side, or at most this share of the height
 	"TRAY_W": 660.0,              # trays at most this wide
 	"CARD_SIDE_ROOM": 420.0,      # the dino card sits beside the dino if this much room is left beside it, else along the bottom
 	"CARD_BOTTOM_W": 560.0,       # along the bottom: at most this wide...
@@ -79,7 +80,7 @@ const SCREEN := {
 }
 
 const TOUCH := {
-	"PICK_RANK": {"fruit": 0, "dino": 1, "egg": 1, "plant": 2, "decor": 3, "bell": 3},   # what a click prefers when several things are under the pointer (lower wins)
+	"PICK_RANK": {"practice": 3, "fruit": 0, "dino": 1, "egg": 1, "plant": 2, "decor": 3, "bell": 3},   # what a click prefers when several things are under the pointer (lower wins)
 	"DRAG_PX": 8.0,          # moving this far while pressing picks a dino up (or drags fruit)
 	"HOLD_MS": 350,          # pressing this long without moving starts a long pet
 	"PET_THEN_CARRY_PX": 16.0,   # moving this far during a long pet picks the dino up after all
@@ -630,6 +631,35 @@ const BORED := {"FULL_AFTER": 120.0}
 # finger or the mouse where it should go); its stat sets how fast it goes,
 # your steering sets the score. Score gives exp and coins; each game keeps
 # today's best and the best ever (Game.minigames).
+# The practice course on the gardens' front lawns (scripts/practice.gd).
+const PRACTICE := {
+	# Where the loop lies: its middle (x, z), half a straight's length and the
+	# bends' radius (m). Sunny Shores' is shorter, between the dunes and the sea.
+	"SPOTS": {
+		"orchard": {"at": Vector2(0, 13.4), "half": 5.2, "bend": 3.4}, "frost": {"at": Vector2(0, 13.4), "half": 5.2, "bend": 3.4},
+		"hero": {"at": Vector2(0, 13.4), "half": 5.2, "bend": 3.4}, "neon": {"at": Vector2(0, 13.4), "half": 5.2, "bend": 3.4},
+		"beach": {"at": Vector2(-8.0, 7.4), "half": 2.3, "bend": 2.9},
+	},
+	"LANE": 1.9,                 # how wide the lane is
+	"RINGS": [0.34, 0.6, 0.86], "LOGS": [0.2, 0.5, 0.8],   # how far along their straights
+	# Each garden's colors: the lane, its edges, two bright ones and the logs (emit: they glow).
+	"LOOKS": {
+		"orchard": {"lane": Color("#e8c48c"), "edge": Color("#fff6e2"), "a": Color("#f4989a"), "b": Color("#ffcb1f"), "log": Color("#a9714a")},
+		"beach": {"lane": Color("#e9b98a"), "edge": Color("#fffaf0"), "a": Color("#2fc4ea"), "b": Color("#ff8a5c"), "log": Color("#c9a27c")},
+		"frost": {"lane": Color("#a9d8ee"), "edge": Color("#ffffff"), "a": Color("#8b9cf0"), "b": Color("#ff6f78"), "log": Color("#94694a")},
+		"hero": {"lane": Color("#e6d3ae"), "edge": Color("#fffdf6"), "a": Color("#c765f2"), "b": Color("#ffcb1f"), "log": Color("#f1ece2")},
+		"neon": {"lane": Color("#3a2f7a"), "edge": Color("#6fe8ff"), "a": Color("#ff5fc8"), "b": Color("#6fe8ff"), "log": Color("#a078ff"), "emit": 0.55},
+	},
+	"PACE": [2.5, 6.0], "PACE_FULL": 2000.0,   # m per second with the part's stat at 0 … at PACE_FULL
+	"TRIP": 0.18,                # chance a beginner trips on a log (none left by Run 300)
+	"REPEATS": 3,                # practising one part: this many goes
+	"REST": 7.0, "FULLNESS": 8.0, "AFFECTION": 4.0,   # what a lap costs / gives (one part or a bout: a share)
+	"EXP": {"lap": {"run": 2, "swim": 1, "fly": 1, "power": 1, "stamina": 1}, "swim": {"swim": 2, "stamina": 1},
+		"fly": {"fly": 2, "stamina": 1}, "power": {"power": 2, "stamina": 1}, "spar": {"power": 2, "stamina": 1}},   # (half when they go by themselves)
+	"BOUT_MOST": 12, "SHOVE": [0.22, 0.42], "SPAR_FRIENDS": 3.0,   # a bout: bonks at most, how far each shoves (m), friendship
+	"OWN_CHANCE": 0.02,         # chance per idle moment a dino goes over by itself (more if bored)
+}
+
 const MINIGAMES := {
 	"ORDER": ["star", "fish", "balloon", "boulder"],
 	"GAMES": {
@@ -658,6 +688,11 @@ const MINIGAMES := {
 		"STORM_SPEED": 0.8, "STORM_HIT": 3, "DIZZY_S": 1.2},
 	"BOULDER": {"SIZE": 0.8, "BIG_SIZE": 1.2, "EVERY": [1.6, 2.4], "EVERY_END": [0.8, 1.3], "MOST": 6, "FROM": [7.0, 10.0], "SPEED": [0.8, 1.5],
 		"BIG_CHANCE": 0.3, "BIG": 3, "ONE_HIT_POWER": 400.0, "SPILL": 2},   # big ones take two bashes below ONE_HIT_POWER
+	# Hold boost (Space, or the button) to go faster while the bar lasts, like
+	# in races: its length from Stamina against the game's stat
+	# (RACE.HOLD_SECONDS), between MIN_S and MAX_S seconds. Run it right out and
+	# the dino's tired, at TIRED of its speed, until the bar's full again.
+	"BOOST": {"SPEED": 0.5, "MIN_S": 2.5, "MAX_S": 9.0, "TIRED": 0.6, "REFILL": 1.1},
 	"POINTS_PER_SECTION": 8,  # exp: a section of the game's stat per this many points
 	"MOST_SECTIONS": 8,
 	"STAMINA_SHARE": 0.5,     # and half as many Stamina sections
@@ -798,6 +833,9 @@ const ACCESSORIES := {
 		"about": "A striped cone hat with a pompom."},
 	"earmuffs": {"label": "Earmuffs", "icon": "🎧", "slot": "head", "price": 175, "trim": "#d6dae2",
 		"about": "Two fluffy muffs on a silver band."},
+	# (Its name in saves is "pilot_goggles": "aviator_goggles" was the swimming goggles' old one, Gear.RENAMED.)
+	"pilot_goggles": {"label": "Aviator goggles", "icon": "🥽", "slot": "face", "price": 220, "trim": "#d9a441", "part": "#ffffff",
+		"about": "Round brass-rimmed lenses in soft leather. Ready for take-off."},
 	"swim_goggles": {"label": "Swimming goggles", "icon": "🥽", "slot": "face", "price": 200, "trim": "#f2b92f", "part": "#ffffff",
 		"about": "A chunky gold frame on a strap. Ready for a dip."},
 	"sunglasses": {"label": "Sunglasses", "icon": "🕶️", "slot": "face", "price": 200, "trim": "#c3c9d8", "part": "#20242f",   # (trim: the shine on the lenses)
@@ -857,7 +895,7 @@ const CAMERA := {
 	"MIN_DISTANCE": 6.0, "MAX_DISTANCE": 32.0,   # mouse wheel / + and - zoom
 	"MIN_PITCH": 4.0, "MAX_PITCH": 70.0,         # right-drag / R and F tilt
 	"YAW_LIMIT": 70.0,                # right-drag / Q and E turn (degrees each way; the garden is open at the front)
-	"BOUNDS": Rect2(-13, -11, 26, 18),  # where the view's center can go (x, z)
+	"BOUNDS": Rect2(-13, -11, 26, 25),  # where the view's center can go (x, z)
 	"TURN_SPEED": 80.0,               # degrees per second with Q / E or the buttons
 	"TILT_SPEED": 40.0,
 	"MOVE_SPEED": 9.0,                # m per second with W A S D
@@ -1090,14 +1128,16 @@ const RACE_SKILL := {
 	"RING_WINDOW_S": 0.3,        # press this close (before or after) to the ring
 	"RING_PERFECT": 2.0,         # a perfect ring's burst lasts this many times longer
 	# The ring's flying-fast burst (racer.gd `rush`), just for show: it spins
-	# (SPIN_S a turn; twice for a perfect ring), wings swept back, stretched
+	# (SPIN_S a turn; twice, quicker, for a perfect ring; the show lasts SECONDS or
+	# PERFECT_S however long the burst of speed is), wings swept back, stretched
 	# out nose first, with streaks rushing past; the camera moves in
 	# (CLOSER, a share of its distance) as its view widens (FOV).
-	"RUSH": {"SPIN_S": 0.5, "SWEEP": 0.95, "DIVE": 0.2, "STRETCH": 0.16, "STREAKS": 12, "FOV": 10.0, "CLOSER": 0.34},
+	"RUSH": {"SECONDS": 0.45, "PERFECT_S": 0.65, "SPIN_S": 0.38, "PERFECT_SPIN_S": 0.29, "SWEEP": 0.95, "DIVE": 0.2, "STRETCH": 0.16, "STREAKS": 12, "FOV": 10.0, "CLOSER": 0.34},
 	# Power: run up to the ball and shove it, again and again. Power sets
 	# how far each shove sends it; ⬆ just before you reach it adds oomph.
 	"KICK": 4.0,                 # meters a shove sends the ball (at the field's average Power)
 	"RUN_UP": 1.6,               # running up to the ball, × the race's usual pace
+	"CLIMB_SPEED": 0.6,          # climbing the wall, × the race's usual pace
 	"SHOVE_PAUSE": 0.2,          # a breath after each shove
 	"OOMPH_S": 0.35,             # press within this many seconds before reaching the ball...
 	"OOMPH": 1.35,               # ...and the shove goes this much farther
@@ -1208,24 +1248,73 @@ const COLOSSEUM := {
 # the first time wins its prize. Intermediate cups open once that event's
 # Beginner cup is won; the Mixed cup once all four Beginner cups are.
 # scales: the rivals' stat in each race; coins: a win's coins in each.
+# Raceway island (scripts/raceway.gd), where races are run.
+const RACEWAY := {
+	"HOVER": 1.1,                # flying racers go this high over their path (m)
+	"FLAG_EVERY": 7.0,           # flags (or balloons) down both sides of a race's way, this far apart (m)
+	"NEXT_S": 4.5,               # the "Next" sign comes up this long before a new piece (s)
+	"HOOP": 3.8,                 # the hoops' size (m from the middle)
+	"CAMERA": {"BACK": 8.8, "SIDE": 1.8, "UP": 5.0, "AHEAD": 4.5},   # behind your dino (m)
+	"MAP_FOV": 24.0,             # the view of the whole island before a race
+	"OWN_RIVALS": [6.0, 1.0],    # a race of your own: rivals at least this good, else this × your dino
+	"OWN_COINS": 0.28,           # …and coins per meter for winning it
+	# Each cup's courses: [where it starts, the way each turntable points].
+	# Ways: meadow → wall or cave, quarry → clouds or bridge, cliffs → falls or
+	# canyon, lagoon → sea or shore; after the last one it goes home.
+	# One for all five races, or a list they go through.
+	"COURSES": {
+		"beginner_run": [["meadow", []]], "beginner_power": [["quarry", []]], "beginner_fly": [["cliffs", []]], "beginner_swim": [["lagoon", []]],
+		"rival_power": [["quarry", []], ["quarry", []], ["meadow", ["wall"]], ["quarry", []], ["meadow", ["wall"]]],
+		"intermediate_run": [["lagoon", ["shore"]], ["meadow", ["cave"]]],
+		"intermediate_power": [["meadow", ["wall"]], ["meadow", ["cave"]]],
+		"intermediate_fly": [["quarry", ["clouds"]], ["quarry", ["bridge"]]],
+		"intermediate_swim": [["cliffs", ["falls"]], ["cliffs", ["canyon"]]],
+		"intermediate_mixed": [["quarry", ["bridge", "falls"]], ["cliffs", ["canyon", "shore"]], ["lagoon", ["sea", "wall"]], ["meadow", ["cave", "bridge"]], ["quarry", ["clouds", "falls"]]],
+		"expert_run": [["meadow", ["cave", "bridge"]], ["lagoon", ["shore", "cave"]], ["cliffs", ["canyon", "shore"]]],
+		"expert_power": [["lagoon", ["shore", "wall"]], ["lagoon", ["sea", "wall"]]],
+		"expert_fly": [["meadow", ["cave", "clouds"]], ["quarry", ["clouds", "canyon"]], ["meadow", ["wall", "clouds"]]],
+		"expert_swim": [["quarry", ["bridge", "falls"]], ["cliffs", ["falls", "sea"]], ["quarry", ["clouds", "falls"]]],
+		"grand_mixed": [["lagoon", ["shore", "cave", "bridge"]], ["meadow", ["wall", "clouds", "falls"]], ["cliffs", ["canyon", "sea", "wall"]], ["cliffs", ["falls", "sea", "wall"]], ["quarry", ["clouds", "falls", "sea"]]],
+	},
+	# Courses with a name of their own (others are named after the ways they take).
+	"NAMES": [
+		["Meadow Dash", "meadow", []], ["Boulder Bowl", "quarry", []], ["Breezy Glide", "cliffs", []], ["Lily Paddle", "lagoon", []],
+		["Up and Over", "meadow", ["wall"]], ["Down the Burrow", "meadow", ["cave"]], ["Head in the Clouds", "quarry", ["clouds"]], ["Bridge and Breeze", "quarry", ["bridge"]],
+		["Big Splash", "cliffs", ["falls"]], ["Swoop and Swim", "cliffs", ["canyon"]], ["Beach Day", "lagoon", ["shore"]], ["Salty Socks", "lagoon", ["sea"]],
+		["Rock and Rope", "meadow", ["cave", "bridge"]], ["Out of the Dark", "meadow", ["cave", "clouds"]], ["Climb and Fly", "meadow", ["wall", "clouds"]],
+		["Sky to Sea", "quarry", ["clouds", "falls"]], ["Rope to Rapids", "quarry", ["bridge", "falls"]], ["The Big Swoop", "quarry", ["clouds", "canyon"]],
+		["Canyon Coast", "cliffs", ["canyon", "shore"]], ["Slide and Tide", "cliffs", ["falls", "sea"]],
+		["Salt and Stone", "lagoon", ["sea", "wall"]], ["Sandstone Scramble", "lagoon", ["shore", "wall"]], ["Tide and Tunnel", "lagoon", ["shore", "cave"]],
+		["The Long Way Round", "meadow", ["wall", "clouds", "falls"]], ["Dino Marathon", "lagoon", ["shore", "cave", "bridge"]],
+		["Champion Circuit", "quarry", ["clouds", "falls", "sea"]], ["Island Loop", "cliffs", ["canyon", "sea", "wall"]], ["Waves and Walls", "cliffs", ["falls", "sea", "wall"]],
+	],
+}
 const CUPS := {
 	"LEVELS": [
 		{"id": "beginner", "label": "Beginner", "icon": "🌱", "events": ["run", "swim", "fly", "power"],
-			"scales": [4, 9, 15, 23, 33], "coins": [30, 45, 60, 80, 110], "meters": 80.0, "seconds": 22.0},
+			"scales": [4, 9, 15, 23, 33], "coins": [30, 45, 60, 80, 110], "pace": 3.4},   # (pace: about how fast races run, meters a second)
 		# Bramble one-on-one, grown up and wearing his bandana: opens once the
 		# Beginner Power cup is won. Wins open patterned bandanas (PATTERN_UNLOCKS).
 		{"id": "rival", "label": "Rival: Bramble", "icon": "⚔️", "events": ["power"], "rival": "Bramble",
-			"scales": [30, 50, 75, 105, 140], "coins": [90, 120, 160, 210, 280], "meters": 90.0, "seconds": 24.0},
+			"scales": [30, 50, 75, 105, 140], "coins": [90, 120, 160, 210, 280], "pace": 3.6},
 		{"id": "intermediate", "label": "Intermediate", "icon": "⭐", "events": ["run", "swim", "fly", "power", "mixed"],
-			"scales": [50, 75, 105, 140, 185], "coins": [140, 180, 230, 290, 360], "meters": 120.0, "seconds": 30.0},
+			"scales": [50, 75, 105, 140, 185], "coins": [140, 180, 230, 290, 360], "pace": 4.0},
+		# "needs": the level whose cup of the same kind (or the cup named) opens it.
+		{"id": "expert", "label": "Expert", "icon": "🔥", "events": ["run", "swim", "fly", "power"], "needs": ["intermediate"],
+			"scales": [230, 285, 350, 425, 520], "coins": [280, 340, 410, 490, 600], "pace": 4.4},
+		{"id": "grand", "label": "Grand Tour", "icon": "🏆", "events": ["mixed"], "needs": ["intermediate", "mixed"],
+			"scales": [260, 340, 430, 540, 680], "coins": [380, 470, 570, 690, 850], "pace": 4.7},
+		# Races of your own: you flip the turntables.
+		{"id": "custom", "label": "Your own", "icon": "🔀", "events": ["free"], "scales": [10], "coins": [0], "pace": 4.0},
 	],
 	"EVENTS": {
-		"run": {"label": "Run", "icon": "💨", "stat": "run", "about": "A dash down the track, jumping the logs."},
-		"swim": {"label": "Swim", "icon": "🌊", "stat": "swim", "about": "Paddle down the water lanes."},
-		"fly": {"label": "Fly", "icon": "🪽", "stat": "fly", "about": "Leap off the cliff and fly through the rings."},
-		"power": {"label": "Power", "icon": "💪", "stat": "power", "about": "Run up and shove a big ball, again and again, into the goal."},
-		"mixed": {"label": "Mixed", "icon": "🏅", "legs": ["run", "swim", "fly", "power"],
-			"about": "Run, swim, fly, then climb the wall (Power)."},
+		"run": {"label": "Run", "icon": "💨", "stat": "run", "about": "Mostly running: jump the logs."},
+		"swim": {"label": "Swim", "icon": "🌊", "stat": "swim", "about": "Mostly swimming: stroke on the beat."},
+		"fly": {"label": "Fly", "icon": "🪽", "stat": "fly", "about": "Mostly flying: dash through the rings."},
+		"power": {"label": "Power", "icon": "💪", "stat": "power", "about": "Mostly Power: push the ball to the goal, climb."},
+		"mixed": {"label": "Mixed", "icon": "🏅", 
+			"about": "A bit of everything."},
+		"free": {"label": "Your own", "icon": "🔀", "about": "Flip the turntables and make your own race."},
 	},
 	# Prizes for winning a cup's last race (the first time, per dino). Eggs:
 	# "two_tone", "rare" (black or white), "mix", "finish": shiny / jewel.
@@ -1239,19 +1328,25 @@ const CUPS := {
 		"intermediate_swim": {"egg": {"finish": "jewel"}},
 		"intermediate_fly": {"egg": {"finish": "jewel", "two_tone": true}},
 		"intermediate_power": {"egg": {"finish": "shiny", "rare": true}},
+		"expert_run": {"egg": {"finish": "jewel", "rare": true}},
+		"expert_swim": {"egg": {"finish": "jewel", "mix": true}},
+		"expert_fly": {"egg": {"finish": "jewel", "rare": true, "two_tone": true}},
+		"expert_power": {"egg": {"finish": "jewel", "mix": true, "two_tone": true}},
+		"grand_mixed": {"egg": {"finish": "jewel", "mix": true, "two_tone": true}, "fruit": {"heart": 5}},
 		"intermediate_mixed": {"egg": {"finish": "jewel", "mix": true, "two_tone": true}, "fruit": {"heart": 3}},
 	},
 	# Rivals by event (style decides how they boost). At the last race of the
 	# Intermediate cups they're the event's own kind of dino.
 	"RIVALS": {
-		"run": [["Pebble", "brown", "all-rounder"], ["Juniper", "purple", "steady"], ["Dash", "yellow", "sprinter"]],
-		"swim": [["Marina", "blue", "all-rounder"], ["Puddles", "lightGreen", "steady"], ["Tadpole", "yellow", "sprinter"]],
-		"fly": [["Wren", "blue", "all-rounder"], ["Puffin", "white", "steady"], ["Zephyr", "orange", "sprinter"]],
-		"power": [["Bramble", "brown", "all-rounder"], ["Moss", "forestGreen", "steady"], ["Brick", "red", "sprinter"]],
-		"mixed": [["Bramble", "brown", "all-rounder"], ["Wren", "blue", "sprinter"], ["Marina", "pink", "steady"]],
+		"run": [["Pebble", "brown", "all-rounder"], ["Juniper", "purple", "steady"], ["Dash", "yellow", "sprinter"], ["Clementine", "orange", "steady"]],
+		"swim": [["Marina", "blue", "all-rounder"], ["Puddles", "lightGreen", "steady"], ["Tadpole", "yellow", "sprinter"], ["Bubbles", "pink", "all-rounder"]],
+		"fly": [["Wren", "blue", "all-rounder"], ["Puffin", "white", "steady"], ["Zephyr", "orange", "sprinter"], ["Gust", "purple", "all-rounder"]],
+		"power": [["Bramble", "brown", "all-rounder"], ["Moss", "forestGreen", "steady"], ["Brick", "red", "sprinter"], ["Cobble", "yellow", "steady"]],
+		"mixed": [["Bramble", "brown", "all-rounder"], ["Wren", "blue", "sprinter"], ["Marina", "pink", "steady"], ["Dash", "yellow", "all-rounder"]],
+		"free": [["Pebble", "brown", "all-rounder"], ["Moss", "forestGreen", "steady"], ["Dash", "yellow", "sprinter"], ["Wren", "blue", "all-rounder"]],
 	},
 	"TOP_SPECIES": {"run": ["run_dino"], "swim": ["swim_dino"], "fly": ["flyno"], "power": ["triceratops"],
-		"mixed": ["run_dino", "flyno", "swim_dino"]},
+		"mixed": ["run_dino", "flyno", "swim_dino", "triceratops"], "free": ["blob"]},
 	"STYLE_STAMINA": {"all-rounder": 1.0, "steady": 1.2, "sprinter": 1.05},   # rivals' Stamina vs their speed stat
 	# Bramble, the first rival (the owner's bramble.psd): a pale brown
 	# triceratops with a meek little frown and a plain gold bandana. A baby in
