@@ -584,6 +584,49 @@ const TOYS := {
 const BORED := {"FULL_AFTER": 120.0}
 # The boombox (Neon Night's, or anywhere you put it): it bounces to the
 # beat and music notes float up off it and trail away. Dinos dance round it.
+# ---- Garden minigames (scripts/minigame.gd) ----
+# Quick games right in the garden, one per stat: you steer your dino (hold a
+# finger or the mouse where it should go); its stat sets how fast it goes,
+# your steering sets the score. Score gives exp and coins; each game keeps
+# today's best and the best ever (Game.minigames).
+const MINIGAMES := {
+	"ORDER": ["star", "fish", "balloon", "boulder"],
+	"GAMES": {
+		"star": {"label": "Star Dash", "icon": "⭐", "stat": "run", "about": "Stars pop up all over the lawn. Grab them before they fade!"},
+		"fish": {"label": "Fish Catch", "icon": "🐟", "stat": "swim", "about": "Fish dart about the water. Swim after them!"},
+		"balloon": {"label": "Balloon Pop", "icon": "🎈", "stat": "fly", "about": "Fly over the garden popping balloons. Keep clear of storm clouds!"},
+		"boulder": {"label": "Boulder Bash", "icon": "🪨", "stat": "power", "about": "Boulders roll in at the fruit basket. Bash them away!"},
+	},
+	"SECONDS": 45.0,          # how long a game lasts
+	"COUNTDOWN": 3.0,         # 3, 2, 1, go
+	"SPEED": [3.2, 7.0],      # m/s: the dino's speed with its stat at 0 ... at STAT_FULL
+	"STAT_FULL": 1500.0,
+	"SIZE": 1.1,              # how big stars, fish and balloons are drawn
+	"FLY_HEIGHT": 2.0,        # balloon pop: how high it flies (and the balloons float)
+	"REACH": 0.85,            # m: how close counts as grabbing something
+	"COMBO_S": 1.6,           # grab the next thing within this many seconds and the combo goes up
+	"COMBO_MOST": 4,          # x4 at most
+	"GOLD_CHANCE": 0.16,      # a golden one (worth GOLD points, quicker to fade)
+	"GOLD": 3,
+	"STAR": {"EVERY": [0.7, 1.2], "MOST": 5, "LIFE": 4.5, "GOLD_LIFE": 3.0, "NEAR": [2.0, 9.0]},
+	# The camera follows the dino: [how close (share of the usual distance), degrees from above].
+	"CAMERA": {"star": [0.75, 30.0], "fish": [0.6, 42.0], "balloon": [0.8, 26.0], "boulder": [0.7, 34.0]},
+	# Fish: at the Beach they stay within SEA_OUT m of the shore.
+	"FISH": {"SEA_OUT": 7.0, "EVERY": [0.9, 1.5], "MOST": 4, "LIFE": 7.0, "SPEED": 1.3, "GOLD_SPEED": 2.1, "TURN": [0.7, 1.5]},
+	"BALLOON": {"EVERY": [0.7, 1.1], "MOST": 5, "LIFE": 5.0, "DRIFT": 0.5, "STORM_CHANCE": 0.22, "STORM_LIFE": 6.5,
+		"STORM_SPEED": 0.8, "STORM_HIT": 3, "DIZZY_S": 1.2},
+	"BOULDER": {"SIZE": 0.8, "BIG_SIZE": 1.2, "EVERY": [1.6, 2.4], "EVERY_END": [0.8, 1.3], "MOST": 6, "FROM": [7.0, 10.0], "SPEED": [0.8, 1.5],
+		"BIG_CHANCE": 0.3, "BIG": 3, "ONE_HIT_POWER": 400.0, "SPILL": 2},   # big ones take two bashes below ONE_HIT_POWER
+	"POINTS_PER_SECTION": 8,  # exp: a section of the game's stat per this many points
+	"MOST_SECTIONS": 8,
+	"STAMINA_SHARE": 0.5,     # and half as many Stamina sections
+	"COINS_PER_POINT": 1,
+	"BEST_BONUS": 30,         # coins for beating today's best
+	"REST": 12.0,             # what a game costs
+	"FULLNESS": 8.0,
+	"AFFECTION": 6.0,         # (playing with you is lovely)
+}
+
 const BOOMBOX := {
 	"SQUASH": 0.06, "STRETCH": 0.14,   # squash and stretch on each beat
 	"ROCK": 0.06,                      # rocking side to side (radians)
@@ -830,11 +873,13 @@ const SPECIES := {
 	"run_dino": {"label": "Run dino", "scale": 1.12, "model": "run_dino", "mouth": Vector2(1.06, 0.86),
 		"arm_swing": 0.45,   # its tiny arms swing less than legs do
 		"curl": {"TURN": 0.85, "OUT": 0.24, "DROP": 0.52, "PIVOT_Y": -0.25,
-			"PLANE": [-0.20, 0.96, -0.406, 0.914, -0.06, 0.12], "SINK": 0.30}},
+			"PLANE": [-0.20, 0.96, -0.406, 0.914, -0.06, 0.12], "SINK": 0.30},
+		"swing": {"PIVOT": [-0.20, 0.90], "PLANE": [-0.20, 0.96, -0.406, 0.914, -0.12, 0.12]}},
 	"swim_dino": {"label": "Swim dino", "scale": 1.12, "model": "swim_dino", "mouth": Vector2(1.30, 0.72),
 		"curl": {"TURN": 0.95, "OUT": 0.10, "DROP": 0.02, "PIVOT_Y": -0.25,
 			"PLANE": [-0.28, 0.58, -0.30, 0.954, -0.02, 0.45], "PITCH": 1.25, "PITCH_AT": [-0.28, 0.52],
-			"SINK": 0.14, "TUCK": 0.4}},   # (flippers tuck in less)
+			"SINK": 0.14, "TUCK": 0.4},   # (flippers tuck in less)
+		"swing": {"PIVOT": [-0.28, 0.66], "PLANE": [-0.28, 0.58, -0.30, 0.954, -0.02, 0.45]}},
 }
 
 # ---- The tail ball ----
@@ -1016,6 +1061,26 @@ const RACE_SKILL := {
 # it loses the next clash too. Each tier is five bouts in a row; lose one and
 # the run ends. Your stamina carries over between bouts (BOUT_REFILL back).
 # (The prototype's Bonk Ring, same numbers.)
+# The bonk (racer.gd's `act`; the Colosseum): the head rears back on the neck,
+# then swings down into the other dino, whose head snaps back as it's knocked
+# off its feet. Angles in radians (+ = nose down), times in seconds.
+const BONK := {
+	"REAR": 0.55, "REAR_LEAN": 0.14,     # winding up: how far the head tips back, and the body leans
+	"DOWN": 0.62, "DOWN_LEAN": 0.12,     # the hit: how far the head swings down
+	"STRIKE": 0.10,                      # the swing itself takes this long
+	"STOP": 0.07,                        # both freeze this long as it lands
+	"HOLD": 0.14,                        # the bonker keeps its head down this long after
+	"SNAP": 0.60, "SNAP_LEAN": 0.30,     # knocked back: the head snaps back and the body tips up
+	"AIR": 0.34, "HEIGHT": 0.42,         # …off its feet this long, this high (m)
+	"SQUASH": 0.16,                      # …and squashes this much as it lands
+	"NAP_DROOP": 0.4,                    # power-napping: the head hangs this far
+	"SOFTEST": 0.35,                     # the gentlest knock is this share of the hardest
+}
+# How the head turns on the neck (make_models.py's SWING, same numbers: keep
+# them in step). PIVOT (y, z), PLANE like CURL's; A, B: how far the models'
+# swing_a / swing_b shapes go at full. Per species: Tune.SPECIES "swing".
+const HEAD_SWING := {"PIVOT": [-0.12, 0.74], "PLANE": [-0.10, 0.82, -0.406, 0.914, -0.12, 0.12], "A": 0.4, "B": 0.4}
+
 const COLOSSEUM := {
 	"TIERS": [   # scales: the rivals' Power in each bout; coins: a win's coins
 		{"id": "beginner", "label": "Beginner", "icon": "🥉", "scales": [6, 9, 12, 16, 22], "coins": [40, 55, 70, 90, 120]},
@@ -1063,8 +1128,13 @@ const COLOSSEUM := {
 	"NAP_NUDGE": 0.5,           # a nudge on a napping dino pushes this share of PUSH…
 	"TIRED_NUDGE": 0.75,        # …× this if the nudger is worn out too
 	"MAX_CLASHES": 18,          # then time's up: whoever holds more of the ring wins
-	"WIND_UP": 0.38, "CHARGE": 0.2, "IMPACT": 0.56, "SETTLE": 0.32,   # seconds, as watched
-	"RING_R": 2.6,              # the mat's radius in meters (EDGE reaches it)
+	"WIND_UP": 0.42, "CHARGE": 0.24, "IMPACT": 0.72, "SETTLE": 0.22,   # seconds, as watched
+	"RING_R": 3.1,              # the mat's radius in meters
+	"HEELS": 0.58,              # pushed all the way, its middle is this far inside the edge (heels right on it)
+	"GAP": 0.38,                # between clashes each stands this far (m) from where they meet
+	"STEP_BACK": 0.14,          # …and steps back this much more to wind up
+	"KNOCK_PAST": 0.3,          # a knocked-back dino flies up to this much farther, then steps in again
+	"OUT_PAST": 0.75,           # out of the ring: it lands this far past the edge
 	"MIN_FULLNESS": 15.0,
 	"REST_COST": 6.0,           # what a bout costs
 	"FULLNESS_COST": 8.0,

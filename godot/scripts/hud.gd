@@ -436,6 +436,8 @@ func _fill_tray(id: String) -> void:
 			_fill_races(who)
 		"colosseum":
 			_fill_colosseum(who)
+		"games":
+			_fill_games(who)
 		"settings":
 			_tray_box.add_child(_title("⚙️ Settings"))
 			var row := HFlowContainer.new()
@@ -1004,6 +1006,52 @@ func _fill_colosseum(who: Dino) -> void:
 		row.add_child(box)
 	var hint := Label.new()
 	hint.text = "Bonk your rival out of the ring! Mostly Power; Stamina keeps the bonks strong. Out of stamina? 💤 Power nap, then mash to rest. Five wins in a row clear a tier. 🎁"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 14)
+	_tray_box.add_child(hint)
+
+
+## 🎮 Garden minigames (scripts/minigame.gd): one tile per game with today's
+## best and the best ever.
+func _fill_games(who: Dino) -> void:
+	if not who:
+		_tray_box.add_child(_title("🎮 Games: pick a dino first"))
+		return
+	var d := who.data
+	_tray_box.add_child(_title("🎮 Games with %s" % d.name))
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	_tray_box.add_child(row)
+	var today := Time.get_date_string_from_system()
+	for id in Tune.MINIGAMES.ORDER:
+		var g: Dictionary = Tune.MINIGAMES.GAMES[id]
+		var rec: Dictionary = Game.minigames.get(id, {})
+		var box := PanelContainer.new()
+		box.custom_minimum_size.x = 170
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 4)
+		box.add_child(col)
+		var name := Label.new()
+		name.text = "%s %s" % [g.icon, g.label]
+		name.add_theme_font_size_override("font_size", 17)
+		col.add_child(name)
+		var info := Label.new()
+		info.add_theme_font_size_override("font_size", 13)
+		var stat := String(g.stat)
+		info.text = "%s %d\n🎉 Today %d · 🏆 Best %d" % [stat.capitalize(), int(d.stats.get(stat, 0)),
+			int(rec.get("today", 0)) if rec.get("day", "") == today else 0, int(rec.get("best", 0))]
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(info)
+		var go := Button.new()
+		go.text = "▶ Play"
+		go.focus_mode = Control.FOCUS_NONE
+		go.tooltip_text = g.about
+		go.pressed.connect(func(): Minigame.begin(garden, who, id))
+		col.add_child(go)
+		row.add_child(box)
+	var hint := Label.new()
+	hint.text = "%d seconds each: hold a finger (or the mouse) where %s should go. Grab things quickly in a row for a combo! Points give exp and coins, and beating today's best pays a bonus." % [int(Tune.MINIGAMES.SECONDS), d.name]
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 14)
 	_tray_box.add_child(hint)

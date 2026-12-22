@@ -210,7 +210,7 @@ func footprint() -> Array:
 ## Can it be nudged aside? 0: not at all (carried, flying), a little when
 ## settled (asleep, eating, bashing), 1: freely.
 func give() -> float:
-	if action in ["carried", "fly", "cocoon", "bounce", "treadmill"] or _lift > 0.3 or _hop_y > 0.6:
+	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame"] or _lift > 0.3 or _hop_y > 0.6:
 		return 0.0
 	if is_asleep() or action in ["eat", "bash", "court", "ache"]:
 		return Tune.PERSONAL_SPACE.SETTLED_GIVE

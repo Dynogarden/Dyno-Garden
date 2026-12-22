@@ -542,6 +542,37 @@ the water sheet was drawn over the falls (they seemed to vanish). The falls'
 material has `render_priority` 1 (always after the water) and the spray and
 mist 2 (over the falls).
 
+## 🎮 Garden minigames
+
+Quick 45-second games right in the garden, one per stat, from the dino
+card's 🎮 Games button (`scripts/minigame.gd`, settings in
+`Tune.MINIGAMES`):
+
+- ⭐ **Star Dash** (Run): stars pop up on the lawn and fade; gold ones are
+  worth 3 and fade sooner.
+- 🐟 **Fish Catch** (Swim): the dino swims in the pond (at the Beach, the
+  shallows) after darting fish; the camera comes in closer and looks down.
+- 🎈 **Balloon Pop** (Fly): the dino flies at a set height popping
+  balloons; storm clouds drift after it and cost 3 points and a moment's
+  dizziness.
+- 🪨 **Boulder Bash** (Power): boulders roll in at a fruit basket; bash them
+  away. Big ones take two bashes until Power reaches `ONE_HIT_POWER`, and
+  one that reaches the basket costs points. They come faster near the end.
+
+Hold a finger (or point the mouse) where the dino should go; its stat sets
+how fast it moves. Grabbing things within `COMBO_S` of each other builds a
+combo up to x4. The camera follows the dino (phones only see the middle of
+the garden otherwise) and anything in front of it fades. At the end the
+score turns into exp in the game's stat (a section per
+`POINTS_PER_SECTION` points, at most `MOST_SECTIONS`), half as much
+Stamina, and coins; each game keeps today's best and the best ever
+(`Game.minigames`, saved), and beating today's best pays `BEST_BONUS`. A
+game costs a little Rest and Fullness and gives Affection; a dino too
+sleepy or hungry to play says so.
+
+Test: `--game=star|fish|balloon|boulder` starts one with the first dino
+(or `--focus=N`); `--auto` steers it toward the nearest thing.
+
 ## 🏛️ The Colosseum
 
 Bonking, mostly Power (`scripts/colosseum.gd`,
@@ -566,6 +597,20 @@ Stamina carries over between bouts, plus `BOUT_REFILL`. Each bout costs a
 little Rest and Fullness and gives Power and Stamina exp and coins.
 Progress is saved per dino in `cups` as `colosseum_<tier>` (best bouts in
 a row, 5 = cleared).
+
+The bonk (`Tune.BONK`, `racer.gd` `wind_up` / `bonk` / `knock`): both rear
+their heads back, charge in and swing them down, freeze a blink as it lands
+(💥), then the loser's head snaps back and it's knocked off its feet, >~<,
+landing with a squash and dust (`colosseum._send_back`). An even clash bounces
+both; out of the ring, it flies onto the sand; a napping dino is just nudged.
+They never overlap: `Racer.reach` measures how far each model (with what it's
+wearing) sticks out in front in each pose, and they're placed by that. Only
+the head moves: every dino's body and accessories have two shape keys,
+`swing_a` / `swing_b`, that turn the head on the neck to any angle
+(make_models.py `SWING` / `SWINGS`, same numbers as `Tune.HEAD_SWING` and
+`Tune.SPECIES` "swing": keep them in step); eyes and horns follow
+(`_with_head`). To watch it frame by frame, add
+`--write-movie FOLDER/f.png --fixed-fps 30` before the `--`.
 
 Test: `--colosseum=TIER[,BOUT]` (0 Beginner … 3 Champion; BOUT 0–4), with
 `--go` to start, `--auto` to nap and mash for you, `--fast=3` and

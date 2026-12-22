@@ -22,6 +22,7 @@ var dinos: Array[DinoData] = []          # (the shown garden's: these three poin
 var decor := []                          # placed things: {"id", "x", "z", "rot"} (+ "growth", "huge" for plants)
 var storage := []                        # bought or put away, not placed (same entries)
 var wardrobe: Array = []           # accessories owned: "kind:color" (Gear)
+var minigames := {}              # garden minigames: id -> {"day", "today" (today's best), "best" (ever)}
 var unlocks: Array = []            # things opened for good (patterned bandanas)
 var eggs := []                           # eggs in the garden: an egg (see Eggs) + "x", "z", "left" (seconds), "rocks"
 var shop := {"eggs": [], "restock_at": 0.0}   # eggs on sale (each with "sold"), and when they're restocked
@@ -312,6 +313,7 @@ static func base_fruit(id: String) -> String:
 func new_game() -> void:
 	coins = Tune.SHOP.START_COINS
 	basket = {"apple": 2, "peach": 1}
+	minigames = {}
 	gardens = {}
 	box = []
 	garden_id = "orchard"
@@ -352,7 +354,7 @@ func save_game() -> void:
 	var data := {
 		"version": 3, "savedAt": saved_at, "coins": coins, "basket": basket,
 		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow,
-		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks,
+		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks, "minigames": minigames,
 		"garden": garden_id, "gardens": gs,
 		"box": box.map(func(d): return d.to_dict()),
 	}
@@ -380,6 +382,7 @@ func load_game() -> void:
 	storage = data.get("storage", [])
 	wardrobe = data.get("wardrobe", [])
 	unlocks = data.get("unlocks", [])
+	minigames = data.get("minigames", {})
 	shop = data.get("shop", {"eggs": [], "restock_at": 0.0})
 	gardens = {}
 	box = []

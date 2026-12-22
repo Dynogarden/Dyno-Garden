@@ -24,6 +24,7 @@ var decor: Array[Decor] = []
 var ground_fruit: Array[Node3D] = []
 var eggs: Array[Egg] = []
 var race: Race                       # the race being run (the garden waits meanwhile)
+var minigame: Minigame               # a garden minigame being played (it has the pointer meanwhile)
 var chosen: Dino                     # the picked dino (gold ring)
 var focus: Dino                      # the dino the camera is zoomed in on
 var cam_keys := {}                   # camera buttons held on screen: "left", "right", "in", "out", "up", "down"
@@ -817,17 +818,19 @@ func _join_fences() -> void:
 ## Zoomed in: other dinos, trees, bushes, decorations and the land's own
 ## props standing in front of the chosen one fade away.
 func _fade_around_focus(delta: float) -> void:
+	# (the dino zoomed in on, or the one playing a minigame)
+	var fd: Dino = focus if focus else (minigame.dino if minigame and is_instance_valid(minigame.dino) else null)
 	var cam := camera.global_position
-	var focus_rect := Rect2()
-	if focus:
-		var fp := focus.global_position
-		focus_rect = _screen_rect(AABB(fp - Vector3(0.6, 0.0, 0.6), Vector3(1.2, 1.5, 1.2)))
+	var fd_rect := Rect2()
+	if fd:
+		var fp := fd.global_position
+		fd_rect = _screen_rect(AABB(fp - Vector3(0.6, 0.0, 0.6), Vector3(1.2, 1.5, 1.2)))
 	var things: Array = []
 	for it in items():
 		if it is Decor and it.info.get("tiny", false):
 			continue   # (little ground things never hide a dino)
 		var f0 := float(it.get_meta("fade", 0.0))
-		if focus == null and f0 == 0.0:
+		if fd == null and f0 == 0.0:
 			continue
 		if not it.has_meta("box"):   # (its box round its own middle, measured once)
 			var b := Look.box_of(it)
@@ -837,10 +840,10 @@ func _fade_around_focus(delta: float) -> void:
 	things.append_array(_props)
 	for t in things:
 		var goal := 0.0
-		if focus:
+		if fd:
 			var box: AABB = t.box
 			var base := Vector3(box.get_center().x, 0.0, box.get_center().z)
-			if cam.distance_to(base) < cam.distance_to(focus.global_position) and _screen_rect(box).intersects(focus_rect):
+			if cam.distance_to(base) < cam.distance_to(fd.global_position) and _screen_rect(box).intersects(fd_rect):
 				goal = Tune.FADE_IN_FRONT
 		var f := move_toward(float(t.f), goal, delta * 3.0)
 		if is_equal_approx(f, float(t.f)) and f == goal:
@@ -853,10 +856,10 @@ func _fade_around_focus(delta: float) -> void:
 			_fade_meshes(t.meshes, f)
 	for d in dinos:
 		var goal := 0.0
-		if focus and d != focus:
-			var nearer := cam.distance_to(d.global_position) < cam.distance_to(focus.global_position)
+		if fd and d != fd:
+			var nearer := cam.distance_to(d.global_position) < cam.distance_to(fd.global_position)
 			var a := camera.unproject_position(d.global_position + Vector3(0, 0.6, 0))
-			var b := camera.unproject_position(focus.global_position + Vector3(0, 0.6, 0))
+			var b := camera.unproject_position(fd.global_position + Vector3(0, 0.6, 0))
 			if nearer and a.distance_to(b) < 420.0:
 				goal = 0.88
 		if _shot.has("fade") and d == dinos[0]:   # testing: --fade=0.5 holds dino 0 part faded
@@ -2142,6 +2145,8 @@ func ground_point(screen: Vector2) -> Vector3:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if minigame:
+		return
 	if e is InputEventMouseButton and e.pressed:
 		if not _placing.is_empty():
 			if e.button_index == MOUSE_BUTTON_LEFT:
@@ -2200,6 +2205,8 @@ func _unhandled_input(e: InputEvent) -> void:
 func _input(e: InputEvent) -> void:
 	if _shot.has("hold"):
 		return   # testing: the real mouse over the window mustn't interfere
+	if minigame:
+		return   # (it steers the dino)
 	# ← / → pick the previous / next dino. Heard here, before the menus: a
 	# button that was clicked keeps the keyboard and would take the arrows to
 	# move between buttons instead (so they only worked until a button was
@@ -2737,6 +2744,13 @@ func _run_test(delta: float) -> void:
 	if _shot.has("unlock") and not Game.unlocks.has("bandana_dots"):
 		Game.unlocks.append_array(["bandana_dots", "bandana_stripes", "bandana_checks"])
 
+	# --game=star|fish|balloon|boulder: plays it with the first (or --focus) dino (--auto steers).
+	if _shot.has("game") and not _shot.has("gamed") and _shot.t > 0.5:
+		_shot["gamed"] = true
+		var who: Dino = dinos[int(_shot.get("focus", 0))]
+		who.data.change("rest", 100.0)
+		who.data.change("fullness", 100.0)
+		Minigame.begin(self, who, String(_shot.game))
 	if _shot.has("tray") and not _shot.has("opened") and _shot.t > 0.5:
 		if _shot.has("shoptab"):
 			hud._shop_tab = _shot.shoptab

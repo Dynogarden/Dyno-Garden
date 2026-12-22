@@ -430,6 +430,39 @@ def add_curl_key(body):
         key.data[v.index].co = curled(v.co)
 
 
+# The bonk (the Colosseum): the head swings back and forth on the neck, as one
+# piece, round "pivot" (y, z). "plane" tells head from body like CURL's. Two
+# shape keys make any angle exactly (a turn is sin * one move + (1 - cos) *
+# another): the game sets swing_a to sin / SWING_A and swing_b to
+# (1 - cos) / SWING_B (racer.gd), and moves the eyes and horns the same way
+# (Tune.HEAD_SWING and Tune.SPECIES "swing", same numbers: keep them in step).
+SWING_A, SWING_B = 0.4, 0.4
+SWING = {"pivot": (-0.12, 0.74), "plane": (-0.10, 0.82, -0.406, 0.914, -0.12, 0.12)}
+SWINGS = {
+    "run_dino": {"pivot": (-0.20, 0.90), "plane": (-0.20, 0.96, -0.406, 0.914, -0.12, 0.12)},
+    "swim_dino": {"pivot": (-0.28, 0.66), "plane": (-0.28, 0.58, -0.30, 0.954, -0.02, 0.45)},
+}
+
+
+def swung(p, a, b, swing):
+    y0, z0, ny, nz, lo, hi = swing["plane"]
+    w = smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz)
+    y, z = p.y - swing["pivot"][0], p.z - swing["pivot"][1]
+    return Vector((p.x, p.y + w * (-a * z - b * y), p.z + w * (a * y - b * z)))
+
+
+def swing_moves(species):
+    s = SWINGS.get(species, SWING)
+    return {"swing_a": lambda p: swung(p, SWING_A, 0.0, s), "swing_b": lambda p: swung(p, 0.0, SWING_B, s)}
+
+
+def add_swing_keys(body, species):
+    for name, move in swing_moves(species).items():
+        key = body.shape_key_add(name=name, from_mix=False)
+        for v in body.data.vertices:
+            key.data[v.index].co = move(v.co)
+
+
 def heart_object(name, location, size):
     """A puffy pillow heart standing in the XZ plane (its face toward -Y,
     the front), painted with R + B both on: the shader's pink heart."""
@@ -1362,8 +1395,9 @@ def build_dino(species):
     if species == "flyno":
         fly_crest(body)
     add_curl_key(body)   # last: raycasts onto the body see the evaluated mesh
+    add_swing_keys(body, species)
     for g in gear:
-        follow_body_keys(g, body)
+        follow_body_keys(g, body, swing_moves(species))
     for p in parts:
         if p.parent is None:
             parent_keep(p, root)
@@ -1537,9 +1571,10 @@ def acc_object(name, bm, mask, recalc=True):
     return obj
 
 
-def follow_body_keys(obj, body):
+def follow_body_keys(obj, body, moves):
     """Copies the body's shape keys onto an accessory: each of its points
-    moves like the nearest bit of skin (the curl is worked out exactly)."""
+    moves like the nearest bit of skin (the curl and the head swing, `moves`,
+    are worked out exactly)."""
     keys = body.data.shape_keys
     if not keys:
         return
@@ -1559,6 +1594,8 @@ def follow_body_keys(obj, body):
             w = v.co + loc
             if kb.name == "curl":
                 k.data[v.index].co = curled(w) - loc
+            elif kb.name in moves:
+                k.data[v.index].co = moves[kb.name](w) - loc
             else:
                 _, i, _ = kd.find(w)
                 k.data[v.index].co = v.co + (kb.data[i].co - basis.data[i].co)

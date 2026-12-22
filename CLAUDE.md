@@ -433,7 +433,10 @@ logs "already in use" and exits.
   the prototype's Bonk Ring in 3D, four tiers (Beginner, Novice,
   Intermediate, Champion) of five bouts, power-nap mashing, Bramble last;
   progress in `d.cups["colosseum_<tier>"]`; test `--colosseum=T[,B] --go
-  --auto`. Dinos keep personal space (`Tune.PERSONAL_SPACE`,
+  --auto`. Clashes are a head-swing bonk and a knockback (`Tune.BONK`,
+  `racer.gd` `wind_up` / `bonk` / `knock`; the head turns by the `swing_a` /
+  `swing_b` shape keys, make_models.py `SWING` = `Tune.HEAD_SWING`), and
+  fighters are spaced by `Racer.reach` so they never overlap. Dinos keep personal space (`Tune.PERSONAL_SPACE`,
   `_keep_apart`, two circles per body). Decor turns while placed or held
   (Q / E, wheel, ⟲ ⟳; `Tune.DECOR_TURN`). Tapping a tree, bush or decoration
   picks it (`garden.pick_item`, it glows): 📦 Put away and ⟲ ⟳ show for it
@@ -479,6 +482,18 @@ logs "already in use" and exits.
   (`Tune.MEAN`, the rare "bossy" trait): `bothered_by`, `bully`,
   `stand_up_for`, `garden.defender_for`; `sulk()` droops the tail.
   Test: `--trip`, `--bully`, `--workout [--rivals]`, `--oops`, `--sulk`.
+  🎮 Garden minigames (`scripts/minigame.gd`, `Tune.MINIGAMES`; card
+  🎮 Games → the "games" tray, `hud._fill_games`): 45 s, one per stat,
+  played in the garden while the camera follows the dino (`_follow`,
+  `MINIGAMES.CAMERA`; props in front fade, `_fade_around_focus` uses
+  `garden.minigame`): ⭐ Star Dash (Run), 🐟 Fish Catch (Swim, pond / the
+  Beach's shallows only, `_swimmable`), 🎈 Balloon Pop (Fly, ⛈️ storm
+  clouds cost points), 🪨 Boulder Bash (Power, guard the 🧺). Hold a finger
+  or the mouse where the dino should go (the minigame takes the pointer
+  before the garden); the stat sets speed; combos up to x4. Score → exp
+  (`POINTS_PER_SECTION`) + Stamina + coins; today's best and best ever in
+  `Game.minigames` (saved), bonus for beating today's. Test:
+  `--game=star|fish|balloon|boulder [--auto]`.
   Neon glow lights its surroundings (`scripts/glow.gd`,
   `shaders/glow_light.gdshaderinc` in every lit shader, `Tune.NEON.LIGHT`;
   glow spots from make_models.py `glow_points` → `models/glows.json`;

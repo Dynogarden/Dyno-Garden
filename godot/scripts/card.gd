@@ -208,7 +208,7 @@ func _init() -> void:
 	acts.add_theme_constant_override("separation", 6)
 	col.add_child(acts)
 	var acts2 := HBoxContainer.new()
-	for a in [["▶ Play", "play", Color("#7fdc7a")], ["🌊 Paddle", "paddle", Color("#5bc0f0")], ["🪽 Fly", "fly", Color("#b59cf5")], ["🏁 Races", "race", Color("#ffd166")], ["🏛️ Colosseum", "colosseum", Color("#f0a679")], ["🔮 Fortune", "fortune", Color("#c9a0ff")]]:
+	for a in [["▶ Play", "play", Color("#7fdc7a")], ["🌊 Paddle", "paddle", Color("#5bc0f0")], ["🪽 Fly", "fly", Color("#b59cf5")], ["🎮 Games", "games", Color("#8fe3c8")], ["🏁 Races", "race", Color("#ffd166")], ["🏛️ Colosseum", "colosseum", Color("#f0a679")], ["🔮 Fortune", "fortune", Color("#c9a0ff")]]:
 		if a[1] == "race":
 			acts2.add_theme_constant_override("separation", 6)
 			col.add_child(acts2)
@@ -472,6 +472,10 @@ func _act(what: String) -> void:
 			var g = dino.garden
 			g.zoom_out()
 			g.hud.toggle_tray("colosseum")
+		"games":
+			var g = dino.garden
+			g.zoom_out()
+			g.hud.toggle_tray("games")
 		"fortune":
 			var g = dino.garden
 			g.hud.close_tray()

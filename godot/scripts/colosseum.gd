@@ -21,6 +21,7 @@ var _token := 0               # changes when a bout is stopped
 var _running := false
 var _next := ""               # after a bout: "next" bout, "restart" the tier, or "" (start)
 var _cam: Camera3D
+var _cam_x := 0.0
 var _shake := 0.0
 var _rng := RandomNumberGenerator.new()
 var auto := false             # testing: naps when worn out and mashes for you
@@ -38,8 +39,9 @@ var _nap_bar: ProgressBar
 var _panels: Array[PanelContainer] = []   # the two fighters' cards
 var _bottom: PanelContainer               # what's happening, and the buttons
 
-const HALF := 0.62            # meters from a dino's middle to its nose (they meet nose to nose)
 const C := Tune.COLOSSEUM
+const B := Tune.BONK
+const MAT_Y := 0.26           # the top of the mat
 
 
 func setup(d: DinoData, t: int, theme: Theme) -> void:
@@ -103,7 +105,7 @@ func _fighter(d: DinoData, is_player: bool, side: int, roll_form: bool, care: fl
 	var stam := maxf(1.0, float(d.stats.get("stamina", 0))) * fs
 	return {"data": d, "player": is_player, "side": side, "power": power, "max": stam, "stamina": stam,
 		"tired": false, "napping": 0, "nap_req": false, "mashed": 0, "streak": 0, "big": false,
-		"when_tired": "push" if is_player else C.LINEUP[bout][2], "node": null, "goal": 0.0}
+		"when_tired": "push" if is_player else C.LINEUP[bout][2], "node": null, "far": {}, "slide": null}
 
 
 func _load_bout(b: int, note := "") -> void:
@@ -124,7 +126,9 @@ func _load_bout(b: int, note := "") -> void:
 		n.setup(f.data)
 		n.rotation.y = PI * 0.5 * -f.side   # facing each other
 		f.node = n
-	_place(0.5, 0.5, true)
+		f.far = _reaches(n)
+	for f in _f:   # (both measured first: where one stands counts the other)
+		f.node.position = Vector3(_place_of(f), MAT_Y, 0)
 	var t: Dictionary = C.TIERS[tier]
 	_title.text = "🏛️ Colosseum · %s %s tier · Bout %d of 5" % [t.icon, t.label, b + 1]
 	_say("%s vs %s (%s). Bonk them out of the ring! 🤼%s" % [player.name, rd.name, C.LINEUP[b][3], note])
@@ -165,9 +169,11 @@ func _start_bout() -> void:
 	player.change("fullness", -C.FULLNESS_COST)
 	# Fresh form for both (a good or bad day), keeping the nodes.
 	var nodes := [_f[0].node, _f[1].node]
+	var fars := [_f[0].far, _f[1].far]
 	_f = [_fighter(player, true, -1, true, care), _fighter(_f[1].data, false, 1, true, 0.0)]
-	_f[0].node = nodes[0]
-	_f[1].node = nodes[1]
+	for i in 2:
+		_f[i].node = nodes[i]
+		_f[i].far = fars[i]
 	_apply_carry()
 	_contact = 0.0
 	_running = true
@@ -207,6 +213,8 @@ func _run_bout(tok: int) -> void:
 	var L: Dictionary = _f[0]
 	var R: Dictionary = _f[1]
 	_say("Bow to each other… and bonk! 🤼")
+	for f in _f:
+		f.node.bow()
 	if not await _wait(tok, 0.7):
 		return
 	for clash in C.MAX_CLASHES:
@@ -226,15 +234,26 @@ func _run_bout(tok: int) -> void:
 		L.nap_req = false
 		for f in _f:
 			f.node.mode = "nap" if f.napping > 0 else "stand"
+		_make_nap_room()
 		_draw_cards()
-		# Wind up (step back), then charge in.
-		_place(0.0 if L.napping else 0.55, 0.0 if R.napping else 0.55)
-		if not await _wait(tok, C.WIND_UP):
-			return
+		# Wind up: a step back with the head reared, then charge in and swing.
 		for f in _f:
 			if f.napping == 0:
-				f.node.mode = "push"
-		_place(0.0, 0.0)
+				f.node.wind_up()
+				var edge := _pushed_back(f) >= 1.0   # (no room to step back)
+				_slide(f, _place_of(f) + (0.0 if edge else f.side * C.STEP_BACK), 0.25)
+		if not await _wait(tok, C.WIND_UP):
+			return
+		# Where the heads meet: in the middle, or at a napping dino's side.
+		var meet := _middle()
+		for f in _f:
+			if f.napping > 0:
+				meet = _place_of(f) - f.side * f.far.nap
+		for f in _f:
+			if f.napping == 0 and not (L.napping > 0 and R.napping > 0):
+				f.node.mode = "run"
+				f.node.bonk(C.CHARGE)
+				_slide(f, meet + f.side * f.far.bonk, C.CHARGE, Tween.EASE_IN)
 		if not await _wait(tok, C.CHARGE):
 			return
 
@@ -260,12 +279,12 @@ func _run_bout(tok: int) -> void:
 		_contact = clampf(_contact + shift, -C.EDGE, C.EDGE)
 		var pusher: Dictionary = L if shift >= 0.0 else R
 		var pushed: Dictionary = R if pusher == L else L
-		for f in _f:
-			if f.napping == 0:
-				f.node.lunge = 1.6 if f.big else 1.0
-		_shake = 0.35 if (L.big or R.big) else 0.18
-		Sfx.play("oomph" if (L.big or R.big) else "bonk", _rng.randf_range(0.9, 1.1))
-		_place(0.0, 0.0)
+		var snoozing: bool = L.napping > 0 and R.napping > 0
+		var big: bool = L.big or R.big
+		if not snoozing:
+			_shake = 0.35 if big else 0.18
+			Sfx.play("oomph" if big else "bonk", _rng.randf_range(0.9, 1.1))
+			_pow(Vector3(meet, MAT_Y + 0.75 * minf(L.node.size(), R.node.size()), 0.35), big)
 		var napper = L if L.napping > 0 else (R if R.napping > 0 else null)
 		if fl == 0.0 and fr == 0.0:
 			_say("Both of them are snoozing in the middle of the ring… 💤")
@@ -286,8 +305,15 @@ func _run_bout(tok: int) -> void:
 		else:
 			_say("%s pushes %s back!" % [pusher.data.name, pushed.data.name])
 		for f in _f:
-			f.node.teeter = not ring_out and _pushed_back(f) >= 1.0
-		if not await _wait(tok, C.IMPACT):
+			f.node.teeter = false
+			if f.napping == 0:
+				f.node.mode = "stand"
+		# A tiny freeze as it lands, then the loser flies back.
+		if not await _wait(tok, B.STOP):
+			return
+		if not snoozing:
+			_send_back(pusher, pushed, shift, ring_out)
+		if not await _wait(tok, C.IMPACT - B.STOP):
 			return
 		if ring_out:
 			_finish(pusher, "out")
@@ -317,6 +343,8 @@ func _run_bout(tok: int) -> void:
 		for f in _f:
 			f.node.mode = "nap" if f.napping > 0 else "stand"
 			f.node.winded = f.tired
+			f.node.teeter = f.napping == 0 and _pushed_back(f) >= 1.0
+		_make_nap_room()
 		_draw_cards()
 		if not await _wait(tok, C.SETTLE):
 			return
@@ -334,13 +362,8 @@ func _finish(winner: Dictionary, how: String) -> void:
 	winner.node.show_heart(true)
 	var lines := []
 	if how == "out":
-		# The loser slides over the edge and tumbles off.
-		loser.node.mode = "stand"
-		loser.node.trip = 1.0
-		loser.goal = loser.side * (C.RING_R + 1.0)
-		var tw: Tween = loser.node.create_tween()
-		tw.tween_interval(0.25)
-		tw.tween_property(loser.node, "position:y", -0.6, 0.35).set_ease(Tween.EASE_IN)
+		# (The loser has landed on the sand past the edge, seeing stars.)
+		loser.node.dazed = 2.5
 		lines.append(("🏆 %s nudged the sleepy %s right out of the ring!" if loser.napping > 0 else "🏆 %s bonked %s right out of the ring!") % [winner.data.name, loser.data.name])
 	else:
 		loser.node.mode = "stand"
@@ -416,7 +439,7 @@ func _nap_tap() -> void:
 		if room > 1e-6 and f.stamina < f.max:
 			f.mashed += 1
 			f.stamina = minf(f.max, f.stamina + f.max * minf(C.MASH_REFILL, room))
-			f.node.lunge = 0.3
+			f.node.lunge = 0.3   # (a little wriggle)
 			Sfx.play("pop", 1.4)
 	elif not f.nap_req and f.stamina < f.max:
 		f.nap_req = true
@@ -431,26 +454,115 @@ func _input(e: InputEvent) -> void:
 
 # ---- Moving and showing ----
 
-## Puts both dinos where they meet (nose to nose), each standing `gap` m back.
-func _place(gap_l: float, gap_r: float, snap := false) -> void:
-	var cx: float = _contact / C.EDGE * C.RING_R
-	_f[0].goal = cx - HALF - gap_l
-	_f[1].goal = cx + HALF + gap_r
-	if snap:
-		for f in _f:
-			f.node.position = Vector3(f.goal, 0.26, 0)
+## How far a fighter reaches in front of its middle (m): standing, with its
+## head swung down for a bonk, and napping. They meet with these, so they
+## touch but never stand inside each other.
+func _reaches(n: Racer) -> Dictionary:
+	return {"stand": n.reach(), "bonk": n.reach(B.DOWN, B.DOWN_LEAN), "nap": n.reach(B.NAP_DROOP, 0.22)}
+
+
+## Where they meet on the mat (m from the middle). Pushed all the way, a
+## dino stands with its heels right at the edge.
+func _middle() -> float:
+	var f: Dictionary = _f[1] if _contact >= 0.0 else _f[0]
+	return _contact / C.EDGE * maxf(0.5, C.RING_R - C.HEELS - f.far.stand - C.GAP)
+
+
+## Where a fighter stands between clashes.
+func _place_of(f: Dictionary) -> float:
+	return _middle() + f.side * ((f.far.nap if f.napping > 0 else f.far.stand) + C.GAP)
+
+
+## A dino curling up scoots back a bit: its hanging head needs the room.
+func _make_nap_room() -> void:
+	for f in _f:
+		if f.napping > 0:
+			_slide(f, _place_of(f), 0.25)
+
+
+func _slide(f: Dictionary, x: float, secs: float, ease_how := Tween.EASE_OUT, wait := 0.0) -> void:
+	if f.slide:
+		f.slide.kill()
+	f.slide = f.node.create_tween()
+	if wait > 0.0:
+		f.slide.tween_interval(wait)
+	f.slide.tween_property(f.node, "position:x", x, secs).set_trans(Tween.TRANS_QUAD).set_ease(ease_how)
+
+
+## After the hit: the one pushed is knocked off its feet and back (out of the
+## ring, if that was the last push); the other keeps its head down a moment,
+## then steps up. An even clash bounces both back a little.
+func _send_back(pusher: Dictionary, pushed: Dictionary, shift: float, out: bool) -> void:
+	var even: bool = absf(shift) < 12.0 and pushed.napping == 0 and not out
+	var hard := clampf(absf(shift) / C.MAX_SHIFT + (0.35 if pusher.big else 0.0), 0.0, 1.35)
+	if out:
+		hard = 1.6
+	if pushed.napping > 0 and not out:   # snoozing: it just slides
+		_slide(pushed, _place_of(pushed), 0.4)
+	else:
+		_knock(pushed, hard, out)
+	if even:
+		_knock(pusher, 0.0, false)
+	else:
+		_slide(pusher, _place_of(pusher), 0.3, Tween.EASE_IN_OUT, B.HOLD)
+
+
+func _knock(f: Dictionary, hard: float, out: bool) -> void:
+	var secs := Racer.knock_time(hard)
+	f.node.mode = "stand"
+	f.node.knock(hard)
+	var x: float = f.side * (C.RING_R + C.OUT_PAST) if out else _place_of(f) + f.side * C.KNOCK_PAST * hard
+	if not out:   # (never knocked off the mat before it's really out)
+		x = f.side * minf(absf(x), C.RING_R - C.HEELS + 0.15) if signf(x) == f.side else x
+	_slide(f, x, secs)
+	var tw: Tween = f.node.create_tween()
+	if out:
+		tw.tween_property(f.node, "position:y", 0.0, secs).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	else:
+		tw.tween_interval(secs)
+	tw.tween_callback(func(): _dust(Vector3(x, 0.05 if out else MAT_Y + 0.05, 0), 4 + int(hard * 4.0)))
+
+
+## The hit itself: a 💥 pops where the heads meet (bigger for a big bonk).
+func _pow(at: Vector3, big: bool) -> void:
+	var l := Label3D.new()
+	l.text = "💥"
+	l.font_size = 96
+	l.pixel_size = 0.0085 if big else 0.0065
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.outline_size = 0
+	l.position = at
+	l.scale = Vector3.ONE * 0.3
+	add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector3.ONE * 1.15, 0.09).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.12)
+	tw.tween_property(l, "modulate:a", 0.0, 0.16)
+	tw.tween_callback(l.queue_free)
+
+
+## Little puffs of dust where someone lands.
+func _dust(at: Vector3, n: int) -> void:
+	for i in n:
+		var p := _sphere(0.15, at, Color("#fff3da"), 1.2)
+		p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var a := TAU * (i + randf() * 0.6) / n
+		var tw := p.create_tween().set_parallel()
+		tw.tween_property(p, "position", at + Vector3(cos(a) * 0.85, randf_range(0.1, 0.3), sin(a) * 0.6), 0.38).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "scale", Vector3.ONE * 0.05, 0.38).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tw.chain().tween_callback(p.queue_free)
 
 
 func _process(delta: float) -> void:
 	if _root:
 		_layout()
 		_cam.fov = Screen.fov(42.0)
-	for f in _f:
-		if f.node and is_instance_valid(f.node):
-			f.node.position.x = lerpf(f.node.position.x, f.goal, minf(1.0, delta * 10.0))
 	# The camera watches the meeting point, with a little shake on a bonk.
 	_shake = maxf(0.0, _shake - delta)
-	var cx: float = _contact / C.EDGE * C.RING_R * 0.5
+	if _f.size() == 2:
+		_cam_x = lerpf(_cam_x, (_f[0].node.position.x + _f[1].node.position.x) * 0.5, minf(1.0, delta * 5.0))
+	var cx := _cam_x
 	var jiggle := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * _shake * 0.25
 	_cam.look_at_from_position(Vector3(cx, 3.6, 9.5) + jiggle, Vector3(cx, 0.7, 0))
 	if auto and _running and _f[0].napping > 0:
