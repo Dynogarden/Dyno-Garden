@@ -380,10 +380,12 @@ func load_game() -> void:
 	for k in data.get("basket", {}):
 		basket[k] = int(data.basket[k])
 	storage = data.get("storage", [])
-	wardrobe = data.get("wardrobe", [])
+	wardrobe = data.get("wardrobe", []).map(func(it): return Gear.renamed(String(it)))
 	unlocks = data.get("unlocks", [])
 	minigames = data.get("minigames", {})
 	shop = data.get("shop", {"eggs": [], "restock_at": 0.0})
+	for e in shop.get("gear", []):
+		e.it = Gear.renamed(String(e.it))
 	gardens = {}
 	box = []
 	for src in data.get("box", []):

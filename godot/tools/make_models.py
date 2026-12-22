@@ -30,6 +30,7 @@ import bmesh
 import bpy
 from mathutils import Euler, Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.geometry import delaunay_2d_cdt
 from mathutils.kdtree import KDTree
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
@@ -1471,15 +1472,15 @@ ACC = {
     # the head the earmuffs and hat sit at (y offset from HEAD), and how far
     # back the goggle strap / glasses arms may go (the trike's frill).
     "blob": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.42,
-             "eye_aim": CUTE_FACE["eye_aim"], "strap_back": 9.0},   # all the way round
+             "eye_aim": CUTE_FACE["eye_aim"]},   # all the way round
     "triceratops": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.44,
-                    "eye_aim": TRIKE_FACE["eye_aim"], "strap_back": 0.30},  # stops at the frill
+                    "eye_aim": TRIKE_FACE["eye_aim"]},  # stops at the frill
     "run_dino": {"neck": ((0, -0.25, 0.90), (0, -0.31, 1.08)), "muff_y": 0.10, "hat_y": -0.62,   # hat on the forehead, in front of the spikes
-                 "eye_aim": RUN["eye_aim"], "strap_back": 9.0},
+                 "eye_aim": RUN["eye_aim"]},
     "flyno": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.50,   # hat in front of the crest
-              "eye_aim": RUN["eye_aim"], "strap_back": 9.0},
+              "eye_aim": RUN["eye_aim"]},
     "swim_dino": {"neck": ((0, -0.35, 0.84), (0, -0.385, 1.00)), "muff_y": 0.04, "hat_y": -0.50,
-                  "eye_aim": SWIM["eye_aim"], "strap_back": 9.0},
+                  "eye_aim": SWIM["eye_aim"]},
 }
 # The sweater's shape on each body: which skin it covers, the ribbed edges
 # (trim), the zigzag band (its axis, middle and how far along), knit lines.
@@ -1785,55 +1786,270 @@ def acc_earmuffs(body, species, kind="earmuffs"):
     return acc_object("Acc_" + kind, bm, mask)
 
 
-def acc_eyewear(body, species, kind):
-    """Aviator goggles (glass lenses in rims, a strap round the head) or
-    sunglasses (dark lenses, a thin bridge and arms)."""
-    bm = bmesh.new()
-    eyes = eye_spots(body, species)
-    goggles = kind == "aviator_goggles"
-    shutters = kind == "shutter_shades"
-    R = 0.098 if goggles else (0.1 if shutters else 0.092)
-    lenses = []
-    for hit, n in eyes:
-        cen = hit + n * (0.045 if goggles else 0.03)
-        lenses.append(cen)
-        if shutters:
-            # No lens: four level slats across the frame (Neon Night).
-            side = Vector((1, 0, 0)) - n * n.x
-            side.normalize()
-            up = n.cross(side)
-            if up.z < 0:
-                up = -up
-            for t in (-0.6, -0.2, 0.2, 0.6):
-                half = R * math.sqrt(1 - t * t)
-                add_lathe(bm, cen + up * t * R, side, [(-half, 0.0), (-half, 0.016), (half, 0.016), (half, 0.0)], 8)
-        else:
-            add_lathe(bm, cen, n, [(-0.012, 0.0), (-0.012, R * 0.93), (0.012, R * 0.93), (0.012, 0.0)], 24)
-        add_torus(bm, cen, n, R, 0.022 if goggles else 0.018)
-    # The strap / bridge and arms: a band through both lenses round the head.
-    mid = (lenses[0] + lenses[1]) / 2
-    back = HEAD + Vector((0, 0.30, (mid.z - HEAD.z)))
-    axis = (lenses[1] - lenses[0]).cross(back - lenses[0]).normalized()
-    if axis.z < 0:
-        axis = -axis
-    c = HEAD + Vector((0, 0, mid.z - HEAD.z))
-    limit = ACC[species]["strap_back"] if goggles else 0.08   # glasses' arms reach back to about here (from HEAD)
-    hw = 0.03 if goggles else 0.011
-    P, N = ring_grid(body, c, c + axis, (-hw, 0.0, hw), n=56,
-                     keep=lambda p: p.y < HEAD.y + limit and min((p - L).length for L in lenses) > R * 0.6)
-    for rp, rn, closed in split_runs(P, N):
-        add_sheet(bm, rp, rn, 0.014, 0.02 if goggles else 0.016, closed=closed)
+# Eyewear: one piece across the front of the face, resting on the snout (the
+# owner's references; first drafts in concepts/glasses). Everything is laid
+# out as (degrees round the head, height from the eyes' middle) on a wide,
+# flattish curve in front of the face.
+# side / front: how far that curve stands from the middle of the head beside
+# the eyes and over the snout; strap: how far round the goggles' strap goes.
+EYEWEAR = {
+    "blob": {"side": 0.405, "front": 0.500, "strap": 180},
+    "triceratops": {"side": 0.450, "front": 0.500, "strap": 112},   # tucks in behind the frill
+    "flyno": {"side": 0.405, "front": 0.500, "strap": 180},
+    "run_dino": {"side": 0.405, "front": 0.505, "strap": 180},
+    "swim_dino": {"side": 0.300, "front": 0.400, "strap": 180},
+}
+# The outlines' right halves, from the middle of the top edge round to the
+# middle of the bottom (which then rests wherever the snout is).
+GOGGLES = [(0, .165), (20, .185), (46, .185), (67, .155), (74, .03), (67, -.10), (48, -.15), (29, -.125), (17, -.02), (0, .06)]
+SHADES = [(0, .125), (16, .135), (80, .235), (72, .05), (50, -.155), (24, -.03), (10, .07), (0, .078)]
+SHADES_LENS = [(9, .106), (17, .112), (68, .182), (63, .04), (49.5, -.112), (27, -.01), (14, .083)]
 
-    def mask(p, n):
-        d = min((p - L).length for L in lenses)
-        if shutters:
-            return MAIN
-        if d < R * 0.95:
-            return PART
-        if d < R + 0.04:
-            return TRIM if goggles else MAIN
-        return MAIN
-    return acc_object("Acc_" + kind, bm, mask)
+
+class FaceCurve:
+    """The curve eyewear is built on, for one dino's head."""
+
+    def __init__(self, body, species):
+        dg = bpy.context.evaluated_depsgraph_get()
+        self.skin = BVHTree.FromObject(body, dg)
+        eye = bpy.data.objects["EyeL"]
+        pts = [eye.matrix_world @ v.co for v in eye.data.vertices]
+        ys, zs = [p.y for p in pts], [p.z for p in pts]
+        self.z = (min(zs) + max(zs)) / 2
+        self.cy = (min(ys) + max(ys)) / 2 + 0.28
+        self.fit = EYEWEAR[species]
+        self.k = min(1.0, max(0.74, self.skin_r(45, 0.0) / 0.37))   # smaller heads, smaller glasses
+
+    def way(self, deg):
+        a = math.radians(deg)
+        return Vector((math.sin(a), -math.cos(a), 0))
+
+    def skin_r(self, deg, h):
+        d = self.way(deg)
+        c = Vector((0.0007, self.cy, self.z + h))
+        hit = self.skin.ray_cast(c + d * 3 + Vector((0, 0, 0.0009)), -d)[0]
+        return max(0.0, (hit - c).dot(d)) if hit else 0.0
+
+    def curve(self, deg, h):
+        a = math.radians(min(abs(deg), 90))
+        n = 2.5
+        r = 1.0 / ((math.sin(a) / self.fit["side"]) ** n + (math.cos(a) / self.fit["front"]) ** n) ** (1 / n)
+        return r - 0.42 * max(0.0, h)   # (leaning back toward the forehead)
+
+    def at(self, deg, h, out=0.0):
+        return Vector((0, self.cy, self.z + h)) + self.way(deg) * (self.curve(deg, h) + out)
+
+    def rest(self, deg, h, gap):
+        while h < 0.16 and self.skin_r(deg, h) > self.curve(deg, h) - gap:
+            h += 0.004
+        return h
+
+    def outline(self, half, gap, soft):
+        """A closed outline, resting on the face, its corners rounded `soft` times."""
+        pts = [(d, h * self.k) for d, h in half]
+        if half[0][0] == 0:
+            pts = pts + [(-d, h) for d, h in reversed(pts[1:-1])]
+        n = len(pts)
+        out = []
+        for i in range(n):
+            (a, b), (c, d) = pts[i], pts[(i + 1) % n]
+            for t in range(7):
+                q = (a + (c - a) * t / 7, b + (d - b) * t / 7)
+                out.append(q if q[1] > 0.1 * self.k else (q[0], self.rest(q[0], q[1], gap)))
+        for _ in range(soft):
+            m = len(out)
+            out = [tuple((out[i - 1][j] + 2 * out[i][j] + out[(i + 1) % m][j]) / 4 for j in (0, 1)) for i in range(m)]
+        return out
+
+
+OUTLINE_K = 220.0   # (puts degrees and metres on one scale, to work on outlines flat)
+
+
+def in_outline(loop, d, h):
+    c = False
+    for (x0, y0), (x1, y1) in zip(loop, loop[1:] + loop[:1]):
+        if (y0 > h) != (y1 > h) and d < (x1 - x0) * (h - y0) / (y1 - y0) + x0:
+            c = not c
+    return c
+
+
+def eyewear_plate(bm, face, loop, front, back, step=5.0):
+    """The outline filled in as a curved plate, `front` to `back` metres off the curve."""
+    P = [Vector((d, h * OUTLINE_K)) for d, h in loop]
+    grid = []
+    y = min(p.y for p in P)
+    while y < max(p.y for p in P):
+        x = min(p.x for p in P)
+        while x < max(p.x for p in P):
+            q = Vector((x, y))
+            if in_outline(loop, x, y / OUTLINE_K) and min((q - p).length for p in P) > step * 0.6:
+                grid.append(q)
+            x += step
+        y += step
+    pts, _e, tris, *_ = delaunay_2d_cdt(P + grid, [], [list(range(len(P)))], 1, 1e-5)
+    layers = [[bm.verts.new(face.at(p.x, p.y / OUTLINE_K, o)) for p in pts] for o in (front, back)]
+    edges = {}
+    for t in tris:
+        bm.faces.new([layers[0][i] for i in t])
+        bm.faces.new([layers[1][i] for i in reversed(t)])
+        for i in range(len(t)):
+            e = (t[i], t[(i + 1) % len(t)])
+            if (e[1], e[0]) in edges:
+                del edges[(e[1], e[0])]
+            else:
+                edges[e] = True
+    for a, b in edges:
+        bm.faces.new((layers[0][b], layers[0][a], layers[1][a], layers[1][b]))
+
+
+def eyewear_tube(bm, P, out, wide, deep, sides=12, closed=True):
+    """A rounded rim along a line (`out`: which way is away from the face)."""
+    n = len(P)
+    rings = []
+    for i in range(n):
+        a, b = (P[(i + 1) % n], P[i - 1]) if closed else (P[min(i + 1, n - 1)], P[max(i - 1, 0)])
+        t = (a - b).normalized()
+        o = (out[i] - t * out[i].dot(t)).normalized()
+        s = t.cross(o)
+        ring = []
+        for k in range(sides):
+            c, d = math.cos(math.tau * k / sides), math.sin(math.tau * k / sides)
+            sq = [math.copysign(abs(x) ** 0.72, x) for x in (c, d)]   # (squarish, like moulded rubber)
+            ring.append(bm.verts.new(P[i] + s * sq[0] * wide + o * sq[1] * deep))
+        rings.append(ring)
+    for i in range(n if closed else n - 1):
+        a, b = rings[i], rings[(i + 1) % n]
+        for k in range(sides):
+            bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
+    if not closed:
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1])
+
+
+def eyewear_band(bm, face, deg0, deg1, h0, h1, half0, half1, gap, thick):
+    """A strap (or an arm) over the skin from one angle to another, both sides."""
+    level = face.fit["strap"] < 180   # (over the triceratops's bumpier cheeks)
+    for side in (1, -1):
+        rows = []
+        n = max(6, int(abs(deg1 - deg0) / 4))
+        for i in range(n + 1):
+            t = i / n
+            d, h, w = deg0 + (deg1 - deg0) * t, h0 + (h1 - h0) * t, half0 + (half1 - half0) * t
+            row = []
+            for q in (-1, 0, 1):
+                r = max(face.skin_r(side * d, h + q * w), 0.04)
+                if t < 0.35:   # from the frame's edge down onto the skin
+                    r = max(r, (face.curve(d, h + q * w) - 0.03) * (1 - t / 0.35) + r * (t / 0.35))
+                row.append(r)
+            if level:
+                row = [max(row) - 0.16 * max(0.0, t - 0.55) / 0.45] * 3   # (its end sinks in under the frill)
+            u = face.way(side * d)
+            c = [Vector((0, face.cy, face.z + h + q * w)) for q in (-1, 0, 1)]
+            rows.append([[bm.verts.new(c[k] + u * (row[k] + gap + e)) for k in range(3)] for e in (thick, 0.0)])
+        for (o0, i0), (o1, i1) in zip(rows, rows[1:]):
+            for k in range(2):
+                bm.faces.new((o0[k], o1[k], o1[k + 1], o0[k + 1]))
+                bm.faces.new((i0[k + 1], i1[k + 1], i1[k], i0[k]))
+            bm.faces.new((o0[0], i0[0], i1[0], o1[0]))
+            bm.faces.new((o1[2], i1[2], i0[2], o0[2]))
+        for o, i in (rows[0], rows[-1]):
+            for k in range(2):
+                bm.faces.new((o[k], o[k + 1], i[k + 1], i[k]))
+
+
+def eyewear_shine(bm, face, strips, out):
+    """Slanted shines on the lenses: flat strips facing outward (one-sided,
+    so they get no ink line)."""
+    for d0, d1, h0, h1, lean in strips:
+        for side in (1, -1):
+            a, b = (d0, d1) if side > 0 else (-d1, -d0)
+            rows = []
+            for i in range(9):
+                t = i / 8
+                h = (h0 + (h1 - h0) * t) * face.k
+                rows.append([bm.verts.new(face.at(x + lean * t, h, out)) for x in (a, b)])
+            for p, q in zip(rows, rows[1:]):
+                f = bm.faces.new((p[0], p[1], q[1], q[0]))
+                f.normal_update()
+                if f.normal.dot(f.calc_center_median() - Vector((0, face.cy, face.z))) < 0:
+                    f.normal_flip()
+
+
+def acc_eyewear(body, species, kind):
+    """Swimming goggles (a chunky rounded frame on a strap; the lens is open,
+    with just the shine, so the eyes show), sunglasses (sharp dark lenses in a
+    pointy frame) or shutter shades (the same frame with glowing slats)."""
+    face = FaceCurve(body, species)
+    k = face.k
+    parts = []           # (its mesh, its mask, whether it's solid)
+
+    def part(mask, make, solid_part=True):
+        bm = bmesh.new()
+        make(bm)
+        if solid_part:
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        parts.append((bm, mask))
+
+    if kind == "swim_goggles":
+        loop = face.outline(GOGGLES, 0.022 * k, 5)
+        P = [face.at(d, h) for d, h in loop]
+
+        def frame(bm):
+            eyewear_tube(bm, P, [face.way(d) for d, h in loop], 0.025 * k, 0.034 * k)
+
+        def skirt(bm):   # behind the rim, back to the face all the way round
+            rows = []
+            for (d, h), p in zip(loop, P):
+                r = min(face.skin_r(d, h), face.curve(d, h) - 0.01) - 0.02
+                q = Vector((0, face.cy, face.z + h)) + face.way(d) * max(r, 0.12)
+                s = (p - Vector((0, face.cy, face.z + 0.02))).normalized() * 0.008
+                rows.append([bm.verts.new(x) for x in (p + s, q + s, q - s, p - s)])
+            for a, b in zip(rows, rows[1:] + rows[:1]):
+                for j in range(4):
+                    bm.faces.new((a[j], b[j], b[(j + 1) % 4], a[(j + 1) % 4]))
+        part(TRIM, frame)
+        part(TRIM, skirt)
+        part(MAIN, lambda bm: eyewear_band(bm, face, 70, face.fit["strap"], 0.03 * k, 0.0, 0.040 * k, 0.036 * k, 0.010, 0.022))
+        part(PART, lambda bm: eyewear_shine(bm, face, [(51, 55, -0.02, 0.115, 7), (58, 59.5, 0.0, 0.115, 7)], 0.012 * k), False)
+    else:
+        loop = face.outline(SHADES, 0.012 * k, 1)
+        P = [face.at(d, h, -0.002) for d, h in loop]
+        out = [face.way(d) for d, h in loop]
+        if kind == "sunglasses":
+            part(MAIN, lambda bm: eyewear_plate(bm, face, loop, 0.012 * k, -0.016 * k))
+            part(MAIN, lambda bm: eyewear_tube(bm, P, out, 0.013 * k, 0.017 * k, 8))   # (a rounded edge: the ink line stays whole round the points)
+            for s in (1, -1):
+                half = [(s * d, h) for d, h in SHADES_LENS]
+                lens = face.outline(half if s > 0 else half[::-1], 0.03 * k, 1)
+                part(PART, lambda bm: eyewear_plate(bm, face, lens, 0.022 * k, 0.008 * k))
+            part(TRIM, lambda bm: eyewear_shine(bm, face, [(37, 42, 0.015, 0.105, 8), (46, 48, 0.02, 0.11, 8)], 0.026 * k), False)
+        else:
+            part(MAIN, lambda bm: eyewear_tube(bm, P, out, 0.017 * k, 0.019 * k, 8))
+            for h in (0.125, 0.035, -0.055):   # the slats, wherever the frame's open at that height
+                run = []
+                for i in range(-88, 90, 2):
+                    if in_outline(loop, i, h * k):
+                        run.append(i)
+                    if run and (run[-1] != i or i == 88):
+                        if len(run) > 3:
+                            part(MAIN, lambda bm: eyewear_tube(bm, [face.at(d, h * k, -0.002) for d in run], [face.way(d) for d in run], 0.017 * k, 0.010 * k, 6, closed=False))
+                        run = []
+        part(MAIN, lambda bm: eyewear_band(bm, face, 74, min(112, face.fit["strap"]), 0.135 * k, 0.05 * k, 0.030 * k, 0.012 * k, 0.012, 0.020))
+    # All in one mesh; the mask goes by which part a point came from.
+    whole = bmesh.new()
+    spots = []
+    for bm, mask in parts:
+        new = {v: whole.verts.new(v.co) for v in bm.verts}
+        spots += [(v.co.copy(), mask) for v in bm.verts]
+        for f in bm.faces:
+            whole.faces.new([new[v] for v in f.verts])
+        bm.free()
+    near = KDTree(len(spots))
+    for i, (co, _m) in enumerate(spots):
+        near.insert(co, i)
+    near.balance()
+    return acc_object("Acc_" + kind, whole, lambda p, n: spots[near.find(p)[1]][1], recalc=False)
 
 
 def acc_sweater(body, species):
@@ -1872,7 +2088,7 @@ def acc_sweater(body, species):
 
 def build_accessories(body, species, under):   # (under: the body without a frill in the way)
     parts = [acc_bandana(under, species), acc_scarf(under, species), acc_party_hat(body, species),
-             acc_earmuffs(body, species), acc_eyewear(body, species, "aviator_goggles"),
+             acc_earmuffs(body, species), acc_eyewear(body, species, "swim_goggles"),
              acc_eyewear(body, species, "sunglasses"), acc_sweater(under, species),
              acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones")]
     return parts

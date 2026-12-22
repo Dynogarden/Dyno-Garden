@@ -71,12 +71,10 @@ const SCREEN := {
 	"FOV_KEEP_WIDTH": 0.5,        # ...on narrower screens they widen to keep this share of the side-to-side view (0 none, 1 all)
 	"PINCH_TILT": 0.25,           # degrees of tilt per pixel two fingers move up or down together
 	# Laying out the garden screen (in interface units: 1280 x 720 on a computer)
-	"MENU_W": 140.0, "MENU_MIN_W": 78.0,   # each menu button's width: as wide as fits, between these
 	"TRAY_W": 660.0,              # trays at most this wide
-	"STATUS_W": 760.0,            # the message line at most this wide
 	"CARD_SIDE_ROOM": 420.0,      # the dino card sits beside the dino if this much room is left beside it, else along the bottom
 	"CARD_BOTTOM_W": 560.0,       # along the bottom: at most this wide...
-	"CARD_BOTTOM_SHARE": 0.5,     # ...and this share of the screen's height (it's compact there: one line per stat)
+	"CARD_BOTTOM_SHARE": 0.63,     # ...and this share of the screen's height 
 	"CARD_MIN_SCALE": 0.85,       # on short screens the card shrinks to this at most, then its stat rows scroll
 }
 
@@ -165,7 +163,21 @@ const DYE_BUZZ := {
 }
 const HUGE := {"CHANCE": 1.0 / 12.0, "SCALE": 1.45}   # huge fruit: twice the fullness and Stamina exp
 const FAVORITE_STAMINA := 1      # extra Stamina sections for eating the favorite
-const EATING := {"BITES": 4, "BITE_TIME": 0.65}   # four bites per fruit, seconds per bite
+const EATING := {
+	"BITES": 4, "BITE_TIME": 0.65,   # four bites per fruit, seconds per bite
+	# Eating off the grass: the head tips down (HEAD, radians) and the chest
+	# bows on bent front legs (BOW, radians, round the back feet, FEET m
+	# behind the middle); PAST: the fruit lies this far past its mouth, so you
+	# can see it. Per species: SPECIES "eat". HANDS: it picks the
+	# fruit up in its little arms instead: how far the arms swing UP and IN and
+	# how much longer they reach (STRETCH); HOLD is where the fruit is held
+	# (height, forward) and STOOP how far it leans to pick one off the grass.
+	"POSE": {"HEAD": 0.60, "BOW": 0.21, "FEET": 0.30, "PAST": 0.10},
+	"DOWN_S": 0.4,          # seconds to bend down (and back up)
+	"LIFT": 0.4,           # between bites the head comes up this much of the way to chew
+	"SIDE": 1.0,            # fed by you, it turns this far from facing you, so you can see it eat
+	"TOSS_S": 0.38,         # the fruit's little arc from you to the grass (or its hands)
+}
 const FRUIT_GROWTH := {"BUD_SECONDS": 45.0, "RIPEN_SECONDS": 150.0}
 const FALLEN := {
 	"LIE_FOR": 20.0,      # seconds fruit stays on the grass before rolling into the basket
@@ -358,11 +370,6 @@ const DANCE := {
 	"INVITE_REACH": 12.0,       # m
 }
 
-# The 🍎 Food tray: a compact pocket of small fruit slots (no Quick feed).
-const FOOD_POCKET := {
-	"SLOT": 52.0,               # each fruit slot's size (interface px)
-}
-
 # Neon Night (make_models.py NEON; the "Neon…" meshes, shaders/neon.gdshader).
 # Glowing things swell on every beat of the music (Music.beat).
 const NEON := {
@@ -522,6 +529,12 @@ const PERSONAL_SPACE := {
 	"EASE": 8.0,                # how quickly an overlap is undone (higher = snappier)
 	"MAX_STEP": 0.5,            # most it's moved in one go (m)
 	"SETTLED_GIVE": 0.12,       # asleep, eating or bashing: barely budges (the other steps aside)
+	# Traffic: dinos keep to their right over the bridge. One that's walking
+	# but not getting anywhere (others in its way) squeezes past them.
+	"LANE": 0.42,               # m right of the bridge's middle
+	"CLOSE_ENOUGH": 0.4,        # m: a turn on the way counts as reached from here
+	"STUCK_S": 1.0,             # no headway for this long…
+	"SQUEEZE_S": 2.5,           # …and nobody pushes it for this long
 }
 
 # 3D clouds: puffs of round blobs drifting past above the cliffs.
@@ -729,6 +742,16 @@ const TOGETHER := {
 	"BONK_LAUGH": 0.55,        # base chance they laugh it off (more as friends, playful; less grumpy, shy)
 	"BONK_GIGGLE": 2.0,        # friendship for laughing it off...
 	"BONK_SOUR": -4.0,         # ...or lost for being cross
+	# Huddles: three to five friends gather in a circle and touch noses.
+	"HUDDLE_CHANCE": 0.18,     # an idle dino calls one (more if social)…
+	"HUDDLE_GAP": 150.0,       # …at most this often in a garden (s)
+	"HUDDLE_FRIENDS_AT": 12.0, # friendship with the one calling (Pals)
+	"HUDDLE_REACH": 12.0,      # m: how far friends come from (same side of the river)
+	"HUDDLE_SIZE": [3, 5],
+	"HUDDLE_S": 7.0,           # how long they stay nose to nose
+	"HUDDLE_HEAD": [0.42, 0.34], # a head's half width, and how far behind the nose it's widest (m, times size): how close they fit
+	"HUDDLE_FRIENDS": 2.0,     # friendship each pair gains
+	"HUDDLE_AFFECTION": 6.0,
 	# Napping together: Good friends curl up side by side.
 	"SNUGGLE_AT": 55.0,        # friendship needed (Good friends)
 	"SNUGGLE_REST": 70.0,      # the friend joins if its Rest is below this
@@ -775,10 +798,10 @@ const ACCESSORIES := {
 		"about": "A striped cone hat with a pompom."},
 	"earmuffs": {"label": "Earmuffs", "icon": "🎧", "slot": "head", "price": 175, "trim": "#d6dae2",
 		"about": "Two fluffy muffs on a silver band."},
-	"aviator_goggles": {"label": "Aviator goggles", "icon": "🥽", "slot": "face", "price": 200, "trim": "#e3b84f", "part": "#bfe3f7", "glass": true,
-		"about": "Glass lenses in gold rims, on a strap. Ready for take-off."},
-	"sunglasses": {"label": "Sunglasses", "icon": "🕶️", "slot": "face", "price": 200, "trim": "same", "part": "#242a36", "glass": true,
-		"about": "Cool dark lenses."},
+	"swim_goggles": {"label": "Swimming goggles", "icon": "🥽", "slot": "face", "price": 200, "trim": "#f2b92f", "part": "#ffffff",
+		"about": "A chunky gold frame on a strap. Ready for a dip."},
+	"sunglasses": {"label": "Sunglasses", "icon": "🕶️", "slot": "face", "price": 200, "trim": "#c3c9d8", "part": "#20242f",   # (trim: the shine on the lenses)
+		"about": "Sharp, dark and very cool."},
 	"sweater": {"label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
 	# 🌴 Neon Night things (garden: turn up more often in the shop while
@@ -900,13 +923,16 @@ const SPECIES := {
 	# (flyno_teal.psd: feather crest, angel wings, puffball tail).
 	"blob": {"label": "Blob", "scale": 1.2, "model": "blob"},
 	"triceratops": {"label": "Triceratops", "scale": 1.26, "model": "triceratops"},
-	"flyno": {"label": "Flyno", "scale": 1.2, "model": "flyno", "fixed_wings": "big"},
+	"flyno": {"label": "Flyno", "scale": 1.2, "model": "flyno", "fixed_wings": "big",
+		"eat": {"HEAD": 0.46, "PAST": 0.16}},
 	"run_dino": {"label": "Run dino", "scale": 1.12, "model": "run_dino", "mouth": Vector2(1.06, 0.86),
 		"arm_swing": 0.45,   # its tiny arms swing less than legs do
+		"eat": {"HEAD": 0.24, "BOW": 0.0, "FEET": 0.05, "HANDS": true, "UP": 0.95, "IN": 0.3, "STRETCH": 1.8, "HOLD": Vector2(0.69, 0.88), "STOOP": 0.62},
 		"curl": {"TURN": 0.85, "OUT": 0.24, "DROP": 0.52, "PIVOT_Y": -0.25,
 			"PLANE": [-0.20, 0.96, -0.406, 0.914, -0.06, 0.12], "SINK": 0.30},
 		"swing": {"PIVOT": [-0.20, 0.90], "PLANE": [-0.20, 0.96, -0.406, 0.914, -0.12, 0.12]}},
 	"swim_dino": {"label": "Swim dino", "scale": 1.12, "model": "swim_dino", "mouth": Vector2(1.30, 0.72),
+		"eat": {"HEAD": 1.5, "BOW": 0.0, "FEET": 0.4, "PAST": 0.04},   # (its long neck does it all)
 		"curl": {"TURN": 0.95, "OUT": 0.10, "DROP": 0.02, "PIVOT_Y": -0.25,
 			"PLANE": [-0.28, 0.58, -0.30, 0.954, -0.02, 0.45], "PITCH": 1.25, "PITCH_AT": [-0.28, 0.52],
 			"SINK": 0.14, "TUCK": 0.4},   # (flippers tuck in less)
@@ -1063,6 +1089,11 @@ const RACE_SKILL := {
 	"BURST_SPEED": 0.3,          # bursts (rings, nice jumps): +30% speed
 	"RING_WINDOW_S": 0.3,        # press this close (before or after) to the ring
 	"RING_PERFECT": 2.0,         # a perfect ring's burst lasts this many times longer
+	# The ring's flying-fast burst (racer.gd `rush`), just for show: it spins
+	# (SPIN_S a turn; twice for a perfect ring), wings swept back, stretched
+	# out nose first, with streaks rushing past; the camera moves in
+	# (CLOSER, a share of its distance) as its view widens (FOV).
+	"RUSH": {"SPIN_S": 0.5, "SWEEP": 0.95, "DIVE": 0.2, "STRETCH": 0.16, "STREAKS": 12, "FOV": 10.0, "CLOSER": 0.34},
 	# Power: run up to the ball and shove it, again and again. Power sets
 	# how far each shove sends it; ⬆ just before you reach it adds oomph.
 	"KICK": 4.0,                 # meters a shove sends the ball (at the field's average Power)

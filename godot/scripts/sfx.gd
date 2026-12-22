@@ -6,6 +6,7 @@ const RATE := 22050
 
 var _sounds := {}
 var _players: Array[AudioStreamPlayer] = []
+var _last_at := -1              # the frame the last sound started
 
 # name: list of [frequency start, frequency end, seconds, wave, volume]
 const RECIPES := {
@@ -32,6 +33,14 @@ const RECIPES := {
 	"burp": [[150, 95, 0.2, "square", 0.2], [110, 80, 0.12, "square", 0.15]],
 	"hic": [[520, 860, 0.07, "sine", 0.3]],
 	"sneeze": [[0, 0, 0.06, "noise", 0.1], [900, 520, 0.07, "tri", 0.22], [0, 0, 0.28, "noise", 0.38]],
+	"whoosh": [[0, 0, 0.1, "noise", 0.1], [0, 0, 0.42, "noise", 0.24]],   # flying fast through a ring
+	# The menus: soft little pops. Every button in the game taps (see _hear).
+	"tap": [[520, 760, 0.045, "sine", 0.2], [900, 980, 0.035, "sine", 0.1]],
+	"tick": [[740, 700, 0.028, "tri", 0.13]],                 # the wheel passing from one slice to the next
+	"pick": [[587, 660, 0.05, "sine", 0.24], [988, 1040, 0.09, "sine", 0.2]],
+	"open": [[330, 440, 0.05, "sine", 0.18], [494, 590, 0.05, "sine", 0.2], [740, 880, 0.09, "sine", 0.18]],
+	"close": [[660, 560, 0.05, "sine", 0.18], [440, 330, 0.09, "sine", 0.18]],
+	"turn": [[0, 0, 0.07, "noise", 0.05], [440, 720, 0.08, "tri", 0.14]],   # a wheel swapping for another
 	"bell": [[523, 523, 2.2, "bell", 0.4]],   # the temple garden's bell (a big bong with ringing overtones)
 }
 
@@ -43,6 +52,23 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	get_tree().node_added.connect(_hear)
+
+
+## Every button, on every screen, makes a little tap when it's pressed,
+## unless what it does makes a sound of its own (a coin, a pop, a "no").
+## A button with the meta "quiet" stays silent (it's held, or mashed).
+func _hear(n: Node) -> void:
+	if n is BaseButton and not n.has_meta("heard"):
+		n.set_meta("heard", true)
+		n.pressed.connect(func():
+			if not n.has_meta("quiet"):
+				_tap.call_deferred(Engine.get_process_frames()))
+
+
+func _tap(frame: int) -> void:
+	if _last_at < frame:
+		play("tap")
 
 
 func play(sound: String, pitch := 1.0) -> void:
@@ -57,6 +83,7 @@ func play(sound: String, pitch := 1.0) -> void:
 			p.stream = _sounds[sound]
 			p.pitch_scale = pitch * randf_range(0.95, 1.05)
 			p.play()
+			_last_at = Engine.get_process_frames()
 			return
 
 

@@ -58,6 +58,9 @@ var _path: Array[Vector3] = []
 var _speed := 1.0
 var _walking := false
 var _stride := 0.0
+var _headway := 0.0                    # how far it still had to go at the last check (stuck in traffic?)
+var _stuck_s := 0.0
+var _squeeze := 0.0                    # seconds left of slipping past others (Tune.PERSONAL_SPACE)
 var _leg_amp := 0.0
 var _face := 0.0
 var _face_goal := 0.0
@@ -74,6 +77,21 @@ var _wade := 0.0                       # 0 on land, 1 swimming
 var _wade_goal := 0.0
 var _curl := 0.0                       # 0 standing, 1 curled up asleep
 var _nod := 0.0                        # bite nod
+# Eating (Tune.EATING): head down to the grass, or fruit held in its hands.
+var _eat_cfg: Dictionary = Tune.EATING.POSE
+var _swing_cfg: Dictionary = Tune.HEAD_SWING
+var _munch := 0.0                      # 0 standing … 1 head right down
+var _munch_goal := 0.0
+var _bite_t := 9.0                     # seconds since the last bite (it lifts its head to chew)
+var _hold := 0.0                       # arms up, holding something (dinos with hands)
+var _hold_goal := 0.0
+var _stoop := 0.0                      # leaning down to pick something up
+var _stoop_goal := 0.0
+var _head := 0.0                       # the head's angle on the neck now (+ = nose down)
+var _head_shown := 0.0
+var _bow := 0.0                        # the chest's bow now
+var _next_fruit := ""                  # what it eats after this one (you offered it while it was munching)
+var _fruit_in := ""                    # where the held fruit is: "mouth", "hands" or "grass"
 var _shake_no := 0.0                   # shaking its head "no thanks"
 var _lunge := 0.0                      # bashing a tree
 var _fade := 0.0
@@ -159,6 +177,12 @@ func _build_model() -> void:
 	_measure_footprint()
 	_curl_cfg = Tune.CURL.duplicate()
 	_curl_cfg.merge(Tune.SPECIES.get(data.species, {}).get("curl", {}), true)
+	var sp: Dictionary = Tune.SPECIES.get(data.species, {})
+	_swing_cfg = Tune.HEAD_SWING.duplicate()
+	_swing_cfg.merge(sp.get("swing", {}), true)
+	_eat_cfg = Tune.EATING.POSE.duplicate()
+	_eat_cfg.merge(sp.get("eat", {}), true)
+	_head_shown = 0.0
 	for mi in Look.meshes(_model):
 		if mi.name.begins_with("Acc_"):
 			continue
@@ -212,7 +236,7 @@ func footprint() -> Array:
 ## Can it be nudged aside? 0: not at all (carried, flying), a little when
 ## settled (asleep, eating, bashing), 1: freely.
 func give() -> float:
-	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame"] or _lift > 0.3 or _hop_y > 0.6:
+	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame", "huddle"] or _lift > 0.3 or _hop_y > 0.6:
 		return 0.0
 	if is_asleep() or action in ["eat", "bash", "court", "ache"]:
 		return Tune.PERSONAL_SPACE.SETTLED_GIVE
@@ -228,9 +252,10 @@ static func model_name(d: DinoData) -> String:
 func _label(text: String, color: Color, size: int) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
-	l.modulate = color
-	l.outline_modulate = Color.WHITE
-	l.outline_size = 12
+	l.font = Ui.title_font()
+	l.modulate = Color.WHITE
+	l.outline_modulate = Ui.INK
+	l.outline_size = 20
 	l.font_size = size
 	l.pixel_size = 0.006
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -364,9 +389,38 @@ func is_free() -> bool:
 
 ## Where its mouth is (for fruit and bites), in world space.
 func mouth_point() -> Vector3:
-	var s: float = _model.scale.x
+	return _model.global_transform * _turned(_mouth(), _head)
+
+
+## The mouth on the standing model (before scaling).
+func _mouth() -> Vector3:
 	var m: Vector2 = Tune.SPECIES.get(data.species, {}).get("mouth", Vector2(0.88, 0.82))
-	return global_transform * Vector3(0, m.x * s, m.y * s)
+	return Vector3(0, m.x, m.y)
+
+
+## Dinos with little arms (the run dino) eat from their hands.
+func has_hands() -> bool:
+	return _eat_cfg.get("HANDS", false)
+
+
+## Where a fruit is held in its hands, in world space.
+func _hands_point() -> Vector3:
+	var h: Vector2 = _eat_cfg.get("HOLD", Vector2(0.7, 0.7))
+	var up := 0.05 * _chewing()   # (up to the mouth for each bite)
+	return _model.global_transform * Vector3(0, h.x + 0.05 - up, h.y)
+
+
+## How far ahead of it (m) its mouth comes down to the grass.
+func bite_reach() -> float:
+	if has_hands():
+		return 0.95 * _model.scale.x
+	var p := _bowed(_turned(_mouth(), _eat_cfg.HEAD), _eat_cfg.BOW)
+	return (p.z + float(_eat_cfg.PAST)) * _model.scale.x
+
+
+## 0 right at a bite, up to 1 with its head raised, chewing.
+func _chewing() -> float:
+	return sin(clampf(_bite_t / Tune.EATING.BITE_TIME, 0.0, 1.0) * PI)
 
 
 # ---- Every frame ----
@@ -379,13 +433,15 @@ func _process(delta: float) -> void:
 		_idle_s = 0.0
 	_needs(delta)
 	_move(delta)
-	if _held_fruit and action == "share":   # carrying a fruit to a friend
-		_held_fruit.global_position = mouth_point()
 	if action == "idle" and _t >= _next_think:
 		_think()
 	_dye_tick(delta)
 	_dragon_tick()
 	_animate(delta)
+	if _held_fruit and is_instance_valid(_held_fruit):
+		match _fruit_in:
+			"mouth": _held_fruit.global_position = mouth_point()
+			"hands": _held_fruit.global_position = _hands_point()
 
 
 func _needs(delta: float) -> void:
@@ -425,7 +481,10 @@ func _needs(delta: float) -> void:
 
 
 func _move(delta: float) -> void:
+	_squeeze = maxf(0.0, _squeeze - delta)
 	if not _walking:
+		_stuck_s = 0.0
+		_headway = INF
 		return
 	if _path.is_empty():
 		_walking = false
@@ -435,7 +494,10 @@ func _move(delta: float) -> void:
 	var to := Vector3(target.x - position.x, 0, target.z - position.z)
 	var dist := to.length()
 	var step := _speed * delta
-	if dist <= step:
+	_mind_traffic(delta, dist)
+	if _path.size() > 1 and dist < Tune.PERSONAL_SPACE.CLOSE_ENOUGH:
+		_path.pop_front()   # (a turn on the way: no need to stand on the very spot)
+	elif dist <= step:
 		position = Vector3(target.x, 0, target.z)
 		_path.pop_front()
 	else:
@@ -443,6 +505,21 @@ func _move(delta: float) -> void:
 		_face_goal = atan2(to.x, to.z)
 	position.y = garden.ground_height(position)   # up and over the bridge
 	_stride += step
+
+
+## Walking but getting nowhere, because others are in the way (they used to
+## jam at the bridge, all leaning toward the same spot): it squeezes past.
+func _mind_traffic(delta: float, dist: float) -> void:
+	var left := dist + _path.size() * 100.0   # (each turn passed is headway too)
+	if left < _headway - 0.15:
+		_headway = left
+		_stuck_s = 0.0
+		return
+	_stuck_s += delta
+	if _stuck_s > Tune.PERSONAL_SPACE.STUCK_S:
+		_stuck_s = 0.0
+		_headway = left
+		_squeeze = Tune.PERSONAL_SPACE.SQUEEZE_S
 
 
 func _animate(delta: float) -> void:
@@ -469,6 +546,18 @@ func _animate(delta: float) -> void:
 	if _t >= _next_blink:
 		_blink = 0.14
 		_next_blink = _t + randf_range(2.5, 6.0)
+
+	# Eating: down to the grass and up a little to chew each bite, or the
+	# hands up to the mouth.
+	_munch = move_toward(_munch, _munch_goal, delta / Tune.EATING.DOWN_S)
+	_hold = move_toward(_hold, _hold_goal, delta / 0.28)
+	_stoop = move_toward(_stoop, _stoop_goal, delta / 0.3)
+	_bite_t += delta
+	var chew := _chewing() * _munch
+	var down := smoothstep(0.0, 1.0, _munch)
+	_head = _eat_cfg.HEAD * down * (1.0 - Tune.EATING.LIFT * chew) + sin(_t * 27.0) * 0.035 * chew
+	_head += 0.35 * smoothstep(0.0, 1.0, _stoop)
+	_bow = _eat_cfg.BOW * down * (1.0 - 0.3 * chew) + _eat_cfg.get("STOOP", 0.0) * smoothstep(0.0, 1.0, _stoop)
 
 	# Hops: a little jump with gravity.
 	if _hop_v != 0.0 or _hop_y > 0.0:
@@ -499,9 +588,15 @@ func _animate(delta: float) -> void:
 	var paddle := sin(_t * 6.0) * 0.5 * _wade
 	var tuck: float = _curl_cfg.TUCK
 	var arm: float = Tune.SPECIES.get(data.species, {}).get("arm_swing", 1.0)
-	_leg("LegFL", (swing + dangle + paddle) * arm, -tuck)
+	if has_hands() and _hold > 0.0:   # little arms up, hands together
+		var h := smoothstep(0.0, 1.0, _hold)
+		for side in [["LegFL", 1.0], ["LegFR", -1.0]]:
+			var walk: float = (swing if side[1] > 0.0 else -swing) * arm * (1.0 - h)
+			_set_part(side[0], Basis(Vector3.UP, side[1] * _eat_cfg.IN * h) * Basis(Vector3.RIGHT, walk - _eat_cfg.UP * h) * _longer(lerpf(1.0, _eat_cfg.STRETCH, h)))
+	else:
+		_leg("LegFL", (swing + dangle + paddle) * arm, -tuck)
+		_leg("LegFR", (-swing - dangle - paddle) * arm, -tuck)
 	_leg("LegBR", swing + dangle + paddle, tuck)
-	_leg("LegFR", (-swing - dangle - paddle) * arm, -tuck)
 	_leg("LegBL", -swing - dangle - paddle, tuck)
 
 	# The whole dino: hops, dangling, sinking into the pond, curling up.
@@ -521,6 +616,11 @@ func _animate(delta: float) -> void:
 		sin(_shake_no * 25.0) * 0.25 * minf(1.0, _shake_no * 3.0) + (TAU * (1.0 - _twirl) if _twirl > 0.0 else 0.0),
 		sin(_t * 1.6) * 0.06 * _wade + (sin(_t * 2.0) * 0.12 if carried else 0.0) + _groove * sin(beat * PI + clumsy) * D.SWAY + dizzy)
 	_pivot.scale = Vector3(1.0, breathe, 1.0)
+	if _bow != 0.0:   # bowing round its back feet, which stay where they are
+		var feet: float = _eat_cfg.FEET * s
+		_pivot.rotation.x += _bow
+		_pivot.position += Vector3(0, -feet * sin(_bow), -feet * (1.0 - cos(_bow)))
+	_show_head()
 
 	# Tail: a lazy sway, a fast wag when happy, curled round when asleep.
 	var wag := 0.0
@@ -615,10 +715,54 @@ func _tail_ball(delta: float, wag: float) -> void:
 			heart.global_basis = Basis(Vector3.UP, yaw) * Basis.from_scale(base_scale * _model.scale.x * k)
 
 
+## A little arm reaching: longer the way it points, hardly any thicker.
+func _longer(k: float) -> Basis:
+	var d := Vector3(0, -0.81, 0.585)   # (how the arms hang: make_models.py run_arm)
+	var fat := lerpf(1.0, k, 0.12)
+	return Basis(Vector3(fat, 0, 0), Vector3(0, fat, 0) + d * d.y * (k - fat), Vector3(0, 0, fat) + d * d.z * (k - fat))
+
+
 func _leg(n: String, swing: float, tuck: float) -> void:
 	if not _parts.has(n):
 		return
-	_set_part(n, Basis(Vector3.RIGHT, swing + tuck * _curl * 1.0))
+	var turn := Basis(Vector3.RIGHT, swing + tuck * _curl * 1.0 - _bow)
+	if _bow != 0.0:   # bowing: the legs stay upright, the front ones bending short
+		var hip: Vector3 = _rest[n].origin
+		turn = turn * Basis.from_scale(Vector3(1, clampf(_bowed(hip, _bow).y / maxf(hip.y, 0.05), 0.45, 1.15), 1))
+	_set_part(n, turn)
+
+
+## Where a point on the model goes as the chest bows (model space).
+func _bowed(p: Vector3, a: float) -> Vector3:
+	var feet := Vector3(0, 0, -_eat_cfg.FEET)
+	return Basis(Vector3.RIGHT, a) * (p - feet) + feet
+
+
+## Where a point goes as the head tips by an angle on the neck: the same move
+## as the body's swing shapes (Tune.HEAD_SWING, like racer.gd's).
+func _turned(p: Vector3, a: float) -> Vector3:
+	var pv := Vector3(0, _swing_cfg.PIVOT[1], -_swing_cfg.PIVOT[0])
+	return p.lerp(Basis(Vector3.RIGHT, a) * (p - pv) + pv, _head_weight(p))
+
+
+func _head_weight(p: Vector3) -> float:
+	var pl: Array = _swing_cfg.PLANE
+	return smoothstep(pl[4], pl[5], (-p.z - pl[0]) * pl[2] + (p.y - pl[1]) * pl[3])
+
+
+## The head's angle, on the body and everything worn.
+func _show_head() -> void:
+	if _head == _head_shown:
+		return
+	_head_shown = _head
+	var shapes := {"swing_a": sin(_head) / _swing_cfg.A, "swing_b": (1.0 - cos(_head)) / _swing_cfg.B}
+	for k in shapes:
+		var i := _body_mesh.find_blend_shape_by_name(k) if _body_mesh and _body_mesh.mesh else -1
+		if i >= 0:
+			_body_mesh.set_blend_shape_value(i, shapes[k])
+		Gear.set_shape(_gear, k, shapes[k])
+	if _parts.has("Frown"):
+		_set_part("Frown", Basis())
 
 
 func _set_part(n: String, rot: Basis) -> void:
@@ -628,6 +772,9 @@ func _set_part(n: String, rot: Basis) -> void:
 	var t := Transform3D(r.basis * rot, r.origin)
 	if _curl > 0.001 and not n.begins_with("Leg") and n != "Tail":
 		t = _curled(t)
+	elif _head != 0.0 and not n.begins_with("Leg") and n != "Tail":
+		var w := _head_weight(t.origin)
+		t = Transform3D(Basis(Vector3.RIGHT, _head * w) * t.basis, _turned(t.origin, _head))
 	_parts[n].transform = t
 
 
@@ -835,6 +982,8 @@ func _dye_word(c: Color) -> String:
 
 func _start_job(what: String) -> int:
 	_job += 1
+	_drop_held_fruit()
+	_next_fruit = ""
 	_stop_walk()
 	_perch_goal = 0.0
 	_run_in_place = false
@@ -872,6 +1021,8 @@ func _walk(job: int, to: Vector3, speed: float, wade := false) -> bool:
 	if not _alive(job):
 		return false
 	_path = garden.route(position, to, wade)
+	_headway = INF
+	_stuck_s = 0.0
 	_speed = speed * (0.8 if wade else 1.0)
 	_walking = true
 	var ok: bool = await walk_done
@@ -937,6 +1088,11 @@ func _think() -> void:
 		var other: Dino = garden.hello_target(self)
 		if other:
 			say_hello(other)
+			return
+	if data.rest > 30.0 and data.fullness > 25.0 and randf() < Tune.TOGETHER.HUDDLE_CHANCE * (0.5 + social):
+		var pals: Array[Dino] = garden.huddle_pals(self)
+		if not pals.is_empty():
+			garden.huddle(self, pals)
 			return
 	var toy: Decor = garden.toy_for(self)
 	if toy and data.rest > 30.0 and data.fullness > 25.0:
@@ -1589,6 +1745,34 @@ func nap_beside(friend: Dino) -> void:
 	Game.say("%s curled up next to %s for a nap together. 💞💤" % [data.name, friend.data.name])
 
 
+## How far its nose is in front of its middle (m), measured on its skin
+## standing still (the mesh's own box counts its neck stretched out too).
+static var _noses := {}
+
+func nose() -> float:
+	var kind := model_name(data)
+	if not _noses.has(kind) and _body_mesh and _body_mesh.mesh:
+		var front := 0.0
+		for v: Vector3 in _body_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			front = maxf(front, (_body_mesh.transform * v).z)
+		_noses[kind] = front
+	return float(_noses.get(kind, _foot_front)) * _model.scale.x
+
+
+## Joins a huddle (garden.huddle): walks to its place in the circle and
+## turns to the middle. False if something else came up.
+func join_huddle(job: int, spot: Vector3, middle: Vector3) -> bool:
+	var out := (spot - middle).normalized()
+	if not await _walk(job, garden.clamp_to_lawn(spot + out * 0.5), Tune.IDLE.WALK_SPEED * 1.3):   # (comes in from outside the circle)
+		return false
+	_face_toward(middle)
+	if not await _wait(job, 0.35):
+		return false
+	var tw := create_tween()   # …and shuffles in, nose first
+	tw.tween_property(self, "position", Vector3(spot.x, garden.ground_height(spot), spot.z), 0.5).set_trans(Tween.TRANS_SINE)
+	return await _wait(job, 0.5)
+
+
 ## Tag: runs off with a friend in tow, then they swap, a few times over.
 func play_with(friend: Dino) -> void:
 	var job := _start_job("play_tag")
@@ -1661,14 +1845,25 @@ func share_fruit(friend: Dino, fruit: Node3D, plant: Plant) -> void:
 	var id := ""
 	if fruit:
 		fruit.set_meta("claimed", self)
-		var spot: Vector3 = fruit.global_position + (position - fruit.global_position).normalized() * 0.7
-		if not await _walk(job, spot, Tune.IDLE.WALK_SPEED * 1.2) or not is_instance_valid(fruit) or not fruit.is_inside_tree():
+		if not await _walk(job, _beside(fruit), Tune.IDLE.WALK_SPEED * 1.2) or not is_instance_valid(fruit) or not fruit.is_inside_tree():
+			if is_instance_valid(fruit):
+				fruit.remove_meta("claimed")
+			_done(job)
+			return
+		# Down to pick it up: head to the grass, or reaching with its hands.
+		_face_toward(fruit.global_position)
+		_munch_goal = 0.0 if has_hands() else 1.0
+		_stoop_goal = 1.0 if has_hands() else 0.0
+		_hold_goal = _stoop_goal
+		if not await _wait(job, 0.45) or not is_instance_valid(fruit) or not fruit.is_inside_tree():
 			if is_instance_valid(fruit):
 				fruit.remove_meta("claimed")
 			_done(job)
 			return
 		id = fruit.get_meta("fruit")
 		garden.remove_ground_fruit(fruit)
+		_munch_goal = 0.0
+		_stoop_goal = 0.0
 	else:
 		if not await _walk(job, plant.front_spot(position), Tune.IDLE.WALK_SPEED * 1.2):
 			return
@@ -1679,12 +1874,9 @@ func share_fruit(friend: Dino, fruit: Node3D, plant: Plant) -> void:
 			_done(job)
 			return
 		id = got[0][0]
-	_held_fruit = FruitLook.make(Game.base_fruit(id), id.begins_with("huge"))
-	garden.add_child(_held_fruit)
-	_held_fruit.global_position = mouth_point()
+	_carry_fruit(id)
 	var drop: Vector3 = friend.position + (position - friend.position).normalized() * 0.9 * (data.size() + friend.data.size()) * 0.5
 	if not await _walk(job, garden.clamp_to_lawn(drop), Tune.IDLE.WALK_SPEED * 1.1):
-		_drop_held_fruit()
 		return
 	_drop_held_fruit()
 	if not is_instance_valid(friend) or friend.is_asleep() or not (friend.is_free() or friend.action == "eat"):
@@ -1698,15 +1890,15 @@ func share_fruit(friend: Dino, fruit: Node3D, plant: Plant) -> void:
 	Game.say("%s brought %s a %s! 💛%s%s" % [data.name, friend.data.name,
 		Tune.FRUITS.get(Game.base_fruit(id), {"label": "fruit"}).label.to_lower(),
 		" Its favorite! 💖" if fav else "", (" %s now." % level) if level != "" else ""])
-	friend.receive_fruit(id, self)
+	friend.receive_fruit(id, self, mouth_point())
 	_done(job, 1.5)
 
 
-func receive_fruit(id: String, from: Dino) -> void:
+func receive_fruit(id: String, from: Dino, at: Vector3) -> void:
 	var job := _start_job("eat")
 	_face_toward(from.position)
 	_happy = 1.5
-	await eat_bites(job, id)
+	await eat_bites(job, id, at)
 	_done(job)
 
 
@@ -1835,6 +2027,14 @@ func set_down() -> void:
 # ---- Eating, bite by bite ----
 
 ## Feeds it a fruit from the basket. False if it turned it down.
+## A fruit from you. Still munching the last one? It has this one next.
+func offer(fruit_id: String) -> void:
+	if action == "eat":
+		_next_fruit = fruit_id
+	else:
+		feed(fruit_id)
+
+
 func feed(fruit_id: String) -> bool:
 	if action == "carried" or action == "cocoon":
 		return false
@@ -1852,8 +2052,17 @@ func feed(fruit_id: String) -> bool:
 		wake(true)
 	Game.add_fruit(fruit_id, -1)
 	var job := _start_job("eat")
-	_face_goal = atan2(garden.camera_position().x - position.x, garden.camera_position().z - position.z)
-	await eat_bites(job, fruit_id)
+	# It turns half toward you, and the fruit is tossed in from in front of it.
+	var you: Vector3 = garden.camera_position() - position
+	var side: float = Tune.EATING.SIDE * (1.0 if wrapf(_face - atan2(you.x, you.z), -PI, PI) >= 0.0 else -1.0)
+	_face_goal = atan2(you.x, you.z) + side
+	var ahead := Vector3(sin(_face_goal), 0, cos(_face_goal))
+	await eat_bites(job, fruit_id, position + (ahead * 2.1 + Vector3.UP * 1.0) * _model.scale.x)
+	if _alive(job) and _next_fruit != "":
+		var more := _next_fruit
+		_next_fruit = ""
+		if Game.basket.get(more, 0) > 0:
+			return await feed(more)
 	_done(job, 1.0)
 	return true
 
@@ -1861,7 +2070,9 @@ func feed(fruit_id: String) -> bool:
 ## The one way every dino eats: the fruit sits at its mouth and shrinks
 ## with each bite. Fullness comes a quarter per bite; Stamina exp is handed
 ## out along the way. Interrupted? It keeps what it already ate.
-func eat_bites(job: int, fruit_id: String) -> void:
+## The fruit comes from `from` in a little arc and lands on the grass, where
+## the dino bends down to it, or in the hands of a dino that has them.
+func eat_bites(job: int, fruit_id: String, from := Vector3.INF) -> void:
 	var base := Game.base_fruit(fruit_id)
 	var f: Dictionary = Tune.FRUITS.get(base, Tune.FRUITS.apple)
 	var huge := fruit_id.begins_with("huge")
@@ -1873,15 +2084,15 @@ func eat_bites(job: int, fruit_id: String) -> void:
 		garden.float_text(self, "💗💗💗", Color("#f06292"))
 		garden.heart_fruit_eaten(self)
 	var bites: int = Tune.EATING.BITES
-	_held_fruit = FruitLook.make(base, huge)
-	garden.add_child(_held_fruit)
-	_held_fruit.global_position = mouth_point()
+	if not await _serve(job, base, huge, from):   # (whatever interrupted it cleared the fruit away: _start_job)
+		return
+	var low := FruitLook.bottom(_held_fruit)   # (it shrinks onto the grass, not into the air)
+	var ground := position.y
 	var given := 0
 	for b in bites:
 		if not await _wait(job, Tune.EATING.BITE_TIME):
-			_drop_held_fruit()
 			return
-		_nod = 1.0
+		_bite_t = 0.0
 		Sfx.play("eat", randf_range(0.9, 1.2))
 		data.change("fullness", fullness / bites)
 		if data.baby:   # food helps a baby grow up
@@ -1891,8 +2102,11 @@ func eat_bites(job: int, fruit_id: String) -> void:
 			Game.train(data, "stamina", due - given)
 			given = due
 		if _held_fruit:
-			_held_fruit.scale = Vector3.ONE * (1.0 - float(b + 1) / bites * 0.85)
-			_held_fruit.global_position = mouth_point()
+			var left := 1.0 - float(b + 1) / bites * 0.85
+			_held_fruit.scale = Vector3.ONE * left
+			if _fruit_in == "grass":
+				_held_fruit.global_position.y = ground + low * left
+			garden.crumbs(_held_fruit.global_position, f.color)
 	_drop_held_fruit()
 	if f.has("dye"):   # a dye fruit: its color takes a step toward the dye
 		data.dye_with(f.dye)
@@ -1910,10 +2124,79 @@ func eat_bites(job: int, fruit_id: String) -> void:
 		Game.train(data, "stamina", Tune.FAVORITE_STAMINA)
 		_happy = 2.0
 		garden.float_text(self, "💖", Color("#f06292"))
-	Game.say("%s ate %s%s 😋%s" % [data.name, "a huge " if huge else "a ", f.label, " Its favorite! 💖" if fav else ""])
+	Game.say("%s ate %s%s 😋%s" % [data.name, "a huge " if huge else ("an " if f.label[0] in "aeiou" else "a "), f.label, " Its favorite! 💖" if fav else ""])
 
 
+## Puts a fruit in front of it, ready to eat: on the grass (its head goes
+## down to it), into its hands, or, out in the water, right at its mouth.
+func _serve(job: int, base: String, huge: bool, from: Vector3) -> bool:
+	_held_fruit = FruitLook.make(base, huge)
+	garden.add_child(_held_fruit)
+	var low := FruitLook.bottom(_held_fruit)
+	var s: float = _model.scale.x
+	if garden.in_water(position, 0.0) or _lift > 0.3 or _wade > 0.3:
+		_fruit_in = "mouth"
+		_held_fruit.global_position = mouth_point()
+		return true
+	# Somewhere dry to put it: it turns away from the water if it has to.
+	var reach := bite_reach()
+	for turn in [0.0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, PI]:
+		var at := position + Vector3(sin(_face_goal + turn), 0, cos(_face_goal + turn)) * reach
+		if not garden.in_water(at, 0.15):
+			_face_goal += turn
+			break
+	var spot := position + Vector3(sin(_face_goal), 0, cos(_face_goal)) * reach + Vector3.UP * low
+	var start := from if from.is_finite() else spot
+	_held_fruit.global_position = start
+	_fruit_in = "grass"
+	if has_hands():
+		var grass := start.y < position.y + 0.45
+		_hold_goal = 1.0
+		if grass:   # picks it up off the grass
+			_stoop_goal = 1.0
+			if not await _wait(job, 0.32):
+				return false
+		var t := 0.0
+		while t < 1.0:   # into its hands, wherever they are by then
+			await get_tree().process_frame
+			if job != _job or not _held_fruit:
+				return false
+			t = minf(1.0, t + get_process_delta_time() / (0.2 if grass else Tune.EATING.TOSS_S))
+			_held_fruit.global_position = start.lerp(_hands_point(), t) + Vector3.UP * sin(t * PI) * (0.0 if grass else 0.25)
+		_fruit_in = "hands"
+		_stoop_goal = 0.0
+		Sfx.play("pop")
+		_munch_goal = 1.0
+		return await _wait(job, 0.3)
+	_munch_goal = clampf(1.0 - (2.0 * low / s - 0.24) * 0.9, 0.55, 1.0)   # (not so low for a big fruit, or a small dino)
+	if start.distance_to(spot) > 0.05:
+		var tw := _held_fruit.create_tween()
+		tw.tween_method(func(k: float): _held_fruit.global_position = start.lerp(spot, k) + Vector3.UP * sin(k * PI) * minf(0.35, start.distance_to(spot) * 0.4), 0.0, 1.0, Tune.EATING.TOSS_S)
+	return await _wait(job, Tune.EATING.DOWN_S * 0.6)
+
+
+## Where to stand so its mouth (or hands) comes down right on a fruit.
+func _beside(fruit: Node3D) -> Vector3:
+	var at := fruit.global_position * Vector3(1, 0, 1)
+	var away := position * Vector3(1, 0, 1) - at
+	return at + (away.normalized() if away.length() > 0.05 else Vector3.BACK) * bite_reach()
+
+
+## Picks a fruit up to carry it: in its hands, or its mouth.
+func _carry_fruit(id: String) -> void:
+	_held_fruit = FruitLook.make(Game.base_fruit(id), id.begins_with("huge"))
+	garden.add_child(_held_fruit)
+	_fruit_in = "hands" if has_hands() else "mouth"
+	_hold_goal = 1.0 if has_hands() else 0.0
+	_held_fruit.global_position = _hands_point() if has_hands() else mouth_point()
+
+
+## Lets go of whatever it was eating or carrying, and stands up again.
 func _drop_held_fruit() -> void:
+	_munch_goal = 0.0
+	_hold_goal = 0.0
+	_stoop_goal = 0.0
+	_fruit_in = ""
 	if _held_fruit:
 		_held_fruit.queue_free()
 		_held_fruit = null
@@ -1923,8 +2206,7 @@ func _drop_held_fruit() -> void:
 func graze(fruit: Node3D) -> void:
 	var job := _start_job("walk")
 	fruit.set_meta("claimed", self)
-	var spot: Vector3 = fruit.global_position + (position - fruit.global_position).normalized() * 0.7
-	if not await _walk(job, spot, Tune.IDLE.WALK_SPEED * 1.2):
+	if not await _walk(job, _beside(fruit), Tune.IDLE.WALK_SPEED * 1.2):
 		if is_instance_valid(fruit):
 			fruit.remove_meta("claimed")
 		return
@@ -1932,10 +2214,18 @@ func graze(fruit: Node3D) -> void:
 		_done(job)
 		return
 	var id: String = fruit.get_meta("fruit")
+	var lies: Vector3 = fruit.global_position
+	_face_toward(lies)
+	if not await _wait(job, 0.25):
+		if is_instance_valid(fruit):
+			fruit.remove_meta("claimed")
+		return
+	if not is_instance_valid(fruit) or not fruit.is_inside_tree():   # (you picked it up first)
+		_done(job)
+		return
 	garden.remove_ground_fruit(fruit)
-	_face_toward(fruit.global_position)
 	action = "eat"
-	await eat_bites(job, id)
+	await eat_bites(job, id, lies)
 	_done(job)
 
 
@@ -2142,28 +2432,32 @@ func _physics_process(_delta: float) -> void:
 
 # ---- Growing up and evolving ----
 
-## A baby reaches the end of its childhood: the stat it trained most gets a
-## grade better, and if one of Power / Fly / Run / Swim stood out it curls
-## up in a blue cocoon to evolve (its new species is saved right away).
+## A baby reaches the end of its childhood. If one of Power / Fly / Run /
+## Swim stood out it curls up in a blue cocoon to evolve (its new species is
+## saved right away) and that stat's grade goes up one: a run dino always
+## gets a better Run grade, even if it trained Stamina more along the way.
+## Otherwise the stat it trained most goes up.
 func _grow_up() -> void:
 	var into := data.evolution_target()
 	var top := data.most_trained()
-	if top == "":
+	if into != "":
+		top = Tune.EVOLVE.INTO.find_key(into)
+	elif top == "":
 		top = Tune.EVOLVE.GRADE_BONUS.get(data.species, "stamina")
-	data.grade_up(top)
+	var better: String = "%s grade up!" % top.capitalize() if data.grade_up(top) else "%s grade is already the best!" % top.capitalize()
 	data.baby = false
 	data.grow = 1.0
 	if into != "":
 		data.species = into
 		data.cocoon_left = Tune.EVOLVE.COCOON_SECONDS
 		_enter_cocoon()
-		Game.say("%s is growing up and curled into a blue cocoon… 💙 (%s grade up!)" % [data.name, top.capitalize()])
+		Game.say("%s is growing up and curled into a blue cocoon… 💙 (%s)" % [data.name, better])
 	else:
 		apply_size()
 		_happy = 2.5
 		Sfx.play("level")
 		garden.float_text(self, "✨", Color("#f2cd4a"))
-		Game.say("%s grew up! (%s grade up!) 🎉" % [data.name, top.capitalize()])
+		Game.say("%s grew up! (%s) 🎉" % [data.name, better])
 
 
 func _enter_cocoon() -> void:

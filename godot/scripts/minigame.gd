@@ -1,8 +1,9 @@
 class_name Minigame
 extends Node3D
 ## Garden minigames (Tune.MINIGAMES): 45 seconds of quick play right in the
-## garden, one per stat. You steer your dino: hold a finger (or the mouse)
-## where it should go, and it heads there. Its stat sets how fast it goes;
+## garden, one per stat. You steer your dino: hold a finger (or point the
+## mouse) where it should go, and it heads there, or on a computer steer with
+## WASD or the arrow keys. Its stat sets how fast it goes;
 ## your steering sets the score. Grabbing things quickly one after another
 ## builds a combo (x2, x3, x4). The score gives exp in the game's stat (and
 ## some Stamina) and coins; each game keeps today's best and the best ever
@@ -25,6 +26,8 @@ var _over := false
 var _job := 0
 var _target := Vector3.ZERO
 var _steer := false           # a finger or the mouse is down
+var _by_keys := false         # steered with the keys last: the mouse has to really move (or click) to take over
+var _nudged := 0.0
 var _auto := false
 var _things: Array = []       # {"node", "kind", "age", "life", "vel", "gold", "hits", "cool"}
 var _spawn_t := 0.0
@@ -137,7 +140,8 @@ func _process(delta: float) -> void:
 		if ceili(_count) != before:
 			Sfx.play("go" if _count <= 0.0 else "beep")
 		_big.visible = true
-		_bar_text.text = "%s %s · hold where %s should go!" % [_info().icon, _info().label, dino.data.name]
+		_bar_text.text = "%s %s · %s" % [_info().icon, _info().label,
+			("hold where %s should go!" if Screen.touch else "steer %s with WASD or the mouse!") % dino.data.name]
 		return
 	if _count > -0.8:   # ("Go!" stays up a moment)
 		_count -= delta
@@ -147,11 +151,15 @@ func _process(delta: float) -> void:
 	_dizzy = maxf(0.0, _dizzy - delta)
 	if _auto:
 		_auto_steer()
+	_key_steer()
 	_move_dino(delta)
 	_spawn(delta)
 	_update_things(delta)
-	_bar_text.text = "%s  ⏱ %d   ⭐ %d%s" % [_info().icon, ceili(maxf(left, 0.0)), score,
-		("   x%d combo!" % combo) if combo > 1 else ""]
+	_bar_text.text = "%s  0:%02d   %d pts%s" % [_info().icon, ceili(maxf(left, 0.0)), score,
+		("   ×%d combo!" % combo) if combo > 1 else ""]
+	_esc_t = maxf(0.0, _esc_t - delta)
+	if _esc_t > 0.0:
+		_bar_text.text = "Esc again to stop"
 	if left <= 0.0:
 		_finish()
 
@@ -217,16 +225,54 @@ func _can_be(p: Vector3) -> bool:
 
 # ---- Steering ----
 
+## Esc stops the game (while it's running, press it twice).
+var _esc_t := 0.0
+
+func _escape() -> void:
+	if _over or _count > 0.0 or _esc_t > 0.0:
+		Sfx.play("close")
+		_quit()
+	else:
+		_esc_t = 2.5
+		Sfx.play("tap")
+
+
 func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_escape()
+		return
 	if _over or not (e is InputEventMouseButton or e is InputEventMouseMotion or e is InputEventScreenTouch or e is InputEventScreenDrag):
 		return
 	get_viewport().set_input_as_handled()   # (the garden doesn't pan or pick while you play)
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		_steer = e.pressed
+		_by_keys = false
 		if e.pressed:
 			_aim(e.position)
 	elif e is InputEventMouseMotion and (_steer or not Screen.touch):
+		if _by_keys:
+			_nudged += e.relative.length()
+			if _nudged < 40.0:
+				return
+			_by_keys = false
 		_aim(e.position)   # (a mouse steers just by pointing; a finger while it's down)
+
+
+## WASD or the arrow keys: it goes that way on the screen for as long as
+## they're down, and stops when they're let go.
+func _key_steer() -> void:
+	var way := Vector2.ZERO
+	for k in [[KEY_W, KEY_UP, Vector2(0, 1)], [KEY_S, KEY_DOWN, Vector2(0, -1)], [KEY_A, KEY_LEFT, Vector2(-1, 0)], [KEY_D, KEY_RIGHT, Vector2(1, 0)]]:
+		if Input.is_physical_key_pressed(k[0]) or Input.is_physical_key_pressed(k[1]):
+			way += k[2]
+	if way != Vector2.ZERO:
+		_by_keys = true
+		_nudged = 0.0
+		way = way.normalized()
+		_target = _flat3(dino.position) + (garden._cam_right() * way.x + garden._cam_forward() * way.y) * 2.0
+	elif _by_keys:
+		_target = _flat3(dino.position)
 
 
 func _aim(screen: Vector2) -> void:
@@ -536,6 +582,7 @@ func _seen(p: Vector3) -> bool:
 func _emoji(text: String, size: int) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
+	l.font = Ui.title_font()
 	l.font_size = size
 	l.pixel_size = float(Tune.MINIGAMES.SIZE) / 100.0   # (big enough to see from the whole-garden view)
 	l.outline_size = 10
@@ -549,7 +596,8 @@ func _emoji(text: String, size: int) -> Label3D:
 func _pop_text(text: String, at: Vector3, color: Color) -> void:
 	var l := _emoji(text, 90)
 	l.modulate = color
-	l.outline_modulate = Color(0.15, 0.1, 0.25)
+	l.outline_modulate = Ui.INK
+	l.outline_size = 26
 	l.no_depth_test = true
 	add_child(l)
 	var tw := l.create_tween()
@@ -646,24 +694,19 @@ func _build_ui() -> void:
 	root.theme = garden.hud.theme_of()
 	_ui.add_child(root)
 	_bar = PanelContainer.new()
+	_bar.add_theme_stylebox_override("panel", Ui.shell(18, 7))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	_bar.add_child(row)
-	_bar_text = Label.new()
-	_bar_text.add_theme_font_size_override("font_size", 24)
+	_bar_text = Ui.words("", 20, Color.WHITE)
 	row.add_child(_bar_text)
-	var quit := Button.new()
-	quit.text = "✕"
+	var quit := Ui.dot("✕", 36)
+	quit.add_theme_stylebox_override("normal", Ui.box(Color("#4b4159"), 18, 18, 0))
 	quit.tooltip_text = "Stop playing"
-	quit.add_theme_font_size_override("font_size", 18)
 	quit.pressed.connect(_quit)
 	row.add_child(quit)
 	root.add_child(_bar)
-	_big = Label.new()
-	_big.add_theme_font_size_override("font_size", 96)
-	_big.add_theme_color_override("font_color", Color.WHITE)
-	_big.add_theme_color_override("font_outline_color", Color("#2b2b2b"))
-	_big.add_theme_constant_override("outline_size", 18)
+	_big = Ui.heading("", 90, Ui.hot(Ui.LEMON), 32)
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_big)
@@ -671,9 +714,8 @@ func _build_ui() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	_results.add_child(col)
-	var title := Label.new()
+	var title := Ui.words("", 22)
 	_res_title = title
-	title.add_theme_font_size_override("font_size", 30)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(title)
@@ -687,19 +729,17 @@ func _build_ui() -> void:
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 12)
 	col.add_child(buttons)
-	var again := Button.new()
+	var again := Ui.pill("Again", Ui.MINT, 18)
 	again.name = "Again"
-	again.text = "🔁 Play again"
-	again.add_theme_font_size_override("font_size", 22)
+	again.custom_minimum_size = Vector2(140, 54)
 	again.pressed.connect(func():
 		if dino._ready_to_train("play again"):
 			_restart()
 		else:
 			_quit())
 	buttons.add_child(again)
-	var done := Button.new()
-	done.text = "✓ Done"
-	done.add_theme_font_size_override("font_size", 22)
+	var done := Ui.pill("Done", Ui.BLUE, 18)
+	done.custom_minimum_size = Vector2(140, 54)
 	done.pressed.connect(_quit)
 	buttons.add_child(done)
 	_results.visible = false

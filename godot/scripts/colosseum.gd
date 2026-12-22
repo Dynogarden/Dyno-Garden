@@ -35,7 +35,7 @@ var _cards: Array = []        # per fighter: {name, stats, bar, tag}
 var _go: Button
 var _back: Button
 var _nap: Button
-var _nap_bar: ProgressBar
+var _faces: Portraits
 var _panels: Array[PanelContainer] = []   # the two fighters' cards
 var _bottom: PanelContainer               # what's happening, and the buttons
 
@@ -130,10 +130,10 @@ func _load_bout(b: int, note := "") -> void:
 	for f in _f:   # (both measured first: where one stands counts the other)
 		f.node.position = Vector3(_place_of(f), MAT_Y, 0)
 	var t: Dictionary = C.TIERS[tier]
-	_title.text = "🏛️ Colosseum · %s %s tier · Bout %d of 5" % [t.icon, t.label, b + 1]
+	_title.text = "%s tier · bout %d of 5" % [t.label, b + 1]
 	_say("%s vs %s (%s). Bonk them out of the ring! 🤼%s" % [player.name, rd.name, C.LINEUP[b][3], note])
 	_next = ""
-	_go.text = "🤼 Start bout"
+	_go.text = "Start bout"
 	_go.disabled = false
 	_back.disabled = false
 	_draw_cards()
@@ -381,7 +381,7 @@ func _finish(winner: Dictionary, how: String) -> void:
 	if not won:
 		lines.append("%s gave it a good go!%s" % [player.name, " The %s run ends at bout %d." % [t.label, bout + 1] if bout > 0 else ""])
 		_next = "restart"
-		_go.text = "🔁 Try the tier again"
+		_go.text = "Try again"
 	else:
 		var key := "colosseum_" + tier_id(tier)
 		var first_clear := bout == 4 and int(player.cups.get(key, 0)) < 5
@@ -389,11 +389,11 @@ func _finish(winner: Dictionary, how: String) -> void:
 		if bout < 4:
 			_carry = minf(1.0, _f[0].stamina / maxf(1.0, _f[0].max) + C.BOUT_REFILL)
 			_next = "next"
-			_go.text = "➡️ Next bout (%d of 5)" % (bout + 2)
+			_go.text = "Bout %d of 5" % (bout + 2)
 			lines.append("Next up: %s! (%s gets some stamina back.)" % [C.LINEUP[bout + 1][0], player.name])
 		else:
 			_next = "restart"
-			_go.text = "🔁 Run the tier again"
+			_go.text = "Run it again"
 			lines.append("🎉 %s cleared the %s %s tier!" % [player.name, t.icon, t.label])
 			if first_clear:
 				lines.append(_give_prize(C.PRIZES.get(t.id, {})))
@@ -444,6 +444,22 @@ func _nap_tap() -> void:
 	elif not f.nap_req and f.stamina < f.max:
 		f.nap_req = true
 	_draw_cards()
+
+
+## Esc: back between bouts; during one it asks for a second press.
+var _esc_at := -9999
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not e.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if not _back.disabled or Time.get_ticks_msec() - _esc_at < 2500:
+		Sfx.play("close")
+		done.emit()
+	else:
+		_esc_at = Time.get_ticks_msec()
+		_say("Press Esc again to leave the bout.")
+		Sfx.play("tap")
 
 
 func _input(e: InputEvent) -> void:
@@ -572,9 +588,9 @@ func _process(delta: float) -> void:
 			_nap_tap()
 	if _nap.visible:
 		var f: Dictionary = _f[0]
-		_nap_bar.value = 100.0 * f.stamina / maxf(1.0, f.max)
-		_nap.text = ("💤 Mash to rest!" + ("" if Screen.touch else " (tap or Space)") if f.mashed * C.MASH_REFILL < C.MASH_PER_CLASH - 1e-6 else "💤 Deep breaths… (wait for the next clash)") if f.napping > 0 \
-			else ("💤 Curling up for a nap…" if f.nap_req else ("💤 Power nap (out of stamina!)" if f.tired else "💤 Power nap" + Screen.key_hint("Space")))
+		Ui.set_meter(_nap, f.stamina / maxf(1.0, f.max), Ui.hot(Ui.PURPLE) if f.napping > 0 else (Ui.hot(Ui.PINK) if f.tired else Ui.hot(Ui.MINT)))
+		_nap.text = ("Mash to rest!" if f.mashed * C.MASH_REFILL < C.MASH_PER_CLASH - 1e-6 else "Deep breaths…") if f.napping > 0 \
+			else ("Curling up…" if f.nap_req else ("Out of puff! Nap" if f.tired else "Power nap" + Screen.key_hint("Space")))
 		Screen.fit_text(_nap, 20)
 
 
@@ -586,10 +602,12 @@ func _draw_cards() -> void:
 	for i in _f.size():
 		var f: Dictionary = _f[i]
 		var c: Dictionary = _cards[i]
-		c.name.text = f.data.name + ("  (you)" if f.player else "")
-		c.stats.text = "💪 Power %d · ⏳ Stamina %d" % [roundi(f.power), roundi(f.max)]
-		c.bar.value = 100.0 * f.stamina / maxf(1.0, f.max)
-		c.tag.text = "💤 Taking a power nap" if f.napping > 0 else ("😮‍💨 Worn out: bonking softly" if f.tired else ("" if f.player else C.LINEUP[bout][3]))
+		c.name.text = f.data.name
+		c.stats.text = "Power %d · Stamina %d" % [roundi(f.power), roundi(f.max)]
+		c.bar.value = f.stamina / maxf(1.0, f.max)
+		c.bar.color = Ui.PINK if f.tired else (Ui.PURPLE if f.napping > 0 else Ui.MINT)
+		c.face.show_face(_faces.of(f.data), Color(f.data.color))
+		c.tag.text = "Taking a power nap 💤" if f.napping > 0 else ("Worn out: bonking softly" if f.tired else ("" if f.player else C.LINEUP[bout][3]))
 
 
 # ---- Building the arena ----
@@ -682,10 +700,9 @@ func _build_ui(theme: Theme) -> void:
 	_root.theme = theme
 	ui.add_child(_root)
 
-	_title = Label.new()
-	_title.add_theme_font_size_override("font_size", 26)
-	_title.add_theme_color_override("font_outline_color", Color.WHITE)
-	_title.add_theme_constant_override("outline_size", 10)
+	_faces = Portraits.new()
+	add_child(_faces)
+	_title = Ui.heading("", 20)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_root.add_child(_title)
@@ -693,33 +710,30 @@ func _build_ui(theme: Theme) -> void:
 	# A card for each fighter: name, stats, stamina bar, what it's up to.
 	for i in 2:
 		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", Ui.shell(9, 8))
 		_panels.append(p)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		p.add_child(line)
+		var face := Face.new()
 		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 3)
-		p.add_child(col)
-		var nm := Label.new()
-		nm.add_theme_font_size_override("font_size", 20)
+		line.add_child(face)
+		line.add_child(col)
+		if i == 1:   # (faces on the outside)
+			line.move_child(face, 1)
+		var nm := Ui.words("", 17, Color.WHITE)
 		nm.clip_text = true
 		col.add_child(nm)
-		var st := Label.new()
-		st.add_theme_font_size_override("font_size", 14)
-		st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var st := Ui.note("", 14, Color("#d9d0e6"))
 		col.add_child(st)
-		var bar := ProgressBar.new()
-		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(0, 14)
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = Color("#7fdc7a")
-		fill.set_corner_radius_all(6)
-		bar.add_theme_stylebox_override("fill", fill)
+		var bar := HudParts.Bar.new(Ui.MINT, 18.0, "", true)
 		col.add_child(bar)
-		var tag := Label.new()
-		tag.add_theme_font_size_override("font_size", 13)
-		tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tag.add_theme_color_override("font_color", Color("#7a6a7a"))
+		var tag := Ui.note("", 14, Ui.hot(Ui.LEMON))
 		col.add_child(tag)
 		_root.add_child(p)
-		_cards.append({"name": nm, "stats": st, "bar": bar, "tag": tag})
+		_cards.append({"name": nm, "stats": st, "bar": bar, "tag": tag, "face": face})
 
 	# Along the bottom: what's happening, and the buttons.
 	var panel := PanelContainer.new()
@@ -732,30 +746,21 @@ func _build_ui(theme: Theme) -> void:
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.add_theme_font_size_override("font_size", 18)
 	col.add_child(_status)
-	_nap = Button.new()
-	_nap.add_theme_font_size_override("font_size", 20)
-	_nap.custom_minimum_size = Vector2(420, 58)
+	_nap = Ui.meter_button(20)   # (it's its own gauge: your stamina)
+	_nap.custom_minimum_size = Vector2(420, 64)
 	_nap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_nap.clip_text = true
-	_nap.focus_mode = Control.FOCUS_NONE
 	Screen.multi_touch(_nap)   # (mash it with two fingers)
 	_nap.visible = false
 	_nap.button_down.connect(_nap_tap)
-	_nap_bar = ProgressBar.new()
-	_nap_bar.show_percentage = false
-	_nap_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_nap_bar.position = Vector2(14, 44)
-	_nap_bar.size = Vector2(392, 8)
-	_nap.add_child(_nap_bar)
 	col.add_child(_nap)
 	var row := HFlowContainer.new()
 	row.alignment = FlowContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 8)
 	col.add_child(row)
-	_go = _button("🤼 Start bout", _start_bout)
+	_go = _button("Start bout", _start_bout)
 	row.add_child(_go)
-	_back = _button("🏡 Back to the garden", func(): done.emit())
+	_back = _button("Back", func(): done.emit())
 	row.add_child(_back)
 	_root.add_child(panel)
 
@@ -776,20 +781,38 @@ func _layout() -> void:
 		p.position = Vector2(m if i == 0 else sz.x - m - cw, _title.position.y + _title.size.y + 6.0)
 	var bw := minf(720.0, sz.x - 2.0 * m)
 	_nap.custom_minimum_size.x = minf(420.0, bw - 28.0)
-	_nap_bar.size = Vector2(_nap.custom_minimum_size.x - 28.0, 8.0)
 	_bottom.size = Vector2(bw, 0.0)
 	_bottom.position = Vector2((sz.x - bw) * 0.5, sz.y - 2.0 * m - _bottom.size.y)
 
 
 func _button(text: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", 22)
-	b.custom_minimum_size = Vector2(180, 50)
-	b.focus_mode = Control.FOCUS_NONE
+	var b := Ui.pill(text, Ui.BLUE if text.begins_with("Back") else Ui.MINT, 18)
+	b.custom_minimum_size = Vector2(150, 56)
 	b.pressed.connect(cb)
 	return b
 
 
 func start_now() -> void:   # testing
 	_start_bout()
+
+
+## A fighter's face in a round frame.
+class Face extends Control:
+	var _pic: Texture2D
+	var _color := Color.WHITE
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(54, 54)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func show_face(pic: Texture2D, color: Color) -> void:
+		_pic = pic
+		_color = Ui.pale(color)
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_set_transform(size * 0.5 + Vector2(0, 3))
+		draw_circle(Vector2.ZERO, 25.0, _color, true, -1.0, true)
+		if _pic:
+			HudParts.face(self, _pic, 25.0, 57.0)

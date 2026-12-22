@@ -1,0 +1,107 @@
+class_name Portraits
+extends Node
+## Little pictures of your dinos' faces (for the menu wheel and the level
+## bar), photographed from the real models, so they show each dino's own
+## colors, accessories and dragon parts. A picture is only taken again when
+## the dino's looks change.
+
+const SIZE := 220
+const FRAMES := 5           # the camera runs this long, then stops
+
+var _shots := {}            # dino id -> {"look", "vp", "left"}
+
+
+## The dino's picture (blank for the first few frames).
+func of(d: DinoData) -> Texture2D:
+	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], d.frown])
+	var shot: Dictionary = _shots.get(d.id, {})
+	if shot.is_empty() or shot.look != look:
+		if not shot.is_empty():
+			shot.vp.queue_free()
+		shot = {"look": look, "vp": _photograph(d), "left": FRAMES}
+		_shots[d.id] = shot
+	return shot.vp.get_texture()
+
+
+## An accessory's picture, in its own color ("bandana:blue").
+func gear(it: String) -> Texture2D:
+	var id := "gear " + it
+	if not _shots.has(id):
+		_shots[id] = {"look": it, "vp": _photograph_gear(it), "left": FRAMES}
+	return _shots[id].vp.get_texture()
+
+
+func _photograph_gear(it: String) -> SubViewport:
+	var vp := _studio()
+	var model: Node3D = load("res://models/blob.glb").instantiate()   # (they're modeled on the dinos: only the accessory shows)
+	vp.add_child(model)
+	var pts := PackedVector3Array()   # (its real points: its box also counts the shapes it can stretch into)
+	Gear.dress(model, {Gear.slot_of(it): it})
+	for mi in Look.meshes(model):
+		if not mi.name.begins_with("Acc_"):
+			mi.visible = false
+		elif mi.visible:
+			for i in mi.mesh.get_surface_count():
+				pts.append_array(mi.transform * (mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	vp.add_child(cam)
+	var mid := Vector3(0, 0.9, 0)
+	cam.look_at_from_position(mid + Vector3(0.4, 0.25, 1.0).normalized() * 6.0, mid)
+	var r := Rect2()
+	var view := cam.transform.affine_inverse()
+	for k in pts.size():
+		var p := view * pts[k]
+		r = Rect2(p.x, p.y, 0, 0) if k == 0 else r.expand(Vector2(p.x, p.y))
+	cam.size = maxf(maxf(r.size.x, r.size.y), 0.1) * 1.12
+	cam.position += cam.basis * Vector3(r.get_center().x, r.get_center().y, 0)
+	return vp
+
+
+func _photograph(d: DinoData) -> SubViewport:
+	var vp := _studio()
+	var who := Racer.new()
+	vp.add_child(who)
+	who.setup(d)
+	who._next_blink = 99.0
+	who.rotation.y = 0.5
+	var k := d.size()
+	var h: float = {"swim_dino": 1.55, "run_dino": 1.3, "triceratops": 1.32}.get(d.species, 1.22) * k
+	var cam := Camera3D.new()
+	cam.fov = 25.0 if d.species == "triceratops" else 22.0
+	vp.add_child(cam)
+	cam.look_at_from_position(Vector3(0.18 * k, h + 0.2 * k, 4.6 * k), Vector3(0.18 * k, h, 0))
+	return vp
+
+
+## An empty little world with its own light and a clear background.
+func _studio() -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(SIZE, SIZE)
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	var we := WorldEnvironment.new()
+	we.environment = Environment.new()
+	we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	we.environment.ambient_light_color = Color("#fff2ea")
+	we.environment.ambient_light_energy = 0.5
+	vp.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-46, -30, 0)
+	sun.light_energy = Look.light(1.1)
+	vp.add_child(sun)
+	return vp
+
+
+func _process(_delta: float) -> void:
+	for id in _shots:
+		var s: Dictionary = _shots[id]
+		if s.left > 0:
+			s.left -= 1
+			if s.left == 0:   # the picture stays; everything that made it goes
+				s.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+				for c in s.vp.get_children():
+					c.queue_free()

@@ -287,6 +287,30 @@ logs "already in use" and exits.
   `%APPDATA%\Godot\app_userdata\Funky Dino World 3D\test_save.json`
   after (test runs use their own save; the real one is `save.json`). The
   stat card is drawn in code (`scripts/card.gd`), not from the card pieces.
+  Interface (README "The interface"; from the draft in `concepts/ui/`): a
+  black frame with a colored strip, slanted pill buttons and chunky lettering
+  (`fonts/title.ttf`, swap the file for another font) in the owner's button
+  colors (`scripts/ui.gd`). The round menu (`scripts/wheel.gd`: Dinos, Food,
+  Gardens, Settings, Colosseum, Stadium) opens over the live garden without
+  covering it: the owner asked to pick things, like food for a dino, while
+  still in the garden, so don't put menus in front of it. Stadium and
+  Colosseum go to the plaza (`scripts/plaza.gd`), a 3D race hub. Buttons tap
+  by themselves (`Sfx._hear`). Test `--wheel=food,1`, `--plaza=stadium`.
+  The owner wants every screen in this style: build new ones from `Ui`
+  (`tile`, `pill`, `shell`, `words`, `meter_button`) and `HudParts`. Decor
+  pictures: `tools/draw_things.gd` (rerun after changing decor models).
+  The card's Food page feeds the dino there. Eating (README "Eating",
+  `Tune.EATING`): dinos bend down to fruit on the grass; dinos with arms (the
+  run dino) hold it in their hands.
+  Eyewear (swimming goggles `swim_goggles`, sunglasses, shutter shades) is one
+  piece across the front of the face, resting on the snout, from the owner's
+  references (make_models.py `EYEWEAR`, `GOGGLES`, `SHADES`, `FaceCurve`;
+  drafts in `concepts/glasses/`). The goggles used to be "aviator goggles":
+  `Gear.renamed` carries old saves over, and that name is free for real aviator
+  goggles, which the owner wants to try later. Esc backs out of everything
+  (`hud.back_out`; keep new screens doing it). Flying through a ring in races
+  plays a flying-fast burst (`racer.rush`, `Tune.RACE_SKILL.RUSH`,
+  `race._burst_ring`).
   Wings come in four modeled stages (nub → fan of feathers), shown
   by Fly stage. Every dino is built on the baby model, made from the
   owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`,
@@ -331,9 +355,10 @@ logs "already in use" and exits.
   trunks, flowers in white / yellow / pink / blue on leaf rosettes,
   broad-leaf plants by the cliffs and water, and stepping stones and
   boulders on the lawn (`LAWN_BITS`). Babies (⚙️ "Hatch a baby
-  blob", "Fast growing") lean toward
+  blob", "Fast growing", now in Settings → Extras) lean toward
   their evolution with the blob's shape keys (power, run, swim, fly) and
-  evolve in a blue cocoon (`Tune.EVOLVE`); the run dino (`RUN`) and swim dino
+  evolve in a blue cocoon (`Tune.EVOLVE`), raising the grade of the stat they
+  evolved for (Run for a run dino, even if Stamina was trained more); the run dino (`RUN`) and swim dino
   (`SWIM`) have their own models from the owner's drawings, and flyno
   (`FLY`: feather crest, angel wings `ANGEL`, puffball tail) from the
   owner's concept `flyno_teal.psd`. Wings fold back asleep
@@ -352,25 +377,22 @@ logs "already in use" and exits.
   to the side as one piece (a "curl" shape key on the body, split from it
   by a slanted line through the neck: `CURL` in make_models.py and
   `Tune.CURL`, kept in step). `--profile` makes a clean teal model shot; paintover
-  references go in `paintover_refs/`. Races: 🏁 Races on the card opens cups
+  references go in `paintover_refs/`. Races: Races on the card (or Stadium on the wheel) opens the plaza's cups
   (Beginner run/swim/fly/power, Intermediate + Mixed; five races each, the
   5th gives a prize the first time; `scripts/race.gd`, `cups.gd`,
   `Tune.CUPS`); the shop's 🥚 tab sells heart fruit and eggs (rarity,
   two-tone, shiny/jewel finishes; `eggs.gd`, `Tune.EGGS`) that sit in the
   garden until they hatch (`egg.gd`). See the README's test flags. Accessories (bandana, scarf,
-  party hat, earmuffs, aviator goggles, sunglasses, sweater) in every dino
+  party hat, earmuffs, swimming goggles, sunglasses, sweater) in every dino
   color, plus Neon Night's equalizer bandana, shutter shades and neon
   headphones (glowing, pulsing to the beat): the shop 🧣 tab sells a
   rotating stock of 6 kinds, each in one color (`Game.shop_gear`,
   restocked with the eggs), card 🧣 Wear page; modeled over each body inside the
   dino glbs (`Acc_<kind>`, `build_accessories`), shown by `scripts/gear.gd`.
-  The menu buttons are all word buttons (Dinos, Food, Gardens, Settings on
-  `btn_blank_*.png`); the 🍎 Food tray is a compact pocket of small fruit
-  slots (`Tune.FOOD_POCKET`), no Quick feed. Trees and bushes dress for
+  Trees and bushes dress for
   their garden (`Look.garden_dress`: neon teal leaves, Frostlands snow);
   pines get an unbroken ink line (`Look._smooth_outline`). Along the bottom (phones) the
-  card goes compact (`card._set_compact`: one line per stat, needs side by
-  side; `CARD_BOTTOM_SHARE` .5). Placing decor: `Tune.PLACING` spacing, and
+  card takes up to `CARD_BOTTOM_SHARE` .63 of the garden. Placing decor: `Tune.PLACING` spacing, and
   `garden.spot_problem` says why a spot won't do (what it's too close to,
   the water, off the grass): anywhere on dry ground inside the cliffs
   (`GardenMap.on_ground`), fruit plants within `PLACING.PLANT_REACH` of
@@ -391,7 +413,8 @@ logs "already in use" and exits.
   what's on top). Friends and breeding: friendship per pair, hidden Mate,
   heart fruit, eggs with a parent's color or a mix and each grade from a
   parent (`Tune.FRIENDS`, `Tune.BREED`; README "Friends and breeding").
-  Dinos together (`Tune.TOGETHER`): tag, sharing fruit with hungry friends,
+  Dinos together (`Tune.TOGETHER`): huddles (friends in a circle, noses
+  touching; `garden.huddle`, test `--huddle=5`), tag, sharing fruit with hungry friends,
   accidental bonks (giggle or 💢), Good friends napping side by side.
   The pool, river and creek are one water sheet with foam at the real
   waterline; fruit trees have forked trunks and bumpy crowns; fruit shine
@@ -403,7 +426,7 @@ logs "already in use" and exits.
   overpasses over a long pond, and 🌴 Neon Night, a synthwave night
   garden: README "Neon Night"; `Tune.GARDENS`, make_models.py `LAYOUTS` /
   `THEMES` / `PROPS`, one terrain + layout file each), switched from the
-  🏡 Gardens tray; each keeps its own dinos, decor and eggs (save v3,
+  wheel's Gardens; each keeps its own dinos, decor and eggs (save v3,
   `Game.gardens`), plus the 📦 Dino Box (`Game.box`). The card's 🏡 Home
   page moves a dino, stores it or lets it go (`garden.send_away`). Legs
   have rounded haunches (`BABY["haunch"]`, legs slimmed to `leg_r` .105);
@@ -424,13 +447,12 @@ logs "already in use" and exits.
   (`PATTERN_UNLOCKS`, `Game.unlocks`). README: "Dye fruit", "Bramble".
   Races have timing presses (`Tune.RACE_SKILL`, ⬆ / W / button): jump logs
   (Run), ring dashes (Fly), run-up shoves with oomph (Power; Power stat sets
-  shove distance), strokes on the beat with streaks (Swim). The races
-  tray folds its levels (`_working_level` open). Repeat tarot cards in
+  shove distance), strokes on the beat with streaks (Swim). Repeat tarot cards in
   later lives stack +10% per earlier draw (`Tune.TAROT.STACK`, `echoes`).
   Time of day follows the computer's clock (`scripts/daylight.gd`,
   `Tune.DAY`; sun, sky glow, ambient, cloud tint, brighter lanterns at
   night; test `--hour=H`); clouds are 3D puffs (`Tune.CLOUDS`). 🏛️ The
-  Colosseum (`scripts/colosseum.gd`, `Tune.COLOSSEUM`, from the card):
+  Colosseum (`scripts/colosseum.gd`, `Tune.COLOSSEUM`, from the plaza):
   the prototype's Bonk Ring in 3D, four tiers (Beginner, Novice,
   Intermediate, Champion) of five bouts, power-nap mashing, Bramble last;
   progress in `d.cups["colosseum_<tier>"]`; test `--colosseum=T[,B] --go
@@ -490,7 +512,7 @@ logs "already in use" and exits.
   `garden.minigame`): ⭐ Star Dash (Run), 🐟 Fish Catch (Swim, pond / the
   Beach's shallows only, `_swimmable`), 🎈 Balloon Pop (Fly, ⛈️ storm
   clouds cost points), 🪨 Boulder Bash (Power, guard the 🧺). Hold a finger
-  or the mouse where the dino should go (the minigame takes the pointer
+  or the mouse where the dino should go, or steer with WASD / arrows (the minigame takes the pointer
   before the garden); the stat sets speed; combos up to x4. Score → exp
   (`POINTS_PER_SECTION`) + Stamina + coins; today's best and best ever in
   `Game.minigames` (saved), bonus for beating today's. Test:

@@ -27,6 +27,20 @@ static func make(base: String, huge := false) -> Node3D:
 	return holder
 
 
+## How far its middle is above its lowest point.
+static func bottom(root: Node3D) -> float:
+	var low := 0.0
+	for mi in Look.meshes(root):
+		if mi.name != "InkLine":
+			var t: Transform3D = mi.transform
+			var p: Node = mi.get_parent()
+			while p is Node3D and p != root:
+				t = (p as Node3D).transform * t
+				p = p.get_parent()
+			low = minf(low, (t * mi.get_aabb()).position.y)
+	return -low
+
+
 static func set_tint(root: Node, tint: Color) -> void:
 	for mi in Look.meshes(root):
 		Look.param(mi, "tint", tint)

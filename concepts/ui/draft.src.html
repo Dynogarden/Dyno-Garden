@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Dino wheel menu draft</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:Hand;src:url({{font}}) format("truetype");font-weight:400}
+:root{--k:#17121f;--ac:#8bd7ea}
+*{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--k);font-family:Hand,"Comic Sans MS",cursive;color:var(--k)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px;border-radius:20px}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#fff;user-select:none;-webkit-user-select:none}
+.scr{position:absolute;inset:0;visibility:hidden;opacity:0;transition:opacity .22s,visibility .22s}
+.scr.on{visibility:visible;opacity:1}
+.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+svg{display:block;overflow:visible}
+.abs{position:absolute}
+/* the black frame round everything */
+#frame{position:absolute;inset:0;pointer-events:none;z-index:30}
+#frame .strip{fill:var(--ac);transition:fill .25s}
+#coins{position:absolute;z-index:31;display:flex;align-items:center;gap:7px}
+#ghud{transition:opacity .2s}
+#say{position:absolute;z-index:31;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#hints{position:absolute;z-index:32;display:flex;gap:22px;align-items:center}
+.hint{display:flex;align-items:center;gap:9px;height:44px}
+.hint i{width:32px;height:32px;border-radius:50%;background:var(--k);display:grid;place-items:center}
+/* a slanted pill: a black shell with a bright core set off-centre */
+.pill{position:relative;height:var(--h,64px);width:var(--w,220px);display:block;transition:transform .16s cubic-bezier(.3,1.8,.5,1)}
+.pill::before{content:"";position:absolute;inset:0;background:var(--k);border-radius:44% 24% 44% 18%/78% 46% 78% 34%;transform:skewX(-12deg)}
+.pill::after{content:"";position:absolute;inset:7% 5.5% 7% 11%;background:var(--c,#c9c3cf);border:3px solid #fff;border-radius:40% 24% 42% 20%/76% 48% 78% 40%;transform:skewX(-12deg);transition:background .2s}
+.pill>span{position:absolute;inset:0 2% 0 8%;z-index:1;display:flex;align-items:center;justify-content:center}
+.pill:hover,.pill.on{transform:translateX(5px) scale(1.04)}
+.pill:active{transform:scale(.95)}
+.note{font-size:22px;line-height:1.25}
+/* the wheel */
+#wash{position:absolute;inset:0;background:#fff;clip-path:circle(0 at var(--mx) var(--my));transition:clip-path .42s cubic-bezier(.5,0,.2,1)}
+#wheel.on #wash{clip-path:circle(150% at var(--mx) var(--my))}
+#dial{position:absolute;color:#ece7f0;animation:turn 90s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+.blade{cursor:pointer}
+#ringG.swap{animation:spin .38s cubic-bezier(.3,1.4,.5,1)}
+@keyframes spin{from{transform:rotate(-70deg) scale(.55);opacity:0}}
+#info{position:absolute}
+#info .big{margin-bottom:10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.chip{position:relative;background:#fff;border:4px solid var(--k);border-radius:26px 14px 26px 14px;display:grid;place-items:center;overflow:hidden}
+.chip img{width:100%;height:100%;object-fit:contain;padding:4px}
+.chip.pic img{object-fit:cover;padding:0}
+.chip b{position:absolute;right:0;bottom:0;background:var(--k);color:#fff;font-size:17px;line-height:1;padding:4px 9px 5px 10px;border-radius:14px 0 0 0}
+.tag{border:4px solid var(--k);border-radius:16px 8px 16px 8px;padding:6px 13px}
+.bar{height:22px;background:#fff;border:4px solid var(--k);border-radius:14px 8px 14px 8px;overflow:hidden;transform:skewX(-12deg)}
+.bar i{display:block;height:100%;background:var(--c)}
+.need{display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;margin-top:8px}
+.shot{border:6px solid var(--k);border-radius:46px 20px 46px 20px;overflow:hidden;background:#eee}
+.shot img{display:block;width:100%;height:100%;object-fit:cover}
+/* the dino card */
+.stat{display:grid;grid-template-columns:44px 1fr 58px;align-items:center;gap:0 10px}
+.grade{width:44px;height:44px;border-radius:50%;background:var(--k);display:grid;place-items:center;grid-row:span 2}
+.sbar{position:relative;height:36px;background:var(--k);border-radius:22px 10px 22px 10px;transform:skewX(-12deg);padding:4px}
+.sbar i{display:block;height:100%;background:var(--c);border:2px solid #fff;border-radius:18px 8px 18px 8px}
+.sbar em{position:absolute;left:18px;top:9px;transform:skewX(12deg)}
+.exp{grid-column:2;display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:4px 6px 0 -4px;transform:skewX(-12deg)}
+.exp i{height:10px;border:2px solid var(--k);background:#fff}.exp i.y{background:var(--c)}
+.panel{position:absolute;background:#fff;border:8px solid var(--k);z-index:2}
+/* the plaza */
+.cups{position:absolute;z-index:4;display:grid;gap:10px}
+.ticket{position:relative;text-align:left;background:#fff;border:5px solid var(--k);border-radius:30px 14px 30px 14px;padding:10px 12px 10px 26px;display:grid;gap:7px;align-content:center;box-shadow:inset 13px 0 0 var(--c);transition:transform .16s cubic-bezier(.3,1.8,.5,1)}
+.ticket:hover,.ticket.on{transform:translateY(-5px)}
+.ticket.on{background:var(--c)}
+.ticket small{font-size:18px;line-height:1.1}
+.ticket.lock{background:#e4e0e8;box-shadow:inset 13px 0 0 #aaa3b2;color:#5c5566}
+.pips{display:flex;gap:5px}.pips i{width:19px;height:14px;border:3px solid currentColor;border-radius:7px 3px 7px 3px;background:#fff}.pips i.y{background:currentColor}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="stage">
+ <section class="scr on" id="garden"><img class="bg" id="gbg" alt="Dinos huddling in the Orchard garden"><div id="ghud"></div></section>
+ <section class="scr" id="card"></section>
+ <section class="scr" id="hub"><img class="bg" id="hbg" alt="A plaza with a stadium gate and a colosseum gate"><div id="hubui"></div></section>
+ <section class="scr" id="wheel"><div id="wash"><svg id="dial" viewBox="-100 -100 200 200"></svg></div><div id="info"></div><svg id="ring" class="abs"></svg></section>
+ <svg id="frame"></svg><div id="coins"></div><div id="say"></div><div id="hints"></div>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s),IMG={{imgs}},K='#17121f',
+ im=(n,a='',s='')=>`<img src="${IMG[n]}" alt="${a}" style="${s}" draggable="false">`;
+
+/* ---- Letters: strokes on a 10 x 14 grid, corners rounded ---- */
+const O=[[5,0,10,0,10,14,0,14,0,0,5,0]],S5=[[10,0,0,0,0,7,10,7,10,14,0,14]],
+G={A:[[0,14,0,0,10,0,10,14],[0,8.6,10,8.6]],B:[[0,0,9,0,9,6.8,0,6.8],[8,6.8,10,6.8,10,14,0,14,0,0]],C:[[10,0,0,0,0,14,10,14]],D:[[0,0,10,0,10,14,0,14,0,0]],E:[[9.5,0,0,0,0,14,9.5,14],[0,7,8,7]],F:[[9.5,0,0,0,0,14],[0,7,8,7]],G:[[10,0,0,0,0,14,10,14,10,7,5.6,7]],H:[[0,0,0,14],[10,0,10,14],[0,7,10,7]],I:[[0,0,0,14]],J:[[9,0,9,14,0,14,0,9.6]],K:[[0,0,0,14],[9.6,0,3.6,7,10,14],[0,7,3.6,7]],L:[[0,0,0,14,9,14]],M:[[0,14,0,0,13,0,13,14],[6.5,0,6.5,14]],N:[[0,14,0,0,10,14,10,0]],O,P:[[0,14,0,0,10,0,10,8.6,0,8.6]],Q:[O[0],[6.4,9.6,10.6,15]],R:[[0,14,0,0,10,0,10,8.4,0,8.4],[5,8.4,10,14]],S:S5,T:[[0,0,11,0],[5.5,0,5.5,14]],U:[[0,0,0,14,10,14,10,0]],V:[[0,0,5.4,14,10.8,0]],W:[[0,0,0,14,13,14,13,0],[6.5,14,6.5,3]],X:[[0,0,10,14],[10,0,0,14]],Y:[[0,0,0,7.4,10,7.4,10,0],[5,7.4,5,14]],Z:[[0,0,10,0,0,14,10,14]],
+0:O,1:[[0,0,3,0,3,14]],2:[[0,0,10,0,10,7,0,7,0,14,10,14]],3:[[0,0,10,0,10,14,0,14],[2.4,7,10,7]],4:[[0,0,0,9.4,10,9.4],[8,4.6,8,14]],5:S5,6:[[10,0,0,0,0,14,10,14,10,7,0,7]],7:[[0,0,10,0,10,4,5,14]],8:[O[0],[0,7,10,7]],9:[[10,7,0,7,0,0,10,0,10,14,0,14]],'/':[[0,15,6,-1]],'-':[[0,7,5,7]],'+':[[0,7,8,7],[4,3,4,11]],'!':[[0,0,0,8.6],[0,12.6,0,14]],'.':[[0,12.6,0,14]],"'":[[0,0,0,3]]};
+const SHARP={D:[0,3,4],B:[0,3,4],N:[1,2],Z:[1,2],5:[1,2]};
+function stroke(q,sharp){
+ let d='';const n=q.length/2,p=i=>[q[2*i],q[2*i+1]];
+ for(let i=0;i<n;i++){
+  const[x,y]=p(i);
+  if(!i){d+=`M${x} ${y}`;continue}
+  if(i==n-1||(sharp&&sharp.includes(i))){d+=`L${x} ${y}`;continue}
+  const[a,b]=p(i-1),[c,e]=p(i+1),l1=Math.hypot(x-a,y-b),l2=Math.hypot(c-x,e-y),r=Math.min(3.6,l1*.5,l2*.5);
+  d+=`L${x+(a-x)/l1*r} ${y+(b-y)/l1*r}Q${x} ${y} ${x+(c-x)/l2*r} ${y+(e-y)/l2*r}`}
+ return d}
+/* type(text, height, {fill, edge: outline color, sw: weight}) */
+function type(t,h,o={}){
+ t=String(t).toUpperCase();let x=0,d='';
+ for(const ch of t){if(ch==' '){x+=8;continue}const g=G[ch];if(!g)continue;let w=0;
+  for(const q of g){for(let i=0;i<q.length;i+=2)w=Math.max(w,q[i]);d+=`<path transform="translate(${x} 0)" d="${stroke(q,SHARP[ch])}"/>`}x+=w+5.2}
+ x-=5.2;const sw=o.sw||2.9,p=(o.edge?sw+3.2:sw)/2+.2,W=x+2*p,H=14+2*p,k=h/14,
+  g=(c,s,cap)=>`<g fill="none" stroke="${c}" stroke-width="${s}" stroke-linecap="${cap}" stroke-linejoin="round">${d}</g>`,
+  body=(o.edge?g(o.edge,sw+3.2,'square'):'')+g(o.fill||'currentColor',sw,'butt');
+ return{w:W*k,h:H*k,svg:`<svg width="${W*k}" height="${H*k}" viewBox="${-p} ${-p} ${W} ${H}" role="img" aria-label="${t}">${body}</svg>`,
+  at:(cx,cy)=>`<g transform="translate(${cx-W*k/2} ${cy-H*k/2}) scale(${k}) translate(${p} ${p})" color="${K}">${body}</g>`}}
+const T=(t,h,o)=>type(t,h,o).svg;
+
+/* ---- What's in the game (sample values) ---- */
+const C={blue:'#8bd7ea',pink:'#f4989a',purple:'#d799ec',peach:'#eec096',mint:'#8fe3b0',lemon:'#fbdf72'},
+ HOT={'#8bd7ea':'#2fc4ea','#f4989a':'#ff6f78','#d799ec':'#c765f2','#eec096':'#ffa64d','#8fe3b0':'#35d583','#fbdf72':'#ffcb1f'};
+const DINOS=[{n:'Pip',k:'pip',s:'Blob, part dragon',lv:9,e:5,c:C.mint,need:[86,64,48]},{n:'Clover',k:'clover',s:'Triceratops',lv:7,e:2,c:C.purple,need:[70,82,55]},{n:'Waffles',k:'waffles',s:'Flyno',lv:6,e:6,c:C.blue,need:[92,40,77]},{n:'Pebble',k:'pebble',s:'Run dino',lv:8,e:1,c:C.peach,need:[58,71,36]},{n:'Mochi',k:'mochi',s:'Swim dino',lv:4,e:4,c:C.pink,need:[80,55,90]}];
+const FOOD=[['Apple','apple',12,'Crunchy and filling.',C.pink],['Peach','peach',16,'A favorite! Extra stamina.',C.peach],['Blueberry','blueberry',5,'A light snack.',C.blue],['Raspberry','raspberry',9,'A light snack.',C.pink],['Heart','heart',1,'A burst of love.',C.pink],['Pitaya','dragon_pitaya',2,'Grows pink dragon parts.',C.mint],['Golden','dragon_golden',3,'Grows golden dragon parts.',C.lemon],['Moon','dragon_moon',1,'Grows moon dragon parts.',C.purple]];
+const LAND=[['Orchard','orchard','Orchard','3 of 6 dinos live here',C.mint],['Shores','beach','Sunny Shores','1 of 6 dinos lives here',C.lemon],['Frosty','frost','Frosty Fields','Nobody lives here yet',C.blue],['Temple','hero','Temple Terrace','2 of 6 dinos live here',C.peach],['Neon','neon','Neon Night','2 of 6 dinos live here',C.purple]];
+const MAIN=[{id:'dinos',t:'Dinos',c:C.blue,p:'face_clover',d:'Pick who to visit.'},{id:'food',t:'Food',c:C.pink,p:'icon_food',d:'Feed someone something tasty.'},{id:'gardens',t:'Gardens',c:C.purple,p:'icon_gardens',d:'Hop over to another garden.'},{id:'settings',t:'Settings',c:C.peach,p:'icon_settings',d:'Sound, saves and help.'},{id:'colosseum',t:'Colosseum',c:C.lemon,p:'icon_colosseum',d:'Bonk your way up four tiers.'},{id:'stadium',t:'Stadium',c:C.mint,p:'icon_stadium',d:'Run, swim, fly and shove for cups.'}];
+const SET=[['Music','On','Each garden has its own tune.',C.purple],['Sounds','On','Bonks, munches and splashes.',C.blue],['Saves','Safe','Backed up a moment ago.',C.mint],['Help','Tips','How to pet, carry and race.',C.lemon]];
+const HUB={stadium:{t:'Stadium',c:C.mint,d:'Win a cup, five races at a time.',l:[['Beginner','Run, swim, fly, shove',4,0],['Rival','Bramble, one on one',2,0],['Expert','All four, and a mix',1,0]]},colosseum:{t:'Colosseum',c:C.lemon,d:'Win five bouts in a row to clear a tier.',l:[['Beginner','Power 6 to 22',5,0],['Novice','Power 30 to 85',2,0],['Expert','Clear Novice first',0,1],['Champion','Clear Expert first',0,1]]}};
+const DO={main:'Open',dinos:'Visit',food:'Feed',gardens:'Go',settings:'Change'};
+
+/* ---- Pieces ---- */
+let W,H,P,who=0,scr='garden',level='main',pick=1,hub='stadium',tier=0;
+const glyph={menu:'<path d="M0-8V8M-7-4 7 4M7-4-7 4"/>',back:'<path d="M5-8-4 0 5 8"/>',go:'<path d="M-4-8 5 0-4 8"/>',cam:'<path d="M-8-3A8 8 0 0 1 7-4M7-9V-4H2M8 3A8 8 0 0 1-7 4M-7 9V4H-2"/>'};
+const ico=(g,s)=>`<svg width="${s}" height="${s}" viewBox="-11 -11 22 22" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">${glyph[g]}</svg>`;
+const pill=(id,t,c,w,h,sz,x='',cls='')=>`<button class="pill ${cls}" data-go="${id}" aria-label="${t}" style="--c:${c};--w:${w}px;--h:${h}px;${x}"><span>${T(t,sz)}</span></button>`;
+const accent=c=>$('#stage').style.setProperty('--ac',HOT[c]||c);
+/* The level bar: a round head running into a long tail. */
+function tadpole(d,r,len,big){
+ const t=r*.22,b=r,h=b-t,a=.55,x1=r*Math.cos(a),y1=-r*Math.sin(a),id='t'+Math.round(r)+d.k,fw=r*1.15+(len-r*1.15)*d.e/8,
+  sh=`M0 ${-r}A${r} ${r} 0 0 1 ${x1} ${y1}C${x1+r*.26} ${y1+r*.42} ${r*1.12} ${t} ${r*1.6} ${t}H${len-h/2}A${h/2} ${h/2} 0 0 1 ${len-h/2} ${b}H0A${r} ${r} 0 0 1 0 ${-r}Z`,
+  nm=type(d.n,big?25:14,{fill:'#fff'}),lv=type((big?'Lv ':'')+d.lv,big?17:17,{fill:HOT[d.c]});
+ return`<svg width="${len+r+30}" height="${r*2+44}" viewBox="${-r-15} ${-r-22} ${len+r+30} ${r*2+44}"><defs><clipPath id="${id}"><path d="${sh}"/></clipPath><clipPath id="${id}f"><path d="M${-r} ${-r*2}H${r*1.3}V0A${r} ${r} 0 0 1 ${-r} 0Z"/></clipPath></defs>
+ <path d="${sh}" transform="translate(-5 7)" fill="${K}" stroke="${K}" stroke-width="22" stroke-linejoin="round"/>
+ <path d="M${r*.55} ${-r-4}H${len*.84}A${r*.55} ${r*.62} 0 0 1 ${len*.84} ${t}H${r*.8}Z" fill="${K}" stroke="${K}" stroke-width="8" stroke-linejoin="round"/>
+ <path d="${sh}" fill="#fff" stroke="#a9a2b2" stroke-width="7"/><path d="${sh}" fill="#fff" stroke="#fff" stroke-width="3"/>
+ <g clip-path="url(#${id})"><rect x="${-r}" y="${-r}" width="${fw+r}" height="${2*r}" fill="${HOT[d.c]}"/><rect x="${-r}" y="${b-h*.32}" width="${fw+r}" height="${h}" fill="${K}" opacity=".12"/></g>
+ <image href="${IMG['face_'+d.k]}" x="${-r*1.12}" y="${-r*1.24}" width="${r*2.24}" height="${r*2.24}" clip-path="url(#${id}f)"/>
+ ${nm.at(r*1.3+nm.w/2,-r*.42)}${lv.at(len*.86-lv.w/2+r*.2,-r*.42)}${type(d.e+'/8',big?15:11).at(len-(big?44:30),(t+b)/2)}</svg>`}
+/* The frame: thin sides, a folder tab at the top left, a colored strip below. */
+function frame(){
+ const s=P?9:16,top=P?58:50,tab=P?30:15,x1=P?112:236,x2=P?142:300,r=P?30:42,bh=P?74:52,b=H-(P?16:14),
+  inn=`M${s} ${tab+r}Q${s} ${tab} ${s+r} ${tab}H${x1-12}Q${x1} ${tab} ${x1+8} ${tab+7}L${x2-8} ${top-7}Q${x2} ${top} ${x2+12} ${top}H${W-s-r}Q${W-s} ${top} ${W-s} ${top+r}V${b-bh}C${W-s} ${b-14} ${W-s-r*.6} ${b} ${W-s-r*1.5} ${b}H${s+r*1.5}C${s+r*.6} ${b} ${s} ${b-14} ${s} ${b-bh}Z`;
+ $('#frame').setAttribute('viewBox',`0 0 ${W} ${H}`);
+ $('#frame').innerHTML=`<defs><clipPath id="inn"><path d="${inn}"/></clipPath></defs><path d="M0 0H${x2+30}V${top}H${x2}L${x1} ${top+(P?18:26)}H0Z" fill="#fff" clip-path="url(#inn)"/><rect class="strip" x="0" y="${b-bh}" width="${W}" height="${bh+9}" clip-path="url(#inn)"/><path d="M0 0H${W}V${H}H0Z${inn}" fill="${K}" fill-rule="evenodd"/>`;
+ $('#coins').innerHTML=`<svg width="${P?24:34}" height="${P?24:34}" viewBox="-14 -14 28 28"><circle r="12" fill="#ffcb1f" stroke="${K}" stroke-width="3.4"/><path d="M0-5V5" stroke="${K}" stroke-width="3.4" stroke-linecap="round"/></svg>${T('1450',P?14:21)}`;
+ Object.assign($('#coins').style,{left:(P?21:36)+'px',top:(P?39:27)+'px'});
+ Object.assign($('#say').style,{left:(P?152:318)+'px',top:(P?32:12)+'px',fontSize:(P?17:22)+'px',maxWidth:(P?W-166:W-318-500)+'px'});
+ Object.assign($('#hints').style,{bottom:(P?33:18)+'px',right:(P?28:56)+'px',left:P?'28px':'auto',justifyContent:P?'space-between':'flex-end'})}
+function hints(l,msg){$('#say').textContent=msg;$('#hints').innerHTML=l.map(([g,t,go])=>`<button class="hint" data-go="${go}" aria-label="${t}"><i>${ico(g,18)}</i>${T(t,P?14:16)}</button>`).join('')}
+
+/* ---- The garden ---- */
+function garden(){
+ $('#gbg').src=IMG[P?'garden_tall':'garden_wide'];
+ const q=1.0472,cells=MAIN.map((m,i)=>`<path d="M0 0L${33*Math.sin(i*q)} ${-33*Math.cos(i*q)}A33 33 0 0 1 ${33*Math.sin((i+1)*q)} ${-33*Math.cos((i+1)*q)}Z" fill="${HOT[m.c]}" stroke="${K}" stroke-width="4" stroke-linejoin="round"/>`).join(''),z=P?112:140;
+ $('#ghud').innerHTML=`<div class="abs" style="left:${P?16:32}px;top:86px;display:grid;gap:8px">${pill('shop','Shop',C.lemon,P?112:178,P?46:62,P?13:19)}${pill('decor','Decorate',C.mint,P?142:222,P?46:62,P?12:18)}</div>
+ <button class="abs" data-go="card" aria-label="Open the dino card" style="right:${P?8:26}px;top:${P?72:20}px;z-index:33">${tadpole(DINOS[who],P?36:62,P?158:352,!P)}</button>
+ <button class="abs" id="egg" data-go="wheel" aria-label="Open the wheel menu" style="right:${P?(W-z)/2:44}px;bottom:${P?24:30}px;z-index:40"><svg width="${z}" height="${z}" viewBox="-52 -52 104 104"><path d="M-46 6A46 46 0 0 1 20-43Q50-34 46 8 42 46 0 46-42 46-46 6Z" fill="${K}"/><circle r="38" fill="#fff"/>${cells}<circle r="13" fill="#fff" stroke="${K}" stroke-width="4"/></svg></button>`}
+
+/* ---- The dino card ---- */
+const need=(n,v,c)=>`<div class="need">${T(n,13)}<div class="bar" style="--c:${c}"><i style="width:${v}%"></i></div></div>`;
+const needs=d=>need('Love',d.need[0],HOT[C.pink])+need('Rest',d.need[1],HOT[C.purple])+need('Tummy',d.need[2],HOT[C.peach]);
+const STATS=[['Swim',C.blue],['Fly',C.purple],['Run',C.mint],['Power',C.pink],['Stamina',C.peach]];
+function card(){
+ const d=DINOS[who],rows=STATS.map(([n,c],i)=>{const v=80+((i*83+who*61+40)%230),e=(i*3+who*2+3)%8;
+  return`<div class="stat" style="--c:${HOT[c]}"><div class="grade">${T('CBSAD'[(i*2+who)%5],17,{fill:HOT[c]})}</div><div class="sbar"><i style="width:${Math.max(36,v/3.3)}%"></i><em>${T(n,13,{fill:'#fff',edge:K})}</em></div><div>${T(v,16)}</div><div class="exp">${[1,2,3,4,5,6,7,8].map(x=>`<i class="${x<=e?'y':''}"></i>`).join('')}</div></div>`}).join(''),
+  acts=[['Play',C.mint],['Paddle',C.blue],['Fly',C.purple],['Games',C.lemon]].map(([t,c])=>pill('act:'+t,t,c,P?168:Math.min(140,W*.106),P?46:54,P?14:13)).join(''),nm=type(d.n,P?34:58,{fill:'#fff',edge:K});
+ $('#card').innerHTML=`<div class="abs" style="inset:0;background:${d.c}"></div><svg class="abs" viewBox="-100 -100 200 200" style="color:#fff;opacity:.38;width:${P?520:860}px;left:${P?-150:-190}px;top:${P?-90:-60}px">${dial()}</svg>
+ <div class="abs" style="left:${P?6:16}px;top:${P?112:150}px;width:${P?W-12:W*.47}px;height:${P?H*.4-112:H-240}px;">${im('body_'+d.k,d.n,'width:100%;height:100%;object-fit:contain')}</div>
+ <div class="abs" style="left:${P?22:52}px;top:${P?76:78}px">${nm.svg}<p class="note" style="margin-top:4px">${d.s}</p></div>
+ <div class="abs" style="${P?'right:24px':`left:${52+nm.w+22}px`};top:${P?86:102}px">${T('Lv '+d.lv,P?18:26)}</div>
+ <div class="panel" style="${P?`left:9px;right:9px;top:${H*.4}px;bottom:84px;border-radius:44px 22px 0 0;border-width:7px 0 0;padding:14px 18px 10px`:`right:34px;top:78px;bottom:84px;width:${Math.min(640,W*.49)}px;border-radius:64px 24px 64px 24px;padding:24px 36px 18px 32px`};display:grid;align-content:space-between">
+ <div style="display:grid;gap:${P?6:8}px">${rows}</div>${P?'':`<div>${needs(d)}</div>`}<div style="display:flex;flex-wrap:wrap;gap:2px 0;justify-content:space-between">${acts}</div></div>`}
+
+/* ---- The wheel ---- */
+const foot='M0 6C-5 6-7 2-5-1-7-4-9-9-7-10-5-11-3-7-2-5-2-9-2-13 0-13 2-13 2-9 2-5 3-7 5-11 7-10 9-9 7-4 5-1 7 2 5 6 0 6Z';
+function dial(){
+ let o='<circle r="88" fill="none" stroke="currentColor" stroke-width="15"/><circle r="66" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="9 7"/><ellipse rx="17" ry="21" fill="currentColor"/>';
+ for(let i=0;i<10;i++)o+=`<path d="${foot}" fill="currentColor" transform="rotate(${i*36}) translate(0 -47) scale(${i%2?1.15:.8})"/>`;
+ for(let i=0;i<12;i++)o+=`<circle r="3.4" fill="#fff" transform="rotate(${i*30}) translate(0 -88)"/>`;
+ return o}
+const items=()=>level=='main'?MAIN:level=='dinos'?DINOS.map(d=>({t:d.n,c:d.c,p:'face_'+d.k})):level=='food'?FOOD.map(f=>({t:f[0],c:f[4],p:'f_'+f[1],n:f[2],d:f[3]})):level=='gardens'?LAND.map(g=>({t:g[0],f:g[2],c:g[4],p:'g_'+g[1],d:g[3],pic:1})):SET.map(s=>({t:s[0],c:s[3],n:s[1],d:s[2]}));
+const TW=.13,size=()=>P?Math.min(180,W/2-14):Math.min(292,H*.405);
+/* One blade: a slice of the ring whose outer edge is turned a little, like the slanted pills. */
+function blade(a0,a1,r0,r1){const p=(r,a)=>`${r*Math.sin(a)} ${-r*Math.cos(a)}`;return`M${p(r0,a0)}L${p(r1,a0+TW)}A${r1} ${r1} 0 0 1 ${p(r1,a1+TW)}L${p(r0,a1)}A${r0} ${r0} 0 0 0 ${p(r0,a0)}Z`}
+function wheel(swap){
+ const it=items(),n=it.length,st=Math.PI*2/n,s=it[pick]||it[pick=0],R=size(),z=R/300,cx=P?W/2:R+64,cy=P?H-R-104:(H+16)/2,g=$('#ring'),main=level=='main';
+ g.setAttribute('viewBox','-330 -330 660 660');Object.assign(g.style,{width:660*z+'px',height:660*z+'px',left:cx-330*z+'px',top:cy-330*z+'px'});
+ $('#wheel').style.setProperty('--mx',(P?W/2:W-114)+'px');$('#wheel').style.setProperty('--my',(H-90)+'px');
+ Object.assign($('#dial').style,P?{width:'460px',left:W-250+'px',top:'20px'}:{width:H*1.15+'px',left:W-H*.72+'px',top:'40px'});
+ if(!$('#dial').innerHTML)$('#dial').innerHTML=dial();
+ let o='',names='';
+ for(const i of it.map((_,i)=>i).sort((a,b)=>(a==pick)-(b==pick))){
+  const m=it[i],on=i==pick,mid=i*st,gap=.085+.12/n,a0=mid-st/2+gap,a1=mid+st/2-gap,pth=blade(a0,a1,146,256),aa=mid+TW*.55,px=Math.sin(aa),py=-Math.cos(aa),push=on?15:0,many=n>6,
+   lab=Math.min(many?18:23,(many?116:158)/type(m.t,1,{edge:K}).w),sz=many?84:106,cid='b'+level+i,c=on?HOT[m.c]:m.c;
+  names+=type(m.t,on?lab*1.12:lab,{fill:'#fff',edge:K,sw:3}).at(px*(205+push),py*(205+push)+(m.p?(m.pic?30:many?37:46):0))
+   +(m.n&&m.p?`<g transform="translate(${px*(205+push)+32} ${py*(205+push)-40})"><rect x="-19" y="-14" width="38" height="28" rx="12" fill="${K}"/>${type(m.n,13,{fill:'#fff'}).at(0,0)}</g>`:'');
+  o+=`<g class="blade" role="button" aria-label="${m.f||m.t}" transform="translate(${px*push} ${py*push}) scale(${on?1.05:1})"><path d="${pth}" transform="translate(-4 7)" fill="${K}" stroke="${K}" stroke-width="42" stroke-linejoin="round"/><path d="${pth}" fill="#fff" stroke="#fff" stroke-width="${on?30:26}" stroke-linejoin="round"/><path d="${pth}" fill="${c}" stroke="${c}" stroke-width="19" stroke-linejoin="round"/>`
+   +(m.pic?`<clipPath id="${cid}"><path d="${blade(a0-.03,a1+.03,139,263)}"/></clipPath><image href="${IMG[m.p]}" x="${px*202-150}" y="${py*202-112}" width="300" height="225" clip-path="url(#${cid})"/>`
+    :m.p?`<image href="${IMG[m.p]}" x="${px*205-sz/2}" y="${py*205-sz/2-(many?13:16)}" width="${sz}" height="${sz}"/>`:'')
+   +'</g>'}
+ const hc=HOT[s.c],turn=(pick*st+TW*.55)*180/Math.PI;
+ g.innerHTML=`<g id="ringG" class="${swap?'swap':''}">${o}<g style="pointer-events:none">${names}</g></g><g role="button" aria-label="${main?'Close':'Back'}" style="cursor:pointer"><path d="M-30-100 0-130 30-100Z" fill="${hc}" stroke="${K}" stroke-width="12" stroke-linejoin="round" transform="rotate(${turn})"/><circle r="102" fill="${K}"/><circle r="88" fill="#fff"/><circle r="80" fill="${hc}"/>`
+  +(main?`<clipPath id="mc"><path d="M-80-130H80V0A80 80 0 0 1-80 0Z"/></clipPath><image href="${IMG['face_'+DINOS[who].k]}" x="-88" y="-101" width="182" height="182" clip-path="url(#mc)"/>`:`<path d="M14-34-22 0 14 34" stroke="${K}" stroke-width="15" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`)+'</g>';
+ accent(s.c);info(s,R);
+ hints([['back',main?'Close':'Back','back'],['go',DO[level],'enter']],{main:P?'Slide and let go to pick':'Slide round the wheel, let go to pick',dinos:'Who shall we visit?',food:`What would ${DINOS[who].n} like?`,gardens:'Where to?',settings:'Settings'}[level])}
+/* What the wheel is pointing at, spelled out big. */
+function info(s,R){
+ const x=P?22:2*R+124,w=P?W-44:W-x-50,ti=s.f||s.t,h=Math.min(P?38:74,w/type(ti,1,{edge:1}).w*.97),room=H-2*R-(P?300:0);
+ Object.assign($('#info').style,{left:x+'px',width:w+'px',top:(P?78:112)+'px'});
+ const chips=(l,pic)=>`<div class="row">${l.slice(0,P?8:5).map(([n,c,q])=>{const z=P?68:Math.min(92,(w-44)/5);return`<div class="chip ${pic?'pic':''}" style="background:${c};width:${z}px;height:${z}px">${im(n)}${q?`<b>${q}</b>`:''}</div>`}).join('')}</div>`,
+  shot=(n,a,st='')=>`<div class="shot" style="height:${P?Math.max(84,Math.min(190,room)):Math.min(300,H*.42)}px;margin-top:12px">${im(n,a,st)}</div>`;
+ let m=`<p class="note">${s.d||''}</p>`;
+ if(level=='main'){
+  if(s.id=='dinos')m+=chips(DINOS.map(d=>['face_'+d.k,d.c]));
+  if(s.id=='food')m+=chips(FOOD.map(f=>['f_'+f[1],'#fff',f[2]]));
+  if(s.id=='gardens')m+=chips(LAND.map(g=>['g_'+g[1],'#fff']),1);
+  if(s.id=='settings')m+=`<div class="row" style="gap:12px 18px">${SET.slice(0,3).map(q=>`<div style="display:flex;align-items:center;gap:8px">${T(q[0],P?12:17)}<span class="tag" style="background:${q[3]}">${T(q[1],P?11:15)}</span></div>`).join('')}</div>`;
+  if(s.id=='stadium'||s.id=='colosseum'){const l=s.id=='stadium';m+=shot('hub_wide','The plaza',`object-position:50% 45%;transform:scale(2);transform-origin:${l?16:86}% 40%`)}}
+ else if(level=='dinos'){const d=DINOS[pick];m=`<p class="note">${d.s}, level ${d.lv}</p>${needs(d)}${P?'':`<div style="height:${H*.36}px;margin-top:6px">${im('body_'+d.k,d.n,'height:100%')}</div>`}`}
+ else if(level=='gardens')m+=shot(s.p,s.f);
+ else if(level=='food')m+=`<div style="display:flex;align-items:center;gap:18px;margin-top:10px">${im(s.p,s.t,`height:${P?78:160}px`)}${T('x '+s.n,P?26:46)}</div>`;
+ else m+=`<div class="row">${pill('enter',s.n,s.c,P?150:230,P?58:84,P?18:28)}</div>`;
+ $('#info').innerHTML=`<div class="big">${T(ti,h,{fill:HOT[s.c],edge:K})}</div>`+m}
+
+/* ---- The plaza: Stadium and Colosseum ---- */
+function plaza(){
+ const h=HUB[hub],iw=P?840:1500,ih=P?1160:844,sh=P?H*.66:H*.9,k=Math.max(W/iw,sh/ih),ox=(W-iw*k)/2,oy=(sh-ih*k)*(P?.4:.3),at=(x,y)=>[ox+x*iw*k,oy+y*ih*k],pw=P?166:256,ph=P?52:78,cols=P?2:h.l.length;
+ accent(h.c);$('#hbg').src=IMG[P?'hub_tall':'hub_wide'];Object.assign($('#hbg').style,{height:sh+'px',objectPosition:P?'50% 40%':'50% 30%'});$('#hub').style.background='#fbe6ae';
+ const gate=(id,[x,y])=>pill('gate:'+id,HUB[id].t,hub==id?HOT[HUB[id].c]:'#d9d3de',pw,ph,Math.min(P?14:21,pw*.7/type(HUB[id].t,1).w),`position:absolute;left:${Math.max(12,Math.min(W-pw-14,x-pw/2))}px;top:${Math.max(P?70:60,y-ph)}px;z-index:5`,hub==id?'on':'');
+ $('#hubui').innerHTML=gate('stadium',at(P?.215:.272,P?.3:.235))+gate('colosseum',at(P?.765:.728,P?.3:.205))
+ +`<div class="cups" style="left:${P?20:44}px;right:${P?20:44}px;bottom:${P?102:84}px;grid-template-columns:repeat(${cols},minmax(0,1fr))">${P?`<p class="note" style="grid-column:1/-1;font-size:20px">${h.d}</p>`:''}${h.l.map((t,i)=>`<button class="ticket ${i==tier?'on':''} ${t[3]?'lock':''}" data-go="tier:${i}" style="--c:${i==tier?HOT[h.c]:h.c};min-height:${P?88:104}px">${T(t[0],P?13:21)}<small>${t[1]}</small><span class="pips">${[1,2,3,4,5].map(x=>`<i class="${x<=t[2]?'y':''}"></i>`).join('')}</span></button>`).join('')}</div>`;
+ hints([['back','Garden','garden'],['go','Enter','enter']],P?'Welcome to the plaza!':h.d)}
+
+/* ---- Getting about ---- */
+function show(s){
+ scr=s;for(const e of document.querySelectorAll('.scr'))e.classList.toggle('on',e.id==s||(s=='wheel'&&e.id=='garden'));
+ if(s=='garden'||s=='wheel')garden();$('#ghud').style.visibility=s=='garden'?'':'hidden';
+ if(s=='garden'){accent(C.blue);hints(P?[]:[['cam','Camera','cam'],['menu','Menu','wheel']],`${DINOS[who].n} called a huddle!`);if(!P)$('#hints').style.right='214px'}
+ else $('#hints').style.right=(P?28:56)+'px';
+ if(s=='card'){card();accent(DINOS[who].c);hints([['back','Garden','garden'],['go','Next dino','next']],DINOS[who].n+' is having a lovely day')}
+ if(s=='hub')plaza();if(s=='wheel')wheel(1)}
+const say=t=>$('#say').textContent=t;
+function enter(){
+ if(scr=='hub'){say(HUB[hub].l[tier][3]?'Still locked!':'And off they go!');return}
+ const s=items()[pick];
+ if(level=='main'){if(s.id=='stadium'||s.id=='colosseum'){hub=s.id;tier=0;show('hub');return}level=s.id;pick=level=='dinos'?who:0;wheel(1)}
+ else if(level=='dinos'){who=pick;show('card')}
+ else if(level=='food'){if(FOOD[pick][2]>0)FOOD[pick][2]--;wheel();say(`${DINOS[who].n} munched one!`)}
+ else if(level=='gardens'){show('garden');say(`Off to ${s.f}!`)}
+ else{const q=SET[pick];q[1]={On:'Off',Off:'On'}[q[1]]||q[1];wheel()}}
+function go(a){
+ const[k,v]=a.split(':');
+ if(k=='wheel'){level='main';pick=1;show('wheel')}
+ else if(k=='back'){if(level=='main')show('garden');else{pick=MAIN.findIndex(m=>m.id==level);level='main';wheel(1)}}
+ else if(k=='enter')enter();else if(k=='gate'){hub=v;tier=0;plaza()}else if(k=='tier'){tier=+v;plaza()}
+ else if(k=='next'){who=(who+1)%5;show('card')}else if(k=='act')say(`${DINOS[who].n}: ${v}!`)
+ else if(k=='shop'||k=='decor'||k=='cam')say({shop:'The shop comes later!',decor:'Decorate comes later!',cam:'Drag to look around'}[k]);else show(k)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
+/* Slide round the wheel and let go to pick; a tap works too. */
+let down=null;const ring=$('#ring');ring.style.touchAction='none';
+const hit=e=>{const r=ring.getBoundingClientRect(),x=(e.clientX-r.left-r.width/2)/r.width*660,y=(e.clientY-r.top-r.height/2)/r.height*660,d=Math.hypot(x,y),n=items().length;
+ return d<108?'mid':d>330?null:Math.round(((Math.atan2(x,-y)-TW*.55+Math.PI*2)%(Math.PI*2))/(Math.PI*2/n))%n};
+ring.addEventListener('pointerdown',e=>{const h=hit(e);if(h===null)return;down=h;if(h!='mid'&&h!=pick){pick=h;wheel()}});
+addEventListener('pointermove',e=>{if(scr!='wheel'||(down===null&&e.pointerType!='mouse'))return;const h=hit(e);if(h===null||h=='mid'||h==pick)return;pick=h;wheel()});
+addEventListener('pointerup',e=>{if(down===null)return;const d=down,h=hit(e);down=null;if(h=='mid'&&d=='mid')go('back');else if(h===pick)enter()});
+addEventListener('pointercancel',()=>down=null);
+addEventListener('keydown',e=>{
+ if(e.key=='Escape')return scr=='wheel'?go('back'):show('garden');
+ if(scr!='wheel')return;const n=items().length,s={ArrowRight:1,ArrowDown:1,ArrowLeft:n-1,ArrowUp:n-1}[e.key];
+ if(s){pick=(pick+s)%n;wheel()}else if(e.key=='Enter'&&document.activeElement==document.body)enter()});
+function fit(){
+ const w=innerWidth,h=innerHeight;P=w/h<.95;const k=P?w/390:h/720;W=w/k;H=h/k;
+ if(P&&H<690){W*=690/H;H=690}if(!P&&W<1120){H*=1120/W;W=1120}
+ Object.assign($('#stage').style,{width:W+'px',height:H+'px',transform:`scale(${w/W})`});frame();show(scr)}
+addEventListener('resize',fit);
+const at=location.hash.slice(1).split(',');
+if(at[0]){scr=at[0];if(scr=='wheel'){level=at[1]||'main';pick=+(at[2]||1)}if(scr=='hub'){hub=at[1]||hub;tier=+(at[2]||0)}if(scr=='card')who=+(at[1]||0)}
+fit();
+}
+</script></body></html>

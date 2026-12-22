@@ -199,9 +199,11 @@ func most_trained() -> String:
 	return "" if tie else best
 
 
-func grade_up(stat: String) -> void:
+## A stat's grade goes up one. False if it's already S.
+func grade_up(stat: String) -> bool:
 	var i: int = Tune.GRADE_ORDER.find(grades[stat])
 	grades[stat] = Tune.GRADE_ORDER[mini(i + 1, Tune.GRADE_ORDER.size() - 1)]
+	return i < Tune.GRADE_ORDER.size() - 1
 
 
 # ---- Its fortune (the Fortune Teller's tarot card) ----
@@ -376,7 +378,7 @@ static func from_dict(src: Dictionary) -> DinoData:
 	d.finish = src.get("finish", "plain")
 	var worn: Dictionary = src.get("accessories", {})
 	for k in worn:
-		d.accessories[k] = String(worn[k])
+		d.accessories[k] = Gear.renamed(String(worn[k]))
 	var cups: Dictionary = src.get("cups", {})
 	for k in cups:
 		d.cups[k] = int(cups[k])

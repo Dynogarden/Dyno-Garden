@@ -45,6 +45,12 @@ var _head := 0.0          # the head's angle on the neck now (+ = nose down)
 var _lean := 0.0
 var _swing_cfg: Dictionary = Tune.HEAD_SWING
 var _gear: Array[MeshInstance3D] = []
+# Flying fast (through a ring): Tune.RACE_SKILL.RUSH.
+var _rush := 0.0          # seconds of it left
+var _rush_k := 0.0        # how much it shows now (0 to 1)
+var _spin := 0.0          # turns of barrel roll still to go
+var _streaks: Array[MeshInstance3D] = []
+var _streak_at := []      # each streak's place round the body: [angle, how far out, where along, how fast]
 var _points := PackedVector3Array()   # points on its skin (model space), and how much
 var _point_w := PackedFloat32Array()  # each moves with the head: for `reach`
 
@@ -263,8 +269,50 @@ func _head_weight(p: Vector3) -> float:
 	return smoothstep(pl[4], pl[5], (-p.z - pl[0]) * pl[2] + (p.y - pl[1]) * pl[3])
 
 
+## Through a ring: it shoots forward for `secs`, spinning `turns` times,
+## wings swept back, streaks rushing past.
+func rush(secs: float, turns: float, colors := [Color.WHITE, Color("#7fe3ff")]) -> void:
+	_rush = maxf(_rush, secs)
+	_spin = ceilf(_spin) + turns if _spin > 0.0 else turns
+	if _streaks.is_empty():
+		var ball := SphereMesh.new()   # (squashed into a long thin sliver)
+		ball.radius = 0.5
+		ball.height = 1.0
+		ball.radial_segments = 6
+		ball.rings = 4
+		for i in int(Tune.RACE_SKILL.RUSH.STREAKS):
+			var s := MeshInstance3D.new()
+			s.mesh = ball
+			s.material_override = StandardMaterial3D.new()
+			s.material_override.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(s)
+			_streaks.append(s)
+			_streak_at.append([TAU * i / float(Tune.RACE_SKILL.RUSH.STREAKS) + randf_range(-0.2, 0.2), randf_range(0.8, 1.25), randf(), randf_range(1.6, 2.6)])
+	for i in _streaks.size():
+		_streaks[i].material_override.albedo_color = colors[i % colors.size()]
+
+
+func _rush_tick(delta: float) -> void:
+	var R: Dictionary = Tune.RACE_SKILL.RUSH
+	_rush = maxf(0.0, _rush - delta)
+	_rush_k = move_toward(_rush_k, 1.0 if _rush > 0.0 and mode == "fly" else 0.0, delta / (0.12 if _rush > 0.0 else 0.35))
+	_spin = maxf(0.0, _spin - delta / R.SPIN_S)
+	for i in _streaks.size():
+		var s := _streaks[i]
+		s.visible = _rush_k > 0.02
+		if s.visible:
+			var q: Array = _streak_at[i]
+			q[2] = fmod(q[2] + delta * q[3], 1.0)
+			var size: float = _model.scale.x
+			var long := sin(q[2] * PI)   # (each one stretches out as it goes by, and thins away)
+			s.position = Vector3(cos(q[0]) * q[1] * size, 0.75 * size + sin(q[0]) * q[1] * 0.85 * size, lerpf(1.6, -2.6, q[2]) * size)
+			s.scale = Vector3(0.075, 0.075, 1.9 * long + 0.05) * size * Vector3(_rush_k, _rush_k, 1.0)
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	_rush_tick(delta)
 	_hop = maxf(0.0, _hop - delta * 2.4)
 	lunge = maxf(0.0, lunge - delta * 3.0)
 	trip = maxf(0.0, trip - delta * 1.5)
@@ -289,7 +337,7 @@ func _process(delta: float) -> void:
 			roll = sin(_t * 2.6) * 0.05
 		"fly":
 			lift = sin(_t * 2.2) * 0.12
-			pitch = 0.12
+			pitch = 0.12 + Tune.RACE_SKILL.RUSH.DIVE * _rush_k
 		"push":
 			pitch = 0.18 + lunge * 0.25
 		"climb":
@@ -325,6 +373,15 @@ func _process(delta: float) -> void:
 	_pivot.position = Vector3(0, lift + bob, lunge * 0.3)
 	_pivot.rotation = Vector3(pitch, 0, roll)
 	_pivot.scale = Vector3(1.0 + squash * 0.5, 1.0 - squash, 1.0 + squash * 0.5)
+	if _rush_k > 0.0:   # stretched out, slim and fast
+		var st: float = Tune.RACE_SKILL.RUSH.STRETCH * _rush_k
+		_pivot.scale *= Vector3(1.0 - st * 0.4, 1.0 - st * 0.4, 1.0 + st)
+	if _spin > 0.0:   # a barrel roll round its middle (not its feet), easing out of the last turn
+		var turn := TAU * (_spin if _spin > 1.0 else _spin * _spin * (3.0 - 2.0 * _spin))
+		var mid := Vector3(0, 0.75 * _model.scale.x, 0)
+		var roll_by := Basis(Vector3.BACK, turn)
+		_pivot.basis = roll_by * _pivot.basis
+		_pivot.position = roll_by * (_pivot.position - mid) + mid
 	_show_head()
 
 	# Legs: running strides; tucked back in flight; paddling in water.
@@ -332,7 +389,7 @@ func _process(delta: float) -> void:
 		var front: bool = leg.begins_with("LegF")
 		var a: float = swing if (leg == "LegFL" or leg == "LegBR") else -swing
 		if mode == "fly":
-			a = 0.9 if not front else 0.5
+			a = (0.9 if not front else 0.5) + 0.35 * _rush_k
 		elif mode == "stand" or mode == "cheer":
 			a = 0.0
 		elif mode == "nap":
@@ -349,7 +406,9 @@ func _process(delta: float) -> void:
 	else:
 		flap = sin(_t * 2.0) * 0.05
 	for w in _wings:
-		_set_part(w, Basis(Vector3.BACK, flap if w.begins_with("WingR") else -flap))
+		var side := 1.0 if w.begins_with("WingR") else -1.0
+		# (flying fast: swept back and held there, just trembling)
+		_set_part(w, Basis(Vector3.UP, side * Tune.RACE_SKILL.RUSH.SWEEP * _rush_k) * Basis(Vector3.BACK, side * lerpf(flap, 0.12 + sin(_t * 40.0) * 0.06, _rush_k)))
 	# Tail wags; the ball turns into a heart for a winner.
 	if _parts.has("Tail"):
 		var wag := sin(_t * (14.0 if mode == "cheer" else 5.0)) * (0.5 if mode == "cheer" else 0.15)

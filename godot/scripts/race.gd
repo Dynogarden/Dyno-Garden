@@ -33,6 +33,10 @@ var _count := 0.0
 var _finish_order: Array = []
 var _player_done_at := -1.0
 var _logs: Array[float] = []   # where the logs lie (Run legs)
+const RAINBOW := [Color("#ff6f78"), Color("#ffcb1f"), Color("#35d583"), Color("#2fc4ea"), Color("#c765f2"), Color.WHITE]   # a perfect ring's streaks
+var _spark_mesh: SphereMesh
+var _spark_looks := []
+var _ring_nodes := {}           # "where:lane" -> its ring (it bursts as its racer flies through)
 var _rings: Array[float] = []  # where the rings hang (Fly legs)
 var _act_queued := false       # ⬆ was pressed (Up / W / the button) this frame
 var _act_held := false
@@ -49,12 +53,12 @@ var _wall_h := 0.0             # Mixed: the wall's height
 var _ui: CanvasLayer
 var _root: Control
 var _title: Label
-var _standings: Label
-var _standings_panel: PanelContainer
-var _strip: Control
+var _standings: HudParts.Standings
+var _faces: Portraits
+var _result_title: Label
+var _strip: HudParts.Track
 var _big: Label
 var _boost: Button
-var _boost_bar: ProgressBar
 var _start_panel: PanelContainer
 var _result_panel: PanelContainer
 var _result_text: Label
@@ -169,7 +173,11 @@ func _leg_at(s: float) -> String:
 func _process(delta: float) -> void:
 	_t += delta
 	_layout()
-	_cam.fov = Screen.fov(45.0)
+	var rushing := 0.0
+	for r in _racers:
+		if r.player:
+			rushing = r.node._rush_k
+	_cam.fov = Screen.fov(45.0 + Tune.RACE_SKILL.RUSH.FOV * smoothstep(0.0, 1.0, rushing))
 	match _state:
 		"count":
 			_count -= delta
@@ -202,6 +210,24 @@ func _process(delta: float) -> void:
 	_place_all(delta)
 	_follow_camera(delta)
 	_update_ui()
+
+
+## Esc: back before the start and after the finish; in the middle of a race
+## it asks for a second press, so a slip doesn't throw it away.
+var _esc_at := -9.0
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not e.is_action_pressed("ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if _state in ["ready", "done"] or _t - _esc_at < 2.5:
+		Sfx.play("close")
+		done.emit({})
+	else:
+		_esc_at = _t
+		_flash("Esc again to leave", Color.WHITE)
+		_cue_t = 2.5
+		Sfx.play("tap")
 
 
 func _wants_boost(r: Dictionary) -> bool:
@@ -291,7 +317,7 @@ func _step(delta: float) -> void:
 			if r.player:
 				_player_done_at = _t
 				Sfx.play("cheer" if r.place == 0 else "pop")
-				_big.text = ["1st! 🥇", "2nd! 🥈", "3rd! 🥉", "4th"][r.place]
+				_big.text = ["1st!", "2nd!", "3rd!", "4th"][r.place]
 				_count = 0.0
 	# Everyone in, or a little while after you: done.
 	var all_in := _finish_order.size() == _racers.size()
@@ -355,7 +381,40 @@ func _hurdles(r: Dictionary, was: float, v: float) -> void:
 			r.node.trip = 1.0
 			if r.player:
 				Sfx.play("bonk")
-				_flash("Tripped! 💫", Color("#f2a7a7"))
+				_flash("Tripped!", Color("#f2a7a7"))
+
+
+## A ring somebody just flew through: it swells, bursts into sparks and is gone.
+func _burst_ring(z: float, lane: Variant, perfect: bool) -> void:
+	var ring: MeshInstance3D = _ring_nodes.get("%s:%s" % [z, lane])
+	if not ring:
+		return
+	_ring_nodes.erase("%s:%s" % [z, lane])
+	var tw := ring.create_tween()   # it swells and is gone, and sparks fly off it
+	tw.tween_property(ring, "scale", Vector3.ONE * (1.6 if perfect else 1.35), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "scale", Vector3.ONE * 0.01, 0.2).set_ease(Tween.EASE_IN)
+	tw.tween_callback(ring.queue_free)
+	if not _spark_mesh:   # (one little ball and four colors, shared by every spark)
+		_spark_mesh = SphereMesh.new()
+		_spark_mesh.radius = 0.12
+		_spark_mesh.height = 0.24
+		_spark_mesh.radial_segments = 8
+		_spark_mesh.rings = 4
+		_spark_looks = [Ui.LEMON, Color.WHITE, Ui.PINK, Ui.BLUE].map(func(c): return Look.flat(Ui.hot(c) if c != Color.WHITE else c, 2.0))
+	var n := 14 if perfect else 8
+	for i in n:
+		var a := TAU * i / n
+		var out := Vector3(cos(a), sin(a), 0)
+		var s := MeshInstance3D.new()
+		s.mesh = _spark_mesh
+		s.material_override = _spark_looks[i % (4 if perfect else 2)]
+		s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(s)
+		s.position = ring.position + out * 0.9
+		var go := s.create_tween().set_parallel()
+		go.tween_property(s, "position", s.position + out * randf_range(0.9, 1.7) + Vector3(0, 0, -1.6), 0.6).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		go.tween_property(s, "scale", Vector3.ONE * 0.01, 0.55).set_ease(Tween.EASE_IN)
+		go.chain().tween_callback(s.queue_free)
 
 
 ## Fly: every ring gives a burst of speed; ⬆ right as you pass through
@@ -368,7 +427,9 @@ func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
 		if _t - r.ring_at <= sk.RING_WINDOW_S and r.ring_hit < 0.0:
 			r.ring_hit = 1.0
 			r.burst = maxf(r.burst, sk.RING_BURST_S * sk.RING_PERFECT)
-			_flash("Perfect ring! 💫")
+			r.node.rush(r.burst, 1.0, RAINBOW)
+			Sfx.play("whoosh", 1.25)
+			_flash("Perfect ring! ✨")
 	for z in _rings:
 		if was < z and r.pos >= z:
 			r.ring_at = _t
@@ -377,10 +438,18 @@ func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
 			if perfect:
 				r.ring_hit = 1.0
 			r.burst = maxf(r.burst, sk.RING_BURST_S * (sk.RING_PERFECT if perfect else 1.0))
+			if perfect:
+				r.node.rush(r.burst, 2.0, RAINBOW)
+			else:
+				r.node.rush(r.burst, 1.0)
+			_burst_ring(z, r.lane, perfect)
 			if r.player:
 				Sfx.play("ring", 1.2 if perfect else 1.0)
+				Sfx.play("whoosh", 1.25 if perfect else 1.0)
+				if not perfect:
+					_flash("Whoosh!", Color.WHITE)
 				if perfect:
-					_flash("Perfect ring! 💫")
+					_flash("Perfect ring! ✨")
 
 
 ## Swim: ⬆ on the beat (the button pulses with it). A stroke on the beat
@@ -426,7 +495,7 @@ func _strokes(r: Dictionary) -> void:
 				_flash("Stroke streak ×%d 🌊" % r.streak, Color("#9fd8ff"))
 	if r.player and _act:   # the button pulses on the beat
 		var k := 1.0 - smoothstep(0.0, 0.18, absf(off))
-		_act.self_modulate = Color.WHITE.lerp(Color(0.6, 0.9, 1.6), k)
+		Ui.set_meter(_act, 1.0, Ui.hot(Ui.BLUE).lerp(Color("#c9f4ff"), k))   # (it brightens on the beat)
 
 
 ## Power: run up to the ball, shove it (Power sets how far), run after it.
@@ -570,13 +639,14 @@ func _finish() -> void:
 			if level_id == "beginner" and event_id == "power":
 				lines.append("⚔️ Bramble wants a rematch! His rival races are open (🏁 Races → ⚔️ Rival).")
 	Game.save_game()
+	_result_title.text = ["1st place!", "2nd place!", "3rd place!", "4th place"][mini(place, 3)]
 	_result_text.text = "\n".join(lines)
 	for c in _result_buttons.get_children():
 		c.queue_free()
 	if not next.is_empty():
-		_result_buttons.add_child(_button("▶ Race %d" % (next.tier + 1), func(): done.emit(next)))
-	_result_buttons.add_child(_button("🔁 Race again", func(): done.emit({"tier": tier})))
-	_result_buttons.add_child(_button("🏡 Back to the garden", func(): done.emit({})))
+		_result_buttons.add_child(_button("Race %d" % (next.tier + 1), func(): done.emit(next)))
+	_result_buttons.add_child(_button("Again", func(): done.emit({"tier": tier})))
+	_result_buttons.add_child(_button("Back", func(): done.emit({})))
 	_result_panel.visible = true
 
 
@@ -610,6 +680,7 @@ func _cam_goal() -> Array:
 	if _leg_at(me.pos) == "power" and event_id == "mixed":
 		pos = Vector3(10.0, p.y + 2.0, p.z + 10.0)
 		look = Vector3(0.0, p.y + 0.5, p.z - 1.0)
+	pos = pos.lerp(look, Tune.RACE_SKILL.RUSH.CLOSER * smoothstep(0.0, 1.0, me.node._rush_k))
 	return [pos, look]
 
 
@@ -828,6 +899,7 @@ func _cliffs(width: float) -> void:
 			ring.rotation.x = PI / 2.0
 			ring.position = _spot(z, lane) + Vector3(0, 0.6, 0)
 			add_child(ring)
+			_ring_nodes["%s:%s" % [z, lane]] = ring
 		_rings.append(z)
 		z += 15.0
 	for n in 14:
@@ -881,6 +953,7 @@ func _flowers_field(from: float, length: float, width: float) -> void:
 		ring.rotation.x = PI / 2.0
 		ring.position = _spot(from + length * 0.5, lane) + Vector3(0, 0.6, 0)
 		add_child(ring)
+		_ring_nodes["%s:%s" % [from + length * 0.5, lane]] = ring
 	_rings.append(from + length * 0.5)
 
 
@@ -904,7 +977,9 @@ func _banner(s: float, text: String, color: Color, y: float) -> void:
 	_box(Vector3(half * 2.0 + 0.4, 0.7, 0.15), Vector3(0, y + 3.2, z), color)
 	var l := Label3D.new()
 	l.text = text
-	l.font_size = 140
+	l.font = Ui.title_font()
+	l.outline_modulate = Ui.INK
+	l.font_size = 130
 	l.pixel_size = 0.004
 	l.outline_size = 24
 	l.position = Vector3(0, y + 3.2, z + 0.1)
@@ -945,81 +1020,52 @@ func _build_ui(theme: Theme) -> void:
 	var ev: Dictionary = Tune.CUPS.EVENTS[event_id]
 	var lv := Cups.level(level_id)
 
-	_title = Label.new()
-	_title.text = "%s %s %s cup · Race %d of 5" % [lv.icon, lv.label, ev.label, tier + 1]
+	_title = Ui.heading("%s cup · race %d of 5" % [lv.label + " " + ev.label, tier + 1], 20)
 	if lv.has("rival"):
-		_title.text = "%s %s's rival race (%s) · Race %d of 5" % [lv.icon, lv.rival, ev.label, tier + 1]
-	_title.add_theme_font_size_override("font_size", 26)
-	_title.add_theme_color_override("font_outline_color", Color.WHITE)
-	_title.add_theme_constant_override("outline_size", 10)
+		_title.text = "%s's rival race · %d of 5" % [lv.rival, tier + 1]
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_root.add_child(_title)
 
 	# How far along everyone is.
-	_strip = Control.new()
-	_strip.size = Vector2(520, 26)
-	_strip.draw.connect(_draw_strip)
+	_faces = Portraits.new()
+	add_child(_faces)
+	_strip = HudParts.Track.new()
+	_strip.size = Vector2(520, 40)
 	_root.add_child(_strip)
 
-	var sp := PanelContainer.new()
-	_standings_panel = sp
-	_standings = Label.new()
-	_standings.add_theme_font_size_override("font_size", 18)
-	sp.add_child(_standings)
-	_root.add_child(sp)
+	_standings = HudParts.Standings.new()
+	_root.add_child(_standings)
 
-	_big = Label.new()
+	_big = Ui.heading("", 96, Ui.hot(Ui.LEMON), 34)
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_big.add_theme_font_size_override("font_size", 96)
-	_big.add_theme_color_override("font_color", Color("#ffd166"))
-	_big.add_theme_color_override("font_outline_color", Color("#3a2a10"))
-	_big.add_theme_constant_override("outline_size", 18)
 	_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_big)
 
-	# The boost button: hold it (or Space). Its fill is the boost bar.
-	_boost = Button.new()
-	_boost.text = "💨 Hold to boost" + Screen.key_hint("Space")
-	_boost.add_theme_font_size_override("font_size", 24)
-	_boost.size = Vector2(340, 80)
-	_boost.clip_text = true
-	_boost.focus_mode = Control.FOCUS_NONE
+	# The boost button: hold it (or Space). It's its own gauge.
+	_boost = Ui.meter_button(22)
 	Screen.multi_touch(_boost)   # (one finger boosting, another jumping)
 	_boost.visible = false
 	_root.add_child(_boost)
-	_boost_bar = ProgressBar.new()
-	_boost_bar.show_percentage = false
-	_boost_bar.position = Vector2(14, 60)
-	_boost_bar.size = Vector2(312, 12)
-	_boost_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("#7fdc7a")
-	fill.set_corner_radius_all(6)
-	_boost_bar.add_theme_stylebox_override("fill", fill)
-	_boost.add_child(_boost_bar)
 
 	# ⬆: jump (Run), ring dash (Fly), oomph (Power). Up arrow or W too.
-	_act = Button.new()
-	_act.add_theme_font_size_override("font_size", 22)
-	_act.size = Vector2(220, 80)
-	_act.clip_text = true
-	_act.focus_mode = Control.FOCUS_NONE
+	_act = Ui.meter_button(20)
+	Ui.set_meter(_act, 1.0, Ui.hot(Ui.PEACH))
 	Screen.multi_touch(_act)
 	_act.visible = false
 	_act.button_down.connect(func(): _act_queued = true)
 	_root.add_child(_act)
-	_cue = Label.new()
+	_cue = Ui.heading("", 40)
 	_cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cue.add_theme_font_size_override("font_size", 46)
-	_cue.add_theme_color_override("font_outline_color", Color("#3a2a10"))
-	_cue.add_theme_constant_override("outline_size", 12)
 	_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_cue)
 
 	# Before the start: who's racing, and Go.
 	_start_panel = _panel()
 	var col: VBoxContainer = _start_panel.get_child(0)
+	var head := Ui.words("%s vs %s" % [player.name, "Bramble" if lv.has("rival") else "the pack"], 20)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(head)
 	var info := Label.new()
 	var rivals := []
 	for r in _racers:
@@ -1027,12 +1073,12 @@ func _build_ui(theme: Theme) -> void:
 			rivals.append(r.data.name)
 	# (Playing by touch, the how-to names the buttons instead of the keys.)
 	var t := Screen.touch
-	info.text = "%s\n%s vs %s\n%s to boost. Empty the bar and you'll be winded!" % [
-		ev.about, player.name, ", ".join(rivals), "Hold the 💨 button" if t else "Hold Space (or the 💨 button)"]
-	var tip: String = {"run": "%s to jump each log, or you'll trip!" % ("Tap 🦘" if t else "Press ↑ (or 🦘)"),
-		"swim": "%s on the beat as the button pulses. Strokes in a row glide farther!" % ("Tap 🌊" if t else "Press ↑"),
-		"fly": "Every ring gives a burst of speed. %s right as you fly through for a bigger one!" % ("Tap 💫" if t else "Press ↑"),
-		"power": "Your Power sets how far each shove goes. %s just as you reach the ball for extra oomph!" % ("Tap 💪" if t else "Press ↑"),
+	info.text = "%s\nRacing %s.\n%s to boost. Empty it and you'll be winded!" % [
+		ev.about, ", ".join(rivals), "Hold the Boost button" if t else "Hold Space (or the Boost button)"]
+	var tip: String = {"run": "%s to jump each log, or you'll trip!" % ("Tap Jump" if t else "Press ↑"),
+		"swim": "%s on the beat as the button pulses. Strokes in a row glide farther!" % ("Tap Stroke" if t else "Press ↑"),
+		"fly": "Every ring gives a burst of speed. %s right as you fly through for a bigger one!" % ("Tap Dash" if t else "Press ↑"),
+		"power": "Your Power sets how far each shove goes. %s just as you reach the ball for extra oomph!" % ("Tap Oomph" if t else "Press ↑"),
 		"mixed": "%s to jump the logs, stroke on the beat, and dash through the ring." % ("Tap the button" if t else "Press ↑")}.get(event_id, "")
 	if tip != "":
 		info.text += "\n" + tip
@@ -1043,8 +1089,8 @@ func _build_ui(theme: Theme) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	col.add_child(row)
-	row.add_child(_button("🏁 Start!", _start))
-	row.add_child(_button("🏡 Back", func(): done.emit({})))
+	row.add_child(_button("Start!", _start))
+	row.add_child(_button("Back", func(): done.emit({})))
 
 	_result_panel = _panel()
 	_result_panel.visible = false
@@ -1053,6 +1099,9 @@ func _build_ui(theme: Theme) -> void:
 	_result_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_result_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_text.add_theme_font_size_override("font_size", 20)
+	_result_title = Ui.words("", 26)
+	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rcol.add_child(_result_title)
 	rcol.add_child(_result_text)
 	_result_buttons = HFlowContainer.new()
 	_result_buttons.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -1079,8 +1128,8 @@ func _panel() -> PanelContainer:
 func _layout() -> void:
 	var sz := Screen.size()
 	var m: float = Tune.SCREEN.MARGIN
-	_standings_panel.position = Vector2(m, m)
-	var st := Rect2(_standings_panel.position, _standings_panel.size)
+	_standings.position = Vector2(m, m)
+	var st := Rect2(_standings.position, _standings.size)
 	var tw := minf(600.0, sz.x - 2.0 * m)
 	_title.size = Vector2(tw, 0.0)
 	var tx := (sz.x - tw) * 0.5
@@ -1088,12 +1137,12 @@ func _layout() -> void:
 	if tx < st.end.x + m:   # no room beside the standings: below them
 		ty = st.end.y + 6.0
 	_title.position = Vector2(tx, ty)
-	_strip.size = Vector2(minf(520.0, sz.x - 2.0 * m), 26.0)
+	_strip.size = Vector2(minf(520.0, sz.x - 2.0 * m), 42.0)
 	_strip.position = Vector2((sz.x - _strip.size.x) * 0.5, ty + _title.size.y + 4.0)
 	_big.size = Vector2(sz.x, 120.0)
 	_big.position = Vector2(0.0, sz.y * 0.5 - 120.0)
 	_cue.size = Vector2(sz.x - 2.0 * m, 70.0)
-	_cue.position = Vector2(m, sz.y * 0.5 + 20.0)
+	_cue.position = Vector2(m, sz.y * 0.27)   # (above the racers, not over them)
 	# Boost (and ⬆ beside it): big buttons along the bottom, thumb-sized on phones.
 	var aw := minf(220.0, (sz.x - 3.0 * m) * 0.4)
 	var bw := minf(340.0, sz.x - 2.0 * m - ((aw + m) if _act.visible else 0.0))
@@ -1105,7 +1154,6 @@ func _layout() -> void:
 		bx = minf(bx, _act.position.x - m - bw)
 	_boost.size = Vector2(bw, 80.0)
 	_boost.position = Vector2(bx, by)
-	_boost_bar.size = Vector2(bw - 28.0, 12.0)
 	for p: PanelContainer in [_start_panel, _result_panel]:
 		var pw := minf(680.0, sz.x - 2.0 * m)
 		p.size = Vector2(pw, 0.0)
@@ -1113,11 +1161,8 @@ func _layout() -> void:
 
 
 func _button(text: String, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", 22)
-	b.custom_minimum_size = Vector2(160, 50)
-	b.focus_mode = Control.FOCUS_NONE
+	var b := Ui.pill(text, Ui.BLUE if text.begins_with("Back") else Ui.MINT, 18)
+	b.custom_minimum_size = Vector2(150, 56)
 	b.pressed.connect(cb)
 	return b
 
@@ -1142,38 +1187,26 @@ func _update_ui() -> void:
 		if a.place >= 0 or b.place >= 0:
 			return (a.place if a.place >= 0 else 99) < (b.place if b.place >= 0 else 99)
 		return a.pos > b.pos)
-	var lines := []
-	for i in order.size():
-		var r: Dictionary = order[i]
-		lines.append("%d. %s%s" % [i + 1, r.data.name, "  ◀ you" if r.player else ""])
-	_standings.text = "\n".join(lines)
+	var rows := []
+	for r in order:
+		rows.append([r.data.name, r.data.color, r.player])
+	_standings.show_rows(rows)
 	var me: Dictionary = _racers.filter(func(x): return x.player)[0]
-	_boost_bar.value = 100.0 * me.stamina / me.bar
-	var fill: StyleBoxFlat = _boost_bar.get_theme_stylebox("fill")
-	fill.bg_color = Color("#f2a7a7") if me.winded else (Color("#ffd166") if me.boosting else Color("#7fdc7a"))
-	_boost.text = "😮‍💨 Winded… wait for the bar" if me.winded else "💨 Hold to boost" + Screen.key_hint("Space")
+	Ui.set_meter(_boost, me.stamina / me.bar, Ui.hot(Ui.PINK) if me.winded else (Ui.hot(Ui.LEMON) if me.boosting else Ui.hot(Ui.MINT)))
+	_boost.text = "Winded…" if me.winded else "Boost" + Screen.key_hint("Space")
 	var act := ""
 	if _state == "racing" and me.place < 0:
 		match _leg_at(me.pos):
-			"run": act = "🦘 Jump" + Screen.key_hint("↑")
-			"fly": act = "💫 Ring dash" + Screen.key_hint("↑")
-			"swim": act = "🌊 Stroke" + Screen.key_hint("↑") + (" ×%d" % me.streak if me.streak >= 2 else "")
-			"power": act = "💪 Oomph!" + Screen.key_hint("↑") if event_id == "power" else ""
+			"run": act = "Jump" + Screen.key_hint("↑")
+			"fly": act = "Dash" + Screen.key_hint("↑")
+			"swim": act = "Stroke" + Screen.key_hint("↑") + (" ×%d" % me.streak if me.streak >= 2 else "")
+			"power": act = "Oomph!" + Screen.key_hint("↑") if event_id == "power" else ""
 	_act.visible = act != ""
 	if _leg_at(me.pos) != "swim":
-		_act.self_modulate = Color.WHITE
+		Ui.set_meter(_act, 1.0, Ui.hot(Ui.PEACH))
 	_act.text = act
-	Screen.fit_text(_boost, 24)
-	Screen.fit_text(_act, 22)
+	Screen.fit_text(_boost, 22)
+	Screen.fit_text(_act, 20)
+	_strip.marks = _racers.map(func(r): return [clampf(r.pos / _len, 0.0, 1.0), r.data.color, r.player])
+	_strip.face = _faces.of(player)
 	_strip.queue_redraw()
-
-
-func _draw_strip() -> void:
-	var w := _strip.size.x
-	_strip.draw_rect(Rect2(0, 10, w, 6), Color(0, 0, 0, 0.35))
-	_strip.draw_rect(Rect2(w - 3, 2, 3, 22), Color.WHITE)
-	for r in _racers:
-		var x := w * clampf(r.pos / _len, 0.0, 1.0)
-		var rad := 9.0 if r.player else 7.0
-		_strip.draw_circle(Vector2(x, 13), rad + 2.0, Color.WHITE if r.player else Color("#333333"))
-		_strip.draw_circle(Vector2(x, 13), rad, Color(r.data.color))

@@ -25,6 +25,15 @@ static func item(kind: String, color_id: String) -> String:
 	return "%s:%s" % [kind, color_id]
 
 
+## Old saves: an item under the name it has now ("aviator_goggles:red" became
+## "swim_goggles:red").
+const RENAMED := {"aviator_goggles": "swim_goggles"}
+
+static func renamed(it: String) -> String:
+	var kind := it.get_slice(":", 0)
+	return it.replace(kind + ":", RENAMED[kind] + ":") if RENAMED.has(kind) else it
+
+
 static func kind_of(it: String) -> String:
 	return it.get_slice(":", 0)
 

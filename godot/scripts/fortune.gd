@@ -74,13 +74,8 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 14)
 	add_child(col)
 
-	var title := Label.new()
-	title.text = "🔮 The Fortune Teller 🔮"
+	var title := Ui.heading("Fortune teller", 34, GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 40)
-	title.add_theme_color_override("font_color", GOLD)
-	title.add_theme_color_override("font_outline_color", INK)
-	title.add_theme_constant_override("outline_size", 10)
 	col.add_child(title)
 
 	_line = Label.new()
@@ -105,10 +100,9 @@ func _ready() -> void:
 	_reading.custom_minimum_size.y = 110
 	col.add_child(_reading)
 
-	var back := Button.new()
-	back.text = "← Back to the garden"
+	var back := Ui.pill("Garden", Ui.PURPLE, 18)
+	back.custom_minimum_size = Vector2(170, 58)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	back.add_theme_font_size_override("font_size", 20)
 	back.pressed.connect(close)
 	col.add_child(back)
 
@@ -200,6 +194,8 @@ func _make_card(id: String, reversed: bool, face_up: bool) -> Control:
 	bs.border_color = GOLD
 	bs.set_border_width_all(5)
 	bs.set_corner_radius_all(14)
+	bs.corner_radius_top_left = 34
+	bs.corner_radius_bottom_right = 34
 	back.add_theme_stylebox_override("panel", bs)
 	var bl := Label.new()
 	bl.text = "✦\n☾ ✧ ☽\n✦"
@@ -217,9 +213,11 @@ func _make_card(id: String, reversed: bool, face_up: bool) -> Control:
 	face.pivot_offset = CARD_SIZE * 0.5
 	var fs := StyleBoxFlat.new()
 	fs.bg_color = Color("#fff6e3")
-	fs.border_color = info.color.darkened(0.3)
+	fs.border_color = Ui.INK
 	fs.set_border_width_all(5)
 	fs.set_corner_radius_all(14)
+	fs.corner_radius_top_left = 34
+	fs.corner_radius_bottom_right = 34
 	fs.content_margin_top = 8
 	fs.content_margin_bottom = 8
 	face.add_theme_stylebox_override("panel", fs)
@@ -227,15 +225,14 @@ func _make_card(id: String, reversed: bool, face_up: bool) -> Control:
 	var fv := VBoxContainer.new()
 	fv.alignment = BoxContainer.ALIGNMENT_CENTER
 	face.add_child(fv)
-	var num := Label.new()
-	num.text = info.n
+	var num := Ui.words(info.n, 18)
 	num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	num.add_theme_font_size_override("font_size", 22)
-	num.add_theme_color_override("font_color", INK)
 	fv.add_child(num)
 	var art := PanelContainer.new()   # where the owner's card art will go
 	var ast := StyleBoxFlat.new()
 	ast.bg_color = info.color.lightened(0.35)
+	ast.border_color = Ui.INK
+	ast.set_border_width_all(4)
 	ast.set_corner_radius_all(60)
 	art.add_theme_stylebox_override("panel", ast)
 	art.custom_minimum_size = Vector2(120, 120)
@@ -247,12 +244,9 @@ func _make_card(id: String, reversed: bool, face_up: bool) -> Control:
 	icon.add_theme_font_size_override("font_size", 64)
 	art.add_child(icon)
 	fv.add_child(art)
-	var nm := Label.new()
-	nm.text = info.name
+	var nm := Ui.words(info.name, 15)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	nm.add_theme_font_size_override("font_size", 19)
-	nm.add_theme_color_override("font_color", INK)
 	fv.add_child(nm)
 	face.rotation = PI if reversed else 0.0
 	holder.add_child(face)

@@ -20,7 +20,9 @@ Or run it straight from the project folder: `godot --path godot`.
   it paddles. Test: `--carry` / `--carry=hold`.
 - Tap a tree or bush: the chosen dino bashes it and fruit falls on the grass.
   Tap fallen fruit to put it in the basket.
-- 🍎 Food: tap a fruit to feed the chosen dino, or drag it onto any dino.
+- The round menu button opens the wheel: tap a slice, or press the button,
+  slide onto a slice and let go. Food: tap a fruit to feed the dino in view,
+  ❮ ❯ (or tapping a dino) picks who, or drag a fruit onto any dino.
 - Drag the grass (or rest the mouse at a side) to look around.
 - Two fingers: pinch to zoom, twist to turn the view, slide up or down to
   tilt it. Placing or holding decor, a twist turns it.
@@ -42,13 +44,14 @@ adapts, never a separate phone version.
   layout uses.
 - Narrow screens (a phone held upright) see more to the sides: `Screen.fov()`
   widens the cameras' view partway (`FOV_KEEP_WIDTH`).
-- The garden HUD (`hud.gd` `_layout`): coins top left, camera buttons
-  filling the rest of the top row (wrapping), the menu buttons sharing the
-  bottom, trays above them (scrolling if taller than the room), the message
-  line at the bottom of the open space. `hud.open_space()` is the part of the
+- The garden HUD (`hud.gd` `_layout`): the black frame round the edge with
+  coins and messages at the top and the colored strip at the bottom, Shop and
+  Decorate top left, the level bar top right, the wheel button on the strip,
+  trays above it (scrolling if taller than the room). See "The interface".
+  `hud.open_space()` is the part of the
   screen nothing covers; the zoomed-in camera puts the dino in its middle and
   backs off to fit it (`Tune.CAMERA.FOCUS_VIEW` / `FOCUS_VIEW_W`).
-- The dino card (`card.gd` `fit`) docks at the side when there's room
+- The dino card (`card.gd` `fit`) docks on the left when there's room
   (`CARD_SIDE_ROOM`), shrinking a little on short screens (not below
   `CARD_MIN_SCALE`; the stats scroll instead), else along the bottom above
   the menu (phones held upright). ❮ ❯ in its header switch dinos.
@@ -62,6 +65,80 @@ adapts, never a separate phone version.
   listen to `button_down`, and held ones are read with `Screen.held`).
 - Test any size: `--resolution 750x1624` (before `--`) plus `--dpr=2` (after
   `--`) pretends to be a phone; the in-app browser's mobile preset works too.
+
+## The interface
+
+Built from the owner's reference and draft (`concepts/ui/`).
+
+- `scripts/ui.gd` (`Ui`): the look. `INK`, the owner's button colors (`BLUE`,
+  `PINK`, `PURPLE`, `PEACH`, plus `MINT`, `LEMON`) and the brighter `HOT`
+  version of each; `Ui.box` (two big and two small corners), `Ui.pill`
+  (slanted buttons), `Ui.dot`, `Ui.heading`, and `Ui.theme()`, which every
+  screen uses.
+- The chunky lettering is `fonts/title.ttf`, made by
+  `python godot/tools/make_title_font.py` from strokes drawn in that script
+  (`ROUND` softer corners, `PEN` thicker). To use another font, save its .ttf
+  as `fonts/title.ttf`; nothing else changes. Small text is still Gaegu.
+- `scripts/hud_parts.gd`: the frame (long messages hang down from the top
+  bar), the level bar (the stat trained last, or its best), the menu button,
+  the strip's buttons (`hud._strip_words`: what they do now), little bars.
+- `scripts/wheel.gd` (`Wheel`): the round menu. Only the wheel itself takes
+  touches, so the garden stays live around it. `hud._wheel_items` lists each
+  wheel (main, dinos, food, gardens, settings), `hud._on_wheel` does what's
+  picked. More than 8 things get a "More" slice; fewer than 4 leave empty
+  places. Food brings the camera to the chosen dino (`hud._visiting`) and stays
+  open.
+- `scripts/portraits.gd`: dino faces and accessories, photographed from the
+  real models (faces again whenever a dino's looks change).
+- Shop and Decorate tiles (`Ui.tile`) show pictures of the real 3D models:
+  `art/ui/things/`, made by `godot --path godot --script
+  res://tools/draw_things.gd -- --check` (rerun after changing or adding decor;
+  `--only=id,id`).
+- Stat gains slide in at the bottom left (`HudParts.Gain`, `hud.show_exp`), at
+  most three; a level up flashes gold. Words over dinos (`garden.float_text`)
+  use the chunky lettering too.
+- The card's Food page (`card._fill_food`) feeds the dino right there
+  (`Dino.offer`: a fruit picked mid-munch is eaten next).
+- Race and Colosseum pieces: `HudParts.Standings`, `HudParts.Track`,
+  `Ui.meter_button` (a button that's its own gauge: boost, power nap),
+  `Colosseum.Face`.
+- `scripts/plaza.gd` (`Plaza`): the race plaza, a 3D square with the Stadium
+  and Colosseum gates and your dinos. `garden.open_plaza`; races and bouts
+  started there return there (`_came_from`).
+- Sounds (`sfx.gd`): tap, tick, pick, open, close, turn. Every button in the
+  game taps by itself (`_hear`) unless what it does makes its own sound; give a
+  button the meta "quiet" to keep it silent.
+- Test: `--wheel=main|dinos|food|gardens|settings[,SLICE]`,
+  `--plaza=stadium|colosseum[,LEVEL_EVENT]`, `--tray=shop|decorate|games|box|help|extras`.
+
+## Esc
+
+Esc backs out of whatever's open, one step at a time (`hud.back_out`, the same
+as the strip's Back): a small wheel → the round menu → the garden; a tray → the
+wheel or card it came from (`_tray_from`); a picked item, the card. It leaves
+the plaza, the tent, and races and bouts before the start and after the end; in
+the middle of a race, bout or minigame it asks for a second press.
+
+## Flying fast
+
+Through each ring of a flying race a dino shoots ahead (`racer.rush`,
+`Tune.RACE_SKILL.RUSH`): a barrel roll (two for a perfect ring), wings swept
+back, streaks (rainbow for a perfect one), the camera moving in, and the ring
+bursting into sparks (`race._burst_ring`). Only for show; the speed is
+`RING_BURST_S`.
+
+## Eating
+
+`Tune.EATING`. A dino bends down to eat: the head tips on the neck with the
+bonk's shapes (`swing_a` / `swing_b`, like racer.gd) and the chest bows on bent
+front legs (`POSE`; per species `SPECIES` "eat"). The fruit lands on the grass
+where its mouth comes down (`dino.bite_reach`, `_serve`), shrinks bite by bite
+with a few crumbs (`garden.crumbs`), and it lifts its head to chew. Dinos with
+hands ("HANDS": the run dino) take the fruit in their little arms, which reach
+longer while holding (`_longer`), and stoop to pick one off the grass. Picking
+up a fruit for a friend looks the same. In the water it's eaten at the mouth.
+Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
+`_start_job`).
 
 ## Files
 
@@ -118,13 +195,14 @@ adapts, never a separate phone version.
 
 ## Growing up and evolving
 
-`Tune.EVOLVE`. Babies (from ⚙️ Settings → "🥚 Hatch a baby blob" for now)
+`Tune.EVOLVE`. Babies (from Settings → Extras → "🥚 Hatch a baby blob" for now)
 start at 60% size and grow up over an hour of play (⚙️ "Fast growing": 3 min);
 eating speeds it up. While growing, their body leans toward the stat they're
 trained in most (Power, Run, Swim, Fly) by mixing the shape keys, plus longer
-or stubbier legs, a paddle tail, bigger wings. At grown-up the most-trained
-stat's grade goes up a step, and if one of those four stood out the baby
-spends 15 s in a blue cocoon and comes out evolved, with that shape in full:
+or stubbier legs, a paddle tail, bigger wings. At grown-up, if one of
+those four stood out, that stat's grade goes up a step (even if Stamina was
+trained more) and the baby spends 15 s in a blue cocoon and comes out evolved,
+with that shape in full (if none did, the most-trained stat's grade goes up):
 triceratops, run dino or swim dino (their own models), or the flyno
 stand-in (the blob model at full hint, `Tune.SPECIES`). Each species can
 have its own sleepy curl (`Tune.SPECIES` "curl", `CURLS` in the script).
@@ -405,6 +483,19 @@ the bridge), `--pet`, `--debug` (prints dino 0's state), `--hover=dino|plant|dec
   dinos, a soft halo and a candle flicker. The cartoon shaders light lamps
   softly (no hard edge like the sun's).
 
+## Traffic and huddles
+
+Dinos crossing the river keep to their right (`Tune.PERSONAL_SPACE.LANE`), a
+turn on the way counts from `CLOSE_ENOUGH`, and one that makes no headway for
+`STUCK_S` squeezes past the others (`Dino._mind_traffic`). Before, everyone
+aimed for one exact spot at the bridge's end while `_keep_apart` pushed them
+off it, so a crowd stuck there for good, nose to nose. The owner loved how it
+looked, so now it's real: 🤗 huddles (`garden.huddle`, `Tune.TOGETHER.HUDDLE_…`).
+An idle dino with two to four Pals nearby may call one: they walk to places
+round a clear bit of lawn, noses together, nuzzle with hearts, grow a little
+closer and wander off. Petting or carrying one lets it go; the rest stay.
+Test: `--huddle=3|4|5`.
+
 ## Dinos together
 
 `Tune.TOGETHER`, in dino.gd's "Together" section and garden.gd's checks:
@@ -508,7 +599,7 @@ pillar, amphora, stone bench. Built by make_models.py (`DECO_PROPS`,
 mostly the gardens' own scenery props; `--only=deco` builds them all).
 "low" decor is short, so it's only picked by tapping it.
 
-🪴 Decorate (top left, by 🛒 Shop; also in the Gardens tray): 📦 Your
+🪴 Decorate (top left, by Shop): 📦 Your
 things (put-away things by kind, ×N, tap to place one) and every
 decoration by garden set (`hud._fill_catalog`, the same as the shop's
 Garden tab): ones you have show green ("📦 ×N · place", plus a small
@@ -597,7 +688,8 @@ card's 🎮 Games button (`scripts/minigame.gd`, settings in
   away. Big ones take two bashes until Power reaches `ONE_HIT_POWER`, and
   one that reaches the basket costs points. They come faster near the end.
 
-Hold a finger (or point the mouse) where the dino should go; its stat sets
+Hold a finger (or point the mouse) where the dino should go, or steer with
+WASD or the arrow keys (`_key_steer`); its stat sets
 how fast it moves. Grabbing things within `COMBO_S` of each other builds a
 combo up to x4. The camera follows the dino (phones only see the middle of
 the garden otherwise) and anything in front of it fades. At the end the
@@ -716,7 +808,7 @@ babies and each friendship.
 
 ## Accessories
 
-- Bandana, winter scarf (neck), party hat, earmuffs (head), aviator goggles,
+- Bandana, winter scarf (neck), party hat, earmuffs (head), swimming goggles,
   sunglasses (face) and sweater (body), in every dino color (`Tune.ACCESSORIES`,
   `Tune.GEAR`), plus 🌴 Neon Night ones: equalizer bandana (dark cloth,
   glowing bars in the item's color bouncing to the music: gear shader
@@ -729,6 +821,10 @@ babies and each friendship.
   `GEAR_HOME_WEIGHT` times as often there). Owned items go in
   `Game.wardrobe`; worn from the dino card's 🧣 Wear page (one per slot,
   `DinoData.accessories`). The chosen dino tries a new one on if that slot is free.
+- Eyewear is one piece across the front of the face, resting on the snout:
+  `make_models.py` `acc_eyewear`, laid out on a curve in front of each head
+  (`FaceCurve`, `EYEWEAR` per species, outlines `GOGGLES` / `SHADES`). First
+  drafts: `concepts/glasses/`. `Gear.renamed` keeps renamed items in old saves.
 - Models: `make_models.py` builds them over each species' own body (rays cast
   onto it; `ACC` per species, `build_accessories`) and saves them inside the
   dino's glb as hidden parts `Acc_<kind>` with the body's shape keys copied on

@@ -36,7 +36,6 @@ var _pitch := 0.0
 var _dist := 0.0
 var _cam_pos: Vector3
 var _cam_look: Vector3
-var _card_side := 1                  # 1: the card is on the right, -1 on the left
 var _touch := {}                     # what the pointer is doing right now
 var item_turn := 0                    # the ⟲ ⟳ buttons held while placing: -1, 0, 1
 var _placing := {}                   # placing something from the shop: {"node", "entry"}
@@ -60,6 +59,8 @@ var _bonked := {}        # "idA|idB" -> time they last bonked
 var _world_env: WorldEnvironment   # space round the garden (set aside during races: they have their own sky)
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
+var plaza: Plaza = null               # the race hub, while you're there
+var _came_from := ""                 # races started from the plaza go back to it
 var _bell: Node3D                    # the temple garden's bell (it swings when rung)
 var _bell_swing := 0.0
 
@@ -99,7 +100,7 @@ func _ready() -> void:
 	Music.play(Game.garden_id)
 	var gi: Dictionary = Tune.GARDENS[Game.garden_id]
 	if dinos.is_empty():
-		Game.say("%s %s: no dinos here yet. Move one here from its card (🏡 Home), or bring one out of the Dino Box (🏡 Gardens)." % [gi.icon, gi.label])
+		Game.say("%s %s: no dinos here yet. Move one here from its card (🏡 Home), or bring one out of the Dino Box (menu: Gardens)." % [gi.icon, gi.label])
 	else:
 		Game.say("%s Welcome to %s%s! Tap a dino to pet it, double-tap to see its card." % [gi.icon, "the " if gi.get("the", false) else "", gi.label])
 
@@ -465,6 +466,27 @@ func ring_bell() -> void:
 
 
 ## A little puff of colored bubbles (dye fruit burps and sneezes).
+## A bite taken: a few crumbs hop out and drop.
+func crumbs(at: Vector3, color: Color) -> void:
+	for i in 5:
+		var c := MeshInstance3D.new()
+		var ball := SphereMesh.new()
+		ball.radius = randf_range(0.02, 0.035)
+		ball.height = ball.radius * 2.0
+		ball.radial_segments = 8
+		ball.rings = 4
+		c.mesh = ball
+		c.material_override = Look.flat(color.lightened(randf_range(0.0, 0.35)))
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(c)
+		var go := Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3))
+		var high := randf_range(0.12, 0.28)
+		var tw := c.create_tween()
+		tw.tween_method(func(k: float): c.global_position = at + go * k + Vector3.UP * (4.0 * high * k * (1.0 - k) - (at.y - 0.02) * k), 0.0, 1.0, 0.45)
+		tw.tween_property(c, "scale", Vector3.ONE * 0.01, 0.2)
+		tw.tween_callback(c.queue_free)
+
+
 func color_puff(at: Vector3, color: Color, amount: int) -> void:
 	var p := GPUParticles3D.new()
 	p.amount = maxi(1, amount)
@@ -578,6 +600,7 @@ func _process(delta: float) -> void:
 		c.position.x += c.get_meta("speed") * delta
 		if c.position.x > Tune.CLOUDS.WRAP:
 			c.position.x = -Tune.CLOUDS.WRAP
+	_clock += delta
 	_keep_apart(delta)
 	# Fruit on the grass rolls into the basket after a while.
 	for f in ground_fruit.duplicate():
@@ -693,6 +716,8 @@ func _clamp_target() -> void:
 
 ## Keys and the on-screen camera buttons: turn, tilt, zoom, move.
 func _steer(delta: float) -> void:
+	if minigame:
+		return   # (the keys steer the dino)
 	var c := Tune.CAMERA
 	var typing := get_viewport().gui_get_focus_owner() is LineEdit
 	var key := func(k: Key) -> bool: return not typing and Input.is_physical_key_pressed(k)
@@ -900,14 +925,13 @@ func choose(d: Dino) -> void:
 		d.selected = true
 
 
-func focus_dino(d: Dino) -> void:
+## Zooms in on a dino, with its card out (or just the camera: `with_card`
+## false, for feeding it from the wheel).
+func focus_dino(d: Dino, with_card := true) -> void:
 	choose(d)
-	if focus != d:
-		var screen := camera.unproject_position(d.global_position)
-		var w := get_viewport().get_visible_rect().size.x
-		_card_side = -1 if screen.x > w * 0.5 else 1
 	focus = d
-	hud.show_card(d, _card_side)
+	if with_card:
+		hud.show_card(d)
 
 
 func zoom_out() -> void:
@@ -938,6 +962,8 @@ func _keep_apart(delta: float) -> void:
 		for j in range(i + 1, dinos.size()):
 			var a: Dino = dinos[i]
 			var b: Dino = dinos[j]
+			if a._squeeze > 0.0 or b._squeeze > 0.0:
+				continue   # (slipping past in a crowd)
 			var ga := a.give()
 			var gb := b.give()
 			if ga + gb <= 0.0 or absf(a.position.y - b.position.y) > 1.2:
@@ -962,9 +988,15 @@ func _keep_apart(delta: float) -> void:
 func _nudge(d: Dino, by: Vector3) -> void:
 	if by.length_squared() < 1e-8:
 		return
+	if d._wade_goal > 0.0:   # swimming: drifts aside, but stays in the water
+		if in_water(d.position + by):
+			d.position += by
+		return
 	var to := clamp_to_lawn(d.position + by)
 	if in_pond(to, -0.2) and not in_pond(d.position, -0.2):
 		return   # (not shoved into the water)
+	if in_water(to, 0.05) and not in_water(d.position, 0.05):
+		return   # (nor off the bridge)
 	if blocked(to, 0.0) and not blocked(d.position, 0.0):
 		return   # (nor into a tree)
 	to.y = ground_height(to) if d.position.y < 0.6 + ground_height(d.position) else d.position.y
@@ -1031,6 +1063,10 @@ func route(a: Vector3, b: Vector3, wade := false) -> Array[Vector3]:
 		var ends: Array = GardenMap.bridge_ends(sa, a, b)
 		var ea: Vector3 = ends[0]
 		var eb: Vector3 = ends[1]
+		# Keep to the right, so dinos crossing both ways can pass.
+		var lane := (eb - ea).normalized().cross(Vector3.UP) * Tune.PERSONAL_SPACE.LANE
+		ea += lane
+		eb += lane
 		path.append_array(_route_on_side(a, ea, false))
 		path.append(eb)
 		path.append_array(_route_on_side(eb, b, false))
@@ -1560,9 +1596,10 @@ func collect_ground_fruit(f: Node3D, tapped := true) -> void:
 func float_text(d: Node3D, text: String, color: Color) -> void:
 	var l := Label3D.new()
 	l.text = text
-	l.modulate = color
-	l.outline_modulate = Color.WHITE
-	l.outline_size = 10
+	l.font = Ui.title_font()
+	l.modulate = Ui.hot(color) if color != Color.WHITE else color
+	l.outline_modulate = Ui.INK
+	l.outline_size = 20
 	l.font_size = 56
 	l.pixel_size = 0.006
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1579,10 +1616,10 @@ func _on_trained(d: DinoData, stat: String, leveled: int) -> void:
 	var dino := dino_of(d)
 	if leveled > 0 and dino:
 		Sfx.play("level")
-		float_text(dino, "%s Lv %d!" % [stat.capitalize(), d.levels[stat]], Color("#e2a72e"))
+		float_text(dino, "%s Lv %d!" % [stat.capitalize(), d.levels[stat]], Ui.STAT_COLORS[stat])
 	if dino:
 		dino.apply_size()   # wings grow with Fly; a baby's body leans toward its training
-	hud.show_exp(d, stat)
+	hud.show_exp(d, stat, leveled > 0)
 
 
 ## Races are run on Earth, under the old blue sky (the garden floats in space).
@@ -1698,6 +1735,119 @@ func invite_snuggle(d: Dino) -> void:
 
 
 ## Someone for `d` to go and say hi to: nearer ones more likely.
+var _last_huddle := -999.0
+var _clock := 0.0
+
+## Friends who'd come if `d` called a huddle (none if it's too soon, or
+## there aren't enough of them about).
+func huddle_pals(d: Dino, forced := false) -> Array[Dino]:
+	var T: Dictionary = Tune.TOGETHER
+	var pals: Array[Dino] = []
+	if not forced and _clock - _last_huddle < T.HUDDLE_GAP:
+		return pals
+	for o in dinos:
+		if o == d or o.is_asleep() or not o.is_free() or o._sulk > 0.0 or o.data.rest < 25.0 or o.data.fullness < 20.0:
+			continue
+		if d.data.friendship(o.data) >= T.HUDDLE_FRIENDS_AT and o.position.distance_to(d.position) < T.HUDDLE_REACH \
+				and GardenMap.side(o.position) == GardenMap.side(d.position):
+			pals.append(o)
+	pals.sort_custom(func(a, b): return a.position.distance_to(d.position) < b.position.distance_to(d.position))
+	pals.resize(mini(pals.size(), int(T.HUDDLE_SIZE[1]) - 1))
+	if pals.size() + 1 < int(T.HUDDLE_SIZE[0]):
+		pals.clear()
+	return pals
+
+
+## A clear bit of lawn for a circle this big, near `at` (INF if none).
+func _huddle_spot(at: Vector3, radius: float) -> Vector3:
+	for i in 40:
+		var c := clamp_to_lawn(at + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * (0.2 + i * 0.12))
+		c.y = 0.0
+		var ok := not blocked(c, radius) and not GardenMap.on_bridge(c, radius)
+		for k in 8:
+			var p := c + Vector3(radius, 0, 0).rotated(Vector3.UP, TAU * k / 8.0)
+			ok = ok and GardenMap.on_lawn(p) and not in_water(p, 0.2) and GardenMap.side(p) == GardenMap.side(at)
+		if ok:
+			return c
+	return Vector3.INF
+
+
+## 🤗 A huddle: friends gather in a circle, noses together, for a while.
+func huddle(caller: Dino, pals: Array[Dino]) -> void:
+	var T: Dictionary = Tune.TOGETHER
+	var group: Array[Dino] = [caller]
+	group.append_array(pals)
+	var middle := Vector3.ZERO
+	for d in group:
+		middle += d.position / group.size()
+	# How big the circle is: heads side by side, just touching.
+	var size := 0.0
+	for d in group:
+		size = maxf(size, d._model.scale.x)
+	var gap := maxf(0.05, (T.HUDDLE_HEAD[0] / sin(PI / group.size()) - T.HUDDLE_HEAD[1]) * size)   # nose to the middle
+	middle = _huddle_spot(middle, gap + 1.4 * size)
+	if middle == Vector3.INF:
+		return
+	_last_huddle = _clock
+	# Everyone takes the place nearest where they're coming from.
+	group.sort_custom(func(a, b): return atan2(a.position.x - middle.x, a.position.z - middle.z) < atan2(b.position.x - middle.x, b.position.z - middle.z))
+	var first := atan2(group[0].position.x - middle.x, group[0].position.z - middle.z)
+	var jobs := {}
+	var here := {}
+	Game.say("%s called a huddle! 🤗" % caller.data.name)
+	caller.hop(2.6)
+	float_text(caller, "🤗", Color("#f06292"))
+	for i in group.size():
+		var d := group[i]
+		var a := first + TAU * i / group.size()
+		var job := d._start_job("huddle")
+		jobs[d] = job
+		_huddle_arrive(d, job, middle + Vector3(sin(a), 0, cos(a)) * (gap + d.nose()), middle, here)
+	var still := func(d) -> bool: return is_instance_valid(d) and d._alive(jobs[d])
+	# Wait for them all (whoever's called away is let go).
+	for i in 60:
+		await get_tree().create_timer(0.2).timeout
+		if group.filter(still).all(func(d): return here.has(d)):
+			break
+	var together := group.filter(func(d): return still.call(d) and here.has(d))
+	if together.size() >= 2:
+		Sfx.play("pet", 1.2)
+		color_puff(middle + Vector3(0, 1.0, 0), Color("#ff9ec4"), 10)
+		var beats := int(T.HUDDLE_S)
+		for b in beats:
+			together = together.filter(still)
+			if together.size() < 2:
+				break
+			for d in together:
+				d._happy = 1.4   # eyes shut, tails wagging, hearts
+				if b % 2 == 0:
+					d._nod = 0.6   # (a nuzzle)
+			if b % 2 == 1:
+				float_text(together[(b / 2) % together.size()], ["💞", "♥", "💗"][(b / 2) % 3], Color("#f06292"))
+			await get_tree().create_timer(1.0).timeout
+		together = together.filter(still)
+	if together.size() >= 2:
+		var closer := []
+		for i in together.size():
+			together[i].data.change("affection", T.HUDDLE_AFFECTION)
+			together[i].hop(3.0)
+			for j in range(i + 1, together.size()):
+				var level: String = together[i].data.befriend(together[j].data, T.HUDDLE_FRIENDS)
+				if level != "":
+					closer.append(" %s and %s: %s now." % [together[i].data.name, together[j].data.name, level])
+		Sfx.play("cheer", 1.1)
+		var names: Array = together.map(func(d): return d.data.name)
+		Game.say("%s and %s had a nose-to-nose huddle! 💞%s" % [", ".join(names.slice(0, -1)), names[-1], closer[0] if not closer.is_empty() else ""])
+	for d in group:
+		if still.call(d):
+			d._done(jobs[d], randf_range(0.8, 3.0))
+
+
+func _huddle_arrive(d: Dino, job: int, spot: Vector3, middle: Vector3, here: Dictionary) -> void:
+	if await d.join_huddle(job, spot, middle):
+		here[d] = true
+
+
 func hello_target(d: Dino) -> Dino:
 	var best: Dino = null
 	var best_score := 0.0
@@ -1935,9 +2085,9 @@ func add_baby() -> void:
 # ---- Races ----
 
 ## Off to a race: the garden waits (hidden and paused) while it's run.
-func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> void:
+func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> bool:
 	if race:
-		return
+		return false
 	var why := ""
 	if d.is_asleep():
 		why = "%s is napping. Let it rest first. 💤" % d.data.name
@@ -1950,8 +2100,9 @@ func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> void:
 	if why != "":
 		Game.say(why)
 		Sfx.play("no")
-		return
-	hud.close_tray()
+		return false
+	_drop_plaza()
+	hud.close_all()
 	if focus:
 		zoom_out()
 	d.data.change("rest", -Tune.RACE.REST_COST)
@@ -1967,12 +2118,56 @@ func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> void:
 	hud.visible = false
 	if _shot.is_empty():
 		process_mode = Node.PROCESS_MODE_DISABLED   # (test runs keep going: they take the screenshot)
+	return true
+
+
+## 🏟️ The plaza (scripts/plaza.gd): where races and Colosseum bouts are
+## picked, on a screen of its own. The garden waits meanwhile.
+func open_plaza(which := "stadium", event := "") -> void:
+	if race or colosseum or plaza:
+		return
+	if dinos.is_empty():
+		Game.say("No dinos here to take along yet.")
+		Sfx.play("no")
+		return
+	hud.close_all()
+	if focus:
+		zoom_out()
+	if not chosen or not is_instance_valid(chosen):
+		choose(dinos[0])
+	plaza = Plaza.new()
+	get_tree().root.add_child(plaza)
+	_garden_env = _world_env.environment
+	plaza.setup(self, which, event)
+	_world_env.environment = plaza.environment()
+	plaza.leave.connect(func():
+		_drop_plaza()
+		_came_from = ""
+		Game.say("Back home in the garden! 🏡"))
+	visible = false
+	hud.visible = false
+	if _shot.is_empty():
+		process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## The plaza goes (home, or because a race starts) and the garden's back.
+func _drop_plaza() -> void:
+	if not plaza:
+		return
+	_came_from = plaza.which
+	plaza.queue_free()
+	plaza = null
+	_world_env.environment = _garden_env
+	visible = true
+	hud.visible = true
+	process_mode = Node.PROCESS_MODE_INHERIT
+	camera.make_current()
 
 
 ## 🏛️ Into the Colosseum (scripts/colosseum.gd): a run of five bouts.
-func start_colosseum(d: Dino, tier: int) -> void:
+func start_colosseum(d: Dino, tier: int) -> bool:
 	if race or colosseum:
-		return
+		return false
 	var why := ""
 	if d.is_asleep():
 		why = "%s is napping. Let it rest first. 💤" % d.data.name
@@ -1985,8 +2180,9 @@ func start_colosseum(d: Dino, tier: int) -> void:
 	if why != "":
 		Game.say(why)
 		Sfx.play("no")
-		return
-	hud.close_tray()
+		return false
+	_drop_plaza()
+	hud.close_all()
 	if focus:
 		zoom_out()
 	Game.save_game()
@@ -2000,6 +2196,7 @@ func start_colosseum(d: Dino, tier: int) -> void:
 	hud.visible = false
 	if _shot.is_empty():
 		process_mode = Node.PROCESS_MODE_DISABLED
+	return true
 
 
 func _end_colosseum(d: Dino) -> void:
@@ -2013,6 +2210,9 @@ func _end_colosseum(d: Dino) -> void:
 	camera.make_current()
 	d.apply_size()
 	Game.save_game()
+	if _came_from != "":   # back to the plaza it left from
+		choose(d)
+		open_plaza("colosseum")
 
 
 func _end_race(next: Dictionary, d: Dino, level_id: String, event_id: String) -> void:
@@ -2029,7 +2229,10 @@ func _end_race(next: Dictionary, d: Dino, level_id: String, event_id: String) ->
 		start_race(d, level_id, event_id, next.tier)
 	else:
 		choose(d)
-		Game.say("Back home from the races! 🏡")
+		if _came_from != "":   # back to the plaza it left from
+			open_plaza("stadium", "%s_%s" % [level_id, event_id])
+		else:
+			Game.say("Back home from the races! 🏡")
 
 
 func dino_of(d: DinoData) -> Dino:
@@ -2195,7 +2398,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not _placing.is_empty():
 			cancel_placing()
 		else:
-			zoom_out()
+			hud.back_out()
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_H:
 		if focus:
 			zoom_out()
@@ -2410,7 +2613,9 @@ func _tap(t: Dictionary) -> void:
 	match t.kind:
 		"dino":
 			var d: Dino = t.node
-			if _last_tap.dino == d and now - _last_tap.at < Tune.TOUCH.DOUBLE_TAP_MS / 1000.0:
+			if hud.feeding() and d != chosen:   # (the Food wheel is open: feed this one)
+				hud.feed_who(d)
+			elif _last_tap.dino == d and now - _last_tap.at < Tune.TOUCH.DOUBLE_TAP_MS / 1000.0:
 				focus_dino(d)
 				_last_tap = {"dino": null, "at": -10.0}
 			else:
@@ -2447,7 +2652,7 @@ func _tap(t: Dictionary) -> void:
 				elif chosen:
 					Game.say("%s is asleep. Let it rest first. 💤" % chosen.data.name)
 				else:
-					Game.say("%s · pick a dino (🦕 Dinos) and tap it to send them over." % dc.info.label)
+					Game.say("%s · pick a dino (menu: Dinos) and tap it to send them over." % dc.info.label)
 				return
 			dc.wiggle()
 			pick_item(dc)
@@ -2783,6 +2988,21 @@ func _run_test(delta: float) -> void:
 			hud._shop_tab = _shot.shoptab
 		_shot["opened"] = true
 		hud.toggle_tray(_shot.tray)
+	# --wheel=food[,N]: the round menu, pointing at slice N. --plaza=stadium|colosseum[,LEVEL_EVENT].
+	if _shot.has("wheel") and not _shot.has("wheeled") and _shot.t > 0.7:
+		_shot["wheeled"] = true
+		var wa := String(_shot.wheel).split(",")
+		if wa[0] == "food":
+			for ff in ["apple", "peach", "blueberry", "raspberry", "heart", "hugeApple", "dye_blue", "dragon_pitaya", "dragon_golden", "dragon_moon"]:
+				Game.add_fruit(ff, 3)
+			chosen.data.fullness = 40.0
+		hud.open_wheel(wa[0])
+		if wa.size() > 1:
+			hud.wheel._point_at(int(wa[1]))
+	if _shot.has("plaza") and not _shot.has("plazaed") and _shot.t > 0.5:
+		_shot["plazaed"] = true
+		var pa := String(_shot.plaza).split(",")
+		open_plaza(pa[0], pa[1] if pa.size() > 1 else "")
 	if _shot.has("feed") and not _shot.has("fed") and _shot.t > 0.6:
 		_shot["fed"] = true
 		dinos[0].feed("apple")
@@ -2907,6 +3127,23 @@ func _run_test(delta: float) -> void:
 				a.data.rest = 5.0
 				b.data.rest = 40.0
 				a.nap()
+	# --huddle[=N]: N dinos (3) huddle, made friends first.
+	if _shot.has("huddle") and not _shot.has("huddled") and _shot.t > 0.6:
+		_shot["huddled"] = true
+		Game.message.connect(func(m): print("say: ", m))
+		var many := maxi(3, int(_shot.huddle) if String(_shot.huddle).is_valid_int() else 3)
+		while dinos.size() < many:
+			var nd := DinoData.hatch(["run_dino", "flyno", "swim_dino", "blob"][dinos.size() % 4], ["#80a8a0", "#dea3b9", "#7797c9", "#d9c070", "#9a86c2"][dinos.size() % 5], "Pal %d" % dinos.size())
+			nd.pos = Vector2(randf_range(-4, 4), randf_range(0, 4))
+			Game.dinos.append(nd)
+			_spawn(nd)
+		for a in dinos:
+			a.data.rest = 80.0
+			a.data.fullness = 70.0
+			for b in dinos:
+				if a != b:
+					a.data.befriend(b.data, 30.0 - a.data.friendship(b.data))
+		huddle(dinos[0], huddle_pals(dinos[0], true))
 	# --glowstorm: flicks the hover glow on every dino and drops fruit, fast
 	# (to catch parts losing their colors).
 	if _shot.has("glowstorm") and _shot.t > 0.5:
