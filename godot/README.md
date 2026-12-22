@@ -542,6 +542,44 @@ the water sheet was drawn over the falls (they seemed to vanish). The falls'
 material has `render_priority` 1 (always after the water) and the spray and
 mist 2 (over the falls).
 
+## Triceratops frill
+
+From the owner's paintover (`paintover_refs/Triceratops_frill_paintover.png`):
+the frill is the face itself flaring up, out and back into three big soft
+lobes (one on top, one beside each cheek), not a plate behind the head.
+make_models.py `TRIKE` ("face", "rim", "lobes", "bulge") and `frill()`; its
+horns stand up straighter, its eyes sit a little lower (`TRIKE_FACE`) and its
+wings further back (`TRIKE["wings"]`). The whole frill turns with the head
+(`frill_weight`), and neckwear and the sweater are fitted to the body without
+the frill. The old plate is in `backups/triceratops_plate_frill.glb`. After
+changing it, rerun `make_dragons.py -- --only=triceratops` too.
+
+## 🐉 Dragonfruit
+
+Three kinds (`dragon_pitaya`, `dragon_golden`, `dragon_moon` in `Tune.FRUITS`;
+the shop's 🥚 tab at `Tune.DRAGON.PRICE` each, and Colosseum tier prizes).
+Eating them grows a dino into a dragon, a part at a time (`Tune.DRAGON.AT`):
+horn buds, full horns, spines, a new tail tip, then wings that keep growing
+until ten fruit. Each part takes the look of the fruit that grew it, and a
+different kind turns one grown part at a time into its look, so looks can be
+mixed. Looks only, no stats. The card's 🧣 Wear page tucks parts away
+(`dragon_off`); the 🌱 About page says how far along it is. Dragons now and
+then hiccup smoke or sneeze a tiny flame (`dragon_quirk`), and may pass horn
+buds on to a baby (`INHERIT`).
+
+- Saved per dino as `dragon` ({"n": fruit eaten, part: look}) and `dragonOff`
+  (`DinoData.eat_dragonfruit`, `dragon_look`).
+- Models: `tools/make_dragons.py` (Blender; uses make_models.py's helpers)
+  sculpts one `dragon_<look>_<model>.glb` per look and dino, plus the fruit.
+  Rerun it after changing a dino's body in make_models.py. Parts on the body
+  (`Dg…`) carry its shape keys, so they curl up asleep and swing in a bonk;
+  `WingL/R_dragon` stand in for the wings, `TailTip` for the tail ball.
+- `scripts/dragon.gd` (`Dragon.fit`) puts them on, for garden dinos
+  (`Dino.dress`) and racers / fighters (`Racer.setup`) alike.
+- Basket icons: `godot --path godot --script res://tools/draw_icons.gd -- --check --icons=dragon_moon`.
+- Test: `--dragon=pitaya|golden|moon|mix[,N]` (`--dragon2` for dino 1),
+  `--feeddragon=LOOK`.
+
 ## 🎮 Garden minigames
 
 Quick 45-second games right in the garden, one per stat, from the dino

@@ -30,6 +30,8 @@ var _parts := {}
 var _rest := {}                        # each part's resting transform (after shaping)
 var _base_rest := {}                   # ...as the model has it
 var _body_mesh: MeshInstance3D
+var _dragon: Dragon                    # the dragon parts it has grown (dragonfruit), on its model
+var _next_smoke := 0.0                 # when it might next hiccup smoke or sneeze a flame
 var _wings: Array[String] = []         # the wing parts shown now
 var _shape := {}                       # hint shapes shown now (power, run, swim, fly)
 var _curl_cfg: Dictionary = Tune.CURL     # its species' sleepy curl (Tune.CURL + Tune.SPECIES curl)
@@ -237,8 +239,17 @@ func _label(text: String, color: Color, size: int) -> Label3D:
 
 
 ## Puts on what it's wearing (data.accessories), hides the rest.
+## (Its dragon parts go on here too, and take the body's shapes like gear.)
 func dress() -> void:
 	_gear = Gear.dress(_model, data.accessories)
+	if _dragon or not data.dragon.is_empty():
+		_dragon = Dragon.fit(_model, _parts, [_base_rest, _rest], data)
+		_gear.append_array(_dragon.keyed)
+		_skin.assign(_skin.filter(func(m): return is_instance_valid(m) and not m.has_meta("dragon")) + _dragon.skins)
+		if _fade > 0.0:
+			var f := _fade
+			_fade = -1.0
+			set_fade(f)
 	Gear.set_shape(_gear, "curl", _curl)
 	if _shape:
 		for k in _shape:
@@ -255,6 +266,8 @@ func wear(it: String) -> void:
 		_love = 1.5
 		Sfx.play("pet")
 	dress()
+	apply_colors()
+	apply_size()
 	Game.save_game()
 
 
@@ -313,6 +326,12 @@ func apply_size() -> void:
 			if st == stage:
 				_reshape(n, Vector3.ONE * wing)
 				_wings.append(n)
+	if _dragon and _dragon.wings:   # dragon wings instead
+		for n in _wings:
+			_parts[n].visible = false
+		_wings.assign(["WingL_dragon", "WingR_dragon"])
+		for n in _wings:
+			_reshape(n, Vector3.ONE * _dragon.wing_size)
 
 
 func _reshape(n: String, s: Vector3) -> void:
@@ -365,6 +384,7 @@ func _process(delta: float) -> void:
 	if action == "idle" and _t >= _next_think:
 		_think()
 	_dye_tick(delta)
+	_dragon_tick()
 	_animate(delta)
 
 
@@ -640,6 +660,71 @@ func _curled(t: Transform3D) -> Transform3D:
 
 
 # ---- Jobs (cancelable little scripts) ----
+
+# ---- Dragonfruit (Tune.DRAGON) ----
+
+## A dragonfruit just eaten: something grows, or turns into that look.
+func _dragon_grow(look: String) -> void:
+	var D := Tune.DRAGON
+	var info: Dictionary = D.LOOKS[look]
+	var did := data.eat_dragonfruit(look)
+	dress()
+	apply_colors()
+	apply_size()
+	garden.color_puff(mouth_point(), info.puff, 8)
+	if did[0] in ["new", "change", "horns", "full"]:   # a real change: a sparkly spin
+		_twirl = 1.0
+		_flash = 1.0
+		_happy = 2.5
+		hop(3.0)
+		Sfx.play("level")
+		garden.color_puff(position + Vector3(0, 0.9, 0), info.puff, 18)
+		garden.float_text(self, "🐉✨", info.puff)
+	var nm := data.name
+	match did[0]:
+		"new":
+			Game.say("%s grew %s! 🐉" % [nm, {"horns": "two little horn buds", "wings": "little %s" % info.wings}.get(did[1], info[did[1]])])
+		"change":
+			Game.say("%s's %s changed: now it has %s! 🐉" % [nm, did[1], info[did[1]]])
+		"horns":
+			Game.say("%s's horn buds grew into %s! 🐉" % [nm, info.horns])
+		"full":
+			var same: bool = D.PARTS.all(func(p): return data.dragon.get(p, "") == look)
+			Game.say("%s is a full %s! 🐉🎉" % [nm, info.label if same else "dragon, one of a kind"])
+		"grow":
+			Game.say("%s ate a %s dragonfruit. %s 🐉" % [nm, info.word, "Its wings grew a little." if data.dragon.has("wings") else "Something's tingling…"])
+		_:
+			Game.say("%s ate a %s dragonfruit. Already every bit a dragon! 😋" % [nm, info.word])
+	Game.save_game()
+
+
+## Dragons now and then hiccup a puff of smoke, or sneeze a tiny flame.
+func _dragon_tick() -> void:
+	if data.dragon_count() < Tune.DRAGON.QUIRK_AT:
+		return
+	if _next_smoke == 0.0:
+		_next_smoke = _t + randf_range(Tune.DRAGON.QUIRK_EVERY[0] * 0.3, Tune.DRAGON.QUIRK_EVERY[1])
+	if _t < _next_smoke or action != "idle" or is_asleep():
+		return
+	_next_smoke = _t + randf_range(Tune.DRAGON.QUIRK_EVERY[0], Tune.DRAGON.QUIRK_EVERY[1])
+	dragon_quirk(randf() < 0.5)
+
+
+func dragon_quirk(flame: bool) -> void:
+	_nod = 1.0
+	if flame:
+		_shake_no = 0.4
+		Sfx.play("sneeze", 1.2)
+		var look := data.dragon_look("horns")
+		garden.color_puff(mouth_point(), Tune.DRAGON.LOOKS.get(look, {"puff": Color("#ffb347")}).puff, 10)
+		garden.color_puff(mouth_point(), Color("#ffd166"), 8)
+		garden.float_text(self, "achoo! 🔥", Color("#e8763c"))
+	else:
+		hop(1.5)
+		Sfx.play("hic", 0.85)
+		garden.color_puff(mouth_point(), Color("#b9b4c4"), 7)
+		garden.float_text(self, "hic! 💨", Color("#8d8798"))
+
 
 # ---- Too much dye: quirks (Tune.DYE_BUZZ) ----
 
@@ -1816,6 +1901,9 @@ func eat_bites(job: int, fruit_id: String) -> void:
 		var words := ["", "", "%s looks a little… perky." % data.name, "%s is buzzing. Maybe that's enough dye for now." % data.name,
 			"%s is fizzing all over. That's WAY too much dye!" % data.name]
 		Game.say("%s ate a %s. Its color shifted a tiny bit. 🎨 %s" % [data.name, f.label, words[mini(data.dye_tier() + 1, 4)] if data.dye_tier() > 0 else ""])
+		return
+	if f.has("dragon"):
+		_dragon_grow(f.dragon)
 		return
 	var fav := base == data.favorite
 	if fav:

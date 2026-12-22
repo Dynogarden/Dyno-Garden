@@ -46,6 +46,8 @@ var original_color := ""      # its color before any dye fruit ("" = never dyed)
 var dye_buzz := 0.0           # hidden: dye fruit buildup (Tune.DYE_BUZZ; halves every few minutes)
 var dye_hex := ""             # the last dye's color (its burps and sneezes come out this color)
 var tummy_ache_until := 0.0   # too much dye: won't eat until then (unix seconds)
+var dragon := {}              # dragon parts grown from dragonfruit: {"n": eaten (up to 10), "horns": look, …} (Tune.DRAGON)
+var dragon_off := []          # …the parts tucked away for now
 var lives := 1                # which life it's on (rebirth adds one)
 var frown := false            # wears a little frown (Bramble)
 var dance := 0.0              # dance skill, 0 to 100 (Tune.DANCE; grows dancing, faster with a good teacher)
@@ -263,6 +265,60 @@ func dye_with(dye: String) -> void:
 	dye_buzz += 1.0
 
 
+# ---- Dragonfruit (Tune.DRAGON) ----
+
+func dragon_count() -> int:
+	return int(dragon.get("n", 0))
+
+
+## The look of a grown part ("" if it hasn't grown, or it's tucked away).
+func dragon_look(part: String) -> String:
+	return "" if part in dragon_off else String(dragon.get(part, ""))
+
+
+func dragon_horns_grown() -> bool:
+	return dragon_count() >= Tune.DRAGON.HORNS_FULL
+
+
+func dragon_wing_size() -> float:
+	var D := Tune.DRAGON
+	return remap(clampf(dragon_count(), D.AT.wings, D.FULL), D.AT.wings, D.FULL, D.WING_START, 1.0)
+
+
+## One dragonfruit eaten. Returns what it did: ["new", part], ["change",
+## part], ["horns"] (the buds grew into horns), ["full"], ["grow"] or [""].
+func eat_dragonfruit(look: String) -> Array:
+	var D := Tune.DRAGON
+	var before := dragon_count()
+	var n := mini(before + 1, D.FULL)
+	dragon["n"] = n
+	for part in D.PARTS:
+		if n >= D.AT[part] and String(dragon.get(part, "")) == "":
+			dragon[part] = look
+			dragon_off.erase(part)
+			return ["new", part]
+	for part in D.PARTS:   # another fruit's look: one part turns into it
+		if String(dragon.get(part, "")) not in ["", look]:
+			dragon[part] = look
+			dragon_off.erase(part)
+			return ["change", part]
+	if n == before:
+		return [""]
+	if n == D.FULL:
+		return ["full"]
+	return ["horns"] if n == D.HORNS_FULL else ["grow"]
+
+
+## "moon horns, golden wings" (what it has grown), or "".
+func dragon_words() -> String:
+	var bits := []
+	for part in Tune.DRAGON.PARTS:
+		var look := String(dragon.get(part, ""))
+		if Tune.DRAGON.LOOKS.has(look):
+			bits.append("%s %s" % [Tune.DRAGON.LOOKS[look].word, "horn buds" if part == "horns" and not dragon_horns_grown() else part])
+	return ", ".join(bits)
+
+
 func drain_mult(need: String) -> float:
 	return stacked(float(fate().get("drain", {}).get(need, 1.0)), false)
 
@@ -308,6 +364,7 @@ func to_dict() -> Dictionary:
 		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
 		"lives": lives, "fortune": fortune, "fortunes": fortunes,
 		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
+		"dragon": dragon, "dragonOff": dragon_off,
 	}
 
 
@@ -356,6 +413,10 @@ static func from_dict(src: Dictionary) -> DinoData:
 	d.dye_buzz = float(src.get("dyeBuzz", 0.0))
 	d.dye_hex = src.get("dyeHex", "")
 	d.tummy_ache_until = float(src.get("tummyAcheUntil", 0.0))
+	var dr: Dictionary = src.get("dragon", {})
+	for k in dr:
+		d.dragon[k] = int(dr[k]) if k == "n" else String(dr[k])
+	d.dragon_off = Array(src.get("dragonOff", []))
 	d.fortune = src.get("fortune", {})
 	d.fortunes = src.get("fortunes", [])
 	return d
@@ -436,5 +497,8 @@ static func breed_egg(a: DinoData, b: DinoData) -> Dictionary:
 		else:
 			g[s] = [a.grades[s], b.grades[s]].pick_random()
 	e.grades = g
+	for p in [a, b]:   # a dragon parent may pass its horns on, as little buds
+		if p.dragon_count() >= Tune.DRAGON.INHERIT_FROM and randf() < Tune.DRAGON.INHERIT:
+			e.dragon = String(p.dragon.get("horns", ""))
 	e.parents = [{"id": a.id, "name": a.name}, {"id": b.id, "name": b.name}]
 	return e

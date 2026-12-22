@@ -401,14 +401,26 @@ CURLS = {
 }
 
 
+FRILL = None   # while a triceratops is built: its body without the frill (see frill_weight)
+
+
+def frill_weight(p):
+    """How much a point on the skin is frill (0 to 1): all of it turns with
+    the head, though its lower lobes hang beside the shoulders."""
+    if FRILL is None:
+        return 0.0
+    near, n, _i, _d = FRILL.find_nearest(p)
+    return smoothstep(0.01, 0.08, (p - near).dot(n))
+
+
 def smoothstep(e0, e1, x):
     t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
     return t * t * (3 - 2 * t)
 
 
-def curled(p):
+def curled(p, extra=0.0):   # (extra: at least this much of the move, for the frill)
     y0, z0, ny, nz, lo, hi = CURL["plane"]
-    w = smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz)
+    w = max(extra, smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz))
     py, pz = p.y, p.z
     if CURL["pitch"]:
         # The neck tips forward and down (more toward the head), round its base.
@@ -427,7 +439,7 @@ def add_curl_key(body):
         body.shape_key_add(name="Basis", from_mix=False)
     key = body.shape_key_add(name="curl", from_mix=False)
     for v in body.data.vertices:
-        key.data[v.index].co = curled(v.co)
+        key.data[v.index].co = curled(v.co, frill_weight(v.co))
 
 
 # The bonk (the Colosseum): the head swings back and forth on the neck, as one
@@ -444,23 +456,23 @@ SWINGS = {
 }
 
 
-def swung(p, a, b, swing):
+def swung(p, a, b, swing, extra=0.0):
     y0, z0, ny, nz, lo, hi = swing["plane"]
-    w = smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz)
+    w = max(extra, smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz))
     y, z = p.y - swing["pivot"][0], p.z - swing["pivot"][1]
     return Vector((p.x, p.y + w * (-a * z - b * y), p.z + w * (a * y - b * z)))
 
 
 def swing_moves(species):
     s = SWINGS.get(species, SWING)
-    return {"swing_a": lambda p: swung(p, SWING_A, 0.0, s), "swing_b": lambda p: swung(p, 0.0, SWING_B, s)}
+    return {"swing_a": lambda p, extra=0.0: swung(p, SWING_A, 0.0, s, extra), "swing_b": lambda p, extra=0.0: swung(p, 0.0, SWING_B, s, extra)}
 
 
 def add_swing_keys(body, species):
     for name, move in swing_moves(species).items():
         key = body.shape_key_add(name=name, from_mix=False)
         for v in body.data.vertices:
-            key.data[v.index].co = move(v.co)
+            key.data[v.index].co = move(v.co, frill_weight(v.co))
 
 
 def heart_object(name, location, size):
@@ -578,15 +590,24 @@ EDGE = 12.0   # how sharp painted edges are: the mask is a smooth ramp, so edges
 # cream horns. Horns: (name, ray from, ray toward: where it sits on the
 # head; its tip from there; base radius).
 TRIKE = {
-    "frill": ((0, 0.05, 1.13), (0.42, 0.07, 0.31)),    # center, radii: a shield behind the head
-    "bumps": ((0.41, 0.31), 0.09, 7),                 # round its top: ring radii (x, z), bump radius, how many
-    "horns": (("HornL", (-0.14, -1.1, 1.32), (-0.14, -0.42, 1.10), (-0.04, -0.24, 0.20), 0.075),
-              ("HornR", (0.14, -1.1, 1.32), (0.14, -0.42, 1.10), (0.04, -0.24, 0.20), 0.075),
-              ("HornNose", (0, -1.2, 1.12), (0, -0.70, 0.94), (0, -0.09, 0.11), 0.055)),
+    # The frill, from the owner's paintover (paintover_refs/Triceratops_frill_paintover.png):
+    # not a plate behind the head but the face itself flaring up, out and
+    # back into big soft lobes: one on top, one down each side by the cheek.
+    "face": ((0, -0.50, 1.04), (0.25, 0.22)),   # the ring where it leaves the face: center, radii (x, z)
+    "rim": ((0, 1.02), 0.27, -0.17),            # its edge between lobes: center (x, z), how far out, y
+    # Lobes: angle round the head (degrees, 90 = up), half its width, then at
+    # its middle: how far out, and y (bigger = swept further back).
+    "lobes": ((90, 47, 0.50, 0.02), (0, 45, 0.45, 0.17), (180, 45, 0.45, 0.17)),
+    "bulge": (0.05, 0.10),                      # (at the sides, on top) it curves up and out on the way (a dome, not a straight cone)
+    "thick": (0.066, 0.058),                    # at the face, at the edge
+    "wings": {"shoulder": (0.08, 0.67), "wing_up": (0.60, 0.55, 0.58)},   # further back and lower, out from under the frill
+    "horns": (("HornL", (-0.14, -0.65, 1.8), (-0.14, -0.63, 1.0), (-0.03, -0.05, 0.28), 0.078),   # standing up straight
+              ("HornR", (0.14, -0.65, 1.8), (0.14, -0.63, 1.0), (0.03, -0.05, 0.28), 0.078),
+              ("HornNose", (0, -0.86, 1.5), (0, -0.83, 0.9), (0, -0.09, 0.14), 0.052)),
 }
 
 
-def body_elements(m, hint=None, species="blob"):
+def body_elements(m, hint=None, species="blob", bare=False):   # (bare: a triceratops without its frill)
     trike = species == "triceratops"
     if trike:
         hint = "power"
@@ -621,13 +642,8 @@ def body_elements(m, hint=None, species="blob"):
         part = TRIKE_SNOUT if (k == "snout" and trike) else CUTE_HEAD[k]
         ellipsoid(m, *face(part, "run_dino"), stiffness=HEAD_BLEND.get(k, 2.0))
     if trike:
-        # The frill: a big rounded shield behind the head, bumps round its top.
-        c, radii = TRIKE["frill"]
-        ellipsoid(m, c, radii, stiffness=1.6)
-        (rx, rz), r, n = TRIKE["bumps"]
-        for i in range(n):
-            a = math.radians(-10 + i * 200 / (n - 1))
-            ball(m, (rx * math.cos(a), c[1] + 0.01, c[2] + rz * math.sin(a)), r, stiffness=1.6)
+        if not bare:
+            frill(m)
     elif hint == "power":
         # A little frill ridge on the back of the head and two brow nubs.
         ellipsoid(m, (0, -0.09, 1.13), (0.23, 0.06, 0.16), stiffness=1.4)   # (moved in with the head's back)
@@ -646,6 +662,31 @@ def body_elements(m, hint=None, species="blob"):
             ball(m, (0, -0.02 + i * 0.09, 0.71 - i * 0.012), 0.062 - i * 0.006)
 
 
+def frill(m):
+    """The triceratops's frill: the face flaring out into soft lobes (TRIKE)."""
+    T = TRIKE
+    (fx, fy, fz), (frx, frz) = T["face"]
+    (cx, cz), r0, y0 = T["rim"]
+    lo = min(a - w for a, w, _, _ in T["lobes"])
+    hi = max(a + w for a, w, _, _ in T["lobes"])
+    n = 72
+    for i in range(n + 1):
+        deg = lo + (hi - lo) * i / n
+        out, y = r0, y0
+        for a, w, far, back in T["lobes"]:
+            k = math.sqrt(max(0.0, 1.0 - ((deg - a) / w) ** 2))   # (each lobe's edge is round)
+            if k > 0.0:
+                out, y = r0 + (far - r0) * k, y0 + (back - y0) * k
+        q = math.radians(deg)
+        c, s = math.cos(q), math.sin(q)
+        face_at = Vector((fx + frx * c, fy, fz + frz * s))
+        edge = Vector((cx + out * c, y, cz + out * s))
+        for j in range(11):
+            t = j / 10
+            p = face_at.lerp(edge, t) + Vector((c, 0, s)) * (T["bulge"][0] + (T["bulge"][1] - T["bulge"][0]) * max(0.0, s) ** 2) * math.sin(math.pi * t ** 0.8)
+            ball(m, p, T["thick"][0] + (T["thick"][1] - T["thick"][0]) * t, stiffness=T.get("stiff", 1.0))
+
+
 def ramp(d):
     """A signed distance (+ inside) as a mask value, 0.5 right on the edge."""
     return max(0.0, min(1.0, 0.5 + EDGE * d))
@@ -659,7 +700,7 @@ def dino_body(species):
     # The rosy cheek (an oval) and three speckles on each hip, on the skin.
     ovals, spots = [], []
     for s in (-1, 1):
-        aim, radii = CUTE_FACE["cheek"]
+        aim, radii = (TRIKE_FACE if species == "triceratops" else CUTE_FACE)["cheek"]
         hit, _ = surface_point(body, HEAD + Vector((s * aim[0], aim[1], aim[2])), HEAD)
         if hit:
             ovals.append((hit, Vector(radii)))
@@ -1073,6 +1114,7 @@ CUTE_HEAD["nape"] = ((0, -0.23, 0.93), (0.19, 0.19, 0.21))
 HEAD_BLEND = {"dome": 1.5, "nape": 1.2}   # softer blending for these (metaball stiffness; 2 is usual), so the slope has no bumps
 TRIKE_SNOUT = (tuple(Vector((0, -0.70, 1.14)) + _DOWN), (0.27, 0.20, 0.19))   # ~0.1 shorter than the run dino's
 CUTE_FACE = {"eye_aim": RUN["eye_aim"], "eye_size": RUN["eye_size"], "cheek": RUN["cheek"]}
+TRIKE_FACE = dict(CUTE_FACE, eye_aim=(0.60, -0.36, 0.03), cheek=((0.58, -0.10, -0.17), RUN["cheek"][1]))   # a little lower and further back, as in the paintover
 
 
 # Swim dino: a plesiosaur. A wide, low body on four flippers (the game's
@@ -1353,7 +1395,7 @@ def run_spikes(body, tail):
 
 
 def build_dino(species):
-    global HEAD, CURL
+    global HEAD, CURL, FRILL
     clear_scene()
     spec = SPECS.get(species)
     HEAD = Vector(spec["head"]) if spec else Vector((0, -0.42, 1.05))
@@ -1378,7 +1420,7 @@ def build_dino(species):
             parts.append(dino_leg("Leg" + k, (x, y, BABY["hip_z"])))
     tail = dino_tail(spec)
     parts.append(tail)
-    eyes = dino_eyes(body, spec)
+    eyes = dino_eyes(body, TRIKE_FACE if species == "triceratops" else spec)
     parts += eyes
     wob = dino_wobble(body, eyes)
     if wob:
@@ -1387,8 +1429,18 @@ def build_dino(species):
         parts += dino_horns(body)
         parts.append(dino_frown(body))
     for side in ("L", "R"):
-        parts += dino_wings(side, body, spec)
-    gear = build_accessories(body, species)
+        parts += dino_wings(side, body, dict(BABY, **TRIKE["wings"]) if species == "triceratops" else spec)
+    bare = None
+    FRILL = None
+    if species == "triceratops":   # neckwear and sweaters fit the body under the frill
+        m = meta_object("Bare", resolution=BABY["res"])
+        body_elements(m, species=species, bare=True)
+        bare = to_mesh(m)
+        bpy.context.view_layer.update()
+        FRILL = BVHTree.FromObject(bare, bpy.context.evaluated_depsgraph_get())
+    gear = build_accessories(body, species, bare or body)
+    if bare:
+        bpy.data.objects.remove(bare, do_unlink=True)
     parts += gear
     if species == "run_dino":
         run_spikes(body, tail)   # after the accessories, so they sit on the skin, not the spikes
@@ -1421,7 +1473,7 @@ ACC = {
     "blob": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.42,
              "eye_aim": CUTE_FACE["eye_aim"], "strap_back": 9.0},   # all the way round
     "triceratops": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.44,
-                    "eye_aim": CUTE_FACE["eye_aim"], "strap_back": 0.36},  # stops at the frill
+                    "eye_aim": TRIKE_FACE["eye_aim"], "strap_back": 0.30},  # stops at the frill
     "run_dino": {"neck": ((0, -0.25, 0.90), (0, -0.31, 1.08)), "muff_y": 0.10, "hat_y": -0.62,   # hat on the forehead, in front of the spikes
                  "eye_aim": RUN["eye_aim"], "strap_back": 9.0},
     "flyno": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.50,   # hat in front of the crest
@@ -1818,10 +1870,10 @@ def acc_sweater(body, species):
     return acc_object("Acc_sweater", bm2, mask, recalc=False)
 
 
-def build_accessories(body, species):
-    parts = [acc_bandana(body, species), acc_scarf(body, species), acc_party_hat(body, species),
+def build_accessories(body, species, under):   # (under: the body without a frill in the way)
+    parts = [acc_bandana(under, species), acc_scarf(under, species), acc_party_hat(body, species),
              acc_earmuffs(body, species), acc_eyewear(body, species, "aviator_goggles"),
-             acc_eyewear(body, species, "sunglasses"), acc_sweater(body, species),
+             acc_eyewear(body, species, "sunglasses"), acc_sweater(under, species),
              acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones")]
     return parts
 

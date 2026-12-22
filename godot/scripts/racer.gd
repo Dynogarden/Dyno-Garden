@@ -103,6 +103,21 @@ func setup(d: DinoData) -> void:
 				_parts[n].visible = st == stage
 				if st == stage:
 					_wings.append(n)
+	if not d.dragon.is_empty():   # its dragon parts
+		var dragon := Dragon.fit(_model, _parts, [_rest], d)
+		_gear.append_array(dragon.keyed)
+		for k in shape:
+			Gear.set_shape(dragon.keyed, k, shape[k])
+		for mi in dragon.skins:
+			Look.param(mi, "main_color", main)
+			Look.param(mi, "finish", Tune.FINISH_IDS.get(d.finish, 0.0))
+			_skin.append(mi)
+		if dragon.wings:
+			for n in _wings:
+				_parts[n].visible = false
+			_wings.assign(["WingL_dragon", "WingR_dragon"])
+			for n in _wings:
+				_rest[n] = _rest[n] * Transform3D(Basis.from_scale(Vector3.ONE * dragon.wing_size), Vector3.ZERO)
 	_sweat = _label("💦", 48)
 	_sweat.position = Vector3(0.45, 1.6, 0)
 	_zzz = _label("💤", 56)

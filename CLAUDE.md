@@ -299,7 +299,8 @@ logs "already in use" and exits.
   lower forehead and the back of the head sloping into the neck through a
   `nape` instead of bulging back over the wings (the run dino's own head
   is unchanged); the triceratops with a shorter
-  snout, `TRIKE_SNOUT`, and its frill moved back behind it; the flyno with
+  snout, `TRIKE_SNOUT`, and its frill flaring out of the face
+  into three soft lobes, from the owner's paintover: README "Triceratops frill"; the flyno with
   a slimmer, pointier snout, `FLY_HEAD`). `FACE_SLIM` 0.9 (the swim dino's
   own head isn't slimmed). Ink lines are 1.2x their old width and grow a
   little as the camera comes closer (up to 1.6x zoomed in on a dino) so
@@ -494,6 +495,13 @@ logs "already in use" and exits.
   (`POINTS_PER_SECTION`) + Stamina + coins; today's best and best ever in
   `Game.minigames` (saved), bonus for beating today's. Test:
   `--game=star|fish|balloon|boulder [--auto]`.
+  🐉 Dragonfruit (`Tune.DRAGON`, `scripts/dragon.gd`, `DinoData.dragon`;
+  README "Dragonfruit"): three kinds (pitaya, golden, moon) grow horns,
+  spines, a tail tip and wings, a part at a time over ten fruit, each part in
+  the look of the fruit that grew it (mixable); models from
+  `tools/make_dragons.py` (rerun after changing a dino's body). Test:
+  `--dragon=pitaya|golden|moon|mix[,N]`, `--feeddragon=LOOK`. First concept
+  pictures in `concepts/dragonfruit/`.
   Neon glow lights its surroundings (`scripts/glow.gd`,
   `shaders/glow_light.gdshaderinc` in every lit shader, `Tune.NEON.LIGHT`;
   glow spots from make_models.py `glow_points` → `models/glows.json`;

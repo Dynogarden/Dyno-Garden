@@ -416,8 +416,8 @@ func _fill_tray(id: String) -> void:
 			_tray_box.add_child(pocket)
 			var ids := Game.basket.keys()
 			ids.sort_custom(func(a, b):
-				var ka := (2 if a.begins_with("dye_") else (1 if a.begins_with("huge") else 0))
-				var kb := (2 if b.begins_with("dye_") else (1 if b.begins_with("huge") else 0))
+				var ka := (3 if a.begins_with("dragon_") else 2 if a.begins_with("dye_") else (1 if a.begins_with("huge") else 0))
+				var kb := (3 if b.begins_with("dragon_") else 2 if b.begins_with("dye_") else (1 if b.begins_with("huge") else 0))
 				return ka < kb if ka != kb else a < b)
 			for fid in ids:
 				pocket.add_child(_fruit_tile(fid, who))
@@ -759,6 +759,7 @@ func _fill_egg_shop() -> void:
 			_say("A heart fruit is in the basket. 💗"))
 	grid.add_child(heart)
 	grid.add_child(_dye_tile())
+	grid.add_child(_dragon_tile())
 	# This stock of eggs.
 	for e in Game.shop_eggs():
 		var price := Eggs.price(e)
@@ -814,6 +815,46 @@ func _dye_tile() -> Control:
 		row.add_child(b)
 	var note := Label.new()
 	note.text = "Contains artificial colors.\nEnjoy in moderation."
+	note.add_theme_font_size_override("font_size", 13)
+	note.add_theme_color_override("font_color", Color("#7a6a7a"))
+	col.add_child(note)
+	return box
+
+
+## Dragonfruit: one tile, a button per kind (Tune.DRAGON).
+func _dragon_tile() -> Control:
+	var D := Tune.DRAGON
+	var box := PanelContainer.new()
+	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	box.add_child(col)
+	var title := Label.new()
+	title.text = "🐉 Dragonfruit · 🪙 %d each" % D.PRICE
+	title.add_theme_font_size_override("font_size", 16)
+	col.add_child(title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	col.add_child(row)
+	for look in D.LOOKS:
+		var fid: String = "dragon_" + look
+		var b := Button.new()
+		b.icon = load("res://art/fruit/%s.png" % fid)
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(66, 66)
+		b.tooltip_text = "%s: grows a dino into a %s, a little with each one" % [Tune.FRUITS[fid].label.capitalize(), D.LOOKS[look].label]
+		b.disabled = Game.coins < D.PRICE
+		b.pressed.connect(func():
+			if Game.coins < D.PRICE:
+				return
+			Game.add_coins(-D.PRICE)
+			Game.add_fruit(fid)
+			Sfx.play("coin")
+			_say("A %s is in the basket. 🐉" % Tune.FRUITS[fid].label)
+			_fill_tray("shop"))
+		row.add_child(b)
+	var note := Label.new()
+	note.text = "Each bite brings out the dragon.\nMix kinds for a mixed-up dragon!"
 	note.add_theme_font_size_override("font_size", 13)
 	note.add_theme_color_override("font_color", Color("#7a6a7a"))
 	col.add_child(note)

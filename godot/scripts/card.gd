@@ -628,6 +628,7 @@ func _fill_wear() -> void:
 	if not dino:
 		return
 	var d := dino.data
+	_dragon_row(d)
 	if Game.wardrobe.is_empty():
 		var l := Label.new()
 		l.text = "Nothing to wear yet!\nAccessories are sold in the 🛒 Shop (🧣 tab)."
@@ -668,6 +669,47 @@ func _fill_wear() -> void:
 			flow.add_child(b)
 
 
+## 🐉 The dragon parts it has grown: tap one to tuck it away or bring it back.
+func _dragon_row(d: DinoData) -> void:
+	var grown: Array = Tune.DRAGON.PARTS.filter(func(p): return String(d.dragon.get(p, "")) != "")
+	if grown.is_empty():
+		return
+	var head := Label.new()
+	head.text = "🐉 Dragon parts"
+	head.add_theme_color_override("font_color", TEXT)
+	head.add_theme_font_size_override("font_size", 15)
+	_wear_box.add_child(head)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	_wear_box.add_child(flow)
+	for part in grown:
+		var on: bool = not part in d.dragon_off
+		var c: Color = Tune.DRAGON.LOOKS.get(d.dragon[part], {"puff": Color.GRAY}).puff
+		var b := Button.new()
+		b.text = Tune.DRAGON.PART_LABELS[part] + (" ✓" if on else "")
+		b.tooltip_text = "Tap to tuck away" if on else "Tap to show"
+		b.custom_minimum_size = Vector2(0, 40)
+		b.add_theme_font_size_override("font_size", 16)
+		for st in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(st, Color("#2b2436"))
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, box(c.lightened(0.25) if on else Color("#8a93a3"), 12, Color("#ffd166") if on else Color(1, 1, 1, 0.35), 3 if on else 2))
+		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		b.pressed.connect(func():
+			if part in d.dragon_off:
+				d.dragon_off.erase(part)
+			else:
+				d.dragon_off.append(part)
+			Sfx.play("pop")
+			dino.dress()
+			dino.apply_colors()
+			dino.apply_size()
+			Game.save_game()
+			_fill_wear())
+		flow.add_child(b)
+
+
 func _about(d: DinoData) -> String:
 	var t := "[b]Personality[/b]\n"
 	for trait_name in Tune.TRAITS:
@@ -684,6 +726,8 @@ func _about(d: DinoData) -> String:
 	t += "💃 Dancing  [color=#f2cd4a]%s[/color][color=#4a6f7c]%s[/color]  [color=#a9cfdc]%s[/color]\n" % ["●".repeat(steps), "●".repeat(5 - steps),
 		["two left feet", "finding the beat", "has some moves", "a good dancer", "a great dancer", "a dancing star"][mini(5, int(d.dance / 18.0))]]
 	t += "\n💖 Favorite fruit: %s\n" % Tune.FRUITS[d.favorite].label
+	if d.dragon_count() > 0:
+		t += "🐉 Dragon: %s [color=#a9cfdc](%d of %d)[/color]\n" % [d.dragon_words(), d.dragon_count(), Tune.DRAGON.FULL]
 	t += "\n[b]🔮 Fortune[/b]  [color=#a9cfdc](life %d)[/color]\n" % d.lives
 	if d.fortune.is_empty():
 		t += "[color=#a9cfdc]Not read yet: tap 🔮 Fortune below.[/color]\n"

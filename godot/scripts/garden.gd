@@ -1844,6 +1844,8 @@ func _hatch(egg: Egg) -> void:
 	for s in g:
 		d.grades[s] = g[s]
 	d.parents = e.get("parents", [])
+	if String(e.get("dragon", "")) != "":   # a dragon's baby: horn buds already
+		d.dragon = {"n": 1, "horns": String(e.dragon)}
 	for pa in d.parents:   # babies start out fond of their parents
 		for o in Game.dinos:
 			if o.id == pa.get("id", ""):
@@ -1859,7 +1861,7 @@ func _hatch(egg: Egg) -> void:
 	var dino := _spawn(d)
 	Sfx.play("crack")
 	float_text(dino, "🐣✨", Color.WHITE)
-	Game.say("%s hatched! %s" % [d.name, "What a sparkly baby! ✨" if d.finish != "plain" else "Say hello! 🐣"])
+	Game.say("%s hatched! %s" % [d.name, "It has tiny dragon horns, just like its parent! 🐉" if not d.dragon.is_empty() else ("What a sparkly baby! ✨" if d.finish != "plain" else "Say hello! 🐣")])
 	Game.save_game()
 
 
@@ -2693,6 +2695,31 @@ func _run_test(delta: float) -> void:
 	if _shot.has("about") and _shot.t > 0.9 and not _shot.has("abouted"):
 		_shot["abouted"] = true
 		hud.card._show_page(String(_shot.get("page", "about")))
+	# --dragon=LOOK[,N]: dino 0 has had N (10) dragonfruit; LOOK pitaya, golden,
+	# moon or "mix"; --dragon2 dino 1; --feeddragon=LOOK: it eats one (needs --dragon's save).
+	for di in [["dragon", 0], ["dragon2", 1]]:
+		if _shot.has(di[0]) and not _shot.has(di[0] + "ed") and _shot.t > 0.15 and dinos.size() > di[1]:
+			_shot[di[0] + "ed"] = true
+			var da: PackedStringArray = String(_shot[di[0]]).split(",")
+			var dd: Dino = dinos[di[1]]
+			var looks := ["moon", "golden", "pitaya", "golden"]
+			dd.data.dragon = {"n": 0}
+			for i in (int(da[1]) if da.size() > 1 else 10):
+				dd.data.eat_dragonfruit(da[0] if da[0] != "mix" else "pitaya")
+			if da[0] == "mix":
+				for i in 4:
+					dd.data.dragon[Tune.DRAGON.PARTS[i]] = looks[i]
+			dd.dress()
+			dd.apply_colors()
+			dd.apply_size()
+			print("dragon: ", dd.data.dragon, " ", dd.data.dragon_words())
+	if _shot.has("feeddragon") and not _shot.has("feddragon") and _shot.t > 0.8:
+		_shot["feddragon"] = true
+		dinos[0].data.fullness = 20.0
+		for k in ["pitaya", "golden", "moon"]:
+			Game.add_fruit("dragon_" + k, 4)
+		Game.message.connect(func(m): print("say: ", m))
+		dinos[0].feed("dragon_" + String(_shot.feeddragon))
 	# --dye=N: dino 0 eats N red dye fruit at once (--dyecolor=blue for another);
 	# --quirk=burp|fidget|hiccups|sneeze|shimmer|zoomies|tummy forces that quirk.
 	if _shot.has("dye") and not _shot.has("dyed") and _shot.t > 0.5 and dinos.size() > 0:

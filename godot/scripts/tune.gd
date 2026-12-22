@@ -110,7 +110,35 @@ const FRUITS := {
 	"dye_blue": {"label": "blue dye fruit", "plural": "blue dye fruit", "fullness": 15, "stamina": 0, "special": true, "dye": "blue", "color": Color("#3b7be0")},
 	"dye_white": {"label": "white dye fruit", "plural": "white dye fruit", "fullness": 15, "stamina": 0, "special": true, "dye": "white", "color": Color("#f4f4f4")},
 	"dye_black": {"label": "black dye fruit", "plural": "black dye fruit", "fullness": 15, "stamina": 0, "special": true, "dye": "black", "color": Color("#2c2a33")},
+	# Dragonfruit: each one grows a dino a little more dragon (DRAGON below).
+	"dragon_pitaya": {"label": "pink dragonfruit", "plural": "pink dragonfruit", "fullness": 10, "stamina": 1, "special": true, "dragon": "pitaya", "color": Color("#f5458a")},
+	"dragon_golden": {"label": "golden dragonfruit", "plural": "golden dragonfruit", "fullness": 10, "stamina": 1, "special": true, "dragon": "golden", "color": Color("#ffd045")},
+	"dragon_moon": {"label": "moon dragonfruit", "plural": "moon dragonfruit", "fullness": 10, "stamina": 1, "special": true, "dragon": "moon", "color": Color("#8054cc")},
 }
+# Dragonfruit: a dino grows dragon parts as it eats them, one part at a time,
+# each in the look of the fruit that grew it. A different dragonfruit turns
+# one part it already has into that fruit's look, so looks can be mixed.
+# Parts can be tucked away on the card's 🧣 Wear page. Only looks: no stats.
+const DRAGON := {
+	"PARTS": ["horns", "spines", "tail", "wings"],
+	"AT": {"horns": 1, "spines": 3, "tail": 4, "wings": 6},   # fruit eaten by when each part sprouts
+	"HORNS_FULL": 3,             # little horn buds until this many
+	"FULL": 10,                  # a full dragon: the wings have finished growing
+	"WING_START": 0.55,          # how big the wings are when they sprout (1 = full size)
+	"LOOKS": {   # word: "moon horns"; wing / horn / …: what each part is, in words
+		"pitaya": {"label": "Pitaya dragon", "word": "pink", "horns": "swept horns", "spines": "leafy spines", "tail": "a tiny dragonfruit tail", "wings": "bat wings", "puff": Color("#f5458a")},
+		"golden": {"label": "Golden dragon", "word": "golden", "horns": "antlers and whiskers", "spines": "a cloud mane", "tail": "a flame tail", "wings": "flame wings", "puff": Color("#ffb347")},
+		"moon": {"label": "Moon dragon", "word": "moon", "horns": "ram horns", "spines": "crystal spines", "tail": "a crescent tail", "wings": "starry wings", "puff": Color("#a88bea")},
+	},
+	"PART_LABELS": {"horns": "Horns", "spines": "Spines", "tail": "Tail", "wings": "Wings"},
+	"NO_FINS_WITH": ["earmuffs", "headphones"],   # cheek fins tuck away under these
+	"PRICE": 150,                # in the shop, each
+	"INHERIT": 0.35,             # chance each dragon parent passes horn buds on to a baby
+	"INHERIT_FROM": 6,           # …once the parent has had this many fruit
+	"QUIRK_AT": 3,               # from this many fruit: now and then a smoky hiccup or a tiny flame sneeze…
+	"QUIRK_EVERY": [70.0, 160.0],  # …this many seconds apart
+}
+
 const DYE := {
 	"ORDER": ["red", "yellow", "blue", "white", "black"],
 	"BUNDLE": 5, "BUNDLE_PRICE": 120,   # bought five at a time
@@ -657,6 +685,9 @@ const FRUIT_SHINE := {
 	"blueberry": {"gloss": 0.5, "sheen": 0.3},
 	"raspberry": {"gloss": 0.5, "sheen": 0.2},
 	"heart": {"gloss": 0.9, "sheen": 0.3},
+	"dragon_pitaya": {"gloss": 0.3, "sheen": 0.25},
+	"dragon_golden": {"gloss": 0.3, "sheen": 0.25},
+	"dragon_moon": {"gloss": 0.4, "sheen": 0.3},
 }
 
 # ---- Friendship and breeding ----
@@ -1099,10 +1130,10 @@ const COLOSSEUM := {
 	],
 	# Clearing a tier the first time (per dino) wins these.
 	"PRIZES": {
-		"beginner": {"fruit": {"heart": 1}},
-		"novice": {"egg": {"two_tone": true}},
-		"intermediate": {"egg": {"finish": "shiny"}},
-		"champion": {"egg": {"finish": "jewel", "two_tone": true}},
+		"beginner": {"fruit": {"heart": 1, "dragon_pitaya": 1}},
+		"novice": {"egg": {"two_tone": true}, "fruit": {"dragon_pitaya": 2}},
+		"intermediate": {"egg": {"finish": "shiny"}, "fruit": {"dragon_golden": 3}},
+		"champion": {"egg": {"finish": "jewel", "two_tone": true}, "fruit": {"dragon_moon": 5}},
 	},
 	"BOUT_REFILL": 0.5,         # between bouts, stamina refills by this share of the full bar
 	"LOSS_COINS": 0.25,         # a lost bout still pays this share
