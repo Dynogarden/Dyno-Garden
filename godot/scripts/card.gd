@@ -46,6 +46,8 @@ var _food_note: Label
 var _about_page: ScrollContainer
 var _wear_page: ScrollContainer
 var _wear_box: VBoxContainer
+static var _wear_open: Array = []      # the Wear page's sections that are open (the same for every dino)…
+static var _wear_picked := false       # …once you've opened or closed one: till then, the first is
 var _home_page: ScrollContainer
 var _home_box: VBoxContainer
 var _release_armed := false   # "Let go" needs a second tap
@@ -695,6 +697,7 @@ func _fill_home() -> void:
 
 func _fill_wear() -> void:
 	for c in _wear_box.get_children():
+		_wear_box.remove_child(c)
 		c.queue_free()
 	if not dino:
 		return
@@ -705,8 +708,13 @@ func _fill_wear() -> void:
 		open.custom_minimum_size.y = 44
 		open.pressed.connect(func(): dino.garden.open_wardrobe())
 		_wear_box.add_child(open)
-	_dragon_row(d)
+	var parts: Array = Tune.GEAR.SLOTS.keys().filter(func(s): return not Gear.owned(s).is_empty())
+	if Tune.DRAGON.PARTS.any(func(p): return String(d.dragon.get(p, "")) != ""):
+		parts.append("dragon")
+	_wear_tabs(d, parts)
 	if Game.wardrobe.is_empty():
+		if "dragon" in _wear_open:
+			_dragon_row(d)
 		var l := Label.new()
 		l.text = "Nothing to wear yet!\nAccessories are sold in the Shop."
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -714,9 +722,11 @@ func _fill_wear() -> void:
 		l.add_theme_font_size_override("font_size", 15)
 		_wear_box.add_child(l)
 		return
+	if not parts.any(func(p): return p in _wear_open):
+		_wear_box.add_child(Ui.note("Tap a part to see what there is for it.", 15))
 	for slot in Tune.GEAR.SLOTS:
 		var owned := Gear.owned(slot)
-		if owned.is_empty():
+		if owned.is_empty() or not slot in _wear_open:
 			continue
 		var worn: String = d.accessories.get(slot, "")
 		var head := Label.new()
@@ -745,6 +755,49 @@ func _fill_wear() -> void:
 				dino.wear(it)
 				_fill_wear())
 			flow.add_child(b)
+	if "dragon" in _wear_open:
+		_dragon_row(d)
+
+
+## The Wear page's tabs: tap one to open its section, again to close it. Any
+## number can be open. A dot marks where it's wearing something.
+func _wear_tabs(d: DinoData, parts: Array) -> void:
+	if parts.is_empty():
+		return
+	if not _wear_picked:
+		_wear_open = [parts[0]]
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 4)
+	_wear_box.add_child(row)
+	for part: String in parts:
+		var on: bool = part in _wear_open
+		var b := Button.new()
+		b.name = "Wear_" + part
+		b.text = "Dragon" if part == "dragon" else String(Tune.GEAR.SLOTS[part])
+		b.tooltip_text = "Tap to close" if on else "Tap to open"
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(54 if part == "dragon" else 41, 40)
+		b.add_theme_font_override("font", Ui.title_font())
+		b.add_theme_font_size_override("font_size", 12 if parts.size() < 6 else 11)
+		for st in ["font_color", "font_hover_color", "font_pressed_color"]:
+			b.add_theme_color_override(st, TEXT)
+		var c: Color = Wardrobe.TABS[part]
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, Ui.pad(box(Ui.hot(c) if on else (c.lightened(0.45) if st == "hover" else Color.WHITE), 12, Ui.INK, 3), 2, 2))
+		if part != "dragon" and d.accessories.get(part, "") != "":
+			b.draw.connect(func():
+				b.draw_circle(Vector2(b.size.x - 7, 7), 6.0, Ui.INK, true, -1.0, true)
+				b.draw_circle(Vector2(b.size.x - 7, 7), 3.6, Color.WHITE, true, -1.0, true))
+		b.pressed.connect(func():
+			_wear_picked = true
+			if on:
+				_wear_open.erase(part)
+			else:
+				_wear_open.append(part)
+			_fill_wear())
+		row.add_child(b)
 
 
 ## 🐉 The dragon parts it has grown: tap one to tuck it away or bring it back.

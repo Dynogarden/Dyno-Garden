@@ -1197,6 +1197,10 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   `Game.wardrobe`; worn from the dino card's 🧣 Wear page (one per slot,
   `DinoData.accessories`). Buying one never puts it on: the player does that
   from the card (the owner asked for this).
+- The Wear page on the card has a tab per slot (and for dragon parts): tap to
+  open that section, again to close it, any number at once (`card._wear_tabs`).
+- The slick shades' gleam is hue shifted to match the frames (`"part_shift"`,
+  `Gear.part`); only black and purple keep Thistle's violet.
 - 🧣 The wardrobe (`scripts/wardrobe.gd`, `garden.open_wardrobe`): a screen of its
   own like the shop, opened from the Wear page. The dino turns on the shop's
   stand (drag it round); tabs per slot plus its dragon parts, a tap puts a

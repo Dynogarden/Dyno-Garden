@@ -148,6 +148,19 @@ static func trim(kind: String, color_id: String) -> Color:
 	return tc
 
 
+## Its fixed part (lenses, a pompom…). With "part_shift" (the slick shades'
+## gleam) that's hue shifted to match the item's color: just as bright and
+## colorful, but softer on a pale or dark one.
+static func part(kind: String, color_id: String) -> Color:
+	var info: Dictionary = Tune.ACCESSORIES[kind]
+	var c := Color(info.get("part", "#ffffff"))
+	if not info.has("part_shift") or color_id in info.part_shift:
+		return c
+	var main := color(color_id)
+	return Color.from_hsv(main.h, c.s * clampf(main.s / 0.3, 0.15, 1.0), c.v * lerpf(0.72, 1.0, clampf(main.v / 0.8, 0.0, 1.0)))
+
+
+## Everything you own for a slot, kind by kind.
 static func owned(slot: String) -> Array:
 	var out := Game.wardrobe.filter(func(it): return Tune.ACCESSORIES.has(kind_of(it)) and slot_of(it) == slot)
 	var place := func(it: String) -> int: return Tune.ACCESSORIES.keys().find(kind_of(it)) * 100 + colors(kind_of(it)).find(color_id_of(it))
@@ -185,7 +198,7 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 		mi.material_override = material(info.get("wrap", false))
 		Look.param(mi, "main_color", Color(info.base) if info.has("base") else color_of(wearing[mesh_name]))
 		Look.param(mi, "trim_color", trim(kind, cid))
-		Look.param(mi, "part_color", Color(info.get("part", "#ffffff")))
+		Look.param(mi, "part_color", part(kind, cid))
 		Look.param(mi, "part_glass", 1.0 if info.get("glass", false) else 0.0)
 		Look.param(mi, "pattern", float(info.get("pattern", 0)))
 		Look.param(mi, "glow", Vector3(info.get("glow_main", 0.0), info.get("glow_trim", 0.0), info.get("glow_part", 0.0)))

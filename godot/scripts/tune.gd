@@ -937,7 +937,8 @@ const ACCESSORIES := {
 		"about": "Sharp, dark and very cool."},
 	# Opened by Thistle's rival races (RIVAL_UNLOCKS).
 	"slick_shades": {"label": "Slick shades", "icon": "🕶️", "slot": "face", "price": 240, "trim": "#150f28", "part": "#b38aff", "locked": true,
-		"about": "Slanted lenses with a violet gleam. Thistle had them first."},
+		"part_shift": ["black", "purple"],   # (the gleam takes on the frames' hue, except on these: they keep Thistle's violet)
+		"about": "Slanted lenses with a bright gleam. Thistle had them first."},
 	"sweater": {"label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
 	"winter_hat": {"label": "Winter hat", "icon": "🧶", "slot": "head", "price": 175, "trim": "#f6efdf",
