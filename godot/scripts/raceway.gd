@@ -319,7 +319,7 @@ func build() -> void:
 		tree.position = Vector3(p[1], p[2], p[3])
 		tree.rotation.y = p[4]
 		tree.scale = Vector3.ONE * float(p[5])
-		Look.dress(tree, LINE)
+		Look.dress(tree, 0.0)   # (scenery: no ink line, like in the gardens)
 		_trees.append([tree, 1.4 * float(p[5]), 0.0])
 	_build_hoops()
 	_build_turntables()

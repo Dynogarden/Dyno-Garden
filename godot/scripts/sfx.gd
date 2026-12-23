@@ -41,6 +41,15 @@ const RECIPES := {
 	"open": [[330, 440, 0.05, "sine", 0.18], [494, 590, 0.05, "sine", 0.2], [740, 880, 0.09, "sine", 0.18]],
 	"close": [[660, 560, 0.05, "sine", 0.18], [440, 330, 0.09, "sine", 0.18]],
 	"turn": [[0, 0, 0.07, "noise", 0.05], [440, 720, 0.08, "tri", 0.14]],   # a wheel swapping for another
+	# The hole.
+	"fall": [[1250, 190, 1.35, "sine", 0.24]],
+	"thud": [[92, 40, 0.24, "sine", 0.6]],
+	"click": [[0, 0, 0.02, "noise", 0.5], [1700, 1100, 0.025, "square", 0.16]],
+	"groan": [[88, 52, 1.5, "tri", 0.6], [52, 79, 0.9, "tri", 0.55], [79, 36, 1.7, "tri", 0.6]],   # (it stretches)
+	"rumble": [[41, 33, 2.8, "square", 0.12]],
+	"drip": [[1300, 620, 0.07, "sine", 0.2], [0, 0, 0.12, "sine", 0.0], [980, 520, 0.06, "sine", 0.08]],
+	"drone": [[74, 52, 1.7, "tri", 0.5], [56, 47, 1.3, "tri", 0.4]],
+	"growl": [[66, 50, 0.8, "square", 0.1], [52, 71, 0.7, "square", 0.1]],
 	"bell": [[523, 523, 2.2, "bell", 0.4]],   # the temple garden's bell (a big bong with ringing overtones)
 }
 

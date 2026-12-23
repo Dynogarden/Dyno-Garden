@@ -110,7 +110,7 @@ static func tint(hex: String, much := 1.0) -> String:
 	for i in int(T.TRIES):
 		var c := Color(shade(hex, much))
 		var gap := 9.0
-		for o in Game.dinos + Game.box:
+		for o in Game.dinos + Game.box + Game.pit:
 			var q := Color(o.color)
 			gap = minf(gap, Vector3(c.r - q.r, c.g - q.g, c.b - q.b).length())
 		gap = minf(gap, 0.12) + 0.5 * Vector3(c.r - from.r, c.g - from.g, c.b - from.b).length()   # (and not just the plain color again)

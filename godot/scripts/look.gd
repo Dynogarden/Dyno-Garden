@@ -100,14 +100,15 @@ static func skin() -> ShaderMaterial:
 
 ## The cliffs (they phase out where they'd block the view; the garden
 ## sets look_target every frame with set_cliff_target).
-static func cliff(line := 2.5) -> ShaderMaterial:
+static func cliff(line := 0.0) -> ShaderMaterial:   # (no ink line: scenery)
 	if not _cache.has("cliff"):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/cliff.gdshader")
-		var o := ShaderMaterial.new()
-		o.shader = load("res://shaders/outline_fade.gdshader")
-		_ink(o, line)
-		m.next_pass = o
+		if line > 0.0:
+			var o := ShaderMaterial.new()
+			o.shader = load("res://shaders/outline_fade.gdshader")
+			_ink(o, line)
+			m.next_pass = o
 		_cache["cliff"] = m
 	return _cache["cliff"]
 
@@ -115,7 +116,8 @@ static func cliff(line := 2.5) -> ShaderMaterial:
 static func set_cliff_target(p: Vector3) -> void:
 	var m := cliff()
 	m.set_shader_parameter("look_target", p)
-	m.next_pass.set_shader_parameter("look_target", p)
+	if m.next_pass:
+		m.next_pass.set_shader_parameter("look_target", p)
 
 
 ## The glow on whatever the pointer is over.

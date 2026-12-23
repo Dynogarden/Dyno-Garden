@@ -33,6 +33,7 @@ func setup(g: Node, land: Node3D) -> void:
 		m.set_shader_parameter("field", load(DIR + "field.res"))
 		m.set_shader_parameter("field_size", T.SIZE)
 		m.set_shader_parameter("levels", T.LEVELS)
+		m.set_shader_parameter("soft", T.SOFT)
 		m.set_shader_parameter("light_mul", T.LIGHT)
 		m.set_shader_parameter("dark_mul", T.DARK)
 		m.set_shader_parameter("deep_mul", T.DEEP)
@@ -73,6 +74,8 @@ func _mow() -> void:
 		if not d.info.get("tiny", false):
 			var r: float = d.radius() * Tune.LAWN.CLEAR
 			spots.append(Vector3(snappedf(d.position.x, 0.05), snappedf(d.position.z, 0.05), r * r))
+	if garden.hole:
+		spots.append(Vector3(garden.hole.position.x, garden.hole.position.z, snappedf(pow(garden.hole.radius() + 0.05, 2.0), 0.1)))
 	var now := str(spots)
 	if now == _mown:
 		return

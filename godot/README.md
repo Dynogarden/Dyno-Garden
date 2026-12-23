@@ -217,7 +217,8 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 	Run `make_crowd.py` after changing them.
   - The painted lawn (`scripts/lawn.gd`, `Tune.LAWN`; the Orchard and Temple
 	Terrace), from the owner's grass sketch (drafts in `concepts/grass/`,
-	take B): patches of lighter and darker green (`shaders/lawn_ground`),
+	take B): patches of lighter and darker green (`shaders/lawn_ground`)
+	that blend softly into each other (`SOFT`: the owner found crisp edges abrupt),
 	with about 4,000 blades (`lawn_blades`) only along the patches' far
 	edges. A blade takes the color of the ground it grows from, so it melts
 	into its own patch and shows against the next. Blades face the camera,
@@ -331,7 +332,7 @@ own save on each device (saves are per address).
   garden's. Switching (🏡 Gardens tray) saves and rebuilds the scene; time
   only passes in the garden you're in, and not in the box.
 - The dino card's 🏡 Home page: move to a garden with room (6 dinos and
-  eggs each, `Tune.GARDEN_MAX`), store in the Dino Box, or let go (two taps;
+  eggs each, `Tune.GARDEN_MAX`), store in Dino Storage, or let go (two taps;
   never your very last dino). Not while it's in a cocoon or carried.
   `garden.send_away` stops friends' games with it first, then frees it.
 - Tests: `--garden=beach --bring=2` (start there, bringing 2 orchard dinos),
@@ -672,6 +673,51 @@ dino, `KNITS` the stitches, ribbed ends and zigzag; make_models.py
 shape that lifts them onto the sweater (`push_over`, `add_over_key`); `gear.gd`
 turns it on when both are worn.
 
+## The hole, and Dino Storage
+
+Every garden has a small hole (`scripts/hole.gd`, `Tune.HOLE`, drawn by
+`shaders/hole.gdshader`; it finds free ground near its spot and keeps it).
+Drop a dino on it and it falls in, and that's all you hear. The game never
+says a word about it until the "Psst!" (the owner's joke: no messages, no hint
+by the pointer, nothing on the dark screen but Back; keep it that way). Peeking
+(`scripts/hole_peek.gd`) shows only the dark, with noises. The dinos wait in
+`Game.pit`. Each of the first three makes the
+hole groan, shake the ground and stretch wider (`_stretch`, `GROWS`) while
+everyone stops to stare; it shrinks back once the lights are on.
+After the third the hole goes "Psst!", and a peek finds the lights
+on: they're fine, in a cardboard box so big its bottom fills the screen, seen
+from above (`HolePeek.BoxView`; it says TOTALLY EMPTY). That opens Dino Storage
+(`Game.light_the_hole`, `Game.box`, `Game.storage_open`): in the menu under
+Gardens, on the card's Home page, by tapping any hole, or by dropping a dino
+in. Saves from before the hole that already had dinos stored keep Storage
+open (`Game.hole.kept`). Your last dino won't go down. Test: `--hole=3`.
+
+## Race tracks, one garden at a time
+
+The track on each garden's front lawn (`scripts/practice.gd`) is bought in the
+Shop's Garden tab, a garden at a time (`Tune.PRACTICE.PRICE`, `Game.has_track`,
+`Game.buy_track`; pictures `art/ui/things/race_track_<garden>.webp`). The
+ground it needs is kept clear of the hole; decorations on it step aside when
+it's built. Test: `--track` (or `--practice=…`) gives you all of them.
+
+## Ink lines
+
+Only what dinos use has an ink line: dinos, fruit trees and bushes, toys,
+nests, the boombox, the bell, eggs, the hole and the race track
+(`Decor.used`). Scenery has none (pines, rocks, grass, lanterns, fences, the
+stones round water, bridges, cliffs, the raceway's trees), so the eye finds
+what matters. The little dino pictures (`portraits.gd`) have bolder lines
+(`BOLD`), to match the menus.
+
+## Touches
+
+Never use something a finger is on without checking `garden._is_gone(node)`: an
+egg that hatched under a finger crashed the game in the middle of that touch,
+so the finger's lift was never heard, and every touch after it counted as a
+second finger (taps did nothing, dragging turned the camera). `screen.gd` also
+asks the web page which fingers are really down and drops phantom ones, and
+two thumbs tapping fast count as taps (`_end_pinch`).
+
 ## Results cards
 
 `HudParts.Sheet` is the card over the game after (and before) a race, after a
@@ -956,7 +1002,7 @@ to the stadium or on to the next area by one of two ways:
   `Game.minigames.raceway`. Rivals match your dino (`OWN_RIVALS`) and it pays
   by its length (`OWN_COINS`). A race only tires your dino once it starts.
 - **Race your own dinos** (event "family"): pick up to four others from any
-  garden or the Dino Box (`Plaza._line_up`, `Cups.pals`). Speeds are squeezed
+  garden or Dino Storage (`Plaza._line_up`, `Cups.pals`). Speeds are squeezed
   together (`FAMILY_SQUEEZE`) so it stays a race; everybody trains a little
   and they become better friends. No records, as it depends who's running.
 - Tracks are five lanes wide with five racers. ⬆ jumps logs, dashes through
@@ -1080,6 +1126,9 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   `GEAR_HOME_WEIGHT` times as often there). Owned items go in
   `Game.wardrobe`; worn from the dino card's 🧣 Wear page (one per slot,
   `DinoData.accessories`). The chosen dino tries a new one on if that slot is free.
+- The winter hat (`acc_winter_hat`, `WINTER_HAT`) is knitted like the sweater
+  (`KNITS`: the same stitches, cream cuff and zigzag), so the two match in any
+  color. Fin ears, spikes and crests poke out; the triceratops wears it on its frill.
 - Eyewear is one piece across the front of the face, resting on the snout:
   `make_models.py` `acc_eyewear`, laid out on a curve in front of each head
   (`FaceCurve`, `EYEWEAR` per species, outlines `GOGGLES` / `AVIATOR` / `SHADES`). First

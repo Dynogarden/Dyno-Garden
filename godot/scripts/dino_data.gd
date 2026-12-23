@@ -49,6 +49,7 @@ var mate := 0.0               # hidden: fills over time once grown; full → rea
 var parents := []             # its parents: [{"id", "name"}]
 var original_color := ""      # its color before any dye fruit ("" = never dyed)
 var dye_buzz := 0.0           # hidden: dye fruit buildup (Tune.DYE_BUZZ; halves every few minutes)
+var dye_at := 0.0             # when the buildup was last looked at (unix time): it wears off while you're away too
 var dye_hex := ""             # the last dye's color (its burps and sneezes come out this color)
 var tummy_ache_until := 0.0   # too much dye: won't eat until then (unix seconds)
 var dragon := {}              # dragon parts grown from dragonfruit: {"n": eaten (up to 10), "horns": look, …} (Tune.DRAGON)
@@ -352,7 +353,19 @@ func dye_with(dye: String) -> void:
 		original_color = color
 	color = Dye.step(color, dye)
 	dye_hex = "#" + Tune.FRUITS["dye_" + dye].color.to_html(false)
+	wear_off_dye()
 	dye_buzz += 1.0
+
+
+## The dye buildup fades by the clock, in any garden and with the game closed.
+func wear_off_dye() -> void:
+	var now := Time.get_unix_time_from_system()
+	if dye_buzz > 0.0:
+		var minutes := maxf(0.0, now - dye_at) / 60.0
+		dye_buzz *= pow(0.5, minutes / Tune.DYE_BUZZ.HALF_LIFE_MIN)
+		if dye_buzz < 0.05:
+			dye_buzz = 0.0
+	dye_at = now
 
 
 # ---- Dragonfruit (Tune.DRAGON) ----
@@ -472,7 +485,7 @@ func to_dict() -> Dictionary:
 		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left, "cocoonKind": cocoon_kind, "birthdays": birthdays, "toldOld": told_old,
 		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
 		"lives": lives, "fortune": fortune, "fortunes": fortunes,
-		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
+		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeAt": dye_at, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
 		"dragon": dragon, "dragonOff": dragon_off,
 	}
 
@@ -525,7 +538,8 @@ static func from_dict(src: Dictionary) -> DinoData:
 	d.parents = src.get("parents", [])
 	d.lives = int(src.get("lives", 1))
 	d.original_color = src.get("originalColor", "")
-	d.dye_buzz = float(src.get("dyeBuzz", 0.0))
+	d.dye_at = float(src.get("dyeAt", 0.0))   # (older saves have none: long worn off)
+	d.dye_buzz = float(src.get("dyeBuzz", 0.0)) if d.dye_at > 0.0 else 0.0
 	d.dye_hex = src.get("dyeHex", "")
 	d.tummy_ache_until = float(src.get("tummyAcheUntil", 0.0))
 	var dr: Dictionary = src.get("dragon", {})

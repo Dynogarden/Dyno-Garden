@@ -32,6 +32,13 @@ var _halo: MeshInstance3D
 var _flick := randf() * 10.0
 
 
+## Whether dinos do something with it (toys, nests, music). Only those are
+## drawn with an ink line, like the dinos themselves; what's just there to look
+## at (pines, rocks, lanterns, grass) has none, so the eye finds what matters.
+static func used(i: Dictionary) -> bool:
+	return i.has("toy") or i.has("use") or i.has("plant") or i.get("music", false)
+
+
 func setup(e: Dictionary) -> void:
 	entry = e
 	info = Tune.DECOR[e.id]
@@ -53,7 +60,7 @@ func setup(e: Dictionary) -> void:
 		position = snap(position)
 		rotation.y = 0.0   # (its "rot" only says which way a lone piece runs)
 		_make_rails()
-	Look.dress(_model, float(info.get("line", 2.5)), info.get("smooth_line", false))
+	Look.dress(_model, float(info.get("line", 2.5)) if used(info) else 0.0, info.get("smooth_line", false))
 	if not info.has("garden") and not _themed:   # (a garden's own things are made for it already)
 		Look.garden_dress(_model)
 	if info.get("scenery", false):

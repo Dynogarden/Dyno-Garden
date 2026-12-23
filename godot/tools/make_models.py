@@ -2449,6 +2449,91 @@ def acc_sweater(body, species):
     return obj
 
 
+# The winter hat: the sweater's knit (same stitches, cream ribbed cuff and
+# zigzag band) as a cozy cap with a big pompom. Per species: a point inside the
+# head it's wrapped round, which way its top points (y, z), and how far down it
+# comes (degrees from the top). The triceratops's sits on its frill. Fin ears,
+# spikes and crests poke out through it.
+WINTER_HAT = {
+    "blob": ((0, -0.37, 1.06), (0.26, 1.0), 62),
+    "run_dino": ((0, -0.38, 1.24), (0.22, 1.0), 60),
+    "swim_dino": ((0, -0.44, 1.02), (0.22, 1.0), 60),
+    "flyno": ((0, -0.36, 1.06), (0.24, 1.0), 60),
+    "triceratops": ((0, -0.16, 1.24), (0.10, 1.0), 58),
+}
+
+
+def acc_winter_hat(body, species):
+    (cx, cy, cz), (ay, az), low = WINTER_HAT[species]
+    K = KNITS
+    c = Vector((cx, cy, cz))
+    axis = Vector((0, ay, az)).normalized()
+    X = Vector((1, 0, 0))
+    e = axis.cross(X).normalized()
+    nu, m, cu = 96, 34, 0.26
+    # (how far up from the rim, how far off the skin, is it ribbing)
+    prof = [(0.0, -0.012, 1), (0.0, 0.034, 1), (0.015, K["roll"], 1), (cu * 0.5, K["roll"] + 0.006, 1), (cu * 0.93, K["roll"], 1), (cu, K["thick"] + 0.004, 1), (cu, K["thick"], 0)]
+    prof += [(cu + (1 - cu) * i / m, K["thick"], 0) for i in range(1, m)]
+    dirs = []
+    for t, _o, _k in prof:
+        a = math.radians(low) * (1 - t)
+        dirs.append([axis * math.cos(a) + (X * math.cos(math.tau * i / nu) + e * math.sin(math.tau * i / nu)) * math.sin(a) for i in range(nu)])
+    rad = []
+    for row in dirs:
+        r = []
+        for d in row:
+            hit = surface_point(body, tuple(c + d * 1.4), tuple(c))[0]
+            r.append((hit - c).length if hit is not None else 0.25)
+        mid = sorted(r)[len(r) // 2]
+        rad.append([min(q, mid * 1.16) for q in r])   # (over the ears' roots, not up them)
+    for _ in range(12):
+        rad = [[0.4 * rad[j][i] + 0.2 * (rad[j][i - 1] + rad[j][(i + 1) % nu]) + 0.1 * (rad[max(0, j - 1)][i] + rad[min(len(rad) - 1, j + 1)][i]) for i in range(nu)] for j in range(len(rad))]
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    points, half = 10, 0.05
+    grid = []
+    for j, (t, off, rib) in enumerate(prof):
+        rise = 0.10 * smoothstep(0.45, 1.0, t)        # it stands up a little at the top
+        row = []
+        for i in range(nu):
+            d = dirs[j][i]
+            v = bm.verts.new(c + d * (rad[j][i] + off) + axis * rise)
+            zig = abs(((i / nu * points) % 1.0) * 2 - 1) - 0.5
+            trim = 1.0 if rib else max(0.0, min(1.0, 0.5 + 14.0 * (half - abs(t - 0.50 - zig * 0.13))))
+            v[col] = (trim, 1.0 if i % K["line"] == 0 and t < 0.93 else 0.0, 0.0, 1.0)
+            row.append(v)
+        grid.append(row)
+    for a, b in zip(grid, grid[1:]):
+        for i in range(nu):
+            i2 = (i + 1) % nu
+            bm.faces.new((a[i], a[i2], b[i2], b[i]))
+    top = bm.verts.new(c + axis * (rad[-1][0] + K["thick"] + 0.104))
+    top[col] = (0.0, 0.0, 0.0, 1.0)
+    for i in range(nu):
+        bm.faces.new((grid[-1][i], grid[-1][(i + 1) % nu], top))
+    # The pompom: one fluffy ball, softly lumpy all over.
+    at = top.co + axis * 0.065
+    tufts = []
+    for i in range(22):
+        z = 1 - 2 * (i + 0.5) / 22
+        q = math.sqrt(1 - z * z)
+        tufts.append(Vector((q * math.cos(i * 2.39996), q * math.sin(i * 2.39996), z)))
+    for v in bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)["verts"]:
+        d = v.co.normalized()
+        near = max(d.dot(q) for q in tufts)
+        v.co = at + d * (0.088 + 0.016 * smoothstep(0.86, 1.0, near))
+        v[col] = (1.0, 0.0, 0.0, 1.0)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mid = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+    for v in bm.verts:
+        v.co -= mid
+    obj = bm_object("Acc_winter_hat", bm, location=mid)
+    use_colors(obj)
+    material(obj, "Gear")
+    bpy.context.view_layer.update()
+    return obj
+
+
 # The snail shell, worn on the back: from the owner's sketchover
 # (concepts/swim_dino/6_your_shell.png). Seen from the dino's side it winds up
 # over the top and down the front, snug against the neck, its opening down
@@ -2528,7 +2613,7 @@ def build_accessories(body, species, under):   # (under: the body without a fril
              acc_eyewear(body, species, "pilot_goggles"),
              acc_eyewear(body, species, "sunglasses"), acc_eyewear(body, species, "slick_shades"), sweater,
              acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones"),
-             acc_shell(under, species)]
+             acc_shell(under, species), acc_winter_hat(body, species)]
     return parts
 
 

@@ -28,6 +28,9 @@ var _fit_for := Vector3.ZERO    # the window size and density the last fit was f
 var _test_dpr := 0.0            # testing: --dpr=2 pretends the screen is that dense
 var _multi: Array[BaseButton] = []
 var _held := {}                 # extra finger index -> the button it's holding
+var _down_at := {}              # finger index -> when it came down (msec)
+var _page_fingers := false      # the web page tells us which fingers are really down (_watch_page)
+var _gone_s := {}               # finger index -> seconds the page has said it isn't there
 
 
 func _ready() -> void:
@@ -38,6 +41,7 @@ func _ready() -> void:
 	touch = OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
+	_watch_page()
 
 
 ## The screen's size in interface units (what all the layouts work in).
@@ -138,6 +142,7 @@ func _keep_smooth(delta: float) -> void:
 ## only says when the size changes, so check every frame (it's cheap).
 func _process(delta: float) -> void:
 	_keep_smooth(delta)
+	_check_fingers(delta)
 	var win := Vector2(get_tree().root.size)
 	if Vector3(win.x, win.y, density()) != _fit_for:
 		_fit()
@@ -211,10 +216,76 @@ func confirm() -> bool:
 	return true
 
 
+# Phantom fingers. A phone's browser now and then never says a finger was
+# lifted (quick tapping, a swipe from the screen's edge). The game then took
+# every touch after it for a second finger: taps did nothing and dragging
+# turned the camera. So the page keeps its own list of the fingers that are
+# really on the glass, and any the game still has that aren't there are let go.
+
+func _watch_page() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""
+		(function () {
+			window.fdwFingers = [];
+			var note = function (e) { window.fdwFingers = Array.from(e.touches, function (t) { return t.identifier | 0; }); };
+			['touchstart', 'touchend', 'touchcancel', 'touchmove'].forEach(function (k) {
+				window.addEventListener(k, note, { capture: true, passive: true });
+			});
+			var none = function () { window.fdwFingers = []; };
+			window.addEventListener('blur', none);
+			document.addEventListener('visibilitychange', none);
+		})();
+	""", true)
+	_page_fingers = true
+
+
+## The fingers really on the glass, as far as the page knows.
+func _real_fingers() -> Array:
+	var out := []
+	for id in String(JavaScriptBridge.eval("window.fdwFingers.join(',')", true)).split(",", false):
+		out.append(int(id))
+	return out
+
+
+## Lets go of a finger that isn't there any more, for the game and for Godot
+## (which turns the first finger down into the mouse).
+func drop_finger(i: int) -> void:
+	fingers.erase(i)
+	_gone_s.erase(i)
+	_down_at.erase(i)
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.pressed = false
+	e.canceled = true
+	Input.parse_input_event(e)
+
+
+func _check_fingers(delta: float) -> void:
+	if not _page_fingers or fingers.is_empty():
+		return
+	var real := _real_fingers()
+	for i in fingers.keys():
+		if i in real:
+			_gone_s.erase(i)
+			continue
+		_gone_s[i] = float(_gone_s.get(i, 0.0)) + delta
+		if _gone_s[i] > 0.25:   # (its lift would have come through by now)
+			drop_finger(i)
+
+
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		touch = true
 		if e.pressed:
+			if _page_fingers and not fingers.is_empty():   # (before the garden takes this one for a second finger)
+				var real := _real_fingers()
+				for i in fingers.keys():
+					if i != e.index and not i in real and Time.get_ticks_msec() - int(_down_at.get(i, 0)) > 100:
+						if i == _primary:
+							_primary = -1
+						drop_finger(i)
+			_down_at[e.index] = Time.get_ticks_msec()
 			fingers[e.index] = e.position
 			if _primary == -1:
 				_primary = e.index
@@ -222,6 +293,8 @@ func _input(e: InputEvent) -> void:
 				_extra_down(e)
 		else:
 			fingers.erase(e.index)
+			_down_at.erase(e.index)
+			_gone_s.erase(e.index)
 			if e.index == _primary:
 				_primary = -1
 			if _held.has(e.index):

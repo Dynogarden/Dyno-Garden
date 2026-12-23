@@ -93,6 +93,14 @@ func until_beat(every: float, soonest: float) -> float:
 	return left
 
 
+## The music fades right down (or comes back): peering down a dark hole.
+func hush(on: bool) -> void:
+	if _duck:
+		_duck.kill()
+	_duck = create_tween()
+	_duck.tween_property(_players[_on], "volume_db", -60.0 if on else _target_db(), 0.8)
+
+
 ## Call after the sound or music switches change.
 func refresh() -> void:
 	_players[_on].volume_db = _target_db()

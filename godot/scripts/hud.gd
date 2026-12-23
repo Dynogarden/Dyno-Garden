@@ -15,6 +15,7 @@ var wheel: Wheel
 var portraits: Portraits
 var _root: Control
 var _bar: HudParts.LevelBar
+var _others_btn: Button               # …and under it, everyone else in this garden
 var _wheel_btn: HudParts.WheelButton
 var _left: HudParts.StripButton       # the strip's two buttons: what they do changes with what's open
 var _right: HudParts.StripButton
@@ -74,6 +75,11 @@ func setup(g: Node) -> void:
 		if garden.chosen:
 			close_all()
 			garden.focus_dino(garden.chosen))
+
+	_others_btn = Ui.pill("Other dinos", Ui.BLUE)
+	_others_btn.tooltip_text = "Pick another dino (or ← →)"
+	_others_btn.pressed.connect(open_wheel.bind("dinos"))
+	_root.add_child(_others_btn)
 
 	# "Put away": shown while you hold or place a tree or decoration.
 	_put_away = PanelContainer.new()
@@ -372,7 +378,8 @@ func _wheel_items(id: String) -> Array:
 				var n: int = Game.gardens[g].dinos.size()
 				out.append({"id": g, "label": String(info.label).get_slice(" ", 0), "full": info.label, "color": cols.get(g, Ui.MINT), "picture": pic.call("garden_" + g),
 					"note": "You're here!" if g == Game.garden_id else ("Nobody lives here yet." if n == 0 else "%d %s here." % [n, "dino lives" if n == 1 else "dinos live"])})
-			out.append({"id": "box", "label": "Dino Box", "color": Ui.PINK, "icon": "📦", "count": Game.box.size(), "note": "Dinos you've stored away."})
+			if Game.storage_open():   # (hole.gd)
+				out.append({"id": "box", "label": "Storage", "full": "Dino Storage", "color": Ui.PINK, "icon": "📦", "count": Game.box.size(), "note": "Dinos you've stored away."})
 		"settings":
 			out = [
 				{"id": "music", "label": "Music", "color": Ui.PURPLE, "icon": "🎵", "off": not Game.music_on, "note": "It's on. Tap to switch it off." if Game.music_on else "It's off. Tap to switch it on."},
@@ -627,11 +634,17 @@ func _shelf(title: String, about := "") -> HFlowContainer:
 	return f
 
 
-## 📦 The Dino Box: dinos stored away; bring one out into this garden.
+## 📦 Dino Storage: dinos stored away; bring one out into this garden.
 func _fill_box() -> void:
-	_tray_box.add_child(_title("Dino Box"))
+	_tray_box.add_child(_title("Dino Storage"))
+	var view := HolePeek.BoxView.new()   # the box itself, and who's in it
+	view.custom_minimum_size = Vector2(0, 200)
+	view.close_up = true
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.fill(Game.box)
+	_tray_box.add_child(view)
 	if Game.box.is_empty():
-		_tray_box.add_child(Ui.note("Nobody's in here. Dinos you store from their card (Home) wait here, not getting hungry or older, until you bring them out.", 16))
+		_tray_box.add_child(Ui.note("Nobody's in here. Dinos you store (drop one down the hole, or use Home on its card) wait here, not getting hungry or older, until you bring them out.", 16))
 		return
 	_tray_box.add_child(Ui.note("Tap a dino to bring it out into this garden."))
 	var row := _flow()
@@ -877,6 +890,8 @@ func _fill_catalog() -> void:
 	_tray_box.add_child(_tab_row(sets, _shop_set, func(g: String):
 		_shop_set = g
 		_fill_tray(here), 13))
+	if here == "shop":
+		_fill_track(_shop_set)
 	var mine := _stored_by_id()
 	var shelves := [["For %s%s" % ["the " if Tune.GARDENS[_shop_set].get("the", false) else "", Tune.GARDENS[_shop_set].label], func(info): return info.get("garden", "") == _shop_set, GARDEN_COLORS.get(_shop_set, Ui.MINT)],
 		["For anywhere", func(info): return not info.has("garden"), Ui.MINT]]
@@ -898,6 +913,69 @@ func _fill_catalog() -> void:
 			var b := Ui.tile(Ui.thing_pic(id, Game.garden_id), info.label, opts)
 			b.pressed.connect(_buy.bind(id) if have.is_empty() else _place_stored.bind(have[0]))
 			row.add_child(b)
+
+
+## A garden's race track: the big thing to save up for.
+func _fill_track(gid: String) -> void:
+	if not Tune.PRACTICE.PRICE.has(gid) or Game.has_track(gid):
+		return
+	var price: int = Tune.PRACTICE.PRICE[gid]
+	var g: Dictionary = Tune.GARDENS[gid]
+	var color: Color = GARDEN_COLORS.get(gid, Ui.MINT)
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 138)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, Ui.box({"normal": Ui.PAPER, "hover": color.lightened(0.6), "pressed": color}[st], 26, 11, 4))
+	Ui.springy(b)
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
+	row.add_theme_constant_override("separation", 14)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	var frame_pic := PanelContainer.new()
+	frame_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_pic.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	frame_pic.add_theme_stylebox_override("panel", Ui.box(color, 18, 7, 0))
+	frame_pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(frame_pic)
+	var pic := TextureRect.new()
+	pic.texture = load("res://art/ui/things/race_track_%s.webp" % gid)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_pic.add_child(pic)
+	var col := VBoxContainer.new()
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_stretch_ratio = 1.25
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(col)
+	var name := Ui.words("%s race track" % String(g.label).get_slice(" ", 0), 16)
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(name)
+	col.add_child(Ui.note("Laps, rings, a pool and a sparring mat on the front lawn. Dinos train on it by themselves, too.", 14))
+	var tag := Ui.price_tag(price, "", Game.coins < price)
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	col.add_child(tag)
+	for c in col.get_children():
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.pressed.connect(func():
+		if not _can_pay(price):
+			return
+		if gid == Game.garden_id and garden.cocoon_busy():
+			_say("Wait for the cocoon to open first. 💙")
+			Sfx.play("no")
+			return
+		Game.add_coins(-price)
+		Sfx.play("coin")
+		if gid != Game.garden_id:
+			_say("%s has a race track now! 🏁 Go and see it (menu: Gardens)." % g.label)
+		Game.buy_track(gid)
+		if gid != Game.garden_id:
+			_fill_tray("shop"))
+	_tray_box.add_child(b)
 
 
 ## Accessories: a rotating stock (Game.shop_gear) of a few kinds, each in
@@ -1106,7 +1184,7 @@ func _fill_games(who: Dino) -> void:
 		col.add_child(go)
 	if garden.practice:   # the course on the front lawn
 		var lap: Dictionary = Game.minigames.get("lap", {})
-		_tray_box.add_child(Ui.words("Practice course", 16))
+		_tray_box.add_child(Ui.words("Race track", 16))
 		_tray_box.add_child(Ui.note("On the front lawn. Tap a part of it, or drop a dino on it, any time.%s" % (" Best lap: %.1f s, by %s." % [float(lap.best), lap.get("who", "someone")] if lap.has("best") else "")))
 		var parts := _flow(4)
 		_tray_box.add_child(parts)
@@ -1118,6 +1196,9 @@ func _fill_games(who: Dino) -> void:
 				garden.focus_dino(who, false)
 				garden.practice.use(who, q[0], true))
 			parts.add_child(b)
+	elif Tune.PRACTICE.PRICE.has(Game.garden_id):
+		_tray_box.add_child(Ui.words("Race track", 16))
+		_tray_box.add_child(Ui.note("This garden doesn't have one yet: laps, rings, a pool, a bag to bonk and a mat to spar on. It's in the Shop, for %d coins." % Tune.PRACTICE.PRICE[Game.garden_id]))
 	_tray_box.add_child(Ui.note("%d seconds each. %s Hold Boost to go faster, but don't run out of stamina! Quick grabs in a row make a combo. Points give exp and coins, and beating today's best pays a bonus." % [
 		int(Tune.MINIGAMES.SECONDS), "Hold a finger where %s should go." % d.name if Screen.touch else "Steer %s with WASD, or point with the mouse." % d.name]))
 
@@ -1323,6 +1404,12 @@ func _layout() -> void:
 		_bar.show_dino(garden.chosen.data, portraits.of(garden.chosen.data))
 		_bar.fit((33.0 if tall else 48.0) * u, (158.0 if tall else 290.0) * u)
 		_bar.position = Vector2(sz.x - _bar.size.x - (12.0 if tall else 20.0) * u, (area.position.y + frame.tongue() + 8.0 * u) if tall else 14.0 * u)
+	_others_btn.visible = _bar.visible and garden.dinos.size() > 1 and garden._placing.is_empty()
+	if _others_btn.visible:
+		var oh := (38.0 if tall else 44.0) * u
+		_others_btn.add_theme_font_size_override("font_size", int((12.0 if tall else 14.0) * u))
+		_others_btn.size = Vector2((132.0 if tall else 168.0) * u, oh)
+		_others_btn.position = Vector2(sz.x - _others_btn.size.x - (18.0 if tall else 30.0) * u, _bar.position.y + _bar.size.y + (2.0 if tall else 8.0) * u)
 	frame.say_right = 0.0 if tall or not _bar.visible else _bar.position.x - 14.0
 
 	# The strip's buttons and the menu button.

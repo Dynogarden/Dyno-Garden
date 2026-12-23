@@ -639,7 +639,7 @@ func _home_label(text: String, size := 15, color := TEXT) -> Label:
 
 
 ## 🏡 Home: which garden it lives in; move it to another (with room),
-## store it in the Dino Box, or let it go (two taps; never the last dino).
+## store it (once Dino Storage is open: hole.gd), or let it go (two taps; never the last dino).
 func _fill_home() -> void:
 	for c in _home_box.get_children():
 		c.queue_free()
@@ -665,14 +665,15 @@ func _fill_home() -> void:
 			if Game.move_dino(who.data, id):
 				Game.say("%s went off to %s%s %s! 👋" % [who.data.name, "the " if info.get("the", false) else "", info.icon, info.label])
 				g.send_away(who, "👋 " + info.icon))
-	var store := _home_button("Dino Box", null, Ui.PINK)
-	store.text = "📦  Store in the Dino Box"
-	store.tooltip_text = "Stored dinos don't get hungry or older. Bring them out from the Dino Box (menu: Gardens)."
+	var store := _home_button("Storage", null, Ui.PINK)
+	store.visible = Game.storage_open()
+	store.text = "📦  Put in Dino Storage"
+	store.tooltip_text = "Stored dinos don't get hungry or older. Bring them out from Dino Storage (menu: Gardens, or tap the hole)."
 	store.disabled = busy
 	store.pressed.connect(func():
 		var who := dino
 		Game.store_dino(who.data)
-		Game.say("%s is resting in the Dino Box. Bring it out from the Dino Box (menu: Gardens). 📦" % who.data.name)
+		Game.say("%s is resting in Dino Storage. Bring it out from the menu (Gardens), or tap the hole. 📦" % who.data.name)
 		g.send_away(who, "📦"))
 	var last: bool = Game.all_dino_count() <= 1
 	var rel := _home_button("🌸  " + ("Tap again: goodbye for good" if _release_armed else "Let %s go…" % d.name), null, Color.WHITE)

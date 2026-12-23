@@ -7,6 +7,7 @@ render_mode cull_disabled, skip_vertex_transform;
 #include "res://shaders/glow_light.gdshaderinc"
 
 uniform float tip_light = 0.07;       // how much paler the tips are
+uniform float inside = 0.3;           // m
 uniform float sway = 0.05;            // m at the tips
 uniform float shadow_strength = 0.3;
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);
@@ -28,7 +29,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 c = greens(COLOR.rgb, foot.xz) * (1.0 + tip_light * up);
+	// (Its color from a little inside the patch, so it still shows a touch against what's behind.)
+	vec3 c = greens(COLOR.rgb, foot.xz + vec2(0.0, inside)) * (1.0 + tip_light * up);
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	c = pow(c, vec3(2.2));
 #endif

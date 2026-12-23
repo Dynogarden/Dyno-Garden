@@ -69,6 +69,13 @@ func _ready() -> void:
 					move_dino(d, id)
 				garden_id = id
 				_bind()
+		if (a == "--track" or a.begins_with("--practice")) and save_path.ends_with("test_save.json"):   # testing: every garden's race track
+			for gid in Tune.PRACTICE.PRICE:
+				if not has_track(gid):
+					unlocks.append("track_" + gid)
+		if a.begins_with("--hole=") and save_path.ends_with("test_save.json"):   # testing: this many dinos down the hole already
+			for i in int(a.trim_prefix("--hole=")):
+				pit.append(DinoData.hatch(["blob", "triceratops", "swim_dino", "run_dino", "flyno"][i % 5], Tune.COLORS.values()[(i * 3 + 1) % Tune.COLORS.size()].hex, ["Bean", "Mochi", "Tater", "Nibs", "Bloop"][i % 5]))
 	_web_hooks()
 
 
@@ -208,6 +215,52 @@ func all_dino_count() -> int:
 	return n
 
 
+## Each garden's race track, once it's been bought (Tune.PRACTICE.PRICE).
+var new_track := false        # just bought: the garden shows it off when it's rebuilt
+
+func has_track(gid: String) -> bool:
+	return "track_" + gid in unlocks
+
+
+func buy_track(gid: String) -> void:
+	unlocks.append("track_" + gid)
+	save_game()
+	if gid == garden_id:   # (the scene is rebuilt with it)
+		new_track = true
+		loaded_away = 0.0
+		get_tree().reload_current_scene()
+
+
+# ---- The hole, and Dino Storage (hole.gd) ----
+# Dinos dropped down the hole wait in `pit` (nobody knows what's become of
+# them) until you peek in after the third: they're all fine, in a big cardboard
+# box, and that box is Dino Storage from then on.
+var pit: Array[DinoData] = []
+var hole := {}                # "open": the lights are on; "kept": storage was in use before there was a hole; "at": where it is, per garden
+
+
+func storage_open() -> bool:
+	return hole.get("open", false) or hole.get("kept", false)
+
+
+## Down it goes. False if it's the only dino you'd have left.
+func drop_dino(d: DinoData) -> bool:
+	if all_dino_count() - box.size() <= 1:
+		return false
+	dinos.erase(d)
+	d.asleep = false
+	(box if hole.get("open", false) else pit).append(d)
+	save_game()
+	return true
+
+
+func light_the_hole() -> void:
+	hole["open"] = true
+	box.append_array(pit)
+	pit.clear()
+	save_game()
+
+
 ## Moves a dino from the shown garden to another (if it has room).
 func move_dino(d: DinoData, to: String) -> bool:
 	if to == garden_id or not garden_has_room(to):
@@ -329,6 +382,8 @@ func new_game() -> void:
 	records = {}
 	gardens = {}
 	box = []
+	pit = []
+	hole = {}
 	garden_id = "orchard"
 	_bind()   # (every garden fresh, with its starting decorations)
 	storage = []
@@ -364,7 +419,7 @@ func rename_dino(d: DinoData, text: String) -> bool:
 		return false
 	var was := d.name
 	d.name = to
-	var all: Array = box.duplicate()
+	var all: Array = box + pit
 	var eggs_too: Array = []
 	for id in gardens:
 		all.append_array(gardens[id].dinos)
@@ -409,7 +464,7 @@ func save_text() -> String:
 		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow, "passingOn": passing_on,
 		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks, "minigames": minigames, "records": records,
 		"garden": garden_id, "gardens": gs,
-		"box": box.map(func(d): return d.to_dict()),
+		"box": box.map(func(d): return d.to_dict()), "pit": pit.map(func(d): return d.to_dict()), "hole": hole,
 	}
 	return JSON.stringify(data, "\t")
 
@@ -442,6 +497,10 @@ func load_game() -> void:
 	box = []
 	for src in data.get("box", []):
 		box.append(DinoData.from_dict(src))
+	pit = []
+	for src in data.get("pit", []):
+		pit.append(DinoData.from_dict(src))
+	hole = data.get("hole", {"kept": not box.is_empty()})   # (saves from before the hole: dinos already stored stay within reach)
 	if data.has("gardens"):
 		for id in data.gardens:
 			if not Tune.GARDENS.has(id):
@@ -539,13 +598,13 @@ func check_save(text: String) -> Dictionary:
 	if typeof(data.get("version", 1)) == TYPE_FLOAT and float(data.get("version", 1)) > 3.0:
 		return no.call("That save is from a newer version of the game.")
 	var kinds := {"coins": TYPE_FLOAT, "basket": TYPE_DICTIONARY, "storage": TYPE_ARRAY, "wardrobe": TYPE_ARRAY, "unlocks": TYPE_ARRAY,
-		"minigames": TYPE_DICTIONARY, "records": TYPE_DICTIONARY, "shop": TYPE_DICTIONARY, "box": TYPE_ARRAY, "gardens": TYPE_DICTIONARY,
+		"minigames": TYPE_DICTIONARY, "records": TYPE_DICTIONARY, "shop": TYPE_DICTIONARY, "box": TYPE_ARRAY, "pit": TYPE_ARRAY, "hole": TYPE_DICTIONARY, "gardens": TYPE_DICTIONARY,
 		"dinos": TYPE_ARRAY, "decor": TYPE_ARRAY, "eggs": TYPE_ARRAY, "savedAt": TYPE_FLOAT, "garden": TYPE_STRING}
 	for k in kinds:
 		if data.has(k) and typeof(data[k]) != kinds[k]:
 			return no.call("That save is damaged (%s)." % k)
 	var places: Array = [data] + data.get("gardens", {}).values()
-	var found: Array = data.get("box", []).duplicate()
+	var found: Array = data.get("box", []) + data.get("pit", [])
 	for g in places:
 		if typeof(g) != TYPE_DICTIONARY:
 			return no.call("That save is damaged (gardens).")

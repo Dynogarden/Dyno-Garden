@@ -6,6 +6,7 @@ extends Node
 ## the dino's looks change.
 
 const SIZE := 220
+const BOLD := 4.4          # the ink line, times the garden's: as bold as the menus' own lines once the picture's small
 const FRAMES := 5           # the camera runs this long, then stops
 
 var _shots := {}            # dino id -> {"look", "vp", "left"}
@@ -72,6 +73,12 @@ func _photograph(d: DinoData) -> SubViewport:
 	who.setup(d)
 	who.name = "Who"
 	who._next_blink = 99.0
+	for mi in Look.meshes(who):
+		var own := Look.own(mi)
+		if own and own.next_pass is ShaderMaterial:
+			var n := String(mi.name)   # (small things, like horns and hats, would drown in it)
+			var small := n.begins_with("Dg") or n.begins_with("Acc_") or n.begins_with("Tail") or n.begins_with("Wing") or mi.has_meta("dragon")
+			own.next_pass.set_shader_parameter("width", float(own.next_pass.get_shader_parameter("width")) * (BOLD * 0.6 if small else BOLD))
 	who.rotation.y = Tune.LOOKS[d.look].FACES if d.look != "" else 0.5
 	var k := d.size()
 	var h: float = {"swim_dino": 1.2, "run_dino": 1.3, "triceratops": 1.32}.get(d.species, 1.22) * k

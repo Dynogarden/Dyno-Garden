@@ -31,7 +31,16 @@ var _spar := []               # the two on the mat
 
 
 static func here() -> bool:
-	return Tune.PRACTICE.SPOTS.has(Game.garden_id)
+	return Tune.PRACTICE.SPOTS.has(Game.garden_id) and Game.has_track(Game.garden_id)
+
+
+## Whether a spot is where a garden's track goes, bought or not.
+static func ground(gid: String, p: Vector3, room := 0.0) -> bool:
+	if not Tune.PRACTICE.SPOTS.has(gid):
+		return false
+	var s: Dictionary = Tune.PRACTICE.SPOTS[gid]
+	var x := maxf(absf(p.x - s.at.x) - s.half, 0.0)
+	return Vector2(x, p.z - s.at.y).length() - s.bend - Tune.PRACTICE.LANE * 0.5 < room
 
 
 func setup(g: Node) -> void:

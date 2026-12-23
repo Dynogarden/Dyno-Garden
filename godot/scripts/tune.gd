@@ -102,6 +102,7 @@ const LAWN := {
 	"DARK": Vector3(0.80, 0.88, 0.86),     # each patch's color, times the lawn's own…
 	"LIGHT": Vector3(1.12, 1.06, 0.92),
 	"DEEP": Vector3(0.66, 0.78, 0.80),
+	"SOFT": Vector2(0.22, 0.34),           # how gently patches blend into each other: at the far edge, toward the front (0.01: crisp)
 	"STROKES": 0.3,                        # m: blade-shaped nicks painted in the patches' far edges
 	"EVERY": 0.42,                         # ★ m between clumps along an edge: higher = fewer blades
 	"EDGE": 0.36,                          # ★ m: how deep the strip of blades along an edge is
@@ -161,7 +162,7 @@ const SCREEN := {
 }
 
 const TOUCH := {
-	"PICK_RANK": {"memorial": 2, "practice": 3, "fruit": 0, "dino": 1, "egg": 1, "plant": 2, "decor": 3, "bell": 3},   # what a click prefers when several things are under the pointer (lower wins)
+	"PICK_RANK": {"memorial": 2, "hole": 2, "practice": 3, "fruit": 0, "dino": 1, "egg": 1, "plant": 2, "decor": 3, "bell": 3},   # what a click prefers when several things are under the pointer (lower wins)
 	"DRAG_PX": 8.0,          # moving this far while pressing picks a dino up (or drags fruit)
 	"HOLD_MS": 350,          # pressing this long without moving starts a long pet
 	"PET_THEN_CARRY_PX": 16.0,   # moving this far during a long pet picks the dino up after all
@@ -711,8 +712,18 @@ const BORED := {"FULL_AFTER": 120.0}
 # finger or the mouse where it should go); its stat sets how fast it goes,
 # your steering sets the score. Score gives exp and coins; each game keeps
 # today's best and the best ever (Game.minigames).
-# The practice course on the gardens' front lawns (scripts/practice.gd).
+# The mysterious hole in every garden (scripts/hole.gd).
+const HOLE := {
+	"HOW_MANY": 3,       # dinos down it before the lights come on
+	"GROWS": 0.24,       # …and each of them makes it this much bigger, groaning (it was only making room: it goes back once the lights are on)
+	"GROAN_S": 3.2,
+	"SPOTS": {"orchard": Vector2(-4.4, 5.6), "beach": Vector2(2.4, 3.4), "frost": Vector2(-3.6, 6.4), "hero": Vector2(4.4, 6.2), "neon": Vector2(3.6, 6.8)},   # about where (x, z); the nearest free ground
+}
+
+# The race track on the gardens' front lawns (scripts/practice.gd). Each
+# garden's is bought on its own in the shop: something to save up for.
 const PRACTICE := {
+	"PRICE": {"orchard": 1500, "beach": 2500, "frost": 3500, "hero": 5000, "neon": 7500},
 	# Where the loop lies: its middle (x, z), half a straight's length and the
 	# bends' radius (m). Sunny Shores' is shorter, between the dunes and the sea.
 	"SPOTS": {
@@ -925,6 +936,8 @@ const ACCESSORIES := {
 		"about": "Slanted lenses with a violet gleam. Thistle had them first."},
 	"sweater": {"label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
+	"winter_hat": {"label": "Winter hat", "icon": "🧶", "slot": "head", "price": 175, "trim": "#f6efdf",
+		"about": "A knitted hat with a fluffy pompom. Goes with a sweater of the same color."},
 	# From the owner's sketchover. looks: colors of its own ([shell, band]),
 	# besides the usual ones; the shop has "first" till you own it.
 	"snail_shell": {"label": "Snail shell", "icon": "🐚", "slot": "back", "price": 260, "part": "#2b1b1a", "side_view": true, "first": "brown",

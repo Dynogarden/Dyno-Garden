@@ -390,7 +390,7 @@ logs "already in use" and exits.
   `Tune.CUPS`); the shop's 🥚 tab sells heart fruit and eggs (rarity,
   two-tone, shiny/jewel finishes; `eggs.gd`, `Tune.EGGS`) that sit in the
   garden until they hatch (`egg.gd`). See the README's test flags. Accessories (bandana, scarf,
-  party hat, earmuffs, swimming goggles, sunglasses, sweater, and a snail shell
+  party hat, earmuffs, swimming goggles, sunglasses, sweater, a winter hat knitted to match it, and a snail shell
   on the back from the owner's sketchover: `SHELL` in make_models.py) in every dino
   color, plus Neon Night's equalizer bandana, shutter shades and neon
   headphones (glowing, pulsing to the beat): the shop 🧣 tab sells a
@@ -435,7 +435,7 @@ logs "already in use" and exits.
   garden: README "Neon Night"; `Tune.GARDENS`, make_models.py `LAYOUTS` /
   `THEMES` / `PROPS`, one terrain + layout file each), switched from the
   wheel's Gardens; each keeps its own dinos, decor and eggs (save v3,
-  `Game.gardens`), plus the 📦 Dino Box (`Game.box`). The card's 🏡 Home
+  `Game.gardens`), plus the 📦 Dino Storage (`Game.box`). The card's 🏡 Home
   page moves a dino, stores it or lets it go (`garden.send_away`). Legs
   have rounded haunches (`BABY["haunch"]`, legs slimmed to `leg_r` .105);
   nests a soft straw edge. Placeholder music per garden plus the Fortune
@@ -546,8 +546,8 @@ logs "already in use" and exits.
   `tools/make_dragons.py` (rerun after changing a dino's body). Test:
   `--dragon=pitaya|golden|moon|mix[,N]`, `--feeddragon=LOOK`. First concept
   pictures in `concepts/dragonfruit/`.
-  Practice course (`scripts/practice.gd`, `Tune.PRACTICE`; README "Practice
-  course"): a loop on every garden's front lawn (`SPOTS`; the Beach's is
+  Race tracks in the gardens (`scripts/practice.gd`, `Tune.PRACTICE`; README "Practice
+  course"), each bought in the Shop for its own garden (`PRICE`, `Game.has_track`): a loop on the garden's front lawn (`SPOTS`; the Beach's is
   shorter): start gate with a lap clock, rings, splash pool, logs, a bag to
   bonk, a sparring mat in the middle. Tap a part, drop a dino on it or use
   the Games menu; dinos also go by themselves (`OWN_CHANCE`). The hoops are
@@ -1199,6 +1199,12 @@ addresses, keys, or other people's material, in files or in messages.
   published game has its own.
 
 ## Open threads
+
+- The hole gag (README "The hole, and Dino Storage"): a hole in every garden you
+  can drop dinos into; after three, a peek finds them fine in an enormous
+  cardboard box, which opens Dino Storage (it used to be called the Dino Box).
+- Ink lines are only for what dinos use (`Decor.used`); scenery gets none. The
+  owner asked for this: keep it for anything new.
 
 - Long-neck dinos: the owner plans a long-neck shape key for bronto-like dinos.
   The swim dino's first, long-necked body and its measurements are kept in

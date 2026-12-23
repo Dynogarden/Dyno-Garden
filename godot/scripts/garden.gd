@@ -60,6 +60,7 @@ var _world_env: WorldEnvironment   # space round the garden (set aside during ra
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
 var life: Life                       # birthdays, and the ends of lives
+var hole: Hole = null                 # the mysterious hole
 var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
 var _came_from := ""                 # races started from the plaza go back to it
@@ -93,6 +94,10 @@ func _ready() -> void:
 		var lawn := Lawn.new()
 		add_child(lawn)
 		lawn.setup(self, _land)
+	hole = Hole.new()
+	add_child(hole)
+	hole.setup(self)
+	_solid_dirty = true
 	add_child(Glow.new())   # (glowing things lighting up what's round them)
 	for p in plants:
 		if Game.loaded_away > 0.0:
@@ -118,8 +123,19 @@ func _ready() -> void:
 	Music.play(Game.garden_id)
 	Screen.place(Game.garden_id)
 	var gi: Dictionary = Tune.GARDENS[Game.garden_id]
-	if dinos.is_empty():
-		Game.say("%s %s: no dinos here yet. Move one here from its card (🏡 Home), or bring one out of the Dino Box (menu: Gardens)." % [gi.icon, gi.label])
+	if Game.new_track and practice:   # just bought: here it is
+		Game.new_track = false
+		_target = practice.mid + Vector3(0, 0.6, 0)
+		_pitch = deg_to_rad(30.0)
+		_dist = 15.0
+		_cam_look = _target
+		_cam_pos = _target + _orbit(_yaw, _pitch, _dist)
+		Music.sting("win")
+		for i in 8:
+			color_puff(practice.at(practice.length() * i / 8.0) + Vector3(0, 0.6, 0), [Ui.hot(Ui.PINK), Ui.hot(Ui.LEMON), Ui.hot(Ui.BLUE), Ui.hot(Ui.MINT)][i % 4], 14)
+		Game.say("🏁 The race track is open! Tap a part of it, or drop a dino on it.")
+	elif dinos.is_empty():
+		Game.say("%s %s: no dinos here yet. Move one here from its card (🏡 Home), or buy an egg in the Shop." % [gi.icon, gi.label])
 	else:
 		Game.say("%s Welcome to %s%s! Tap a dino to pet it, double-tap to see its card." % [gi.icon, "the " if gi.get("the", false) else "", gi.label])
 
@@ -203,6 +219,8 @@ func _solids() -> Array[Node3D]:
 		for it in items():
 			if not Tune.DECOR[it.entry.id].get("walk_over", false):
 				_solid.append(it)
+		if hole:   # (they know better than to walk into it)
+			_solid.append(hole)
 	return _solid
 
 
@@ -278,7 +296,10 @@ func _build_world() -> void:
 	var land: Node3D = load("res://models/terrain.glb" if gid == "orchard" else "res://models/terrain_%s.glb" % gid).instantiate()
 	_set_water_colors(Tune.GARDENS[gid].get("water"))   # (before dress: the pond copies the water material)
 	_set_falls_colors(Tune.GARDENS[gid].get("falls"))
-	Look.dress(land, 2.5)
+	Look.dress(land, 0.0)   # (no ink lines: it's not for the dinos to use, see Decor.used)
+	for mi in Look.meshes(land):   # (but the bell is)
+		if String(mi.name).begins_with("Bell") or String(mi.name) == "Prop_BellFrame":
+			mi.material_override = Look.scenery(2.5)
 	_gather_props.call_deferred(land)
 	for mi in Look.meshes(land):
 		var n := String(mi.name)
@@ -302,9 +323,9 @@ func _build_world() -> void:
 		var bridge: Node3D = load("res://models/%s.glb" % b.get("model", "bridge")).instantiate()
 		if wood:
 			for mi in Look.meshes(bridge):
-				mi.material_override = Look.textured("res://models/bridge_wood.png", 2.5)
+				mi.material_override = Look.textured("res://models/bridge_wood.png", 0.0)
 		else:
-			Look.dress(bridge, 2.5)
+			Look.dress(bridge, 0.0)
 		bridge.position = Vector3(float(b.x), 0.02 if wood else 0.0, float(b.z))
 		bridge.rotation.y = PI / 2 - deg_to_rad(float(b.get("angle", 0.0)))
 		add_child(bridge)
@@ -629,6 +650,7 @@ func _add_spray(at: Vector3, width: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_touch(delta)
+	_tidy_touches(delta)
 	_update_camera(delta)
 	_fade_around_focus(delta)
 	_join_fences()
@@ -1203,7 +1225,9 @@ func spot_problem(p: Vector3, r: float, except: Node3D = null) -> String:
 	if not GardenMap.on_ground(p, P.EDGE):
 		return "That's off the grass. Try somewhere on the lawn. 🌱"
 	if practice and practice.covers(p, r * 0.5):
-		return "That's the practice course! Try beside it. 🌱"
+		return "That's the race track! Try beside it. 🌱"
+	if hole and Vector2(p.x - hole.position.x, p.z - hole.position.z).length() < r + hole.radius():
+		return "There's a hole there. Try a little further away. 🌱"
 	if except is Plant and GardenMap.lawn_distance(p) > P.PLANT_REACH:
 		return "The dinos couldn't reach its fruit there. Try a little closer to the middle. 🌱"
 	var fence: bool = except is Decor and except.is_fence()
@@ -2116,6 +2140,20 @@ func cocoon_busy() -> bool:
 ## away. Friends busy with it stop what they're doing first; it's freed a
 ## few seconds later, once their scripts have noticed.
 func send_away(d: Dino, text: String) -> void:
+	_take_leave(d)
+	Sfx.play("pop")
+	float_text(d, text, Color.WHITE)
+	var tw := d.create_tween()
+	tw.tween_property(d, "scale", d.scale * 0.05, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func(): d.visible = false)
+
+
+## A dino going down the hole (hole.gd does the falling).
+func let_fall(d: Dino) -> void:
+	_take_leave(d)
+
+
+func _take_leave(d: Dino) -> void:
 	if focus == d:
 		zoom_out()
 	for o in dinos:
@@ -2129,12 +2167,7 @@ func send_away(d: Dino, text: String) -> void:
 	dinos.erase(d)
 	if chosen == d:
 		choose(dinos[0] if not dinos.is_empty() else null)
-	Sfx.play("pop")
-	float_text(d, text, Color.WHITE)
 	d.set_process(false)
-	var tw := d.create_tween()
-	tw.tween_property(d, "scale", d.scale * 0.05, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func(): d.visible = false)
 	get_tree().create_timer(4.0).timeout.connect(func():
 		if is_instance_valid(d):
 			d.queue_free())
@@ -2373,6 +2406,8 @@ func _pick(screen: Vector2) -> Dictionary:
 			kind = "practice"
 		if body.has_meta("memorial"):
 			kind = "memorial"
+		if body.has_meta("hole"):
+			kind = "hole"
 		var rank: int = Tune.TOUCH.PICK_RANK.get(kind, 9)
 		if rank < best_rank:
 			best_rank = rank
@@ -2394,7 +2429,7 @@ func _update_hover(pos: Vector2) -> void:
 	if _touch.is_empty() and _placing.is_empty() and not hud.pointer_over_ui(pos):
 		p = _pick(pos)
 	var node: Node = p.node
-	if _hover_node != null and not is_instance_valid(_hover_node):
+	if _is_gone(_hover_node):
 		_hover_node = null   # it's gone (a fruit picked up or eaten, an egg hatched)
 	if node != _hover_node:
 		_set_glow(_hover_node, false)
@@ -2434,8 +2469,10 @@ func _hover_text(p: Dictionary) -> String:
 			return "Ring the bell 🔔"
 		"memorial":
 			return "🌸"
+		"hole":
+			return "Dino Storage" if Game.hole.get("open", false) else ("Peek into the hole" if hole.calling() else "")   # (not a word about it before that)
 		"practice":
-			return Practice.WHAT[p.what].hint % who if who != "" else "The practice course"
+			return Practice.WHAT[p.what].hint % who if who != "" else "The race track"
 		"plant":
 			var pl: Plant = p.node
 			var nm: String = pl.info.model.replace("_", " ")
@@ -2527,6 +2564,7 @@ func _input(e: InputEvent) -> void:
 	if _shot.has("hold"):
 		return   # testing: the real mouse over the window mustn't interfere
 	if minigame:
+		_pinch = {}
 		return   # (it steers the dino)
 	# ← / → pick the previous / next dino. Heard here, before the menus: a
 	# button that was clicked keeps the keyboard and would take the arrows to
@@ -2544,7 +2582,7 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventScreenDrag and (e.index == _pinch.a or e.index == _pinch.b):
 			_pinch_move(e.index, e.position)
 		elif e is InputEventScreenTouch and not e.pressed and (e.index == _pinch.a or e.index == _pinch.b):
-			_pinch = {}
+			_end_pinch()
 	if not _placing.is_empty():
 		if e is InputEventMouseMotion:
 			if _placing.get("down", false) or not Screen.touch:
@@ -2575,10 +2613,46 @@ func _start_pinch(a: int, pa: Vector2, b: int, pb: Vector2) -> void:
 	if _touch.get("mode", "") in ["carry", "fruit", "tray_fruit", "longpet"]:
 		return   # busy with the first finger
 	var item := held_item()
+	# Two thumbs tapping fast (an egg!) also look like this for a moment: if
+	# neither moves before one lifts, they were taps (_end_pinch).
+	var taps := []
+	if _touch.get("mode", "") == "pending":
+		taps.append(_touch)
 	if _touch.get("mode", "") != "move_item":
 		_touch = {}   # not a tap or a pan after all
+	var second := _pick(pb)
+	second.merge({"start": pb, "at": Time.get_ticks_msec(), "mode": "pending"})
+	taps.append(second)
 	_target_v = Vector2.ZERO
-	_pinch = {"a": a, "b": b, "pa": pa, "pb": pb, "item": item}
+	_pinch = {"a": a, "b": b, "pa": pa, "pb": pb, "item": item, "taps": taps, "moved": 0.0, "at": Time.get_ticks_msec()}
+
+
+func _end_pinch() -> void:
+	var was := _pinch
+	_pinch = {}
+	if was.moved < Tune.TOUCH.DRAG_PX and Time.get_ticks_msec() - was.at < Tune.TOUCH.HOLD_MS and _placing.is_empty():
+		for t in was.taps:
+			if t.kind != "ground":
+				_tap(t)
+
+
+## Touches that ended without the game hearing (Screen: phantom fingers):
+## nothing stays half held.
+var _let_go_s := 0.0
+
+func _tidy_touches(delta: float) -> void:
+	if not _pinch.is_empty() and not (Screen.fingers.has(_pinch.a) and Screen.fingers.has(_pinch.b)):
+		_pinch = {}
+	if Screen.touch and Screen.fingers.is_empty() and not _touch.is_empty() and not _shot.has("hold"):
+		_let_go_s += delta
+		if _let_go_s > 0.4:
+			_let_go_s = 0.0
+			if _touch.mode in ["pending", "orbit"]:
+				_touch = {}
+			else:
+				_release(_touch.get("last", _touch.get("start", Vector2.ZERO)))
+	else:
+		_let_go_s = 0.0
 
 
 func _pinch_move(i: int, pos: Vector2) -> void:
@@ -2586,6 +2660,11 @@ func _pinch_move(i: int, pos: Vector2) -> void:
 	var pb: Vector2 = _pinch.pb
 	var na := pos if i == _pinch.a else pa
 	var nb := pos if i == _pinch.b else pb
+	_pinch.moved += (na - pa).length() + (nb - pb).length()
+	if _pinch.moved < Tune.TOUCH.DRAG_PX:   # (a tapping finger trembles a little)
+		_pinch.pa = na
+		_pinch.pb = nb
+		return
 	var twist := wrapf((nb - na).angle() - (pb - pa).angle(), -PI, PI)
 	var item: Node3D = _pinch.item
 	if item and is_instance_valid(item):
@@ -2603,7 +2682,20 @@ func _pinch_move(i: int, pos: Vector2) -> void:
 	_pinch.pb = nb
 
 
+## Whether something being touched has been taken away meanwhile (an egg that
+## hatched, a fruit that was eaten). Using it then crashes the game in the
+## middle of a touch, so the finger's lift is never heard. (A freed object
+## counts as == null, so `!= null` can't tell.)
+static func _is_gone(node: Variant) -> bool:
+	return typeof(node) == TYPE_OBJECT and not is_instance_valid(node)
+
+
 func _motion(pos: Vector2, rel: Vector2) -> void:
+	if _is_gone(_touch.get("node")):
+		_touch.node = null
+		_touch.kind = "ground"
+		_touch.mode = "pan"
+	_touch["last"] = pos
 	var mode: String = _touch.mode
 	if mode == "orbit":
 		var c := Tune.CAMERA
@@ -2659,6 +2751,9 @@ func _motion(pos: Vector2, rel: Vector2) -> void:
 func _release(pos: Vector2) -> void:
 	var t := _touch
 	_touch = {}
+	if _is_gone(t.get("node")) or _is_gone(t.get("ghost")):
+		hud.show_put_away(false)
+		return
 	match t.mode:
 		"pending":
 			_tap(t)
@@ -2725,6 +2820,8 @@ func _drop_item(t: Dictionary, pos: Vector2) -> void:
 
 
 func _tap(t: Dictionary) -> void:
+	if _is_gone(t.get("node")):
+		return   # (the egg hatched under your finger)
 	var now := Time.get_ticks_msec() / 1000.0
 	match t.kind:
 		"dino":
@@ -2745,6 +2842,8 @@ func _tap(t: Dictionary) -> void:
 		"memorial":
 			Game.say(t.what)
 			Sfx.play("pet", 0.8)
+		"hole":
+			hole.peek()
 		"practice":
 			if chosen:
 				practice.use(chosen, t.what, true)
@@ -2807,6 +2906,8 @@ func _tap(t: Dictionary) -> void:
 ## A long press: on a dino the hand stays and pats; on a tree, bush or
 ## decoration it picks it up to move it.
 func _update_touch(_delta: float) -> void:
+	if _is_gone(_touch.get("node")):
+		return
 	if _touch.get("mode") == "pending" and _touch.kind in ["dino", "plant", "decor"]:
 		if Time.get_ticks_msec() - _touch.at > Tune.TOUCH.HOLD_MS:
 			if _touch.kind == "dino":

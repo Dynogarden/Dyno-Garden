@@ -488,10 +488,7 @@ func _needs(delta: float) -> void:
 		if _size_tick > 20.0:
 			_size_tick = 0.0
 			apply_size()
-	if data.dye_buzz > 0.0:   # the dye wears off
-		data.dye_buzz *= pow(0.5, minutes / Tune.DYE_BUZZ.HALF_LIFE_MIN)
-		if data.dye_buzz < 0.05:
-			data.dye_buzz = 0.0
+	data.wear_off_dye()
 	if not data.baby and action != "cocoon":   # grown dinos slowly come into the mood (hidden)
 		data.mate = minf(Tune.BREED.MATE_MAX, data.mate + Tune.BREED.MATE_MAX * minutes / Tune.BREED.MATE_FILL_MIN)
 	data.pos = Vector2(position.x, position.z)
@@ -933,11 +930,13 @@ func dragon_quirk(flame: bool) -> void:
 		garden.color_puff(mouth_point(), Tune.DRAGON.LOOKS.get(look, {"puff": Color("#ffb347")}).puff, 10)
 		garden.color_puff(mouth_point(), Color("#ffd166"), 8)
 		garden.float_text(self, "achoo! 🔥", Color("#e8763c"))
+		Game.say("Achoo! %s sneezed a tiny %s flame. Dragons do that. 🐉" % [data.name, Tune.DRAGON.LOOKS.get(look, {"word": "golden"}).word])
 	else:
 		hop(1.5)
 		Sfx.play("hic", 0.85)
 		garden.color_puff(mouth_point(), Color("#b9b4c4"), 7)
 		garden.float_text(self, "hic! 💨", Color("#8d8798"))
+		Game.say("%s hiccuped a puff of dragon smoke. 🐉" % data.name)
 
 
 # ---- Too much dye: quirks (Tune.DYE_BUZZ) ----
@@ -2095,6 +2094,9 @@ func carry_to(p: Vector3) -> void:
 
 func set_down() -> void:
 	_lift_goal = 0.0
+	if garden.hole and garden.hole.catches(position):   # …oh no
+		garden.hole.swallow(self)
+		return
 	var part: String = garden.practice.part_at(position) if garden.practice else ""
 	if part != "":   # dropped on the practice course: off it goes
 		position.y = 0.0
