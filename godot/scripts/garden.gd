@@ -64,6 +64,7 @@ var hole: Hole = null                 # the mysterious hole
 var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
 var shop: Shop = null                 # the shop, while you're in it
+var wardrobe: Wardrobe = null         # a dino's wardrobe, while it's open
 var _came_from := ""                 # races started from the plaza go back to it
 var _land: Node3D                    # the garden's ground, cliffs and water
 var _bell: Node3D                    # the temple garden's bell (it swings when rung)
@@ -2280,7 +2281,7 @@ func open_plaza(which := "stadium", event := "") -> void:
 ## 🛒 Into the shop (scripts/shop.gd): a screen of its own. The garden waits
 ## outside, and isn't drawn meanwhile.
 func open_shop(tab := "") -> void:
-	if race or colosseum or plaza or shop or minigame:
+	if race or colosseum or plaza or shop or wardrobe or minigame:
 		return
 	hud.close_all()
 	if focus:
@@ -2289,6 +2290,45 @@ func open_shop(tab := "") -> void:
 	get_tree().root.add_child(shop)
 	shop.setup(self, tab)
 	shop.leave.connect(_leave_shop)
+	_step_inside()
+
+
+func _leave_shop() -> void:
+	if not shop:
+		return
+	shop.queue_free()
+	shop = null
+	_step_out()
+
+
+## 🧣 The chosen dino's wardrobe (scripts/wardrobe.gd), from its card's Wear
+## page: a screen of its own, like the shop, and back to the card after.
+func open_wardrobe(tab := "") -> void:
+	if race or colosseum or plaza or shop or wardrobe or minigame or not is_instance_valid(chosen):
+		return
+	hud.close_tray()
+	wardrobe = Wardrobe.new()
+	get_tree().root.add_child(wardrobe)
+	wardrobe.setup(self, tab)
+	wardrobe.leave.connect(_leave_wardrobe)
+	wardrobe.to_shop.connect(func():
+		_leave_wardrobe()
+		open_shop("wear"))
+	_step_inside()
+
+
+func _leave_wardrobe() -> void:
+	if not wardrobe:
+		return
+	wardrobe.queue_free()
+	wardrobe = null
+	_step_out()
+	if focus:
+		hud.card._show_page("wear")
+
+
+## The garden waits outside, and isn't drawn, while you're in there.
+func _step_inside() -> void:
 	Sfx.play("open")
 	visible = false
 	hud.visible = false
@@ -2297,11 +2337,7 @@ func open_shop(tab := "") -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 
 
-func _leave_shop() -> void:
-	if not shop:
-		return
-	shop.queue_free()
-	shop = null
+func _step_out() -> void:
 	get_tree().root.disable_3d = false
 	visible = true
 	hud.visible = true
@@ -2536,7 +2572,7 @@ func ground_point(screen: Vector2) -> Vector3:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if minigame or shop:
+	if minigame or shop or wardrobe:
 		return
 	# Scrolling over the card or a menu: not a zoom. (Buttons and lists pass on
 	# scrolls they don't need, like at the end of a page.)
@@ -2602,7 +2638,7 @@ func _unhandled_input(e: InputEvent) -> void:
 ## Moving and letting go are heard everywhere (even over the menus), so a
 ## carry or drag always ends.
 func _input(e: InputEvent) -> void:
-	if shop:
+	if shop or wardrobe:
 		return
 	if _shot.has("hold"):
 		return   # testing: the real mouse over the window mustn't interfere
@@ -3227,6 +3263,11 @@ func _run_test(delta: float) -> void:
 		dinos[0].feed("dye_blue")
 	if _shot.has("quirked") and fmod(_shot.t, 2.0) < get_process_delta_time():
 		print("t=%.0f action=%s rest=%.0f" % [_shot.t, dinos[0].action, dinos[0].data.rest])
+	# --wardrobe[=head|face|neck|body|back|dragon]: dino 0's wardrobe (--wear=… gives it things).
+	if _shot.has("wardrobe") and not _shot.has("robed") and _shot.t > 0.5:
+		_shot["robed"] = true
+		focus_dino(dinos[0])
+		open_wardrobe(String(_shot.wardrobe))
 	# --shop[=eggs|treats|wear|use|decor]: into the shop.
 	if _shot.has("shop") and not _shot.has("shopped") and _shot.t > 0.5:
 		_shot["shopped"] = true

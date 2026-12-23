@@ -14,6 +14,9 @@ var current := ""
 ## Beats since the playing track began (counting up through each loop):
 ## glowing things pulse on it (the shader global fdw_beat) and dinos dance to it.
 var beat := 0.0
+## The same, but smooth: it only ever moves forward and counts on through the
+## loops, so things that must be in time (swim strokes) can count its beats.
+var steady := 0.0
 var _players: Array[AudioStreamPlayer] = []
 var _horn: AudioStreamPlayer  # the short tunes (`sting`)
 var _duck: Tween
@@ -24,6 +27,7 @@ var _on := 0                 # which player is playing now
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_listen()
 	for i in 2:
 		var p := AudioStreamPlayer.new()
 		p.volume_db = -80.0
@@ -37,12 +41,70 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	var p := _players[_on]
+	var step := _delta * float(BPM.get(current, 100.0)) / 60.0
+	steady += step
 	if p.playing:
-		var t := p.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
+		var t := _heard(p.stream.get_length())
+		if t < 0.0:
+			t = p.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()
 		beat = maxf(0.0, t) * BPM.get(current, 100.0) / 60.0
+		# Where the sound really is, eased toward (the clock it's read from
+		# jumps about a little); a big gap (a new track) is closed at once.
+		var loop := roundf(p.stream.get_length() * float(BPM.get(current, 100.0)) / 60.0)
+		var off := wrapf(beat - steady, -loop * 0.5, loop * 0.5)
+		steady += off if absf(off) > 0.75 else clampf(off * minf(1.0, _delta * 5.0), -step * 0.5, step)
 	else:
 		beat += _delta * BPM.get(current, 100.0) / 60.0   # (no sound yet, e.g. before the first tap on the web: keep time anyway)
 	RenderingServer.global_shader_parameter_set("fdw_beat", beat)
+
+
+## On the web, where a track is, is asked of the browser: Godot starts counting
+## late there (once a little helper file has come in), so the beat it knew was
+## off by a different amount every time. The page notes when each long looping
+## sound really starts, and how long sound takes to be heard.
+func _listen() -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""
+		(function () {
+			var begun = [];
+			var start = AudioBufferSourceNode.prototype.start;
+			AudioBufferSourceNode.prototype.start = function (when, from) {
+				if (this.loop && this.buffer && this.buffer.duration > 8) {
+					begun.push({ c: this.context, at: Math.max(when || 0, this.context.currentTime) - (from || 0), long: this.buffer.duration });
+					if (begun.length > 6) begun.shift();
+				}
+				return start.apply(this, arguments);
+			};
+			window.fdwHeard = function (long) {
+				for (var i = begun.length - 1; i >= 0; i--) {
+					var b = begun[i];
+					if (Math.abs(b.long - long) < 0.05) {
+						var t = b.c.currentTime - b.at - (b.c.outputLatency || b.c.baseLatency || 0);
+						return t > 0 ? t % b.long : 0;
+					}
+				}
+				return -1;
+			};
+		})();""", true)
+
+
+## Seconds into the playing track, as heard (-1: the browser can't say, or
+## this isn't one). Asked a few times a second, and counted on in between.
+var _asked := -1.0
+var _asked_at := 0
+var _asked_for := ""
+
+func _heard(long: float) -> float:
+	if not OS.has_feature("web"):
+		return -1.0
+	var now := Time.get_ticks_usec()
+	if _asked_for != current or now - _asked_at > 200000:
+		var t: Variant = JavaScriptBridge.eval("window.fdwHeard ? window.fdwHeard(%f) : -1" % long, true)
+		_asked = float(t) if t != null else -1.0
+		_asked_at = now
+		_asked_for = current
+	return fmod(_asked + (now - _asked_at) / 1000000.0, long) if _asked >= 0.0 else -1.0
 
 
 func play(id: String) -> void:
@@ -85,17 +147,6 @@ func sting(id: String) -> void:
 	_duck.tween_property(p, "volume_db", _target_db() - 16.0, 0.15)
 	_duck.tween_interval(maxf(0.1, _horn.stream.get_length() - 0.6))
 	_duck.tween_property(p, "volume_db", _target_db(), 0.8)
-
-
-## Seconds until the music's next strong beat (every `every` beats), at least
-## `soonest` from now: for things you do in time with it.
-func until_beat(every: float, soonest: float) -> float:
-	var per: float = 60.0 / float(BPM.get(current, 100.0))
-	var gone := fposmod(beat, every) * per
-	var left := every * per - gone
-	while left < soonest:
-		left += every * per
-	return left
 
 
 ## A place's own sound, looping under everything ("hole": looking down the

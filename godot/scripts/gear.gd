@@ -148,6 +148,13 @@ static func trim(kind: String, color_id: String) -> Color:
 	return tc
 
 
+static func owned(slot: String) -> Array:
+	var out := Game.wardrobe.filter(func(it): return Tune.ACCESSORIES.has(kind_of(it)) and slot_of(it) == slot)
+	var place := func(it: String) -> int: return Tune.ACCESSORIES.keys().find(kind_of(it)) * 100 + colors(kind_of(it)).find(color_id_of(it))
+	out.sort_custom(func(a, b): return place.call(a) < place.call(b))
+	return out
+
+
 static func label(it: String) -> String:
 	return "%s %s" % [color_label(it), Tune.ACCESSORIES[kind_of(it)].label.to_lower()]
 

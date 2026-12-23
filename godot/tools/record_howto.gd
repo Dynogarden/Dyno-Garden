@@ -5,7 +5,7 @@ extends SceneTree
 var T := OS.get_environment("TOPIC"); var OUT := "user://howto/"
 var f := 0; var g; var G; var DD; var a; var b; var n := 0; var start := 0; var done := false
 var hand: TextureRect; var layer: CanvasLayer; var dots := []; var at := Vector2(700, 420); var x; var mem := {}
-const LEN := {"look": 4.6, "pet": 4.6, "carry": 3.4, "food": 5.6, "train": 4.8, "grow": 5.0, "race": 5.0, "ring": 5.6, "decorate": 5.0, "games": 4.6, "eggs": 4.4}
+const LEN := {"look": 4.6, "pet": 4.6, "carry": 3.4, "food": 5.6, "train": 4.8, "grow": 5.0, "race": 5.0, "swim": 4.8, "fly": 4.8, "power": 4.8, "ring": 5.6, "decorate": 5.0, "games": 4.6, "eggs": 4.4}
 const RATE := {"food": 1.5, "eggs": 1.0}
 func _initialize(): change_scene_to_file("res://scenes/garden.tscn")
 func hatch(sp, col, nm, p, face := 0.4):
@@ -34,6 +34,10 @@ func setup():
 		"eggs": a = hatch("blob", "#d799ec", "Mochi", Vector3(-1.5, 0, 2), 0.7); b = hatch("swim_dino", "#8dbdf0", "Bean", Vector3(1.7, 0, 2), -0.7); cam(Vector3(0.1, 0.7, 2), 7.0, 0.28); G.add_egg({"color": Color("#b2b0ee").to_html()})
 		"games": g.hud.visible = true; a = hatch("run_dino", "#f2a65e", "Tater", Vector3(0, 0, 2)); a.data.stats.run = 900
 		"race", "ring": a = hatch("blob", "#8dbdf0", "Bean", Vector3(0, 0, 2)); a.data.stats.run = 60; a.data.stats.stamina = 60
+		"swim", "fly", "power":
+			var who: Array = {"swim": ["swim_dino", "#f2c94c", "Bean"], "fly": ["flyno", "#8fe3b0", "Zip"], "power": ["triceratops", "#b79be8", "Mochi"]}[T]
+			a = hatch(who[0], who[1], who[2], Vector3(0, 0, 2)); a.data.stats[T] = 60; a.data.stats.stamina = 60
+			root.get_node("Music")._players.map(func(p): p.volume_db = -80.0)
 func Game_mute(): root.get_node("Screen").touch = true; G.muted = true; AudioServer.set_bus_mute(0, true)
 func point(p: Vector2, press := 0.0, show := true):
 	hand.visible = show; hand.pivot_offset = Vector2(64, 80); hand.scale = Vector2.ONE * (1.0 - 0.14 * press); hand.position = p - Vector2(hand.size.x * 0.5, hand.size.y * 0.95) + Vector2(0, -14 + 14 * press)
@@ -113,9 +117,34 @@ func play(t: float):
 			if x and x._act.visible:
 				var r = x._me(); if r.air > 0.0 and not mem.get("up", false): mem.jt = t
 				mem.up = r.air > 0.0; var c: Vector2 = x._act.global_position + x._act.size * 0.5; point(root.get_stretch_transform().affine_inverse() * c if false else c + Vector2(20, 10), tap_at(t, mem.get("jt", -9.0) + 0.06))
+		"swim", "fly", "power":
+			if x and x._act.visible: point(x._act.global_position + x._act.size * 0.5 + Vector2(20, 10), mem.get("down", 0.0))
 		"ring":
 			if x:
 				var fr = x._f[0]; point(x._nap.global_position + x._nap.size * Vector2(0.62, 0.6), 0.5 + 0.5 * sin(t * 30.0), fr.napping > 0 or fr.nap_req)
+## Swim, fly and power races: a press at just the right moment, and how far
+## down the hand is for it (it starts down a little before).
+func well_timed() -> void:
+	var r = x._me(); var sk = load("res://scripts/tune.gd").RACE_SKILL; var left := 9.0
+	var speed: float = maxf(0.5, (r.pos - mem.get("pos", r.pos)) * 60.0); mem.pos = r.pos
+	match T:
+		"swim":
+			for p in root.get_node("Music")._players: p.stop()   # (it's recorded slower than the music plays: count without it)
+			var b: float = x._stroke_now(r); var u := b - floorf(b); left = minf(1.0 - u, u) * sk.BEAT_S
+			if floorf(b) > mem.get("beat", INF) and r.doing == "swim": x._act_queued = true
+			mem.beat = floorf(b)
+		"fly":
+			for z in x.way.rings:
+				if absf(z - r.pos) / speed < absf(left): left = (z - r.pos) / speed
+				if z > r.pos and (z - r.pos) / speed < 0.05 and mem.get("ring") != z: mem.ring = z; x._act_queued = true
+			left = absf(left)
+		"power":
+			mem.wait = mem.get("wait", 9.0) + 1.0 / 60.0
+			mem.seen = mem.get("seen", 0) + 1 if r.cue and r.cue.visible else 0   # (the arrow shows a moment first)
+			if mem.seen == 15 and mem.wait > 0.5: mem.wait = 0.0; mem.shoves = mem.get("shoves", 0) + 1; x._act_queued = true
+			left = mem.wait
+	x.pieces = x.pieces.slice(0, 1) if T == "power" and start > 0 else x.pieces   # (no "Next" sign over the balls)
+	mem.down = clampf(1.0 - left / 0.13, 0.0, 1.0)
 func find(cls):
 	for c in root.get_children(): if c.get_script() and c.get_script().resource_path.ends_with(cls): return c
 	return null
@@ -132,6 +161,15 @@ func _process(_d):
 				if f == 34: g.start_race(a, "beginner", "run", 0)
 				x = find("/race.gd"); if x and f == 60: x.auto = true; x.start_now()
 				if x and x._state == "racing" and x._me().pos > 9.0: start = f
+			"swim", "fly", "power":
+				if f == 34: g.start_race(a, "beginner", T, 0)
+				x = find("/race.gd"); if x and f == 60: x.start_now()
+				if x and x._state == "racing":
+					well_timed(); var me = x._me()
+					if T == "swim" and me.streak >= 5: start = f
+					if T == "fly" and mem.has("ring"): start = f + 20
+					if T == "power" and mem.get("shoves", 0) >= 2: start = f + 12
+				if f > 3000: print("nothing to show"); quit()
 			"ring":
 				if f == 34: a.data.stats.power = 16; a.data.stats.stamina = 40; g.start_colosseum(a, 0)
 				x = find("colosseum.gd"); if x and f == 60: x.auto = true; x.start_now()
@@ -140,6 +178,8 @@ func _process(_d):
 				if f > 1500: print("no nap"); quit()
 			_: if f == 70: start = f
 		if start == 0: return false
+	elif T in ["swim", "fly", "power"]: well_timed()
+	if f < start: return false
 	var t := (f - start) / 60.0; play(t)
 	var step := 5 if not T in ["food"] else 7
 	if (f - start) % step == step - 1:

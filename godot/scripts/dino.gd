@@ -302,6 +302,19 @@ func dress() -> void:
 			Gear.set_shape(_gear, k, _shape[k])
 
 
+## Tucks a dragon part away, or brings it back.
+func toggle_dragon(part: String) -> void:
+	if part in data.dragon_off:
+		data.dragon_off.erase(part)
+	else:
+		data.dragon_off.append(part)
+	Sfx.play("pop")
+	dress()
+	apply_colors()
+	apply_size()
+	Game.save_game()
+
+
 ## Wears an owned accessory (in its slot), or takes it off if already worn.
 func wear(it: String) -> void:
 	var slot := Gear.slot_of(it)

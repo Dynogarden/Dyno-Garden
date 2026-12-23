@@ -603,6 +603,7 @@ func _dressed(id: String) -> DinoData:
 class Stand extends SubViewportContainer:
 	var _what: Node3D
 	var _t := 0.0
+	var _turned := NAN   # (dragged round to here: it stays there)
 
 	func _init(d: DinoData, egg := {}) -> void:
 		stretch = true
@@ -643,13 +644,33 @@ class Stand extends SubViewportContainer:
 			_what = Portraits.egg_model(egg)
 			vp.add_child(_what)
 		var cam := Camera3D.new()
-		cam.fov = 28.0
+		cam.fov = 33.0 if d else 28.0
 		vp.add_child(cam)
-		cam.look_at_from_position(Vector3(0, 1.75 * k, 5.6 * k), Vector3(0, 0.8 * k, 0))
+		cam.look_at_from_position(Vector3(0, 1.75 * k, 5.6 * k), Vector3(0, (1.05 if d else 0.8) * k, 0))   # (room for tall hats)
 
 	func _process(delta: float) -> void:
 		_t += delta
-		_what.rotation.y = 0.5 + sin(_t * 0.7) * 1.25   # (never its back for long)
+		_what.rotation.y = _way()
+
+	func _way() -> float:
+		return 0.5 + sin(_t * 0.7) * 1.25 if is_nan(_turned) else _turned   # (never its back for long)
+
+	func _gui_input(e: InputEvent) -> void:   # (only where it's asked for: Wardrobe)
+		if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			_turned = _way() + e.relative.x * 0.014
+			accept_event()
+
+	## Turned the way another one was.
+	func like(o: Stand) -> void:
+		_t = o._t
+		_turned = o._turned
+		_what.rotation.y = _way()
+
+	## A happy little hop.
+	func hop() -> void:
+		var tw := create_tween()
+		tw.tween_property(_what, "position:y", 0.2, 0.13).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_what, "position:y", 0.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 
 # ---- Fitting the screen ----

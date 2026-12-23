@@ -585,7 +585,8 @@ logs "already in use" and exits.
   cake and party hats, old age, then a pink cocoon and an egg that hatches as
   the same dino (`DinoData.reborn`). "Passing on" (Settings → Extras) is off
   by default, so every dino comes back; on, some leave a flower instead.
-  Music: "race" (200 bpm: two beats = one swim stroke, `BEAT_S`), "colosseum"
+  Music: "race" (200 bpm: two beats = one swim stroke, `BEAT_S`; strokes follow
+  the music as heard, `Music.steady`), "colosseum"
   and `Music.sting` tunes. Family races (level "custom", event "family",
   `Cups.pals`). Smoothness: races draw everything new behind the cover first
   (`race._warm`), don't autosave (`Game.hold_saves`), and `Screen.place` /
@@ -595,7 +596,10 @@ logs "already in use" and exits.
   Never mention the hole, Thistle's face or dragonfruit there: surprises.
   The Shop is its own screen (`scripts/shop.gd`, `garden.open_shop`; README
   "Races, cups and the egg shop"): tabs, a list and a big card; new things to
-  sell go in its `_stock`. Test `--shop[=eggs|treats|wear|use|decor]`.
+  sell go in its `_stock`. Test `--shop[=eggs|treats|wear|use|decor]`. Buying
+  an accessory never puts it on a dino (the owner's wish): that's done on the
+  card's Wear page or in the wardrobe (`scripts/wardrobe.gd`), a screen like the
+  shop with the dino on a stand. Test `--wardrobe=head --wear=party_hat:red`.
   Dino portraits in round frames (`HudParts.face`) stay inside the circle with
   the frame's line over them; only heads, hats and horns poke out on top.
   Neon glow lights its surroundings (`scripts/glow.gd`,

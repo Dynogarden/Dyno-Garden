@@ -699,17 +699,23 @@ func _fill_wear() -> void:
 	if not dino:
 		return
 	var d := dino.data
+	if not Game.wardrobe.is_empty() or not d.dragon.is_empty():   # the big one, with room to turn round (wardrobe.gd)
+		var open := Ui.pill("Open the wardrobe", Ui.PURPLE, 15)
+		open.name = "OpenWardrobe"
+		open.custom_minimum_size.y = 44
+		open.pressed.connect(func(): dino.garden.open_wardrobe())
+		_wear_box.add_child(open)
 	_dragon_row(d)
 	if Game.wardrobe.is_empty():
 		var l := Label.new()
-		l.text = "Nothing to wear yet!\nAccessories are sold in the Shop (🧣 tab)."
+		l.text = "Nothing to wear yet!\nAccessories are sold in the Shop."
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.add_theme_color_override("font_color", SOFT)
 		l.add_theme_font_size_override("font_size", 15)
 		_wear_box.add_child(l)
 		return
 	for slot in Tune.GEAR.SLOTS:
-		var owned := Game.wardrobe.filter(func(it): return Tune.ACCESSORIES.has(Gear.kind_of(it)) and Gear.slot_of(it) == slot)
+		var owned := Gear.owned(slot)
 		if owned.is_empty():
 			continue
 		var worn: String = d.accessories.get(slot, "")
@@ -722,7 +728,6 @@ func _fill_wear() -> void:
 		flow.add_theme_constant_override("h_separation", 6)
 		flow.add_theme_constant_override("v_separation", 6)
 		_wear_box.add_child(flow)
-		owned.sort_custom(func(a, b): return Tune.ACCESSORIES.keys().find(Gear.kind_of(a)) * 100 + Gear.colors(Gear.kind_of(a)).find(Gear.color_id_of(a)) < Tune.ACCESSORIES.keys().find(Gear.kind_of(b)) * 100 + Gear.colors(Gear.kind_of(b)).find(Gear.color_id_of(b)))
 		for it in owned:
 			var on: bool = it == worn
 			var b := Button.new()
@@ -770,15 +775,7 @@ func _dragon_row(d: DinoData) -> void:
 			b.add_theme_stylebox_override(st, box(c.lightened(0.25) if on else Color("#8a93a3"), 12, Ui.INK if on else Color("#cfc7d8"), 4 if on else 2))
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		b.pressed.connect(func():
-			if part in d.dragon_off:
-				d.dragon_off.erase(part)
-			else:
-				d.dragon_off.append(part)
-			Sfx.play("pop")
-			dino.dress()
-			dino.apply_colors()
-			dino.apply_size()
-			Game.save_game()
+			dino.toggle_dragon(part)
 			_fill_wear())
 		flow.add_child(b)
 

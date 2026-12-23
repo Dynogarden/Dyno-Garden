@@ -52,6 +52,8 @@ var _special_queued := false   # …and the special move (E / ↓ / its button)
 var _special_held := false
 var _move: Button
 var _act: Button
+var _beat_ring: BeatRing
+var _ripple: MeshInstance3D          # the same ring, round your dino in the water
 var _cue: Label                # "Nice jump!", "Oomph!"... in the middle of the screen
 var _cue_t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -624,36 +626,46 @@ func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
 					_flash("Perfect ring! ✨")
 
 
-## Swim: ⬆ on the beat (the button pulses with it). A stroke on the beat
+## Which stroke of the beat it is now, and how far through to the next (4.25:
+## a quarter past the fourth). Yours go by the music itself, one stroke to
+## each boom of its drum, however long you swim; the rivals keep their own time.
+func _stroke_now(r: Dictionary) -> float:
+	if r.player and Music.current == "race":
+		return Music.steady * 0.5
+	return (_t - r.beat0) / Tune.RACE_SKILL.BEAT_S
+
+
+## Swim: ⬆ on the beat (a ring closes in on it: _show_beat). A stroke on the beat
 ## glides; strokes in a row build a streak that glides farther. Missing a
 ## beat, or stroking off it, starts the streak over.
 func _strokes(r: Dictionary) -> void:
 	var sk := Tune.RACE_SKILL
 	if r.beat0 < 0.0:   # just reached the water: the first beat is a stroke away
-		r.beat0 = _t + (Music.until_beat(2.0, 0.45) if r.player and Music.current == "race" else sk.BEAT_S * randf_range(0.5, 1.5))   # (yours are in time with the music)
-		r.last_beat = -1
+		r.beat0 = _t + sk.BEAT_S * randf_range(0.5, 1.5)
+		r.last_beat = floori(_stroke_now(r)) - 1 if r.player else -1
 		r.streak = 0
-	var idx := roundi((_t - r.beat0) / sk.BEAT_S)
-	var off: float = _t - (r.beat0 + idx * sk.BEAT_S)
+	var beat := _stroke_now(r)
+	var idx := roundi(beat)
+	var off: float = (beat - idx) * sk.BEAT_S
 	var hit := false
 	var lost := false
 	if r.player and not auto:
 		if _pressed(r):
-			if absf(off) <= sk.BEAT_WINDOW_S and idx >= 0 and idx != r.last_beat:
+			if absf(off) <= sk.BEAT_WINDOW_S and idx > r.last_beat:
 				hit = true
 			else:
 				lost = true
 				_flash("Off the beat…", Color("#c9c9c9"))
-		elif r.streak > 0 and _t - (r.beat0 + r.last_beat * sk.BEAT_S) > sk.BEAT_S + sk.BEAT_WINDOW_S:
+		elif r.streak > 0 and (beat - r.last_beat) * sk.BEAT_S > sk.BEAT_S + sk.BEAT_WINDOW_S:
 			lost = true   # let a beat go by
-	elif idx >= 0 and idx != r.last_beat and off >= 0.0:
+	elif idx > r.last_beat and off >= 0.0:
 		# Rivals (and --auto) on each beat: on it, or not.
 		if (r.player and auto) or randf() < sk.RIVAL_BEAT:
 			hit = true
 		else:
 			r.last_beat = idx
 			r.streak = 0
-	if r.special > 0.0 and r.move.skill == "swim" and idx >= 0 and idx != r.last_beat and off >= 0.0:
+	if r.special > 0.0 and r.move.skill == "swim" and idx > r.last_beat and off >= 0.0:
 		hit = true   # (diving, every stroke's on the beat)
 		lost = false
 	if lost:
@@ -670,9 +682,61 @@ func _strokes(r: Dictionary) -> void:
 			Sfx.play("stroke", 1.0 + 0.04 * mini(r.streak, sk.GLIDE_MAX_STREAK))
 			if r.streak in [2, 3, 4] or r.streak % 5 == 0:   # (not every stroke: it'd cover the view)
 				_flash(("Good grip ×%d 💪" if r.doing == "climb" else "Stroke streak ×%d 🌊") % r.streak, Color("#9fd8ff"))
-	if r.player and _act:   # the button pulses on the beat
+	if r.player and _act:   # the button brightens on the beat
 		var k := 1.0 - smoothstep(0.0, 0.18, absf(off))
-		Ui.set_meter(_act, 1.0, Ui.hot(Ui.BLUE).lerp(Color("#c9f4ff"), k))   # (it brightens on the beat)
+		Ui.set_meter(_act, 1.0, Ui.hot(Ui.BLUE).lerp(Color("#c9f4ff"), k))
+		if hit:
+			_beat_ring.hit = 1.0
+		_show_beat(r, beat)
+
+
+## Seeing the beat coming: a ring closes in on the button and another round
+## your dino in the water, and they meet it right on the beat.
+func _show_beat(r: Dictionary, beat: float) -> void:
+	var left := ceilf(beat) - beat   # (1: just gone, 0: now)
+	_beat_ring.left = left
+	_beat_ring.lit = 0.2
+	_ripple.visible = r.doing == "swim"
+	_ripple.position = r.node.position + Vector3.UP * 0.3
+	_ripple.scale = Vector3.ONE * lerpf(1.0, 2.3, left)
+	var c := Ui.hot(Ui.LEMON) if _beat_ring.hit > 0.0 else Color.WHITE
+	c.a = (1.0 - left) * 0.9
+	(_ripple.material_override as StandardMaterial3D).albedo_color = c
+
+
+## The ring round the ⬆ button.
+class BeatRing extends Control:
+	var left := 1.0     # how far it still has to close
+	var hit := 0.0      # a stroke right on the beat: it flashes and bursts outward
+	var lit := 0.0      # shown till this runs out (_show_beat keeps it going)
+
+	func _process(delta: float) -> void:
+		lit = maxf(0.0, lit - delta)
+		hit = maxf(0.0, hit - delta * 3.0)
+		visible = lit > 0.0
+		if visible:
+			queue_redraw()
+
+	func _line(grow: float, c: Color, w: int) -> void:
+		var s := StyleBoxFlat.new()
+		var box := Rect2(Vector2.ZERO, size).grow(grow)
+		s.draw_center = false
+		s.border_color = c
+		s.set_border_width_all(w)
+		s.skew = Vector2(Ui.LEAN, 0)
+		s.corner_detail = 12
+		s.corner_radius_top_left = int(box.size.y * 0.5)
+		s.corner_radius_bottom_right = int(box.size.y * 0.5)
+		s.corner_radius_top_right = int(box.size.y * 0.3)
+		s.corner_radius_bottom_left = int(box.size.y * 0.3)
+		draw_style_box(s, box)
+
+	func _draw() -> void:
+		var a := 1.0 - left
+		_line(left * 30.0 + 7.0, Color(Ui.INK, a), 11)
+		_line(left * 30.0 + 4.0, Color(1, 1, 1, a), 5)
+		if hit > 0.0:
+			_line((1.0 - hit) * 26.0 + 5.0, Color(Ui.hot(Ui.LEMON), hit), 7)
 
 
 ## On to something else: into the water, out of it, up the wall…
@@ -1012,6 +1076,8 @@ func _warm() -> void:
 		_bit(at, Vector3.UP * 0.1, RAINBOW[i], 0.05)
 	_bit(at, Vector3.UP * 0.1, Color("#e4f8ff"), 0.05)
 	_me().node.warm()
+	_ripple.position = at
+	_ripple.visible = true
 	for r in _racers:
 		if "fly" in _legs:
 			r.node.rush(0.05, 0.0)
@@ -1022,6 +1088,7 @@ func _warm() -> void:
 
 
 func _warmed() -> void:
+	_ripple.visible = false
 	_cue.text = ""
 	_big.text = ""
 	_cue_t = 0.0
@@ -1367,7 +1434,23 @@ func _build_ui(theme: Theme) -> void:
 	Screen.multi_touch(_act)
 	_act.visible = false
 	_act.button_down.connect(func(): _act_queued = true)
+	_beat_ring = BeatRing.new()
+	_beat_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_beat_ring)
 	_root.add_child(_act)
+	_ripple = MeshInstance3D.new()
+	var hoop := TorusMesh.new()
+	hoop.inner_radius = 0.98
+	hoop.outer_radius = 1.12
+	hoop.rings = 48
+	hoop.ring_segments = 4
+	_ripple.mesh = hoop
+	_ripple.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ripple.material_override = look
+	add_child(_ripple)
 	_move = Ui.meter_button(19)   # its special move, filling up
 	Screen.multi_touch(_move)
 	_move.visible = false
@@ -1445,7 +1528,7 @@ func _label_course() -> void:
 		if _legs.size() > 1:
 			text += "\n%s to jump logs, dash through rings, stroke on the beat and shove the ball." % key
 		else:
-			text += "\n" + {"run": "%s to jump each log, or you'll trip!", "swim": "%s on the beat. Strokes in a row glide farther!",
+			text += "\n" + {"run": "%s to jump each log, or you'll trip!", "swim": "%s on the drum's boom, as the ring closes. Strokes in a row glide farther!",
 				"fly": "Every ring gives a burst. %s as you fly through for a bigger one!", "power": "%s just as you reach the ball for extra oomph!"}[_legs[0]] % key
 		text += " %s to boost." % ("Hold Boost" if t else "Hold Space")
 	text += "\n%s: %s when its meter's full." % [_me().move.name, "tap it" if t else "E"]
@@ -1580,6 +1663,8 @@ func _layout() -> void:
 	var by := sz.y - m - 80.0
 	_act.size = Vector2(aw, 80.0)
 	_act.position = Vector2(sz.x - m - aw, by)
+	_beat_ring.size = _act.size
+	_beat_ring.position = _act.position
 	var bx := (sz.x - bw) * 0.5
 	if _act.visible:
 		bx = minf(bx, _act.position.x - m - bw)
@@ -1697,6 +1782,7 @@ func _update_ui() -> void:
 			"climb": act = "Grab" + Screen.key_hint("↑") + (" ×%d" % me.streak if me.streak >= 2 else "")
 			"shove": act = "Oomph!" + Screen.key_hint("↑") if me.ball else ""
 	_act.visible = act != ""
+	_ripple.visible = _ripple.visible and act.begins_with("Stroke")
 	if not _does(me.pos) in ["swim", "climb"]:
 		Ui.set_meter(_act, 1.0, Ui.hot(Ui.PEACH))
 	_act.text = act

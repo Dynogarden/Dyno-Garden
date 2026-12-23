@@ -748,7 +748,7 @@ what matters. The little dino pictures (`portraits.gd`) have bolder lines
 ## How to play
 
 The ? under Shop and Decorate (the owner wants it right there, not in a menu;
-also Settings → Help): eleven short lessons (`scripts/how_to.gd` `LESSONS`), each a
+also Settings → Help): fourteen short lessons (`scripts/how_to.gd` `LESSONS`), each a
 looping clip and two or three lines, worded for touch or for a mouse and keys
 (`hud._fill_help`, `_fill_lesson`). The ? swells gently until it's been
 opened once (`Game.unlocks` "how_to"). The
@@ -1160,7 +1160,11 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   shove sends it, ⬆ just before reaching it adds oomph (a ⬆ shows over your
   ball then; too soon and that shove has none). Rivals time things right
   `RIVAL_PERFECT` of the time and trip `RIVAL_TRIP`. Swim, stroke on the
-  beat (the button pulses every `BEAT_S`): each stroke on it glides, strokes
+  beat: every boom of the race music's drum (two of its beats, `BEAT_S`), with
+  a ring closing in on the button and round your dino (`race._show_beat`).
+  Yours go by the music itself (`Music.steady`) for the whole swim. On the
+  web `Music._heard` asks the browser where the track is: Godot counts from
+  late there, by a different amount each time. Each stroke on it glides, strokes
   in a row build a streak that glides farther (`GLIDE`, `GLIDE_STEP`, up to
   `GLIDE_MAX_STREAK`); a missed or off beat starts it over. Rivals hit
   `RIVAL_BEAT` of their beats.
@@ -1193,6 +1197,11 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   `Game.wardrobe`; worn from the dino card's 🧣 Wear page (one per slot,
   `DinoData.accessories`). Buying one never puts it on: the player does that
   from the card (the owner asked for this).
+- 🧣 The wardrobe (`scripts/wardrobe.gd`, `garden.open_wardrobe`): a screen of its
+  own like the shop, opened from the Wear page. The dino turns on the shop's
+  stand (drag it round); tabs per slot plus its dragon parts, a tap puts a
+  thing on or takes it off, ❮ ❯ go to the next dino. `Gear.owned(slot)` is what's
+  in it. Test: `--wardrobe=head --wear=party_hat:red`.
 - Asleep, the head lies on top of bandanas and scarves. They stay in one piece
   round the base of the neck (`NAP_NECK`), and are drawn only up to the round
   outline of the sleeping head, with an ink line there, as if the cheek were

@@ -21,11 +21,11 @@ USER = os.path.join(os.environ["APPDATA"], "Godot", "app_userdata", "Funky Dino 
 OUT = os.path.join(GODOT, "art", "ui", "howto")
 W, H, ACROSS = 400, 250, 7
 # in how_to.gd's order: the moment on its tile (0 to 1 through the clip)
-CLIPS = {"look": .75, "pet": .85, "carry": .5, "food": .5, "train": .55, "grow": .95, "games": .85, "race": .55, "ring": .4, "decorate": .55, "eggs": .6}
+CLIPS = {"look": .75, "pet": .85, "carry": .5, "food": .5, "train": .55, "grow": .95, "games": .85, "race": .55, "swim": .5, "fly": .5, "power": .5, "ring": .4, "decorate": .55, "eggs": .6}
 
 which = sys.argv[1:] or list(CLIPS)
 stills_at = os.path.join(OUT, "stills.webp")
-stills = Image.open(stills_at).convert("RGB") if os.path.exists(stills_at) else Image.new("RGB", (4 * 240, 3 * 150))
+stills = Image.open(stills_at).convert("RGB") if os.path.exists(stills_at) else Image.new("RGB", (4 * 240, 4 * 150))
 for name in which:
     for old in glob.glob(os.path.join(USER, "howto", name + "_*.png")):
         os.remove(old)
