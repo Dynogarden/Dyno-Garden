@@ -37,17 +37,26 @@ static func shape(on: CanvasItem, pts: PackedVector2Array, c: Color, line := 2.0
 	on.draw_polyline(clean, c, line, true)
 
 
-## A dino's portrait in a round frame: its head may poke out over the top,
-## the bottom follows the circle.
-static func face(on: CanvasItem, pic: Texture2D, r: float, side: float) -> void:
-	var pts := PackedVector2Array([Vector2(-r * 1.25, -side * 0.55), Vector2(r * 1.25, -side * 0.55), Vector2(r * 1.25, 0)])
-	for i in 19:
-		pts.append(Vector2(cos(PI * i / 18.0), sin(PI * i / 18.0)) * r)
-	pts.append(Vector2(-r * 1.25, 0))
-	var uv := PackedVector2Array()
-	for p in pts:
-		uv.append(Vector2(p.x / side + 0.5, p.y / side + 0.55))
-	on.draw_colored_polygon(pts, Color.WHITE, uv, pic)
+## A dino's portrait in a round frame. Everything's cut to the circle, wings
+## and tail too, and the frame's line (`rim`, from one angle to another) goes
+## over them; then just its head, with its hat or horns, may poke out over
+## the top (the picture's "head" twin: Portraits.of).
+static func face(on: CanvasItem, pic: Texture2D, r: float, side: float, rim := Ui.INK, from := 0.0, to := TAU) -> void:
+	var paste := func(pts: PackedVector2Array, tex: Texture2D) -> void:
+		var uv := PackedVector2Array()
+		var tall := float(tex.get_height()) / tex.get_width()   # (the head's picture is taller, for hats)
+		for p in pts:
+			uv.append(Vector2(p.x / side + 0.5, (p.y / side + 0.05) / tall + 0.5))
+		on.draw_colored_polygon(pts, Color.WHITE, uv, tex)
+	var round_ := PackedVector2Array()
+	for i in 48:
+		round_.append(Vector2.from_angle(TAU * i / 48.0) * r)
+	paste.call(round_, pic)
+	on.draw_arc(Vector2.ZERO, r + r * 0.02, from, to, 48, rim, maxf(1.6, r * 0.07), true)
+	var over := Vector2(cos(0.62), -sin(0.62)) * r * 1.03
+	var head: Texture2D = pic.get_meta("head", pic)
+	var up := side * (0.05 + 0.5 * head.get_height() / head.get_width())
+	paste.call(PackedVector2Array([Vector2(-over.x, over.y), Vector2(-r * 1.05, -up), Vector2(r * 1.05, -up), over]), head)
 
 
 # ---- The frame ----
@@ -305,7 +314,7 @@ class LevelBar extends BaseButton:
 				HudParts.shape(self, q, c.lerp(Color.WHITE, _bump * 0.6), 1.0)
 		if face:
 			var side := r * 2.2 * (1.0 + 0.06 * _bump)
-			HudParts.face(self, face, r - 1.0, side)
+			HudParts.face(self, face, r - 1.0, side, Color.WHITE, PI * 0.5, TAU - 0.55)
 		var f := Ui.title_font()
 		var px := int(15.0 * k)
 		var x := r * 1.22

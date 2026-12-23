@@ -48,7 +48,6 @@ var _cam_pad: HFlowContainer
 var _open := Rect2()                 # the open part of the screen (not under the card, the frame or the menu)
 var _bottom := 0.0                   # where trays and messages sit on (above the strip, or the card)
 var _toast_bottom := 0.0
-var _shop_tab := "garden"            # the shop's tab: "garden" (decor), "eggs" (eggs and treats) or "wear" (accessories)
 
 
 func setup(g: Node) -> void:
@@ -64,7 +63,7 @@ func setup(g: Node) -> void:
 	# Everything is put in place by _layout, every frame, from the room there is.
 	# The shop and decorating, top left.
 	_shop_btn = Ui.pill("Shop", Ui.LEMON)
-	_shop_btn.pressed.connect(toggle_tray.bind("shop"))
+	_shop_btn.pressed.connect(func(): garden.open_shop())
 	_root.add_child(_shop_btn)
 	_deco_btn = Ui.pill("Decorate", Ui.MINT)
 	_deco_btn.tooltip_text = "Place, move and put away decorations; buy new ones"
@@ -226,7 +225,7 @@ func toggle_tray(id: String) -> void:
 	decorating = id == "decorate"
 	_lesson = -1
 	_drop_scenery()
-	if id == "shop" or id == "decorate":
+	if id == "decorate":
 		_shop_set = ""   # (opens on this garden's things)
 	_fill_tray(id)
 	_tray_scroll.scroll_vertical = 0
@@ -684,8 +683,6 @@ func _fill_tray(id: String) -> void:
 	match id:
 		"box":
 			_fill_box()
-		"shop":
-			_fill_shop()
 		"decorate":
 			_fill_decorate()
 		"games":
@@ -901,22 +898,6 @@ func _fill_lesson() -> void:
 
 const GARDEN_COLORS := {"orchard": Ui.MINT, "beach": Ui.LEMON, "frost": Ui.BLUE, "hero": Ui.PEACH, "neon": Ui.PURPLE}
 
-func _fill_shop() -> void:
-	var tabs := _tab_row([["garden", "Garden", Ui.MINT], ["eggs", "Eggs & treats", Ui.LEMON], ["wear", "Accessories", Ui.PINK]], _shop_tab, func(t: String):
-		_shop_tab = t
-		_fill_tray("shop")
-		_tray_scroll.scroll_vertical = 0, 15)
-	_tray_box.add_child(tabs)
-	if _shop_tab == "eggs":
-		_fill_egg_shop()
-	elif _shop_tab == "wear":
-		_fill_wear_shop()
-	else:
-		_fill_catalog()
-		_fill_things()
-		_tray_box.add_child(Ui.note("Decorate (top left) keeps all this open while you arrange the garden."))
-
-
 # ---- Decorating ----
 
 ## The Decorate tray: everything you've put away (tap to place one) and
@@ -967,8 +948,6 @@ func _fill_catalog() -> void:
 	_tray_box.add_child(_tab_row(sets, _shop_set, func(g: String):
 		_shop_set = g
 		_fill_tray(here), 13))
-	if here == "shop":
-		_fill_track(_shop_set)
 	var mine := _stored_by_id()
 	var shelves := [["For %s%s" % ["the " if Tune.GARDENS[_shop_set].get("the", false) else "", Tune.GARDENS[_shop_set].label], func(info): return info.get("garden", "") == _shop_set, GARDEN_COLORS.get(_shop_set, Ui.MINT)],
 		["For anywhere", func(info): return not info.has("garden"), Ui.MINT]]
@@ -992,125 +971,6 @@ func _fill_catalog() -> void:
 			row.add_child(b)
 
 
-## A garden's race track: the big thing to save up for.
-func _fill_track(gid: String) -> void:
-	if not Tune.PRACTICE.PRICE.has(gid) or Game.has_track(gid):
-		return
-	var price: int = Tune.PRACTICE.PRICE[gid]
-	var g: Dictionary = Tune.GARDENS[gid]
-	var color: Color = GARDEN_COLORS.get(gid, Ui.MINT)
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 138)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for st in ["normal", "hover", "pressed"]:
-		b.add_theme_stylebox_override(st, Ui.box({"normal": Ui.PAPER, "hover": color.lightened(0.6), "pressed": color}[st], 26, 11, 4))
-	Ui.springy(b)
-	var row := HBoxContainer.new()
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
-	row.add_theme_constant_override("separation", 14)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(row)
-	var frame_pic := PanelContainer.new()
-	frame_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame_pic.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	frame_pic.add_theme_stylebox_override("panel", Ui.box(color, 18, 7, 0))
-	frame_pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(frame_pic)
-	var pic := TextureRect.new()
-	pic.texture = load("res://art/ui/things/race_track_%s.webp" % gid)
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame_pic.add_child(pic)
-	var col := VBoxContainer.new()
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.size_flags_stretch_ratio = 1.25
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(col)
-	var name := Ui.words("%s race track" % String(g.label).get_slice(" ", 0), 16)
-	name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(name)
-	col.add_child(Ui.note("Laps, rings, a pool and a sparring mat on the front lawn. Dinos train on it by themselves, too.", 14))
-	var tag := Ui.price_tag(price, "", Game.coins < price)
-	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	col.add_child(tag)
-	for c in col.get_children():
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.pressed.connect(func():
-		if not _can_pay(price):
-			return
-		if gid == Game.garden_id and garden.cocoon_busy():
-			_say("Wait for the cocoon to open first. 💙")
-			Sfx.play("no")
-			return
-		Game.add_coins(-price)
-		Sfx.play("coin")
-		if gid != Game.garden_id:
-			_say("%s has a race track now! 🏁 Go and see it (menu: Gardens)." % g.label)
-		Game.buy_track(gid)
-		if gid != Game.garden_id:
-			_fill_tray("shop"))
-	_tray_box.add_child(b)
-
-
-## Accessories: a rotating stock (Game.shop_gear) of a few kinds, each in
-## one color, swapped for a new pick at every restock (with the eggs), so
-## it's worth popping back to see what's in. Bought ones are worn from the
-## dino card's Wear page.
-func _fill_wear_shop() -> void:
-	var stock := Game.shop_gear()
-	if stock.is_empty():
-		_tray_box.add_child(Ui.note("You own every accessory in every color. Wow! 🧣", 17))
-		return
-	var row := _shelf("New in %s" % _restock_in(), "Each one only comes in the color shown. Put them on from a dino's card (Wear).")
-	for e in stock:
-		var it: String = e.it
-		var kind := Gear.kind_of(it)
-		if not Tune.ACCESSORIES.has(kind):
-			continue
-		var info: Dictionary = Tune.ACCESSORIES[kind]
-		var price := int(info.price)
-		var sold: bool = e.sold or Game.wardrobe.has(it)
-		var name := "%s %s" % [Gear.color_label(it), info.label]
-		var opts := {"tip": info.about, "color": Ui.pale(Gear.color_of(it).lightened(0.2)), "w": 124.0}
-		if sold:
-			opts["tag"] = "Yours!"
-		else:
-			opts["price"] = price
-			opts["off"] = Game.coins < price
-		var b := Ui.tile(portraits.gear(it), name, opts)
-		b.pressed.connect(_buy_accessory.bind(e))
-		row.add_child(b)
-
-
-func _restock_in() -> String:
-	var left := maxi(0, int(float(Game.shop.restock_at) - Time.get_unix_time_from_system()))
-	return "%d:%02d" % [left / 60, left % 60]
-
-
-func _buy_accessory(e: Dictionary) -> void:
-	var it: String = e.it
-	var price := int(Tune.ACCESSORIES[Gear.kind_of(it)].price)
-	if e.sold or Game.wardrobe.has(it):
-		return
-	if not _can_pay(price):
-		return
-	Game.add_coins(-price)
-	Game.wardrobe.append(it)
-	e.sold = true
-	Sfx.play("coin")
-	var who: Dino = garden.chosen
-	if who and who.data.accessories.get(Gear.slot_of(it), "") == "":
-		who.wear(it)   # the chosen dino tries it on right away if that spot is free
-		_say("%s is wearing the %s! 🧣" % [who.data.name, Gear.label(it)])
-	else:
-		_say("You bought the %s! Put it on from a dino's card (Wear)." % Gear.label(it))
-	Game.save_game()
-	_fill_tray("shop")
-
-
 ## Enough coins? If not, it says so.
 func _can_pay(price: int) -> bool:
 	if Game.coins >= price:
@@ -1118,100 +978,6 @@ func _can_pay(price: int) -> bool:
 	_say("That's %d more coins than you have. 🪙" % (price - Game.coins))
 	Sfx.play("no")
 	return false
-
-
-func _fill_egg_shop() -> void:
-	var stock := Game.shop_eggs()   # (first: it restocks if it's time)
-	var eggs := _shelf("Eggs · new in %s" % _restock_in(), "They go in the garden. Tap one to rock it and it hatches sooner." if Game.garden_has_room() else "The garden is full (6 dinos and eggs).")
-	for e in stock:
-		var price := Eggs.price(e)
-		var f: Dictionary = Tune.EGGS.FINISHES[e.finish]
-		var name := Eggs.color_name(e)
-		if e.tummy != "":
-			name += " two-tone"
-		if f.label != "":
-			name = "%s %s" % [f.label, name]
-		var opts := {"tip": Eggs.describe(e).capitalize(), "color": Ui.pale(Color(e.color)).lightened(0.3), "w": 124.0}
-		if e.sold:
-			opts["tag"] = "Sold"
-		else:
-			opts["price"] = price
-			opts["off"] = Game.coins < price
-		var b := Ui.tile(_egg_icon(e), name, opts)
-		b.pressed.connect(_buy_egg.bind(e))
-		eggs.add_child(b)
-	var treats := _shelf("Treats", "Heart fruit is pure love. Dragonfruit grows a dino into a dragon, a little with each one.")
-	treats.add_child(_fruit_tile("heart", Tune.SHOP.HEART_PRICE, 1, Ui.PINK, "Lots of Affection and a burst of hearts, and maybe an egg."))
-	for look in Tune.DRAGON.LOOKS:
-		treats.add_child(_fruit_tile("dragon_" + look, Tune.DRAGON.PRICE, 1, {"pitaya": Ui.MINT, "golden": Ui.LEMON, "moon": Ui.PURPLE}.get(look, Ui.MINT),
-			"Grows a dino into a %s, a little with each one" % Tune.DRAGON.LOOKS[look].label))
-	var dyes := _shelf("Dye fruit", "Each nudges a dino's color. Contains artificial colors. Enjoy in moderation.")
-	for dye in Tune.DYE.ORDER:
-		dyes.add_child(_fruit_tile("dye_" + dye, Tune.DYE.BUNDLE_PRICE, Tune.DYE.BUNDLE, _fruit_color("dye_" + dye), "Each nudges a dino's color a little toward %s" % dye))
-
-
-## A tile that sells fruit (`n` at a time).
-func _fruit_tile(fid: String, price: int, n: int, color: Color, tip: String) -> Button:
-	var opts := {"price": price, "off": Game.coins < price, "color": color, "tip": tip, "w": 100.0}
-	if n > 1:
-		opts["count"] = "×%d" % n
-	var b := Ui.tile(load("res://art/fruit/%s.png" % fid), _fruit_word(fid), opts)
-	b.pressed.connect(func():
-		if not _can_pay(price):
-			return
-		Game.add_fruit(fid, n)
-		Sfx.play("coin")
-		_say("%s in the basket. 🧺" % ("%d %s are" % [n, Tune.FRUITS[fid].plural] if n > 1 else "A %s is" % Tune.FRUITS[fid].label))
-		Game.add_coins(-price))
-	return b
-
-
-## A little egg picture in its colors (speckles in the tummy color), and
-## a ✨ or 💎 for a shiny or jewel finish.
-func _egg_icon(e: Dictionary) -> Control:
-	var body: Image = load("res://art/ui/egg_body.png").get_image()
-	var specks: Image = load("res://art/ui/egg_specks.png").get_image()
-	body.convert(Image.FORMAT_RGBA8)
-	specks.convert(Image.FORMAT_RGBA8)
-	var main := Color(e.color)
-	var dot := Color(e.tummy) if e.tummy != "" else main.lightened(0.55)
-	for y in body.get_height():
-		for x in body.get_width():
-			var c := body.get_pixel(x, y)
-			var k := specks.get_pixel(x, y).a
-			var tinted := Color(c.r * main.r, c.g * main.g, c.b * main.b, c.a)
-			body.set_pixel(x, y, tinted.lerp(Color(dot, c.a), k))
-	var t := TextureRect.new()
-	t.texture = ImageTexture.create_from_image(body)
-	t.custom_minimum_size = Vector2(72, 72)
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if e.finish != "plain":
-		var l := Label.new()
-		l.text = Tune.EGGS.FINISHES[e.finish].icon
-		l.position = Vector2(52, -4)
-		l.add_theme_font_size_override("font_size", 22)
-		t.add_child(l)
-	return t
-
-
-func _buy_egg(e: Dictionary) -> void:
-	var price := Eggs.price(e)
-	if e.sold or not _can_pay(price):
-		return
-	if not Game.garden_has_room():
-		_say("The garden is full (6 dinos and eggs). 🏡")
-		Sfx.play("no")
-		return
-	var egg := e.duplicate()
-	egg.erase("sold")
-	e.sold = true
-	Game.add_coins(-price)
-	Game.add_egg(egg)
-	Sfx.play("coin")
-	_say("You bought %s! It's in the garden: tap it to rock it. 🥚" % Eggs.describe(e))
-	_fill_tray("shop")
 
 
 ## Garden minigames (scripts/minigame.gd): a ticket per game with today's
@@ -1403,7 +1169,7 @@ func _say(text: String) -> void:
 
 
 func _update_coins() -> void:
-	if _tray_open == "shop" or _tray_open == "decorate":
+	if _tray_open == "decorate":
 		_fill_tray(_tray_open)
 
 
@@ -1591,7 +1357,7 @@ func _layout() -> void:
 		g.position = Vector2(open.position.x + m, gy)
 	# The strip's color: whatever's open (the wheel sets its own, `_describe`).
 	if _tray_open != "":
-		frame.accent = Ui.hot({"shop": Ui.LEMON, "decorate": Ui.MINT, "games": Ui.LEMON, "box": Ui.PINK, "extras": Ui.PINK, "saves": Ui.MINT}.get(_tray_open, Ui.PEACH))
+		frame.accent = Ui.hot({"decorate": Ui.MINT, "games": Ui.LEMON, "box": Ui.PINK, "extras": Ui.PINK, "saves": Ui.MINT}.get(_tray_open, Ui.PEACH))
 	elif not busy:
 		frame.accent = _strip_tint(Color(card.dino.data.color)) if carded else Ui.hot(Ui.BLUE)
 

@@ -90,7 +90,10 @@ Built from the owner's reference and draft (`concepts/ui/`).
   open.
 - `scripts/portraits.gd`: dino faces and accessories, photographed from the
   real models (faces again whenever a dino's looks change).
-- Shop and Decorate tiles (`Ui.tile`) show pictures of the real 3D models:
+- Round frames (`HudParts.face`): the picture is cut to the circle and the
+  frame's line goes over it, wings and all; only what's on its head (the
+  picture's "head" twin, `Portraits._on_head`) may poke out over the top.
+- The Shop and Decorate (`Ui.tile`) show pictures of the real 3D models:
   `art/ui/things/`, made by `godot --path godot --script
   res://tools/draw_things.gd -- --check` (rerun after changing or adding decor;
   `--only=id,id`).
@@ -109,7 +112,7 @@ Built from the owner's reference and draft (`concepts/ui/`).
   game taps by itself (`_hear`) unless what it does makes its own sound; give a
   button the meta "quiet" to keep it silent.
 - Test: `--wheel=main|dinos|food|gardens|settings[,SLICE]`,
-  `--plaza=stadium|colosseum[,LEVEL_EVENT]`, `--tray=shop|decorate|games|box|help|extras`.
+  `--plaza=stadium|colosseum[,LEVEL_EVENT]`, `--tray=decorate|games|box|help|extras`, `--shop[=eggs|treats|wear|use|decor]`.
 
 Friendship on the card's About page: five hearts, empty for strangers, filling
 an eighth of a heart at a time up to 100 (`card._hearts`; pictures from
@@ -697,7 +700,7 @@ open (`Game.hole.kept`). Your last dino won't go down. Test: `--hole=3`.
 ## Race tracks, one garden at a time
 
 The track on each garden's front lawn (`scripts/practice.gd`) is bought in the
-Shop's Garden tab, a garden at a time (`Tune.PRACTICE.PRICE`, `Game.has_track`,
+Shop's Plants & toys tab (`Tune.PRACTICE.PRICE`, `Game.has_track`,
 `Game.buy_track`; pictures `art/ui/things/race_track_<garden>.webp`). The
 ground it needs is kept clear of the hole; decorations on it step aside when
 it's built. Test: `--track` (or `--practice=…`) gives you all of them.
@@ -868,8 +871,7 @@ mostly the gardens' own scenery props; `--only=deco` builds them all).
 
 🪴 Decorate (top left, by Shop): 📦 Your
 things (put-away things by kind, ×N, tap to place one) and every
-decoration by garden set (`hud._fill_catalog`, the same as the shop's
-Garden tab): ones you have show green ("📦 ×N · place", plus a small
+decoration by garden set (`hud._fill_catalog`): ones you have show green ("📦 ×N · place", plus a small
 "🛒 +1" to buy another), ones you don't are marked 🛒 with their price and
 bought right there (faded while you can't afford them). Decorating stays
 on: after placing or putting something away the tray comes back
@@ -1139,10 +1141,17 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
 - Code: `scripts/race.gd` (runs it), `raceway.gd` (the island), `racer.gd` (the dino in a
   race), `cups.gd` (unlocks, rivals, prizes), `eggs.gd` (egg rolls and prices),
   `egg.gd` (an egg in the garden: tap to rock it).
-- 🛒 Shop has two tabs: 🌳 Garden (decor) and 🥚 Eggs & treats (heart fruit and
-  three eggs that restock every 5–6 min: rarer colors, rare mixes, two-tone,
-  ✨ shiny and 💎 jewel finishes cost more, `Tune.EGGS`). Heart fruit is a
-  big Affection treat until breeding comes to 3D.
+- 🛒 The Shop is a screen of its own (`scripts/shop.gd`, `garden.open_shop`; the
+  garden pauses outside). Tabs: Eggs (three, restocked every 5–6 min: rarer
+  colors, rare mixes, two-tone, ✨ shiny and 💎 jewel finishes cost more,
+  `Tune.EGGS`), Treats (heart fruit, dragonfruit, dye bundles), Accessories,
+  Plants & toys (what dinos use, and the race tracks) and Decorations (this
+  garden's own first). A list on one side, a card about the picked thing on
+  the other (under it on phones); eggs and accessories turn on a little stand
+  (`Shop.Stand`), accessories on your chosen dino. Everything for sale comes
+  from `_stock(tab)`: add new things there. Decorations go into your things,
+  with "Place it now" to put one down. Arrow keys, Enter (buy) and Esc work.
+  Test: `--shop=eggs`.
 - Timing presses (`Tune.RACE_SKILL`; ⬆ = Up arrow, W, or the button bottom
   right): Run, jump each log (clear it mid-jump for a little burst; miss
   and you trip). Fly, every ring gives a speed burst, ⬆ as you pass
@@ -1164,7 +1173,7 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   for a new dino), and tapping a level's name opens or closes it.
   Test runs print "race over: … s" with where everyone ended.
 - Test flags: `--race=beginner,run,0 --go --auto --fast=3 --stats=12
-  --leave=SECONDS`, `--egg[=shiny|jewel] --hatch`, `--tray=shop --shoptab=eggs`,
+  --leave=SECONDS`, `--egg[=shiny|jewel] --hatch`, `--shop=eggs`,
   `--finishes`.
 
 
@@ -1182,7 +1191,8 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   (`Game.shop_gear`, `_roll_gear`; a garden's own kinds turn up
   `GEAR_HOME_WEIGHT` times as often there). Owned items go in
   `Game.wardrobe`; worn from the dino card's 🧣 Wear page (one per slot,
-  `DinoData.accessories`). The chosen dino tries a new one on if that slot is free.
+  `DinoData.accessories`). Buying one never puts it on: the player does that
+  from the card (the owner asked for this).
 - Asleep, the head lies on top of bandanas and scarves. They stay in one piece
   round the base of the neck (`NAP_NECK`), and are drawn only up to the round
   outline of the sleeping head, with an ink line there, as if the cheek were
@@ -1213,7 +1223,7 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   (`Tune.CUPS.RIVAL_UNLOCKS`: race 1, 3, 5), kept in `Game.unlocks` (saved).
   `--unlock` opens them all for a test.
 - Test flags: `--wear=kind:color,...` (dino 0), `--wear2=` (dino 1),
-  `--about --page=wear`, `--tray=shop --shoptab=wear`, `--hidebody`.
+  `--about --page=wear`, `--shop=wear`, `--hidebody`.
 - Garden shadows: a soft round shadow under every dino, plant, decor piece and
   egg (`Look.contact_shadow`, `Tune.SHADOW`); the sun shines from the front so
   its own shadows fall behind things (they looked like they floated before).

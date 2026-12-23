@@ -12,16 +12,56 @@ const FRAMES := 5           # the camera runs this long, then stops
 var _shots := {}            # dino id -> {"look", "vp", "left"}
 
 
-## The dino's picture (blank for the first few frames).
+## The dino's picture (blank for the first few frames). When its looks change
+## it's taken again in the same place, so whatever shows it changes too.
 func of(d: DinoData) -> Texture2D:
 	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], snappedf(d.wing_stage()[1], 0.2), d.frown, d.build, d.look])
 	var shot: Dictionary = _shots.get(d.id, {})
 	if shot.is_empty() or shot.look != look:
-		if not shot.is_empty():
-			shot.vp.queue_free()
-		shot = {"look": look, "vp": _photograph(d), "left": FRAMES}
+		shot = {"look": look, "vp": _photograph(d, shot.get("vp")), "head": _photograph(d, shot.get("head")), "left": FRAMES}
+		shot.head.size.y = int(SIZE * 1.4)   # (room for tall hats: the same scale, just more above and below)
+		for c in shot.head.get_children():
+			if c is Camera3D:
+				c.keep_aspect = Camera3D.KEEP_WIDTH
+		for mi in Look.meshes(shot.head):   # (only what may poke out of a round frame: HudParts.face)
+			if not _on_head(mi.name):
+				mi.visible = false
+			var own := Look.own(mi)
+			if own and own.next_pass is ShaderMaterial:   # (lines go by the picture's height)
+				own.next_pass.set_shader_parameter("width", float(own.next_pass.get_shader_parameter("width")) / 1.4)
+		shot.vp.get_texture().set_meta("head", shot.head.get_texture())
 		_shots[d.id] = shot
 	return shot.vp.get_texture()
+
+
+## Is this part of a dino on its head? (Not its wings, tail, legs, spines or shell.)
+static func _on_head(part: String) -> bool:
+	for n in ["Wing", "Tail", "Leg", "DgSpine", "DgTail", "DgWing", "Acc_snail_shell"]:
+		if part.begins_with(n):
+			return false
+	return true
+
+
+## An egg's picture, from the real one (e: its entry, as the shop has it).
+func egg(e: Dictionary) -> Texture2D:
+	var id := "egg " + str([e.color, e.tummy, e.finish])
+	if not _shots.has(id):
+		var vp := _studio()
+		vp.add_child(egg_model(e))
+		var cam := Camera3D.new()
+		cam.fov = 11.5
+		vp.add_child(cam)
+		cam.look_at_from_position(Vector3(0, 0.75, 6.0), Vector3(0, 0.56, 0))
+		_shots[id] = {"look": id, "vp": vp, "left": FRAMES}
+	return _shots[id].vp.get_texture()
+
+
+## An egg that only sits there: it's for looking at, so it never hatches.
+static func egg_model(e: Dictionary) -> Egg:
+	var it := Egg.new()
+	it.setup({"color": e.color, "tummy": e.tummy, "finish": e.finish, "left": 9999.0})
+	it.set_process(false)
+	return it
 
 
 ## An accessory's picture, in its own color ("bandana:blue").
@@ -66,8 +106,8 @@ func live(d: DinoData) -> SubViewport:
 	return _photograph(d)
 
 
-func _photograph(d: DinoData) -> SubViewport:
-	var vp := _studio()
+func _photograph(d: DinoData, again: SubViewport = null) -> SubViewport:
+	var vp := _studio(again)
 	var who := Racer.new()
 	vp.add_child(who)
 	who.setup(d)
@@ -95,15 +135,20 @@ func _photograph(d: DinoData) -> SubViewport:
 	return vp
 
 
-## An empty little world with its own light and a clear background.
-func _studio() -> SubViewport:
-	var vp := SubViewport.new()
+## An empty little world with its own light and a clear background (`again`:
+## one that's been used, cleared out).
+func _studio(again: SubViewport = null) -> SubViewport:
+	var vp := again if again else SubViewport.new()
+	for c in vp.get_children():
+		vp.remove_child(c)
+		c.queue_free()
 	vp.size = Vector2i(SIZE, SIZE)
 	vp.transparent_bg = true
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	add_child(vp)
+	if not again:
+		add_child(vp)
 	var we := WorldEnvironment.new()
 	we.environment = Environment.new()
 	we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -123,6 +168,8 @@ func _process(_delta: float) -> void:
 		if s.left > 0:
 			s.left -= 1
 			if s.left == 0:   # the picture stays; everything that made it goes
-				s.vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-				for c in s.vp.get_children():
-					c.queue_free()
+				for vp: SubViewport in [s.vp, s.get("head")]:
+					if vp:
+						vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+						for c in vp.get_children():
+							c.queue_free()

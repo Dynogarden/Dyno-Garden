@@ -63,6 +63,7 @@ var life: Life                       # birthdays, and the ends of lives
 var hole: Hole = null                 # the mysterious hole
 var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
+var shop: Shop = null                 # the shop, while you're in it
 var _came_from := ""                 # races started from the plaza go back to it
 var _land: Node3D                    # the garden's ground, cliffs and water
 var _bell: Node3D                    # the temple garden's bell (it swings when rung)
@@ -2276,6 +2277,37 @@ func open_plaza(which := "stadium", event := "") -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 
 
+## 🛒 Into the shop (scripts/shop.gd): a screen of its own. The garden waits
+## outside, and isn't drawn meanwhile.
+func open_shop(tab := "") -> void:
+	if race or colosseum or plaza or shop or minigame:
+		return
+	hud.close_all()
+	if focus:
+		zoom_out()
+	shop = Shop.new()
+	get_tree().root.add_child(shop)
+	shop.setup(self, tab)
+	shop.leave.connect(_leave_shop)
+	Sfx.play("open")
+	visible = false
+	hud.visible = false
+	get_tree().root.disable_3d = true
+	if _shot.is_empty():
+		process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _leave_shop() -> void:
+	if not shop:
+		return
+	shop.queue_free()
+	shop = null
+	get_tree().root.disable_3d = false
+	visible = true
+	hud.visible = true
+	process_mode = Node.PROCESS_MODE_INHERIT
+
+
 ## The plaza goes (home, or because a race starts) and the garden's back.
 func _drop_plaza() -> void:
 	if not plaza:
@@ -2504,7 +2536,7 @@ func ground_point(screen: Vector2) -> Vector3:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if minigame:
+	if minigame or shop:
 		return
 	# Scrolling over the card or a menu: not a zoom. (Buttons and lists pass on
 	# scrolls they don't need, like at the end of a page.)
@@ -2570,6 +2602,8 @@ func _unhandled_input(e: InputEvent) -> void:
 ## Moving and letting go are heard everywhere (even over the menus), so a
 ## carry or drag always ends.
 func _input(e: InputEvent) -> void:
+	if shop:
+		return
 	if _shot.has("hold"):
 		return   # testing: the real mouse over the window mustn't interfere
 	if minigame:
@@ -3193,8 +3227,10 @@ func _run_test(delta: float) -> void:
 		dinos[0].feed("dye_blue")
 	if _shot.has("quirked") and fmod(_shot.t, 2.0) < get_process_delta_time():
 		print("t=%.0f action=%s rest=%.0f" % [_shot.t, dinos[0].action, dinos[0].data.rest])
-	if _shot.has("shoptab"):
-		hud._shop_tab = String(_shot.shoptab)
+	# --shop[=eggs|treats|wear|use|decor]: into the shop.
+	if _shot.has("shop") and not _shot.has("shopped") and _shot.t > 0.5:
+		_shot["shopped"] = true
+		open_shop(_shot.shop if _shot.shop is String and _shot.shop != "" and _shot.shop != "1" else "")
 	# --hour=H: the garden's time of day is H o'clock (e.g. 21.5).
 	if _shot.has("hour") and Daylight.test_hour != float(_shot.hour):
 		Daylight.test_hour = float(_shot.hour)
@@ -3229,8 +3265,6 @@ func _run_test(delta: float) -> void:
 		who.data.change("fullness", 100.0)
 		Minigame.begin(self, who, String(_shot.game))
 	if _shot.has("tray") and not _shot.has("opened") and _shot.t > 0.5:
-		if _shot.has("shoptab"):
-			hud._shop_tab = _shot.shoptab
 		_shot["opened"] = true
 		hud.toggle_tray(_shot.tray)
 	# --wheel=food[,N]: the round menu, pointing at slice N. --plaza=stadium|colosseum[,LEVEL_EVENT].

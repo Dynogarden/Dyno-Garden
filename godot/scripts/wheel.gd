@@ -240,7 +240,7 @@ func _draw() -> void:
 	draw_circle(Vector2.ZERO, R_MID - 14.0, Color.WHITE, true, -1.0, true)
 	draw_circle(Vector2.ZERO, R_MID - 22.0, hot, true, -1.0, true)
 	if level == "main" and middle_pic:
-		HudParts.face(self, middle_pic, R_MID - 22.0, 178.0)
+		HudParts.face(self, middle_pic, R_MID - 22.0, 178.0, Color.WHITE)
 	else:
 		draw_polyline(PackedVector2Array([Vector2(14, -34), Vector2(-20, 0), Vector2(14, 34)]), Ui.INK, 15.0, true)
 		for q in [Vector2(14, -34), Vector2(-20, 0), Vector2(14, 34)]:

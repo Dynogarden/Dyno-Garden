@@ -593,6 +593,11 @@ logs "already in use" and exits.
   How to play (the ? button under Decorate, `scripts/how_to.gd`): lessons with looping clips
   recorded from the real game (`tools/make_howto.py`; README "How to play").
   Never mention the hole, Thistle's face or dragonfruit there: surprises.
+  The Shop is its own screen (`scripts/shop.gd`, `garden.open_shop`; README
+  "Races, cups and the egg shop"): tabs, a list and a big card; new things to
+  sell go in its `_stock`. Test `--shop[=eggs|treats|wear|use|decor]`.
+  Dino portraits in round frames (`HudParts.face`) stay inside the circle with
+  the frame's line over them; only heads, hats and horns poke out on top.
   Neon glow lights its surroundings (`scripts/glow.gd`,
   `shaders/glow_light.gdshaderinc` in every lit shader, `Tune.NEON.LIGHT`;
   glow spots from make_models.py `glow_points` → `models/glows.json`;
