@@ -398,7 +398,8 @@ func _build_hoops() -> void:
 			ball.rings = 5
 			for k in 8:
 				var a := TAU * k / 8.0
-				_mesh(h, ball, Vector3(cos(a), sin(a), 0) * r, Color.WHITE, 0.0)
+				_mesh(h, ball, Vector3(cos(a), sin(a), 0) * r, Color.WHITE, 0.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			Look.fuse(h)
 			_hoops["%s:%d" % [id, i]] = h
 
 
@@ -449,6 +450,7 @@ func _build_turntables() -> void:
 			bar.size = Vector3(0.62, 0.46, 0.16)
 			for k in 11:
 				_mesh(g, bar, Vector3((k - 5) * 0.62, 1.12, 0), Color("#f0606a") if k % 2 == 0 else Color.WHITE)
+			Look.fuse(g)
 			_gates[w] = g
 
 

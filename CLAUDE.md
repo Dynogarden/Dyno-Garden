@@ -315,7 +315,7 @@ logs "already in use" and exits.
   Wings (`WING_SHAPES`, from the owner's wing drawing) have a smooth front edge,
   one round tip and soft swoops down the back, one more at each Fly stage,
   growing smoothly between stages (a "grow" shape key; `DinoData.grow_wing`);
-  never a scalloped fan. The Orchard's and Temple's lawns are painted in
+  never a scalloped fan. The Orchard's, Temple's and Neon Night's (in glowing purples) lawns are painted in
   patches of green with blades along their far edges, from the owner's grass
   sketch (`scripts/lawn.gd`, `Tune.LAWN`; rerun `tools/bake_lawn.gd` after
   changing the land). Every dino is built on the baby model, made from the
@@ -597,7 +597,8 @@ logs "already in use" and exits.
   price (`hud._fill_decorate` / `_fill_catalog`, `decorating`); the neon
   palm is sold in Neon Night's set. Garden-themed decor per garden
   (`Tune.DECOR` "garden", make_models.py `DECO_PROPS`). Cliff layers roll
-  smoothly and step back behind waterfalls (`fall_notch`). The Beach is
+  softly, grass hangs over the rim in rounded tongues, and streams run in a bed
+  between stones before pouring over (`LAYERS`, `CHANNEL`, README). The Beach is
   open: low dunes at the back and a sea at the front right that spills off
   the disk; dinos swim in it (`SEA`, `build_sea`, `GardenMap.has_sea`).
   Any screen, one adaptive layout (README "Any screen"): the `Screen`

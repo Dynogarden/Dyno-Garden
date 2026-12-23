@@ -7,6 +7,7 @@ render_mode cull_disabled, skip_vertex_transform;
 #include "res://shaders/glow_light.gdshaderinc"
 
 uniform float tip_light = 0.07;       // how much paler the tips are
+uniform vec4 tip_glow : source_color = vec4(0.0);   // Neon Night: a soft glow at the tips, swelling on the beat (a: how bright)
 uniform float inside = 0.3;           // m
 uniform float sway = 0.05;            // m at the tips
 uniform float shadow_strength = 0.3;
@@ -39,6 +40,10 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	EMISSION = glow_on(c, foot, vec3(0.0, 1.0, 0.0));
+	if (tip_glow.a > 0.0) {
+		float beat = exp(-fract(fdw_beat - dot(foot.xz, vec2(0.09, 0.05))) * 3.5);
+		EMISSION += tip_glow.rgb * tip_glow.a * up * up * (0.7 + 0.5 * beat);
+	}
 }
 
 void light() {

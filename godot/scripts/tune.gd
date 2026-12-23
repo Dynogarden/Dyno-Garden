@@ -96,7 +96,9 @@ const GAITS := {
 # their far edges, from the owner's grass sketch (scripts/lawn.gd). ★: run
 # tools/bake_lawn.gd after changing it.
 const LAWN := {
-	"GARDENS": ["orchard", "hero"],        # ★ the grassy gardens
+	"GARDENS": ["orchard", "hero", "neon"],        # ★ the grassy gardens
+	# A garden whose grass isn't green: its own color (KEY, as in make_models.py THEMES) and what its patches do to it.
+	"LOOKS": {"neon": {"KEY": Vector3(0.31, 0.27, 0.58), "LIGHT": Vector3(1.20, 1.14, 1.12), "DARK": Vector3(0.78, 0.78, 0.86), "DEEP": Vector3(0.62, 0.62, 0.76), "TIPS": 0.12, "TIP_GLOW": Color(0.35, 0.80, 1.0, 0.55)}},
 	"SIZE": 48.0,                          # ★ m across before the patches repeat
 	"LEVELS": Vector3(0.55, 0.56, 0.63),   # ★ dark, light, deep: higher = smaller and fewer patches
 	"DARK": Vector3(0.80, 0.88, 0.86),     # each patch's color, times the lawn's own…
@@ -131,11 +133,13 @@ const POND := {
 	# (Where each garden's pond is comes from its map: GardenMap.pond_center / pond_radius.)
 	"WATER_DROP": 0.32,             # how far the water's surface sits below the grass (make_models.py's water_y)
 	"LAPS": 3,                      # little laps back and forth per paddle
-	"SWIM_EXP": 2,                  # Swim exp sections for a paddle you ask for...
-	"STAMINA_EXP": 1,               # ...plus Stamina (swimming is hard work)
+	"EXP_EVERY": 3.0,               # seconds in the water per Swim exp section, like the workouts (TOYS)...
+	"STAMINA_EVERY": 6.0,           # ...and per Stamina one (swimming is hard work)
+	"SWIM_EXP": 2,                  # a paddle you ask for is worth at least this much Swim, however quick...
+	"STAMINA_EXP": 1,               # ...and this much Stamina
 	"REST": 5, "FULLNESS": 5, "AFFECTION": 2,  # what a paddle costs / gives
 	"DIP_CHANCE": 0.05,             # chance per idle moment a dino goes for a dip (playful more)
-	"DIP_SWIM_EXP": 1,              # ...which builds a little Swim
+	"DIP_SWIM_EXP": 1,              # ...worth at least this much Swim
 }
 const FLY_PRACTICE := {"FLY": 2, "STAMINA": 1, "REST": 6, "FULLNESS": 6, "AFFECTION": 2}
 const BASH := {"POWER_EXP": 2, "UNRIPE_POWER_EXP": 1}

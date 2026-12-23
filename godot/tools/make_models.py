@@ -419,9 +419,9 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def curled(p, extra=0.0):   # (extra: at least this much of the move, for the frill)
+def curled(p, extra=0.0, all_of_it=None):   # (extra: at least this much of the move, for the frill; all_of_it: exactly this much, wherever it is)
     y0, z0, ny, nz, lo, hi = CURL["plane"]
-    w = max(extra, smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz))
+    w = max(extra, smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz)) if all_of_it is None else all_of_it
     py, pz = p.y, p.z
     if CURL["pitch"]:
         # The neck tips forward and down (more toward the head), round its base.
@@ -1639,8 +1639,10 @@ def build_dino(species):
     add_curl_key(body)   # last: raycasts onto the body see the evaluated mesh
     add_swing_keys(body, species)
     for g in gear:
-        follow_body_keys(g, body, swing_moves(species))
+        follow_body_keys(g, body, swing_moves(species), NAP_NECK.get(species) if g.name in ("Acc_bandana", "Acc_scarf") else None,
+                         species if species == "triceratops" and g.name in ("Acc_bandana", "Acc_scarf", "Acc_sweater") else "")
         add_over_key(g)
+    write_naps(species)
     for p in parts:
         if p.parent is None:
             parent_keep(p, root)
@@ -1839,7 +1841,88 @@ def acc_object(name, bm, mask, recalc=True):
     return obj
 
 
-def follow_body_keys(obj, body, moves):
+# Asleep, neckwear keeps its shape instead of bending with the neck (half
+# went with the head and half stayed on the chest, torn through the chin):
+# all of it makes this much of the head's move, and the head rests over it.
+# (Not the swim dino: its long neck bends gently enough.)
+NAP_NECK = {"blob": 0.0, "triceratops": 0.0, "run_dino": 0.0, "flyno": 0.0, "swim_dino": None}
+
+
+UNDER_AT = (0.20, 0.45)   # from this much head (head_part) on, it covers neckwear
+
+
+def head_part(p):
+    """How much a point on the body goes with the head when it curls up (0 to 1)."""
+    y0, z0, ny, nz, lo, hi = CURL["plane"]
+    return max(frill_weight(p), smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz))
+
+
+def write_naps(species):
+    """The round shapes a dino's head is made of, for the game: asleep, the
+    cloth round its neck is drawn only up to their outline, as if under the
+    head (shaders/under_head.gdshaderinc; models/naps.json). In the models'
+    own axes. Not the triceratops: see tuck_under."""
+    if species == "flyno":
+        parts = [q for k, q in zip(("skull", "dome", "nape", "jaw", "snout", "nose"), FLY_HEAD) if k != "nape"]
+    elif species == "swim_dino":
+        parts = [SWIM[k] for k in ("skull", "snout", "jaw")]
+    elif species in ("blob", "run_dino"):
+        src = RUN if species == "run_dino" else CUTE_HEAD
+        parts = [src[k] for k in ("skull", "dome", "snout", "jaw")]
+    else:
+        return
+    parts = [q if species == "swim_dino" else face(q, "run_dino") for q in parts]
+    path = os.path.join(OUT, "naps.json")
+    data = json.load(open(path)) if os.path.exists(path) else {}
+    data[species] = [[round(x, 4) for x in (*co, *radii)] for co, radii in parts]
+    json.dump(data, open(path, "w", newline="\n"), indent=1, sort_keys=True)
+
+
+def tuck_under(obj, key, body):
+    """Asleep, a triceratops's frill and head lie on top of what's round its
+    neck: cloth that would lie over them slips in just under their surface,
+    by the shortest way, and the rest stays as it was. Neckwear over a
+    sweater sits further out, so it gets a second shape, "nap_over", for
+    sleeping with both on (gear.gd). Says how many points still lie over the
+    frill (it should be about none)."""
+    asleep = body.data.shape_keys.key_blocks["curl"].data
+    faces = [tuple(q.vertices) for q in body.data.polygons]
+    whole = BVHTree.FromPolygons([v.co.copy() for v in asleep], faces)
+    part = [head_part(v.co) for v in body.data.vertices]
+    heady = [sum(part[k] for k in f) / len(f) for f in faces]
+    loc = obj.location
+
+    def over_head(q):
+        """How far q is outside the head right by it (minus: inside), the way out, and how much this counts."""
+        at, nn, f, _d = whole.find_nearest(q, 0.3)
+        if at is None:
+            return 1.0, Vector(), 0.0
+        sd = (q - at).dot(nn)
+        return sd, nn, smoothstep(UNDER_AT[0], UNDER_AT[1], heady[f]) * smoothstep(0.24, 0.16, sd)
+
+    def tucked(pts):
+        pts = [q.copy() for q in pts]
+        for _go in range(8):
+            for k, q in enumerate(pts):
+                sd, nn, w = over_head(q)
+                pts[k] = q - nn * (max(0.0, sd + 0.028) * w)
+        left = sum(1 for q in pts for sd, _n, w in [over_head(q)] if sd > 0 and w > 0.5)
+        print("TUCK %s: %d of %d points still over the head" % (obj.name, left, len(pts)))
+        return pts
+    was = [key.data[v.index].co + loc for v in obj.data.vertices]
+    now = tucked(was)
+    for k, q in enumerate(now):
+        key.data[k].co = q - loc
+    over = obj.data.attributes.get("over")
+    if over:
+        moves = [Vector(d.vector) for d in over.data]
+        far = tucked([q + m for q, m in zip(was, moves)])
+        extra = obj.shape_key_add(name="nap_over", from_mix=False)
+        for v, a, b, m in zip(obj.data.vertices, now, far, moves):
+            extra.data[v.index].co = v.co + (b - a - m)
+
+
+def follow_body_keys(obj, body, moves, nap=None, tuck=""):
     """Copies the body's shape keys onto an accessory: each of its points
     moves like the nearest bit of skin (the curl and the head swing, `moves`,
     are worked out exactly)."""
@@ -1871,12 +1954,14 @@ def follow_body_keys(obj, body, moves):
         for v in obj.data.vertices:
             w = v.co + loc
             if kb.name == "curl":
-                k.data[v.index].co = curled(w) - loc
+                k.data[v.index].co = curled(w, 0.0, nap) - loc
             elif kb.name in moves:
                 k.data[v.index].co = moves[kb.name](w) - loc
             else:
                 _, i, _ = kd.find(w)
                 k.data[v.index].co = v.co + (kb.data[i].co - basis.data[i].co)
+        if kb.name == "curl" and tuck:
+            tuck_under(obj, k, body)
 
 
 def add_over_key(obj):
@@ -3282,34 +3367,6 @@ def build_ground():
     return ground
 
 
-def cliff_height(s, x, z):
-    """The cliff's height along it: rolling, a dip where each waterfall pours."""
-    H0 = LAYOUT["cliff_height"]
-    h = H0 + 1.2 * math.sin(s * 0.21) * H0 / 9.5 + 0.6 * math.sin(s * 0.57 + 1.0) * H0 / 9.5
-    if z > 12:   # lower round the front
-        h -= min(4.0 * H0 / 9.5, (z - 12) * 0.8)
-    h -= 0.7 * fall_notch(x, z)   # a smooth dip where each waterfall pours over
-    if LAYOUT.get("open_cliff"):   # the dunes taper off at both ends
-        total = LAYOUT.get("_cliff_len", 1e9)
-        h *= smoothstep(0.0, 5.0, s) * smoothstep(0.0, 5.0, total - s)
-    return h
-
-
-FALL_RECESS = 0.9    # how far the wall steps back behind a waterfall (m)
-
-
-def fall_notch(x, z):
-    """0 … 1: how much (x, z) on the cliff is in a waterfall's notch (a
-    smooth U, widest at the water)."""
-    best = 0.0
-    for f in LAYOUT["falls"]:
-        if z < f["into"][1] + 1.5:
-            u = (x - f["x"]) / (f["width"] * 0.95)
-            if abs(u) < 1.0:
-                best = max(best, 0.5 + 0.5 * math.cos(u * math.pi))
-    return best
-
-
 def cliff_samples(step=0.35):
     """Points every `step` m along the foot of the cliffs, with inward normals."""
     pts = [Vector(c) for c in LAYOUT["cliff"]]
@@ -3336,129 +3393,9 @@ def cliff_samples(step=0.35):
 
 CLIFF_DRAPE = {"depth": 0.38, "drip": 0.55}   # m of grass hanging over the cliffs' top edge, and the longer drips
 
-ROCK_BANDS = [(0.86, 0.72, 0.55), (0.80, 0.64, 0.49), (0.90, 0.78, 0.60), (0.76, 0.60, 0.47)]
-BAND = 1.25      # strata height
-
-
 def smoothstep(a, b, x):
     t = max(0.0, min(1.0, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
-
-
-def build_cliffs():
-    rnd = random.Random(21)
-    band_push = [rnd.uniform(0.0, 0.5) for _ in range(21)]
-    samples = cliff_samples(0.28)
-    bm = bmesh.new()
-    cave_layer_bm = bm.verts.layers.float.new("cave")
-    cols = []
-    tops = []
-    caves = LAYOUT["caves"]
-    half = LAYOUT["river_half"] + 0.4
-    for s, p, n in samples:
-        H = cliff_height(s, p.x, p.y)
-        notch = fall_notch(p.x, p.y)
-        col = []
-        rows = int((H + 0.6) / 0.18) + 1
-        for r in range(rows + 1):
-            y = -0.6 + (H + 0.6) * r / rows
-            b = int(max(0.0, y) / BAND)
-            f = (max(0.0, y) % BAND) / BAND
-            # Each stratum sticks out its own amount; the step to the next
-            # one is a smooth rounded roll (no ragged ledges), and only
-            # gentle, broad wobbles along the wall.
-            here, above = band_push[b % 21], band_push[(b + 1) % 21]
-            roll = smoothstep(0.62, 1.0, f)
-            push = here + (above - here) * roll - 0.12 * math.sin(roll * math.pi)
-            push += 0.12 * math.sin(s * 0.45 + b * 1.7) + 0.3 * noise2(s * 0.18, 0.0, 9.0)
-            # Behind a waterfall the wall steps back in a smooth notch, so
-            # the water falls clear of the rock.
-            push = push * (1 - notch) - FALL_RECESS * notch
-            # The river's cave: a dark round-topped hole pushed back into the wall.
-            cave = 0.0
-            for cs, cz_ in caves:
-                if p.x * cs > 15 and abs(p.y - cz_) < half:
-                    arch = 1.9 * math.sqrt(max(0.0, 1 - ((p.y - cz_) / half) ** 2))
-                    if y < arch:
-                        cave = 1.0
-            q = p + n * push - n * (1.6 * cave)
-            v = bm.verts.new(g2b(q.x, y, q.y))
-            v[cave_layer_bm] = cave
-            col.append(v)
-        cols.append(col)
-        tops.append((col[-1].co.copy(), p, n, H, notch))
-    for a, b in zip(cols, cols[1:]):
-        for r in range(min(len(a), len(b)) - 1):
-            bm.faces.new((a[r], b[r], b[r + 1], a[r + 1]))
-    cliffs = bm_object("Cliffs", bm)
-    cave_layer = cliffs.data.attributes.get("cave")
-    near = KDTree(len(tops))
-    for i, (_top, sp, _n, _H, _notch) in enumerate(tops):
-        near.insert((sp.x, sp.y, 0.0), i)
-    near.balance()
-    along = [q[0] for q in samples]
-
-    def color(p, nn):
-        y = p.z
-        b = int(max(0.0, y) / BAND)
-        f = (max(0.0, y) % BAND) / BAND
-        c = THEME["rock"][b % len(THEME["rock"])]
-        if f < 0.1:            # a darker crease under each stratum
-            c = tuple(x * (0.72 if THEME.get("shore") else 0.82) for x in c)
-        c = vary(c, p, 0.06, 1.0)
-        # Grass hanging over the top edge (CLIFF_DRAPE): ragged, with
-        # longer drips here and there, and a soft shadow under it.
-        _co, i, _dist = near.find((p.x, -p.y, 0.0))
-        H, notch = tops[i][3], tops[i][4]
-        sa = along[i]
-        drape = THEME.get("drape", CLIFF_DRAPE)
-        hang = drape["depth"] * (0.7 + 0.5 * noise2(sa * 0.9, 0.0, 3.0)) \
-            + drape["drip"] * max(0.0, math.sin(sa * 2.3 + 1.7 * math.sin(sa * 0.7))) ** 6
-        hang *= 1.0 - notch   # (not behind the waterfalls)
-        if hang > 0.02 and y > H - hang:
-            return vary(tuple(x * 0.92 for x in THEME["top"]), p, 0.06, 2.0) + (1.0,)
-        if hang > 0.02 and y > H - hang - 0.16:
-            c = tuple(x * 0.78 for x in c)
-        # Moss on the ledges where a stratum rolls over (facing up).
-        if nn.z > 0.5 and noise2(p.x * 0.8, p.y * 0.8 + y, 4.0) > -0.1 and y > 0.3:
-            c = vary(tuple(x * 0.85 for x in THEME["top"]), p, 0.06, 2.0)
-        return c + (1.0,)
-
-    paint(cliffs, color)
-    # Darken the cave and grow grass on the topmost rows.
-    col_attr = cliffs.data.color_attributes["Col"]
-    for v in cliffs.data.vertices:
-        if cave_layer and cave_layer.data[v.index].value > 0.5:
-            col_attr.data[v.index].color = (0.10, 0.12, 0.16, 1.0)
-    material(cliffs, "Scenery")
-
-    # The grassy plateau on top, reaching far back.
-    bm = bmesh.new()
-    rings = []
-    for top, p, n, H, notch in tops:
-        ring = []
-        # Starts right at the wall's top edge (so there's no gap or sliver),
-        # rounds over the lip and runs back to the disk's edge.
-        edge = Vector((top.x, -top.y))
-        back = (edge - p).dot(n)   # how far the top sticks out (+) or is set back (-)
-        ring.append(bm.verts.new(g2b(edge.x, H, edge.y)))
-        for d, lift in ((0.35, 0.1), (1.0, 0.18), (3.0, 0.25), (9.0, 0.4), (30.0, 0.8)):
-            q = p + n * min(back, 0.0) - n * d
-            q = Vector(onto_disk(q.x, q.y))   # (it ends at the disk's edge)
-            low = min(1.0, H / (0.5 * LAYOUT["cliff_height"]))   # (flat where open dunes taper off)
-            ring.append(bm.verts.new(g2b(q.x, H + (lift + (0.3 * noise2(q.x * 0.3, q.y * 0.3) if d > 2 else 0)) * (1 - notch) * low, q.y)))
-        rings.append(ring)
-    for a, b in zip(rings, rings[1:]):
-        for r in range(len(a) - 1):
-            bm.faces.new((a[r], a[r + 1], b[r + 1], b[r]))
-    bm.normal_update()
-    for f in bm.faces:   # (all facing up)
-        if f.normal.z < 0:
-            f.normal_flip()
-    top = bm_object("CliffTop", bm)
-    paint(top, lambda p, n: vary(THEME["top"], p, 0.08, 2.0) + (1.0,))
-    material(top, "Scenery")
-    return [cliffs, top]
 
 
 def ribbon(name, centers, half_widths, ys, uv_len=1.0):
@@ -3499,34 +3436,283 @@ def resample(pts, step=0.5):
     return [tuple(p) for p in out]
 
 
-def build_waterfall(name, f, H):
-    """A curtain of water from the cliff's lip down into the water below."""
+# ---- The cliffs ----
+# Soft rounded layers of rock with grass hanging over the rim in rounded
+# tongues, and a bed worn into the top for each stream, which bends over a
+# round lip between a few stones (the owner picked these: concepts/cliffs, A).
+# The rock's layers: how tall each is (m), how round and far they stick out,
+# how much each swells and dips along the wall and how often (m), and how dark
+# the lines between them are.
+LAYERS = {"band": 1.25, "bulge": 0.30, "lobes": 0.16, "lobe_m": 5.2, "crease": 0.80}
+# Rows of points up each layer (more by the lines between them), and how far
+# apart they are along the wall: as few as still look smooth (phones).
+LAYER_ROWS = (0.0, 0.11, 0.26, 0.48, 0.70, 0.84, 0.93)
+WALL_STEP = 0.30
+DRAPE_ROWS = 5
+CHANNEL = {"deep": 0.95, "bank": 1.25, "water": 0.42, "recess": 1.0}   # m: the bed the stream has worn into the cliff top, its sloping banks, the water in it
+
+
+def channel(x, z):
+    """1 on the bed of a stream on the cliff top (and behind its waterfall), easing up its banks to 0."""
+    best = 0.0
+    for f in LAYOUT["falls"]:
+        if z < f["into"][1] + 1.5:
+            half = f["width"] * 0.46
+            best = max(best, 1.0 - smoothstep(half, half + CHANNEL["bank"], abs(x - f["x"])))
+    return best
+
+
+def soft_height(s, x, z):
+    H0 = LAYOUT["cliff_height"]
+    h = H0 + 1.2 * math.sin(s * 0.21) * H0 / 9.5 + 0.6 * math.sin(s * 0.57 + 1.0) * H0 / 9.5
+    if z > 12:
+        h -= min(4.0 * H0 / 9.5, (z - 12) * 0.8)
+    if LAYOUT.get("open_cliff"):
+        total = LAYOUT.get("_cliff_len", 1e9)
+        h *= smoothstep(0.0, 5.0, s) * smoothstep(0.0, 5.0, total - s)
+    return h
+
+
+def fall_top(f):
+    """The rim's height and foot point where a waterfall pours over."""
+    s, p, n = min(cliff_samples(), key=lambda q: (q[1] - Vector((f["x"], -14))).length)
+    return s, p, n, soft_height(s, p.x, p.y)
+
+
+def build_cliffs():
+    st = LAYERS
+    BANDH = st["band"]
+    rnd = random.Random(21)
+    pushes = [rnd.uniform(0.0, 1.0) for _ in range(21)]
+    samples = cliff_samples(WALL_STEP)
+    # The rim is level across each waterfall, so its bed is too.
+    level = [(f, fall_top(f)[3]) for f in LAYOUT["falls"]]
+
+    def rim(s, x, z):
+        h = soft_height(s, x, z)
+        for f, hf in level:
+            if z < f["into"][1] + 1.5:
+                k = 1.0 - smoothstep(f["width"] * 0.6 + 1.0, f["width"] * 0.6 + 4.0, abs(x - f["x"]))
+                h += (hf - h) * k
+        return h
+
+    def wall(s, p, n, y, k, cave):
+        b = int(max(0.0, y) / BANDH)
+        f = (max(0.0, y) % BANDH) / BANDH
+        here = pushes[b % 21] * st["bulge"] * 0.6
+        above = pushes[(b + 1) % 21] * st["bulge"] * 0.6
+        push = here + (above - here) * smoothstep(0.7, 1.0, f)
+        push += st["bulge"] * (math.sin(math.pi * min(1.0, max(0.0, f))) ** 0.6 - 0.5)     # each layer a soft round roll
+        push += st["lobes"] * math.sin(s * math.tau / st["lobe_m"] + b * 2.1 + 0.8 * math.sin(s * 0.31 + b))
+        push += 0.25 * noise2(s * 0.18, 0.0, 9.0)
+        push = push * (1 - k) - CHANNEL["recess"] * k
+        q = p + n * push - n * (1.6 * cave)
+        return q
+
     bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
+    lay = bm.verts.layers.float.new("cave")
+    tint = bm.verts.layers.float_color.new("Col")
+    half = LAYOUT["river_half"] + 0.4
+    rock = THEME["rock"]
+    cols, tops = [], []
+    tallest = LAYOUT["cliff_height"] * 1.25 + 1.0
+    heights = [-0.6, -0.2] + [(b + f) * BANDH for b in range(int(tallest / BANDH) + 1) for f in LAYER_ROWS]
+    for s, p, n in samples:
+        k = channel(p.x, p.y)
+        H = rim(s, p.x, p.y) - CHANNEL["deep"] * k
+        col = []
+        for y in heights:
+            y = min(H, y)     # (the same heights all along, so the layers' lines stay clean)
+            cave = 0.0
+            for cs, cz_ in LAYOUT["caves"]:
+                if p.x * cs > 15 and abs(p.y - cz_) < half and y < 1.9 * math.sqrt(max(0.0, 1 - ((p.y - cz_) / half) ** 2)):
+                    cave = 1.0
+            q = wall(s, p, n, y, k, cave)
+            # The rim rounds over instead of ending in a sharp corner.
+            u = smoothstep(H - 0.45, H, y)
+            q = q - n * 0.22 * u * u
+            v = bm.verts.new(g2b(q.x, y, q.y))
+            v[lay] = cave
+            b = int(max(0.0, y) / BANDH)
+            f = (max(0.0, y) % BANDH) / BANDH
+            a, c2 = rock[b % len(rock)], rock[(b + 1) % len(rock)]
+            m = smoothstep(0.82, 1.0, f)
+            c = tuple(i + (j - i) * m for i, j in zip(a, c2))
+            shade = st["crease"] + (1.0 - st["crease"]) * smoothstep(0.0, 0.30, min(f, (1.0 - f) * 1.6))
+            shade *= 1.0 + 0.05 * math.sin(math.pi * f)
+            wet = 1.0 - 0.16 * k
+            c = tuple(min(1.0, i * shade * wet) for i in vary(c, v.co, 0.04, 1.0))
+            v[tint] = ((0.10, 0.12, 0.16) if cave else c) + (1.0,)
+            col.append(v)
+        cols.append(col)
+        tops.append((col[-1].co.copy(), s, p, n, H, k))
+    for a, b in zip(cols, cols[1:]):
+        for r in range(len(a) - 1):
+            bm.faces.new((a[r], b[r], b[r + 1], a[r + 1]))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+    cliffs = bm_object("Cliffs", bm)
+    use_colors(cliffs)
+    material(cliffs, "Scenery")
+
+    # The grass on top, with the streams' beds worn into it.
+    bm = bmesh.new()
+    tint = bm.verts.layers.float_color.new("Col")
+    rings = []
+    for top, s, p, n, H, k in tops:
+        edge = Vector((top.x, -top.y))
+        ring = []
+        for d in (0.0, 0.25, 0.9, 2.6, 6.0, 12.0, 30.0):
+            q = edge - n * d
+            q = Vector(onto_disk(q.x, q.y))
+            went = (q - edge).length   # (some stop at the disk's rim: as high as others that get there)
+            lift = 0.24 * (1.0 - math.exp(-went / 0.8)) + 0.03 * went
+            kk = channel(q.x, q.y) if q.y < 0 else k
+            low = min(1.0, H / (0.5 * LAYOUT["cliff_height"]))
+            full = H + CHANNEL["deep"] * k
+            y = full - CHANNEL["deep"] * kk + (lift + 0.35 * smoothstep(1.0, 8.0, went) * math.sin(q.x * 0.21 + 1.0) * math.cos(q.y * 0.17)) * (1 - kk) * low
+            v = bm.verts.new(g2b(q.x, y, q.y))
+            c = vary(THEME["top"], v.co, 0.08, 2.0)
+            bed = tuple(i * 0.9 for i in THEME.get("shore", rock[0]))
+            m = smoothstep(0.30, 0.62, kk)
+            v[tint] = tuple(i + (j - i) * m for i, j in zip(c, bed)) + (1.0,)
+            ring.append(v)
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for r in range(len(a) - 1):
+            bm.faces.new((a[r], a[r + 1], b[r + 1], b[r]))
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+    top = bm_object("CliffTop", bm)
+    use_colors(top)
+    material(top, "Scenery")
+
+    # The grass hanging over the rim: soft rounded tongues with some thickness,
+    # each its own length, instead of color painted on the rock.
+    bm = bmesh.new()
+    tint = bm.verts.layers.float_color.new("Col")
+    drape = THEME.get("drape", CLIFF_DRAPE)
+    fine = []
+    for (t0, s0, p0, n0, H0, k0), (t1, s1, p1, n1, H1, k1) in zip(tops, tops[1:]):
+        for i in range(3):   # (rounder than the wall behind it)
+            u = i / 3
+            fine.append((s0 + (s1 - s0) * u, p0.lerp(p1, u), n0.lerp(n1, u).normalized(), H0 + (H1 - H0) * u, k0 + (k1 - k0) * u))
+    # tongues: widths and lengths, one after another
+    cuts, at = [], 0.0
+    while at < fine[-1][0] + 2:
+        w = rnd.uniform(0.45, 0.95)
+        cuts.append((at, w, rnd.uniform(0.25, 1.0) + (rnd.uniform(0.5, 1.0) if rnd.random() < 0.16 else 0.0)))
+        at += w
+    strips, ci = [], 0
+    for s, p, n, H, k in fine:
+        while ci < len(cuts) - 1 and s >= cuts[ci][0] + cuts[ci][1]:
+            ci += 1
+        a, w, long = cuts[ci]
+        u = min(1.0, max(0.0, (s - a) / w))
+        round_ = math.sqrt(max(0.0, 1.0 - (2 * u - 1) ** 2))
+        hang = (drape["depth"] * 0.75 + (drape["depth"] * 0.55 + drape["drip"] * 0.25) * long * round_)
+        hang *= 1.0 - smoothstep(0.15, 0.75, k)
+        strip = []
+        for j in range(DRAPE_ROWS + 1):
+            v_ = (0.0, 0.25, 0.42, 0.66, 0.88, 1.0)[j]
+            if v_ < 0.25:      # from the grass on top to the rim
+                m = v_ / 0.25
+                q = wall(s, p, n, H, k, 0.0) - n * (0.22 + 0.35 * (1 - m)) + n * 0.10 * m
+                y = H - 0.05 + 0.12 * m   # (it comes out from under the grass on top)
+            else:              # over it and down, tucked in at the bottom
+                m = (v_ - 0.25) / 0.75
+                y = H + 0.07 - (hang + 0.07) * m
+                fat = 0.13 * math.sqrt(max(0.0, 1.0 - m ** 3)) + 0.015 - 0.05 * (m == 1.0)
+                uu = smoothstep(H - 0.45, H, y)
+                q = wall(s, p, n, y, k, 0.0) - n * 0.22 * uu * uu + n * fat * (0.65 + 0.35 * round_)
+            v = bm.verts.new(g2b(q.x, y, q.y))
+            c = vary(THEME["top"], v.co, 0.05, 2.0)
+            g = 1.0 - 0.14 * max(0.0, (v_ - 0.4) / 0.6)
+            v[tint] = tuple(i * g for i in c) + (1.0,)
+            strip.append(v)
+        strips.append((strip, hang))
+    for (a, ha), (b, hb) in zip(strips, strips[1:]):
+        if ha < 0.03 and hb < 0.03:
+            continue
+        for j in range(DRAPE_ROWS):
+            bm.faces.new((a[j], b[j], b[j + 1], a[j + 1]))
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bm.normal_update()
+    if sum(f.normal.z for f in bm.faces) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    hangs = bm_object("CliffDrape", bm)
+    use_colors(hangs)
+    material(hangs, "Scenery")
+
+    # Rounded stones framing each waterfall's mouth.
+    bm = bmesh.new()
+    tint = bm.verts.layers.float_color.new("Col")
+    stone = THEME.get("boulder", rock[0])
+    for f, hf in level:
+        _s, p, n, _h = fall_top(f)
+        for side in (-1, 1):
+            for dx, back, dy, r in ((0.10, 0.55, -0.52, 0.46), (0.62, 1.25, -0.22, 0.34), (0.05, 1.75, -0.55, 0.30), (0.45, 0.28, -0.42, 0.26)):
+                x = f["x"] + side * (f["width"] * 0.5 + dx + rnd.uniform(-0.05, 0.08))
+                q = Vector((x, p.y)) - n * (back + CHANNEL["recess"] * 0.55)
+                boulder(bm, tint, g2b(q.x, hf + dy, q.y), r * rnd.uniform(0.9, 1.12), rnd, stone)
+    stones = bm_object("CliffStones", bm)
+    use_colors(stones)
+    material(stones, "Scenery")
+    return [cliffs, top, hangs, stones]
+
+
+def build_waterfall(name, f):
+    """The stream fills its bed to the banks, bends over the rim in a smooth
+    round lip, and falls."""
+    s, p, n, H = fall_top(f)
     x, w = f["x"], f["width"]
     tz = f["into"][1]
-    # Find the lip: the cliff's foot behind the landing spot.
-    lip_z = min(LAYOUT["cliff"], key=lambda c: abs(c[0] - x) if c[1] < -10 else 99)[1] - FALL_RECESS + 0.25
-    lip_z = max(lip_z, tz - 2.6 - FALL_RECESS)
+    top_y = H - CHANNEL["deep"] + CHANNEL["water"]
+    # How wide the water is at that height: where it meets the sloping banks.
+    k_at = CHANNEL["water"] / CHANNEL["deep"]
+    wide = w * 0.46
+    while 1.0 - smoothstep(w * 0.46, w * 0.46 + CHANNEL["bank"], wide) > 1.0 - k_at:
+        wide += 0.01
+    rim_z = p.y - CHANNEL["recess"]           # the wall's edge behind the fall
+    R = 0.55
+    path = [(rim_z - 0.9 + 0.225 * i, top_y - 0.004 * i) for i in range(4)]
+    for i in range(9):
+        a = math.pi / 2 * i / 8
+        path.append((rim_z + R * math.sin(a) * 1.15, top_y - 0.015 - R * (1 - math.cos(a))))
+    z0, y0 = path[-1]
+    end = max(tz, z0 + 0.15)
+    for i in range(1, 21):
+        t = i / 20
+        path.append((z0 + (end - z0) * t ** 1.6, y0 + (LAYOUT["water_y"] - y0) * t))
+    length = [0.0]
+    for a, b in zip(path, path[1:]):
+        length.append(length[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
     rows = []
-    n = 24
-    for i in range(n + 1):
-        t = i / n
-        y = (H + 0.03) * (1 - t) + LAYOUT["water_y"] * t
-        z = lip_z + 0.9 * math.sin(min(1.0, t * 3) * math.pi / 2) + (tz - lip_z - 0.9) * t * t
-        spread = w * 0.5 * (1 + 0.25 * t)
-        rows.append([bm.verts.new(g2b(x + k * spread, y, z)) for k in (-1, 1)])
-    for i in range(n):
-        f2 = bm.faces.new((rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]))
-        for loop, (u, v) in zip(f2.loops, ((0, i / n), (1, i / n), (1, (i + 1) / n), (0, (i + 1) / n))):
-            loop[uv].uv = (u, v)
+    for (z, y), L_ in zip(path, length):
+        drop = max(0.0, (top_y - y) / (top_y - LAYOUT["water_y"]))
+        lip = smoothstep(0.0, 0.10, drop)
+        hw = (wide + 0.03) * (1 - lip) + w * 0.5 * lip          # drawing in as it pours over…
+        hw *= 1.0 + 0.24 * smoothstep(0.1, 1.0, drop)           # …and spreading as it falls
+        row = []
+        for j in range(9):
+            u = j / 8 * 2 - 1
+            belly = 0.16 * (1 - u * u) * smoothstep(0.02, 0.2, drop)   # (rounded, not a flat sheet)
+            row.append(bm.verts.new(g2b(x + u * hw, y, z + belly)))
+        rows.append(row)
+    for i in range(len(rows) - 1):
+        for j in range(8):
+            fc = bm.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]))
+            for loop, (a, b) in zip(fc.loops, ((j / 8, i), ((j + 1) / 8, i), ((j + 1) / 8, i + 1), (j / 8, i + 1))):
+                loop[uv].uv = (a, length[b] / length[-1])
     obj = bm_object(name, bm)
     paint(obj, solid((0.8, 0.9, 1.0)))
     material(obj, "Water")
-    # The stream on the plateau that feeds it.
-    cx, cz, R = LAYOUT["disk"]
-    start = max(lip_z - 9, cz - math.sqrt(max(0.0, (R - 0.8) ** 2 - (x - cx) ** 2)))   # from inside the disk's edge
-    stream = ribbon(name + "_Stream", [(x, start), (x, lip_z + 0.05)], [w * 0.45, w * 0.5], [H + 0.06, H + 0.05], uv_len=4.0)
+    cx, cz, R_ = LAYOUT["disk"]
+    start = max(rim_z - 9, cz - math.sqrt(max(0.0, (R_ - 0.8) ** 2 - (x - cx) ** 2)))
+    stream = ribbon(name + "_Stream", [(x, start), (x, rim_z - 0.35)], [wide + 0.05, wide + 0.05], [top_y + 0.01, top_y + 0.01], uv_len=4.0)
     return [obj, stream]
 
 
@@ -3548,8 +3734,7 @@ def build_terrain(gid="orchard"):
     parts.append(build_disk_side(parts[:3]))
     samples = cliff_samples()
     for i, f in enumerate(L["falls"]):
-        s, p, n = min(samples, key=lambda q: (q[1] - Vector((f["x"], -14))).length)
-        parts += build_waterfall("Waterfall_%d" % i, f, cliff_height(s, p.x, p.y))
+        parts += build_waterfall("Waterfall_%d" % i, f)
     if L["pond"] and not natural_water():
         parts += garden_pond()
     if natural_water():
@@ -5022,7 +5207,7 @@ def build_disk_side(land):
         # The rim's own top (grass lip), then soil, then banded rock.
         d = -y
         if y > 0.05:   # the plateau's outer side, above the lawn: rock like the cliffs
-            c = THEME["rock"][int(y / BAND) % len(THEME["rock"])]
+            c = THEME["rock"][int(y / LAYERS["band"]) % len(THEME["rock"])]
             return vary(c, p, 0.06, 1.0) + (1.0,)
         if d < 0.3 and nn.z > -0.2:
             return vary(THEME["lip"], p, 0.06, 3.0) + (1.0,)

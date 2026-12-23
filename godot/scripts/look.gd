@@ -76,6 +76,14 @@ static func outline(width: float) -> ShaderMaterial:
 	return _cache[key]
 
 
+## The same for neckwear: it stops where a sleeping head lies over it (Gear.nap).
+static func neck_outline(width: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/outline_neck.gdshader")
+	_ink(m, width)
+	return m
+
+
 ## The ink line's width and how it changes with distance (Tune.INK).
 static func _ink(m: ShaderMaterial, width: float) -> void:
 	var k: Dictionary = Tune.INK
@@ -158,6 +166,34 @@ static func flat(color: Color, line := 0.0) -> ShaderMaterial:
 	if line > 0.0:
 		m.next_pass = outline(line)
 	return m
+
+
+## Fuses the plain shapes right under `parent` (made with flat()) into one
+## mesh per color and line. They look just the same, but the phone draws one
+## thing instead of a hundred. For things that don't move on their own.
+static func fuse(parent: Node3D) -> void:
+	var piles := {}
+	for mi in parent.get_children():
+		if not mi is MeshInstance3D or not mi.mesh is PrimitiveMesh or not mi.material_override is ShaderMaterial or mi.get_child_count() > 0:
+			continue
+		var m: ShaderMaterial = mi.material_override
+		var line: float = m.next_pass.get_shader_parameter("width") if m.next_pass else 0.0
+		var k := "%s %.2f" % [m.get_shader_parameter("albedo"), line]
+		if not piles.has(k):
+			piles[k] = []
+		piles[k].append(mi)
+	for k in piles:
+		if piles[k].size() < 2:
+			continue
+		var st := SurfaceTool.new()
+		for mi in piles[k]:
+			st.append_from(mi.mesh, 0, mi.transform)
+		var one := MeshInstance3D.new()
+		one.mesh = st.commit()
+		one.material_override = piles[k][0].material_override
+		parent.add_child(one)
+		for mi in piles[k]:
+			mi.free()
 
 
 ## A soft round shadow lying on the ground under something, so it looks

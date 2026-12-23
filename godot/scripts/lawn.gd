@@ -21,7 +21,7 @@ static func here() -> bool:
 ## Dresses the land's ground and plants the blades.
 func setup(g: Node, land: Node3D) -> void:
 	garden = g
-	var T := Tune.LAWN
+	var T: Dictionary = Tune.LAWN.merged(Tune.LAWN.LOOKS.get(Game.garden_id, {}), true)
 	var ground := ShaderMaterial.new()
 	ground.shader = load("res://shaders/lawn_ground.gdshader")
 	ground.set_shader_parameter("strokes", T.STROKES)
@@ -29,6 +29,10 @@ func setup(g: Node, land: Node3D) -> void:
 	blades.shader = load("res://shaders/lawn_blades.gdshader")
 	blades.set_shader_parameter("tip_light", T.TIPS)
 	blades.set_shader_parameter("sway", T.SWAY)
+	if T.has("KEY"):
+		ground.set_shader_parameter("grass_key", T.KEY)
+	if T.has("TIP_GLOW"):
+		blades.set_shader_parameter("tip_glow", T.TIP_GLOW)
 	for m: ShaderMaterial in [ground, blades]:
 		m.set_shader_parameter("field", load(DIR + "field.res"))
 		m.set_shader_parameter("field_size", T.SIZE)

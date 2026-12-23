@@ -310,7 +310,7 @@ func _build_world() -> void:
 		# The land doesn't cast sun shadows (the sun is in front, so they'd
 		# fall behind it, out of sight), which saves the graphics chip a lot.
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if n == "Cliffs" or n == "CliffTop" or n == "DiskSide":
+		if n in ["Cliffs", "CliffTop", "CliffDrape", "CliffStones", "DiskSide"]:
 			mi.material_override = Look.cliff()   # phases out where it would block the view
 			mi.material_overlay = null
 	add_child(land)

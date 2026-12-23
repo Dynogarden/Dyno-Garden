@@ -286,7 +286,7 @@ func dress() -> void:
 	var worn := data.accessories.duplicate()
 	if _hat_on != "":
 		worn["head"] = _hat_on
-	_gear = Gear.dress(_model, worn)
+	_gear = Gear.dress(_model, worn, model_name(data), _curl_cfg)
 	if _dragon or not data.dragon.is_empty():
 		_dragon = Dragon.fit(_model, _parts, [_base_rest, _rest], data)
 		_gear.append_array(_dragon.keyed)
@@ -296,6 +296,7 @@ func dress() -> void:
 			_fade = -1.0
 			set_fade(f)
 	Gear.set_shape(_gear, "curl", _curl)
+	Gear.nap(_gear, _curl)
 	if _shape:
 		for k in _shape:
 			Gear.set_shape(_gear, k, _shape[k])
@@ -712,6 +713,7 @@ func _animate(delta: float) -> void:
 		if ci >= 0:
 			_body_mesh.set_blend_shape_value(ci, _curl)
 	Gear.set_shape(_gear, "curl", _curl)
+	Gear.nap(_gear, _curl)
 	for h in ["HornL", "HornR", "HornNose"]:
 		if _parts.has(h):
 			_set_part(h, Basis())
@@ -1047,6 +1049,7 @@ func _dye_word(c: Color) -> String:
 
 
 func _start_job(what: String) -> int:
+	_swimming = false
 	_job += 1
 	_drop_held_fruit()
 	_next_fruit = ""
@@ -2464,6 +2467,7 @@ func paddle(on_own: bool, already_in := false) -> void:
 	if not on_own and not already_in and not _ready_to_train("paddle"):
 		return
 	var job := _start_job("paddle")
+	swim_begin()
 	if GardenMap.has_sea():
 		_swim_in_sea(job, on_own, already_in)
 		return
@@ -2489,15 +2493,7 @@ func paddle(on_own: bool, already_in := false) -> void:
 		_wade_goal = 0.0
 		return
 	_wade_goal = 0.0
-	var p := Tune.POND
-	if on_own:
-		Game.train(data, "swim", p.DIP_SWIM_EXP)
-	else:
-		data.change("rest", -p.REST)
-		data.change("fullness", -p.FULLNESS)
-		data.change("affection", p.AFFECTION)
-		Game.train(data, "swim", p.SWIM_EXP)
-		Game.train(data, "stamina", p.STAMINA_EXP)
+	_paddled(on_own)
 	_done(job)
 
 
@@ -2521,24 +2517,64 @@ func _swim_in_sea(job: int, on_own: bool, already_in: bool) -> void:
 		_wade_goal = 0.0
 		return
 	_wade_goal = 0.0
-	var p := Tune.POND
-	if on_own:
-		Game.train(data, "swim", p.DIP_SWIM_EXP)
-	else:
-		data.change("rest", -p.REST)
-		data.change("fullness", -p.FULLNESS)
-		data.change("affection", p.AFFECTION)
-		Game.train(data, "swim", p.SWIM_EXP)
-		Game.train(data, "stamina", p.STAMINA_EXP)
+	_paddled(on_own)
 	_done(job)
 
 
+## Out of the water again: what a paddle costs, and the last of its exp.
+func _paddled(on_own: bool) -> void:
+	var p := Tune.POND
+	if on_own:
+		swim_end({"swim": p.DIP_SWIM_EXP})
+		return
+	data.change("rest", -p.REST)
+	data.change("fullness", -p.FULLNESS)
+	data.change("affection", p.AFFECTION)
+	swim_end({"swim": p.SWIM_EXP, "stamina": p.STAMINA_EXP})
+
+
+var _swimming := false    # practicing its swimming: seconds in the water count
+var _swim_got := {}       # exp sections so far this swim
+
+## Swim practice (a paddle, a dip, the race track's pool) builds Swim by the
+## second in the water, like the workouts: Tune.POND.EXP_EVERY.
+func swim_begin() -> void:
+	_swimming = true
+	_swim_got = {"swim": 0, "stamina": 0}
+	_work_t = 0.0
+	_work_s = 0.0
+
+
+func _swim_tick(dt: float) -> void:
+	_work_t += dt
+	_work_s += dt
+	if _work_t >= Tune.POND.EXP_EVERY:
+		_work_t -= Tune.POND.EXP_EVERY
+		_swim_got.swim += 1
+		Game.train(data, "swim", 1)
+	if _work_s >= Tune.POND.STAMINA_EVERY:
+		_work_s -= Tune.POND.STAMINA_EVERY
+		_swim_got.stamina += 1
+		Game.train(data, "stamina", 1)
+
+
+## The end of it. `least`: exp sections it's worth however quick it was
+## (a great swimmer is across in no time).
+func swim_end(least: Dictionary) -> void:
+	_swimming = false
+	for stat in least:
+		if int(least[stat]) > int(_swim_got[stat]):
+			Game.train(data, stat, int(least[stat]) - int(_swim_got[stat]))
+
+
 ## While walking through water it sinks in (the garden checks each frame).
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if action == "paddle" and garden.in_pond(position, -0.2):
 		_wade_goal = 1.0
 	elif action == "paddle":
 		_wade_goal = 0.0
+	if _swimming and _wade_goal > 0.0:
+		_swim_tick(delta)
 
 
 # ---- Growing up and evolving ----

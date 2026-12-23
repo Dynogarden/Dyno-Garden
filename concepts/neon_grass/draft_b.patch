@@ -1,0 +1,88 @@
+--- a/godot/shaders/lawn_ground.gdshader
++++ b/godot/shaders/lawn_ground.gdshader
+@@ -4,6 +4,7 @@
+ #include "res://shaders/lawn.gdshaderinc"
+ #include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
+ 
++uniform vec3 grass_key = vec3(0.0);     // the grass's own color, where it isn't green (Neon Night); 0: anything green is grass
+ uniform float strokes = 0.3;          // blade-shaped nicks in the patches' far edges (m), for looking down on them
+ uniform float shadow_strength = 0.3;
+ uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);
+@@ -16,6 +17,9 @@
+ void fragment() {
+ 	vec3 c = COLOR.rgb;
+ 	float grassy = smoothstep(0.04, 0.14, c.g - max(c.r, c.b));   // (not the stone rims or the pond's bed)
++	if (grass_key.b > 0.0) {
++		grassy = 1.0 - smoothstep(0.06, 0.14, distance(c, grass_key));
++	}
+ 	vec2 p = world_pos.xz;
+ 	float x = p.x * 6.0 + 0.6 * sin(p.x * 1.3 + p.y * 2.0) + p.y * 1.2;   // leaning blades, each its own length
+ 	float r = fract(sin(floor(x) * 12.99 + floor(p.y * 0.7) * 4.1) * 437.5);
+--- a/godot/shaders/lawn_blades.gdshader
++++ b/godot/shaders/lawn_blades.gdshader
+@@ -7,6 +7,7 @@
+ #include "res://shaders/glow_light.gdshaderinc"
+ 
+ uniform float tip_light = 0.07;       // how much paler the tips are
++uniform vec4 tip_glow : source_color = vec4(0.0);   // Neon Night: a soft glow at the tips, swelling on the beat (a: how bright)
+ uniform float inside = 0.3;           // m
+ uniform float sway = 0.05;            // m at the tips
+ uniform float shadow_strength = 0.3;
+@@ -39,6 +40,10 @@
+ 	ROUGHNESS = 1.0;
+ 	SPECULAR = 0.0;
+ 	EMISSION = glow_on(c, foot, vec3(0.0, 1.0, 0.0));
++	if (tip_glow.a > 0.0) {
++		float beat = exp(-fract(fdw_beat - dot(foot.xz, vec2(0.09, 0.05))) * 3.5);
++		EMISSION += tip_glow.rgb * tip_glow.a * up * up * (0.7 + 0.5 * beat);
++	}
+ }
+ 
+ void light() {
+--- a/godot/scripts/lawn.gd
++++ b/godot/scripts/lawn.gd
+@@ -21,7 +21,7 @@
+ ## Dresses the land's ground and plants the blades.
+ func setup(g: Node, land: Node3D) -> void:
+ 	garden = g
+-	var T := Tune.LAWN
++	var T: Dictionary = Tune.LAWN.merged(Tune.LAWN.LOOKS.get(Game.garden_id, {}), true)
+ 	var ground := ShaderMaterial.new()
+ 	ground.shader = load("res://shaders/lawn_ground.gdshader")
+ 	ground.set_shader_parameter("strokes", T.STROKES)
+@@ -29,6 +29,10 @@
+ 	blades.shader = load("res://shaders/lawn_blades.gdshader")
+ 	blades.set_shader_parameter("tip_light", T.TIPS)
+ 	blades.set_shader_parameter("sway", T.SWAY)
++	if T.has("KEY"):
++		ground.set_shader_parameter("grass_key", T.KEY)
++	if T.has("TIP_GLOW"):
++		blades.set_shader_parameter("tip_glow", T.TIP_GLOW)
+ 	for m: ShaderMaterial in [ground, blades]:
+ 		m.set_shader_parameter("field", load(DIR + "field.res"))
+ 		m.set_shader_parameter("field_size", T.SIZE)
+--- a/godot/scripts/tune.gd
++++ b/godot/scripts/tune.gd
+@@ -96,7 +96,9 @@
+ # their far edges, from the owner's grass sketch (scripts/lawn.gd). ★: run
+ # tools/bake_lawn.gd after changing it.
+ const LAWN := {
+-	"GARDENS": ["orchard", "hero"],        # ★ the grassy gardens
++	"GARDENS": ["orchard", "hero", "neon"],        # ★ the grassy gardens
++	# A garden whose grass isn't green: its own color (KEY, as in make_models.py THEMES) and what its patches do to it.
++	"LOOKS": {"neon": {"KEY": Vector3(0.31, 0.27, 0.58), "LIGHT": Vector3(1.20, 1.14, 1.12), "DARK": Vector3(0.78, 0.78, 0.86), "DEEP": Vector3(0.62, 0.62, 0.76), "TIPS": 0.12, "TIP_GLOW": Color(0.35, 0.80, 1.0, 0.55)}},
+ 	"SIZE": 48.0,                          # ★ m across before the patches repeat
+ 	"LEVELS": Vector3(0.55, 0.56, 0.63),   # ★ dark, light, deep: higher = smaller and fewer patches
+ 	"DARK": Vector3(0.80, 0.88, 0.86),     # each patch's color, times the lawn's own…
+--- a/godot/tools/bake_lawn.gd
++++ b/godot/tools/bake_lawn.gd
+@@ -93,7 +93,8 @@
+ 				c = paint.get(Vector2i(roundi(p.x * 2.0), roundi(p.y * 2.0)) + q, c)
+ 				if c.a > 0.0:
+ 					break
+-			if c.g - maxf(c.r, c.b) < 0.1:   # (stone or damp earth)
++			var key: Vector3 = T.LOOKS.get(gid, {}).get("KEY", Vector3.ZERO)
++			if (Vector3(c.r, c.g, c.b).distance_to(key) > 0.09) if key != Vector3.ZERO else c.g - maxf(c.r, c.b) < 0.1:   # (stone or damp earth)
+ 				continue
+ 			var s := rnd.randf_range(0.75, 1.2)
+ 			lots[rnd.randi() % lots.size()].append([Transform3D(Basis.from_scale(Vector3(s * (1.0 if rnd.randf() < 0.65 else -1.0), s, s)),

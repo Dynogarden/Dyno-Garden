@@ -92,6 +92,7 @@ func setup(d: DinoData) -> void:
 			continue
 		if mi.name.begins_with("Eye") or mi.name == "Frown" or mi.name.begins_with("Squint") or mi.name == "Wobble":
 			mi.material_override = Look.eye()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (inside the head's own shadow anyway)
 		elif mi.name.begins_with("Ink"):   # (Thistle's smirk)
 			mi.material_override = Look.flat(Color("#0d0a14"))
 		elif mi.name.begins_with("Paint") or mi.name.begins_with("Plain"):   # (…his shades, cuffs and wing panels)
@@ -206,6 +207,18 @@ func _label(text: String, size: int) -> Label3D:
 	l.visible = false
 	add_child(l)
 	return l
+
+
+## Draws its 💦 💤 💨 once, all but invisible, while nobody's waiting on
+## anything: making a new emoji takes a phone long enough to see.
+func warm() -> void:
+	for l: Label3D in [_sweat, _zzz, _puff]:
+		var ghost := l.duplicate() as Label3D
+		ghost.visible = true
+		ghost.modulate.a = 0.01
+		ghost.outline_modulate.a = 0.01
+		add_child(ghost)
+		get_tree().create_timer(0.4).timeout.connect(ghost.queue_free)
 
 
 ## A little hop (over a log, at the start).

@@ -19,6 +19,8 @@ uniform float rim = 0.15;
 uniform float knit_dark = 0.86;
 
 #include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
+#include "res://shaders/under_head.gdshaderinc"
+#include "res://shaders/ink_width.gdshaderinc"
 varying vec4 mask;
 varying flat float v_glass;
 varying vec3 local_pos;
@@ -26,11 +28,21 @@ varying vec3 local_pos;
 void vertex() {
 	mask = COLOR;
 	local_pos = VERTEX;
+	nap_p = VERTEX + nap_at;
 	v_glass = part_glass;
 }
 
 void fragment() {
 	dither_fade(FRAGCOORD.xy);
+	float edge_ink = 0.0;   // (the ink line where it goes under a sleeping head)
+	if (nap > 0.0) {
+		float past = past_head(nap_p);
+		float px = fwidth(past);
+		if (past < 0.0) {
+			discard;
+		}
+		edge_ink = 1.0 - smoothstep(-0.6, 0.6, past / max(px, 1e-6) - 2.9 * ink_scale(-VERTEX.z) * VIEWPORT_SIZE.y / 720.0);
+	}
 	// A reshaped surface (shape keys stacked, e.g. the sleepy curl) can now
 	// and then end up with no facing at all, which lights as pure black:
 	// face the camera instead.
@@ -88,6 +100,9 @@ void fragment() {
 		vec3 g = main_color.rgb * glow.x * (1.0 - trim) * (1.0 - part) + trim_color.rgb * glow.y * trim * (1.0 - part) + part_color.rgb * glow.z * part;
 		EMISSION += g * swell;
 	}
+	c *= 1.0 - edge_ink;
+	ALBEDO *= 1.0 - edge_ink;
+	EMISSION *= 1.0 - edge_ink;
 	EMISSION += glow_on(c, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz));
 }
 

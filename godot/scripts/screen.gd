@@ -41,6 +41,7 @@ func _ready() -> void:
 	touch = OS.has_feature("web_android") or OS.has_feature("web_ios") or OS.has_feature("mobile")
 	get_tree().root.size_changed.connect(_fit)
 	_fit()
+	_recall()
 	_watch_page()
 
 
@@ -84,18 +85,25 @@ func _fit() -> void:
 
 var _place := ""                # where we are ("neon", "race"…)
 var _soft := {}                 # place -> how far down SOFTER it's gone there
+var _proven := {}               # place -> the same, once it's been seen to help: what's remembered, and where new places start
+var _want := {}                 # place -> the step to take there at the next calm moment
 var _time := 0.0                # seconds and frames counted since the last look
 var _count := 0
 var _rest_s := 3.0              # not looking yet (things are still loading)
-var _before := 0.0              # frames a second before the last step down (0: none to check)
+var _before := {}               # place -> frames a second before the last step down, still to compare
 var _settled := {}              # places where softer didn't help: left alone
+var _calm_s := 0.0              # seconds since anything was touched
+const REMEMBER := "fdwSoft2"     # the browser's note of _proven, so this device needn't find out again (for a week)
 
 
-## A new place: it starts at the sharpness that worked there before.
+## A new place: it starts at the sharpness that worked there before (or in
+## the place it came from).
 func place(id: String) -> void:
+	if not _soft.has(id):
+		_soft[id] = int(_proven.get(_place, 0))
 	_place = id
+	_step()
 	_rest_s = 3.0
-	_before = 0.0
 	_time = 0.0
 	_count = 0
 	_sharpen()
@@ -103,15 +111,57 @@ func place(id: String) -> void:
 
 func _sharpen() -> void:
 	var s: Array = Tune.SCREEN.SOFTER
-	var to: float = s[mini(int(_soft.get(_place, 0)), s.size() - 1)]
+	var to: float = s[clampi(int(_soft.get(_place, 0)), 0, s.size() - 1)]
 	get_tree().root.scaling_3d_scale = maxf(to, minf(1.0, Tune.SCREEN.SOFTEST / density()))
+
+
+## Takes the step it's been waiting to take here.
+func _step() -> void:
+	if not _want.has(_place):
+		return
+	_soft[_place] = _want[_place]
+	_want.erase(_place)
+
+
+func _remember(at: int) -> void:
+	_proven[_place] = at
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try { localStorage.setItem('%s', JSON.stringify({at: Date.now(), soft: %s})) } catch (e) {}" % [REMEMBER, JSON.stringify(_proven)], true)
+
+
+func _recall() -> void:
+	if not OS.has_feature("web"):
+		return
+	var note = JSON.parse_string(str(JavaScriptBridge.eval("(() => { try { const n = JSON.parse(localStorage.getItem('%s')); return n && Date.now() - n.at < 6e8 ? JSON.stringify(n.soft) : '{}' } catch (e) { return '{}' } })()" % REMEMBER, true)))
+	if note is Dictionary:
+		for k in note:
+			_soft[k] = int(note[k])
+			_proven[k] = int(note[k])
 
 
 ## On dense screens (phones), a place that runs slowly gets a slightly softer
 ## 3D picture, a step at a time, until it's smooth; the menus stay sharp. If
 ## that doesn't help (a phone saving its battery, say), it goes back.
+## The switch itself freezes a browser for up to a second, so it never happens
+## during a race or a bout: it waits for a calm moment, or the next place.
 func _keep_smooth(delta: float) -> void:
-	if density() < 1.5 or _settled.has(_place) or delta > 0.25:
+	_calm_s = 0.0 if Game.hold_saves or not fingers.is_empty() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else _calm_s + delta
+	if density() < 1.5 or delta > 0.25:
+		return
+	if _want.has(_place):
+		var here := get_tree().current_scene
+		if not Game.hold_saves and _calm_s > 2.0 and not (here and here.get("minigame")):
+			_step()
+			_sharpen()
+			_rest_s = 1.0
+			_time = 0.0
+			_count = 0
+		return
+	if _settled.has(_place):
+		return
+	if _place in ["race", "colosseum"] and not Game.hold_saves:
+		_time = 0.0   # (only the race or the bout itself counts, not the map or the results)
+		_count = 0
 		return
 	if _rest_s > 0.0:
 		_rest_s -= delta
@@ -124,17 +174,18 @@ func _keep_smooth(delta: float) -> void:
 	_time = 0.0
 	_count = 0
 	var at := int(_soft.get(_place, 0))
-	if _before > 0.0 and fps < _before * 1.06:   # (no better: that wasn't it)
-		_soft[_place] = maxi(0, at - 1)
+	var before := float(_before.get(_place, 0.0))
+	_before.erase(_place)
+	if before > 0.0 and fps < before * 1.06:   # (no better: that wasn't it)
+		_want[_place] = maxi(0, at - 1)
 		_settled[_place] = true
-		_sharpen()
+		_remember(_want[_place])
 		return
-	_before = 0.0
+	if before > 0.0:
+		_remember(at)   # (it helped)
 	if fps < Tune.SCREEN.SMOOTH_FPS and at < Tune.SCREEN.SOFTER.size() - 1:
-		_before = fps
-		_soft[_place] = at + 1
-		_rest_s = 0.5
-		_sharpen()
+		_before[_place] = fps
+		_want[_place] = at + 1
 
 
 ## The density can change without the window changing size (the browser's

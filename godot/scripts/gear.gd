@@ -21,6 +21,50 @@ static func material(two_sided := false) -> ShaderMaterial:
 	return _materials[two_sided]
 
 
+static var _heads := {}   # models/naps.json: the round shapes of each species' head
+
+## Gets neckwear ready to go under its dino's head when it sleeps
+## (shaders/under_head.gdshaderinc). model: which 3D model it's on.
+static func _ready_to_nap(mi: MeshInstance3D, model: String, curl: Dictionary) -> void:
+	if _heads.is_empty():
+		_heads = JSON.parse_string(FileAccess.get_file_as_string("res://models/naps.json"))
+	if not _heads.has(model):   # (the triceratops: its frill covers more, so the model's own sleeping shape tucks the cloth in under it, make_models.py tuck_under)
+		mi.remove_meta("naps")
+		return
+	var own := Look.own(mi)
+	own.next_pass = Look.neck_outline(2.6)
+	var at := PackedVector3Array()
+	var size := PackedVector3Array()
+	for q in _heads[model]:
+		at.append(Vector3(q[0], q[1], q[2]))
+		size.append(Vector3(q[3], q[4], q[5]))
+	while at.size() < 6:
+		at.append(Vector3.ZERO)
+		size.append(Vector3.ONE)
+	var pitch: Array = curl.get("PITCH_AT", [0.0, 0.0])
+	for m: ShaderMaterial in [own, own.next_pass]:
+		m.set_shader_parameter("nap_at", mi.position)
+		m.set_shader_parameter("nap_move", Vector4(curl.TURN, curl.OUT, curl.PIVOT_Y, curl.DROP))
+		m.set_shader_parameter("nap_pitch", Vector3(curl.get("PITCH", 0.0), pitch[0], pitch[1]))
+		m.set_shader_parameter("nap_count", _heads[model].size())
+		m.set_shader_parameter("nap_center", at)
+		m.set_shader_parameter("nap_size", size)
+		m.set_shader_parameter("nap", 0.0)
+	mi.set_meta("naps", 0.0)
+
+
+## How deep asleep (0 to 1) the dino wearing these is.
+static func nap(meshes: Array[MeshInstance3D], curl: float) -> void:
+	var k := snappedf(smoothstep(0.55, 0.97, curl), 0.01)
+	for mi in meshes:
+		var both := mi.find_blend_shape_by_name("nap_over") if mi.visible and mi.mesh else -1
+		if both >= 0:   # (over a sweater, it needs tucking in further)
+			mi.set_blend_shape_value(both, curl * mi.get_blend_shape_value(mi.find_blend_shape_by_name("over")))
+		if mi.visible and mi.has_meta("naps") and mi.get_meta("naps") != k:
+			mi.set_meta("naps", k)
+			Look.param(mi, "nap", k, true)
+
+
 static func item(kind: String, color_id: String) -> String:
 	return "%s:%s" % [kind, color_id]
 
@@ -110,7 +154,7 @@ static func label(it: String) -> String:
 
 ## Shows the worn accessories on a dino model (and hides the rest).
 ## Returns every accessory mesh, so their shape keys can follow the body's.
-static func dress(model: Node, worn: Dictionary) -> Array[MeshInstance3D]:
+static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[MeshInstance3D]:   # (on: which model it is, curl: how it sleeps)
 	var all: Array[MeshInstance3D] = []
 	var wearing := {}
 	for slot in worn:
@@ -139,6 +183,8 @@ static func dress(model: Node, worn: Dictionary) -> Array[MeshInstance3D]:
 		Look.param(mi, "pattern", float(info.get("pattern", 0)))
 		Look.param(mi, "glow", Vector3(info.get("glow_main", 0.0), info.get("glow_trim", 0.0), info.get("glow_part", 0.0)))
 		Look.param(mi, "pulse", Tune.GEAR_PULSE)
+		if on != "" and info.slot == "neck":
+			_ready_to_nap(mi, on, curl)
 	return all
 
 

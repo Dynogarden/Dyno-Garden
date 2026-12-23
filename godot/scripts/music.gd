@@ -4,6 +4,7 @@ extends Node
 ## crossfades to it; it's quiet while sound is off or music is switched off.
 
 const VOLUME_DB := -9.0      # how loud the music is under the sound effects
+const AIR_DB := -2.0         # …and how loud a place's own sound is
 const FADE := 1.2            # seconds to crossfade between tracks
 
 ## Each track's tempo (tools/make_music.py TRACKS bpm), for the beat clock.
@@ -16,6 +17,8 @@ var beat := 0.0
 var _players: Array[AudioStreamPlayer] = []
 var _horn: AudioStreamPlayer  # the short tunes (`sting`)
 var _duck: Tween
+var _air: AudioStreamPlayer   # a place's own sound (`ambience`)
+var _air_fade: Tween
 var _on := 0                 # which player is playing now
 
 
@@ -28,6 +31,8 @@ func _ready() -> void:
 		_players.append(p)
 	_horn = AudioStreamPlayer.new()
 	add_child(_horn)
+	_air = AudioStreamPlayer.new()
+	add_child(_air)
 
 
 func _process(_delta: float) -> void:
@@ -91,6 +96,41 @@ func until_beat(every: float, soonest: float) -> float:
 	while left < soonest:
 		left += every * per
 	return left
+
+
+## A place's own sound, looping under everything ("hole": looking down the
+## hole), swelling up over `fade` seconds. It's a sound, not music: it plays
+## with the music switched off too.
+func ambience(id: String, fade := 1.4) -> void:
+	var path := "res://audio/ambience_%s.wav" % id
+	if Game.muted or not ResourceLoader.exists(path):
+		return
+	var s: AudioStream = load(path)
+	if s is AudioStreamWAV:
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_begin = 0
+		s.loop_end = int(s.get_length() * s.mix_rate)
+	if _air_fade:
+		_air_fade.kill()
+	_air.stream = s
+	_air.volume_db = -40.0
+	_air.play()
+	_air_fade = create_tween()
+	_air_fade.tween_property(_air, "volume_db", AIR_DB, fade).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## It fades away (0: cut dead).
+func end_ambience(fade := 0.6) -> void:
+	if not _air.playing:
+		return
+	if _air_fade:
+		_air_fade.kill()
+	if fade <= 0.0:
+		_air.stop()
+		return
+	_air_fade = create_tween()
+	_air_fade.tween_property(_air, "volume_db", -50.0, fade)
+	_air_fade.tween_callback(_air.stop)
 
 
 ## The music fades right down (or comes back): peering down a dark hole.

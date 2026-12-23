@@ -680,7 +680,9 @@ Every garden has a small hole (`scripts/hole.gd`, `Tune.HOLE`, drawn by
 Drop a dino on it and it falls in, and that's all you hear. The game never
 says a word about it until the "Psst!" (the owner's joke: no messages, no hint
 by the pointer, nothing on the dark screen but Back; keep it that way). Peeking
-(`scripts/hole_peek.gd`) shows only the dark, with noises. The dinos wait in
+(`scripts/hole_peek.gd`) shows only the dark, with a slow, rumbling
+waterfall: a track from the owner (`audio/ambience_hole.wav`, a 40 s loop cut
+from its middle; `Music.ambience`), cut dead when the lights click on. The dinos wait in
 `Game.pit`. Each of the first three makes the
 hole groan, shake the ground and stretch wider (`_stretch`, `GROWS`) while
 everyone stops to stare; it shrinks back once the lights are on.
@@ -699,6 +701,37 @@ Shop's Garden tab, a garden at a time (`Tune.PRACTICE.PRICE`, `Game.has_track`,
 `Game.buy_track`; pictures `art/ui/things/race_track_<garden>.webp`). The
 ground it needs is kept clear of the hole; decorations on it step aside when
 it's built. Test: `--track` (or `--practice=…`) gives you all of them.
+
+## Keeping races and bouts smooth on phones
+
+What slows phones down is mostly how many separate things are drawn each frame
+(every mesh, again for its ink line, again for each split of the shadows), not
+the game's own code. So: sets built from many plain shapes are fused into one
+mesh per color (`Look.fuse`: the Colosseum's 190 stone blocks, hoops, barriers,
+goals), small bits cast no shadows, races only draw shadows within 48 m, and
+the ring uses one shadow split. The Colosseum went from ~655 draws a frame to
+~180, races from ~540 to ~440. Emoji used mid-race are drawn once beforehand
+(`Racer.warm`). On slow phones `Screen._keep_smooth` softens the 3D picture;
+that switch freezes a browser for up to a second, so it only happens at calm
+moments or on the way to the next place, never mid-race, and each device
+remembers what worked (localStorage `fdwSoft2`, a week). Neither races nor bouts autosave while they're on
+(`Game.hold_saves`).
+
+## Swim practice
+
+Paddles, dips and the race track's pool build Swim by the second in the water,
+like the workouts: an exp section every `Tune.POND.EXP_EVERY` (3 s) and a
+Stamina one every `STAMINA_EVERY` (6 s), handed out as it swims
+(`Dino.swim_begin` / `_swim_tick` / `swim_end`). Great swimmers are across in a
+few seconds, so each swim is worth at least `SWIM_EXP` / `DIP_SWIM_EXP` (the
+pool: `Tune.PRACTICE.EXP`).
+
+## Neon Night's grass
+
+The painted lawn (`scripts/lawn.gd`) in the ground's own purples: `Tune.LAWN.LOOKS`
+holds what a garden does differently (its grass's color, `KEY`, since it isn't
+green; its patches; `TIP_GLOW`, a soft glow at the blades' tips that swells on the
+beat). Drafts: `concepts/neon_grass/`.
 
 ## Ink lines
 
@@ -823,11 +856,13 @@ neon palm (`DECO_PROPS` "neon_palm"), Sunny Shores the palm tree.
 
 ## Cliffs, waterfalls and the open beach
 
-The cliffs' rock layers roll smoothly into each other (no ragged
-ledges; `build_cliffs`), and the grass on top starts right at the wall's
-edge. Behind each waterfall the wall steps back in a smooth notch
-(`fall_notch`, `FALL_RECESS`), so the water pours over the lip clear of
-the rock.
+The cliffs (`build_cliffs`; the owner picked the soft layers, `concepts/cliffs/`
+A): rounded layers of rock (`LAYERS`, `LAYER_ROWS`), and grass (or snow) hanging
+over the rim in rounded tongues with real thickness (`CliffDrape`,
+`CLIFF_DRAPE`). Each stream has worn a bed into the top (`CHANNEL`, `channel`)
+and bends over a round lip between a few stones (`build_waterfall`,
+`CliffStones`), with the wall stepping back behind the fall. `WALL_STEP` and
+the rows keep it about as light as the old cliffs for phones.
 
 The Beach is open: low dunes only round the back (`open_cliff`, tapering
 off at both ends) and the sea along the front right (`SEA` in
@@ -1126,6 +1161,14 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   `GEAR_HOME_WEIGHT` times as often there). Owned items go in
   `Game.wardrobe`; worn from the dino card's 🧣 Wear page (one per slot,
   `DinoData.accessories`). The chosen dino tries a new one on if that slot is free.
+- Asleep, the head lies on top of bandanas and scarves. They stay in one piece
+  round the base of the neck (`NAP_NECK`), and are drawn only up to the round
+  outline of the sleeping head, with an ink line there, as if the cheek were
+  drawn over them (`Gear.nap`, `shaders/under_head.gdshaderinc`; the head's
+  shapes: `models/naps.json`, `write_naps`). Don't try to bend the cloth under
+  a cheek: the chin melts into the neck, so it always came out ragged. A
+  triceratops's frill does have an edge, so there the cloth (and a sweater's
+  collar) is bent in underneath (`tuck_under`; "nap_over" with a sweater on).
 - The winter hat (`acc_winter_hat`, `WINTER_HAT`) is knitted like the sweater
   (`KNITS`: the same stitches, cream cuff and zigzag), so the two match in any
   color. Fin ears, spikes and crests poke out; the triceratops wears it on its frill.

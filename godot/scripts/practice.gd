@@ -379,6 +379,8 @@ func _go(d: Dino, what: String, asked: bool) -> void:
 	if lap and not await _along(d, job, _ring_s()[-1] + 1.3, _pool_s() - 1.9, _pace(d, "run")):
 		return
 	if lap or what == "swim":
+		if not lap:
+			d.swim_begin()   # (by the second in the water, like a paddle)
 		for i in 1 if lap else P.REPEATS:
 			if not await _pool(d, job, i > 0):
 				return
@@ -395,8 +397,14 @@ func _go(d: Dino, what: String, asked: bool) -> void:
 		if not await _along(d, job, length() + _gate_s() + 0.3, length() + _gate_s() + 1.8, _pace(d, "run") * 0.6):
 			return
 	var E: Dictionary = P.EXP[what]
+	var worth := {}
 	for stat in E:
-		Game.train(d.data, stat, int(E[stat]) if asked else ceili(E[stat] * 0.5))
+		worth[stat] = int(E[stat]) if asked else ceili(E[stat] * 0.5)
+	if what == "swim":
+		d.swim_end(worth)   # (at least this)
+	else:
+		for stat in worth:
+			Game.train(d.data, stat, worth[stat])
 	d._happy = 2.0
 	d.hop(3.0)
 	d._done(job, 1.5)

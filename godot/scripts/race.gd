@@ -996,6 +996,7 @@ func _warm() -> void:
 	for i in RAINBOW.size():
 		_bit(at, Vector3.UP * 0.1, RAINBOW[i], 0.05)
 	_bit(at, Vector3.UP * 0.1, Color("#e4f8ff"), 0.05)
+	_me().node.warm()
 	for r in _racers:
 		if "fly" in _legs:
 			r.node.rush(0.05, 0.0)
@@ -1129,7 +1130,7 @@ func _build_light() -> void:
 	sun.light_color = Color("#fff8ec")
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.7
-	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_max_distance = 48.0   # (further off nobody misses them, and each costs phones a drawing)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(sun)
 	_cam = Camera3D.new()
@@ -1255,6 +1256,7 @@ func _goal(s: float, closed: bool) -> Node3D:
 		put.call(Vector3(side, 0.14, 0.8), 1.6, Vector3(PI * 0.5, 0, 0))
 		put.call(Vector3(side, tall * 0.5, 0.85), 3.3, Vector3(-0.53, 0, 0))
 	put.call(Vector3(0, tall, 0), half * 2.0 + 0.28, Vector3(0, 0, PI * 0.5))
+	Look.fuse(n)
 	var st := SurfaceTool.new()   # the net: fine cords
 	st.begin(Mesh.PRIMITIVE_LINES)
 	var back := func(u: float) -> Vector3: return Vector3(0, tall * (1.0 - u), 1.65 * u)

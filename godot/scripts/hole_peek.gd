@@ -12,7 +12,6 @@ var _sheet: HudParts.Sheet
 var _view: BoxView
 var _veil: ColorRect
 var _t := 0.0
-var _noise := 0.6
 var _show := false            # it's the big reveal
 var _lit := false
 
@@ -30,6 +29,7 @@ func _ready() -> void:
 	theme = hud._root.theme
 	_show = Game.pit.size() >= Tune.HOLE.HOW_MANY
 	Music.hush(true)
+	Music.ambience("hole")   # (the owner's track, till the lights come on)
 	if _show:
 		_view = BoxView.new()
 		_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -59,6 +59,7 @@ func _reveal() -> void:
 	if not is_inside_tree():
 		return
 	_lit = true
+	Music.end_ambience(0.0)
 	Sfx.play("click")
 	_veil.color.a = 0.0
 	for k in [1.0, 0.15, 0.9, 0.3, 1.0]:   # (an old bulb, flickering on)
@@ -107,6 +108,7 @@ func close() -> void:
 
 func _exit_tree() -> void:
 	Music.hush(false)
+	Music.end_ambience()
 
 
 func _process(delta: float) -> void:
@@ -118,11 +120,6 @@ func _process(delta: float) -> void:
 		var w := minf(600.0, sz.x - 24.0)
 		_sheet.size = Vector2(w, 0)
 		_sheet.position = Vector2((sz.x - w) * 0.5, sz.y - _sheet.get_combined_minimum_size().y - 18.0)
-	if not _lit:
-		_noise -= delta
-		if _noise <= 0.0:
-			Sfx.play(["drone", "drip", "growl", "drip"].pick_random(), randf_range(0.85, 1.1))
-			_noise = randf_range(1.1, 2.0)
 	queue_redraw()
 
 

@@ -93,7 +93,8 @@ func _plant(gid: String) -> void:
 				c = paint.get(Vector2i(roundi(p.x * 2.0), roundi(p.y * 2.0)) + q, c)
 				if c.a > 0.0:
 					break
-			if c.g - maxf(c.r, c.b) < 0.1:   # (stone or damp earth)
+			var key: Vector3 = T.LOOKS.get(gid, {}).get("KEY", Vector3.ZERO)
+			if (Vector3(c.r, c.g, c.b).distance_to(key) > 0.09) if key != Vector3.ZERO else c.g - maxf(c.r, c.b) < 0.1:   # (stone or damp earth)
 				continue
 			var s := rnd.randf_range(0.75, 1.2)
 			lots[rnd.randi() % lots.size()].append([Transform3D(Basis.from_scale(Vector3(s * (1.0 if rnd.randf() < 0.65 else -1.0), s, s)),

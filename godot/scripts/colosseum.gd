@@ -54,6 +54,8 @@ func setup(d: DinoData, t: int, theme: Theme) -> void:
 	_build_arena()
 	_build_ui(theme)
 	_load_bout(0)
+	_f[0].node.warm()
+	_pow(Vector3(0, 1, 0), false, true)
 
 
 static func tier_id(t: int) -> String:
@@ -182,6 +184,8 @@ func _start_bout() -> void:
 	_apply_carry()
 	_contact = 0.0
 	_running = true
+	Game.save_game()
+	Game.hold_saves = true   # (saving mid-bout makes phones stutter)
 	_go.disabled = true
 	_back.disabled = true
 	_nap.visible = true
@@ -360,6 +364,7 @@ func _run_bout(tok: int) -> void:
 func _finish(winner: Dictionary, how: String) -> void:
 	_crowd.excited = 1.0 if winner.player else 0.5
 	_running = false
+	Game.hold_saves = false
 	_nap.visible = false
 	var loser: Dictionary = _f[1] if winner == _f[0] else _f[0]
 	for f in _f:
@@ -439,6 +444,10 @@ func _give_prize(p: Dictionary) -> String:
 
 
 # ---- Your power nap: tap to curl up, then mash to refill ----
+
+func _exit_tree() -> void:
+	Game.hold_saves = false
+
 
 func _nap_tap() -> void:
 	if not _running:
@@ -550,7 +559,7 @@ func _knock(f: Dictionary, hard: float, out: bool) -> void:
 
 
 ## The hit itself: a 💥 pops where the heads meet (bigger for a big bonk).
-func _pow(at: Vector3, big: bool) -> void:
+func _pow(at: Vector3, big: bool, ghost := false) -> void:   # (ghost: all but invisible, so the first real one is ready)
 	var l := Label3D.new()
 	l.text = "💥"
 	l.font_size = 96
@@ -560,6 +569,8 @@ func _pow(at: Vector3, big: bool) -> void:
 	l.outline_size = 0
 	l.position = at
 	l.scale = Vector3.ONE * 0.3
+	if ghost:
+		l.modulate.a = 0.01
 	add_child(l)
 	var tw := l.create_tween()
 	tw.tween_property(l, "scale", Vector3.ONE * 1.15, 0.09).set_ease(Tween.EASE_OUT)
@@ -631,6 +642,7 @@ func _build_arena() -> void:
 	sun.light_energy = Look.light(1.05)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # (one drawing of the shadows, not four)
 	add_child(sun)
 	_cam = Camera3D.new()
 	_cam.fov = 42.0
@@ -673,6 +685,7 @@ func _build_arena() -> void:
 			if i % 3 == 1:   # a banner hanging between the columns
 				var flag := _box(Vector3(0.7, 1.4, 0.05), Vector3(sin(a2) * (top_r - 0.4), top_y + 2.4, -cos(a2) * (top_r - 0.4)), [Color("#e8665f"), Color("#7fb6e8"), Color("#ffd166")][i % 3], 1.2)
 				flag.rotation.y = -a2
+	Look.fuse(self)   # (190 blocks of stone: far too many for a phone to draw one by one)
 
 
 func _mesh(m: Mesh, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3D:
