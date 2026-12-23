@@ -1339,7 +1339,7 @@ const BONK := {
 # far they go up on the forehead (height, back, tip in radians) and how fast.
 # FACES: which way it looks in its portrait (the smirk's side).
 const LOOKS := {
-	"thistle": {"model": "thistle", "accent": "#c4b9f3", "dark": "#5049ab", "SHADES": [0.235, 0.10, -0.42], "SHADES_S": 0.45, "FACES": -0.55},
+	"thistle": {"model": "thistle", "accent": "#c4b9f3", "dark": "#5049ab", "SHADES": [0.235, 0.10, -0.42], "SHADES_S": 1.1, "FACES": -0.55},
 }
 const HEAD_SWING := {"PIVOT": [-0.12, 0.74], "PLANE": [-0.10, 0.82, -0.406, 0.914, -0.12, 0.12], "A": 0.4, "B": 0.4}
 
@@ -1551,7 +1551,7 @@ const CUPS := {
 	# What a rival says, each as [their words, for the speech bubble; what
 	# they do or how it looks, on its own line under it ("" for nothing)]:
 	# before each race ("meet"; "fond" once you've beaten them in all five),
-	# when you win it, when they win; and the news when their races open.
+	# when you win it ("again": once he's shown you his face), when they win; and the news when their races open.
 	"RIVAL_LINES": {
 		"power": {
 			"meet": [["Oh. Um. Hi. I practised a lot.", ""], ["Ready! I think.", "Bramble tied his bandana twice."], ["That's… a really tall wall.", "Bramble gulps."],
@@ -1565,8 +1565,9 @@ const CUPS := {
 			"meet": [["Try to keep up.", ""], ["Back for more? Bold.", ""], ["Love the wings. Shame about the timing.", ""],
 				["I barely even warmed up.", "He's been here since sunrise."], ["Don't you dare go easy on me.", "%s straightens his shades."]],
 			"fond": [["Oh good, it's you! I mean… whatever.", ""], ["I saved you the good lane. Don't mention it.", "No, really. He'd like you not to mention it."]],
-			"won": [["Huh. Not bad.", "%s pushes up his shades to get a better look at you."], ["I had something in my eye.", "He was wearing sunglasses."],
-				["You want shades like mine? Fine. But I had them first.", ""], ["Okay. That was kind of amazing.", "%s's smirk is starting to look a lot like a smile."], ["Same time tomorrow? …No reason.", ""]],
+			"won": [["Huh. Not bad.", "%s might be looking right at you. With those shades, who can tell?"], ["I had something in my eye.", "He was wearing sunglasses."],
+				["You want shades like mine? Fine. But I had them first.", ""], ["Okay. That was kind of amazing.", "%s's smirk is starting to look a lot like a smile."], ["…Okay. You've earned this.", "%s takes a deep breath, and slides his shades up."]],
+			"again": [["Same time tomorrow? …No reason.", ""], ["You're getting good at beating me.", "He doesn't seem to mind one bit."]],
 			"lost": [["Don't feel bad. I do this all the time.", "He practised all week."], ["There's snacks, if you want. Whatever.", "%s saved you a spot at the snack table."],
 				["Too easy.", "%s fluffs up his chest and hopes you don't notice he's out of breath."]],
 			"opens": "🕶️ Somebody in sunglasses has been watching you fly… %s's rival races are open!"},

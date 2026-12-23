@@ -742,6 +742,24 @@ stones round water, bridges, cliffs, the raceway's trees), so the eye finds
 what matters. The little dino pictures (`portraits.gd`) have bolder lines
 (`BOLD`), to match the menus.
 
+## How to play
+
+Settings → Help: eleven short lessons (`scripts/how_to.gd` `LESSONS`), each a
+looping clip and two or three lines, worded for touch or for a mouse and keys
+(`hud._fill_help`, `_fill_lesson`). New players also get a How to play button
+under Decorate until they've opened it once (`Game.unlocks` "how_to"). The
+clips are recorded from the real game with the owner's hand showing the taps:
+`python godot/tools/make_howto.py [names]` (what happens in each:
+`tools/record_howto.gd`); do it again when what they show changes. The hole,
+Thistle's face and dragonfruit are left out on purpose: they're surprises.
+
+## What can be picked
+
+Scenery and decorations dinos do nothing with (`Decor.used` is false: rocks,
+pines, lanterns, fences…) only glow, and can be picked, turned or moved, while
+Decorate is open (`garden._just_to_look_at`); the rest of the time taps and
+drags go past them. Trees, bushes, toys, nests and the boombox always work.
+
 ## Touches
 
 Never use something a finger is on without checking `garden._is_gone(node)`: an
@@ -778,9 +796,12 @@ his other colors, how his shades move; `racer.gd` `_own_look`). Only racers can
 wear a look, not garden dinos.
 
 His five one-on-one Fly races sit beside Bramble's under Rivals in the plaza
-(level "rival", event "fly"; open after the Beginner Fly cup). Beat him and his
-shades slide up onto his forehead, with a blush (`Racer.fond`); once you've won
-all five he starts every race like that. Race 3 opens slick shades in the shop
+(level "rival", event "fly"; open after the Beginner Fly cup).Nobody
+sees his face until he's beaten in the 5th of them (the owner's idea: suspense):
+his shades stay down however often he loses, in any cup. Then, with the results,
+a breath, a drum roll, and they slide up onto his forehead, with a blush and
+sparkles (`race._unmask`, `Racer.fond`, `Says.shine`); from then on he starts
+every race against that dino like that, and has his "again" lines. Race 3 opens slick shades in the shop
 (`Tune.CUPS.RIVAL_UNLOCKS`), the 5th gives an egg. He's in the Intermediate and
 Expert Fly cups too.
 

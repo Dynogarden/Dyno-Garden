@@ -1369,7 +1369,8 @@ func _place_here(screen: Vector2) -> void:
 		"bounce", "run":
 			Game.say("Placed the %s! Tap it to send your dino over (they'll use it on their own too). 🎉" % Tune.DECOR[node.entry.id].label.to_lower())
 		_:
-			Game.say("Placed the %s! Tap it to turn it or put it away, hold it to move it. 🏡" % Tune.DECOR[node.entry.id].label.to_lower())
+			var it: String = Tune.DECOR[node.entry.id].label.to_lower()
+			Game.say(("Placed the %s! To move or turn it later, open Decorate. 🏡" if _just_to_look_at(node) else "Placed the %s! Tap it to turn it or put it away, hold it to move it. 🏡") % it)
 	hud.done_placing()
 
 
@@ -2381,12 +2382,13 @@ func _pick(screen: Vector2) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 300.0, 2 | 4 | 8 | 16 | 32)
 	var hits: Array = []
 	var space := get_world_3d().direct_space_state
-	for i in 5:
+	for i in 12:
 		var hit := space.intersect_ray(q)
-		if hit.is_empty():
+		if hit.is_empty() or hits.size() >= 5:
 			break
-		hits.append(hit)
 		q.exclude = q.exclude + [hit.rid]
+		if not _just_to_look_at(hit.collider.get_parent()):
+			hits.append(hit)
 	var best := {"kind": "ground", "node": null, "screen": screen}
 	var best_rank := 99
 	for hit in hits:
@@ -2417,6 +2419,13 @@ func _pick(screen: Vector2) -> Dictionary:
 			if kind == "practice":
 				best["what"] = body.get_meta("practice")
 	return best
+
+
+## Scenery and decorations dinos do nothing with (rocks, pines, lanterns,
+## fences…): they only glow and can be picked, turned or moved while Decorate
+## is open. The rest of the time taps and drags go right past them.
+func _just_to_look_at(node: Node) -> bool:
+	return node is Decor and not hud.decorating and not Decor.used(node.info)
 
 
 # ---- Hover: what a click would touch glows, with a hint by the pointer ----

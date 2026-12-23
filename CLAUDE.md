@@ -453,8 +453,9 @@ logs "already in use" and exits.
   drawn by the gear shader (`pattern`) and unlocked by beating Bramble
   (`RIVAL_UNLOCKS`, `Game.unlocks`). Thistle, the Fly rival (the
   owner's drawing; name suggested by Claude): an edgy flyno in black-rimmed
-  sunglasses, a top fang, always a smug smirk, shades up on his forehead once
-  you beat him (`tools/make_thistle.py`, `Tune.LOOKS`, `Tune.CUPS.THISTLE`).
+  sunglasses, a top fang, always a smug smirk, who shows his face only when
+  you beat him in his 5th rival race (the owner wants the suspense; `race._unmask`,
+  `tools/make_thistle.py`, `Tune.LOOKS`, `Tune.CUPS.THISTLE`).
   Balance: skills reach ~4000, rivals top out at 1700 (`OPPONENT_BEST`, the
   owner's number); race speed is a gentle curve (README "Balance"; simulate
   before changing it). The
@@ -484,7 +485,7 @@ logs "already in use" and exits.
   picks it (`garden.pick_item`, it glows): 📦 Put away and ⟲ ⟳ show for it
   until you tap the grass (how phones store and turn things); but one a dino can
   use (trees, toys, nests) just sends your dino over, unless Decorate is open.
-  Holding it moves and picks it any time. With the camera on a dino, Q / E always turn the camera. Neon
+  Holding it moves and picks it any time. Things that are only to look at (not `Decor.used`) can be picked, hovered or moved only while Decorate is open. With the camera on a dino, Q / E always turn the camera. Neon
   accessories swell on the beat (`Tune.GEAR_PULSE`); the headphones' colored
   shells glow, not the speaker faces. The lantern, fence and nest have a
   version per garden (`<id>_<garden>.glb`, make_models.py
@@ -589,6 +590,9 @@ logs "already in use" and exits.
   `Cups.pals`). Smoothness: races draw everything new behind the cover first
   (`race._warm`), don't autosave (`Game.hold_saves`), and `Screen.place` /
   `_keep_smooth` softens the 3D on slow phones.
+  How to play (Settings → Help, `scripts/how_to.gd`): lessons with looping clips
+  recorded from the real game (`tools/make_howto.py`; README "How to play").
+  Never mention the hole, Thistle's face or dragonfruit there: surprises.
   Neon glow lights its surroundings (`scripts/glow.gd`,
   `shaders/glow_light.gdshaderinc` in every lit shader, `Tune.NEON.LIGHT`;
   glow spots from make_models.py `glow_points` → `models/glows.json`;
@@ -1201,6 +1205,11 @@ addresses, keys, or other people's material, in files or in messages.
 
 ## Open threads
 
+- Sleeping bandanas and scarves: the owner still finds them awkward, and set it
+  aside for later. Two drafts of them turning with the head are in
+  `concepts/sleepy_scarves/` (A: a small turn, B: a bigger one; `draft.patch`
+  holds the code, `wrap_asleep`). Both still clip by the chin, and the
+  triceratops's scarf end crumples: solve that before showing them again.
 - The hole gag (README "The hole, and Dino Storage"): a hole in every garden you
   can drop dinos into; after three, a peek finds them fine in an enormous
   cardboard box, which opens Dino Storage (it used to be called the Dino Box).

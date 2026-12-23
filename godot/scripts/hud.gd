@@ -42,6 +42,7 @@ var _shop_set := ""                    # which garden's things the shop shows
 var decorating := false               # 🪴 Decorate is on: its tray comes back after each thing placed or put away
 var _shop_btn: Button
 var _deco_btn: Button
+var _help_btn: Button
 var _put_away: PanelContainer
 var _cam_pad: HFlowContainer
 var _open := Rect2()                 # the open part of the screen (not under the card, the frame or the menu)
@@ -69,6 +70,10 @@ func setup(g: Node) -> void:
 	_deco_btn.tooltip_text = "Place, move and put away decorations; buy new ones"
 	_deco_btn.pressed.connect(toggle_tray.bind("decorate"))
 	_root.add_child(_deco_btn)
+	# New here? How to play, until it's been looked at once (then it's in Settings → Help).
+	_help_btn = Ui.pill("How to play", Ui.PEACH)
+	_help_btn.pressed.connect(toggle_tray.bind("help"))
+	_root.add_child(_help_btn)
 	# Your dino's level bar, top right (tap it for the card).
 	_bar = HudParts.LevelBar.new()
 	_bar.pressed.connect(func():
@@ -218,6 +223,8 @@ func toggle_tray(id: String) -> void:
 	_park_card()
 	_tray_open = id
 	decorating = id == "decorate"
+	_lesson = -1
+	_drop_scenery()
 	if id == "shop" or id == "decorate":
 		_shop_set = ""   # (opens on this garden's things)
 	_fill_tray(id)
@@ -225,10 +232,17 @@ func toggle_tray(id: String) -> void:
 	_tray.visible = true
 
 
+## Scenery can only be picked while decorating: it's let go when that's over.
+func _drop_scenery() -> void:
+	if garden.picked_item is Decor and garden._just_to_look_at(garden.picked_item):
+		garden.unpick_item()
+
+
 func close_tray() -> void:
 	_found = {}
 	_tray_open = ""
 	decorating = false
+	_drop_scenery()
 	_tray.visible = false
 	_unpark_card()
 
@@ -238,6 +252,9 @@ func close_tray() -> void:
 func back_out() -> bool:
 	if wheel.is_open():
 		wheel.back()
+	elif _tray_open == "help" and _lesson >= 0:
+		_open_lesson(-1)
+		Sfx.play("close")
 	elif _tray_open != "":
 		var to := _tray_from
 		var chosen: Dino = garden.chosen
@@ -385,7 +402,7 @@ func _wheel_items(id: String) -> Array:
 				{"id": "music", "label": "Music", "color": Ui.PURPLE, "icon": "🎵", "off": not Game.music_on, "note": "It's on. Tap to switch it off." if Game.music_on else "It's off. Tap to switch it on."},
 				{"id": "sound", "label": "Sound", "color": Ui.BLUE, "icon": "🔇" if Game.muted else "🔊", "off": Game.muted, "note": "It's off. Tap to switch it on." if Game.muted else "It's on. Tap to switch it off."},
 				{"id": "saves", "label": "Save", "color": Ui.MINT, "icon": "💾", "note": "Keep a copy of your game, or bring one back."},
-				{"id": "help", "label": "Help", "color": Ui.LEMON, "icon": "❔", "note": "How to pet, carry and look around."},
+				{"id": "help", "label": "Help", "color": Ui.LEMON, "icon": "❔", "note": "How to play, with moving pictures."},
 				{"id": "extras", "label": "Extras", "color": Ui.PINK, "icon": "🧪", "note": "Things for testing, and starting over."}]
 	return out
 
@@ -797,27 +814,85 @@ func _fill_extras() -> void:
 	_tray_box.add_child(Ui.note("Fast growing: babies grow up in 3 minutes instead of an hour. Passing on: when it's off, every dino is born again at the end of its long life. When it's on, only the ones with a strong bond and a good friend come back. Starting over wipes this save (it's kept in the backups)."))
 
 
+## How to play (how_to.gd): a tile for each lesson, and the lesson that's open.
+var _lesson := -1
+
 func _fill_help() -> void:
+	if not Game.unlocks.has("how_to"):   # (the button by Decorate has done its job)
+		Game.unlocks.append("how_to")
+	if _lesson >= 0:
+		_fill_lesson()
+		return
 	_tray_box.add_child(_title("How to play"))
-	for q in [["Pet", Ui.PINK, "Tap a dino, or press and hold for a long pet. Double-tap it for its card."],
-			["Carry", Ui.PEACH, "Press and drag a dino to pick it up."],
-			["Feed", Ui.MINT, "Food on its card, or the round menu. You can drag fruit off the wheel onto any dino."],
-			["Bash", Ui.LEMON, "Tap a tree or bush to send your dino to it. Tap fallen fruit to pick it up."],
-			["Look", Ui.BLUE, "Drag the grass. Two fingers: pinch to zoom, twist to turn, slide up or down to tilt."],
-			["Move", Ui.PURPLE, "Hold a tree or decoration to pick it up. Drop it on Put away to keep it for later."],
-			["Keys", Color("#d9d3de"), "WASD moves the view (and your dino in the minigames), Q / E turn, R / F tilt, + / - zoom, H shows the whole garden, ← → pick a dino, Esc zooms out."]]:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		_tray_box.add_child(row)
-		var tag := Ui.words(q[0], 14)
-		tag.custom_minimum_size.x = 74
-		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		tag.add_theme_stylebox_override("normal", Ui.pad(Ui.box(q[1], 14, 6, 3), 6, 5))
-		row.add_child(tag)
-		var l := Ui.note(q[2], 16, Ui.INK)
+	_tray_box.add_child(Ui.note("Tap one to see how it's done."))
+	var row := _flow(8, true)
+	_tray_box.add_child(row)
+	for i in HowTo.LESSONS.size():
+		var q: Array = HowTo.LESSONS[i]
+		var b := Ui.tile(HowTo.still(i), q[1], {"color": q[2], "w": 132.0})
+		b.pressed.connect(_open_lesson.bind(i))
+		row.add_child(b)
+
+
+func _open_lesson(i: int) -> void:
+	_lesson = i
+	_fill_tray("help")
+	_tray_scroll.scroll_vertical = 0
+
+
+func _fill_lesson() -> void:
+	var q: Array = HowTo.LESSONS[_lesson]
+	var n := HowTo.LESSONS.size()
+	var top := HBoxContainer.new()
+	_tray_box.add_child(top)
+	var name := _title(q[1])
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(name)
+	top.add_child(Ui.words("%d of %d" % [_lesson + 1, n], 14, Ui.SOFT))
+	# Side by side where it's wide and short (a phone held sideways, a computer).
+	var room := minf(Tune.SCREEN.TRAY_SIDE_W, Screen.size().x * 0.5) if garden.focus else minf(Tune.SCREEN.TRAY_W, Screen.size().x) - 60.0
+	var beside := room > 580.0
+	var body: BoxContainer = HBoxContainer.new() if beside else VBoxContainer.new()
+	body.add_theme_constant_override("separation", 14 if beside else 10)
+	_tray_box.add_child(body)
+	var clip := HowTo.Clip.new(_lesson)
+	var w := clampf(minf(room * 0.56, (Screen.size().y - 230.0) * 1.6), 230.0, 440.0) if beside else minf(room - 12.0, 440.0)
+	clip.custom_minimum_size = Vector2(w, w * HowTo.PIC.y / HowTo.PIC.x)
+	clip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	clip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	body.add_child(clip)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	col.add_theme_constant_override("separation", 9)
+	body.add_child(col)
+	var says := HowTo.words(q)
+	for i in says.size():
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 10)
+		col.add_child(line)
+		var dot := Ui.words(str(i + 1), 15)
+		dot.custom_minimum_size = Vector2(34, 34)
+		dot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		dot.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.add_theme_stylebox_override("normal", Ui.box(Ui.hot(q[2]), 17, 17, 3))
+		line.add_child(dot)
+		var l := Ui.note(says[i], 18, Ui.INK)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		line.add_child(l)
+	var row := _flow(6, true)
+	_tray_box.add_child(row)
+	for m in [["All lessons", Color.WHITE, -1], ["Next", Ui.MINT, _lesson + 1]]:
+		if m[2] >= n:
+			continue
+		var b := Ui.pill(m[0], m[1], 16)
+		b.custom_minimum_size = Vector2(130, 48)
+		b.pressed.connect(_open_lesson.bind(m[2]))
+		row.add_child(b)
+		if m[2] > 0:
+			Ui.confirm(b)
 
 
 # ---- The garden shop ----
@@ -1393,9 +1468,9 @@ func _layout() -> void:
 	# Shop and Decorate, and the level bar (they step aside where they'd be in the way).
 	var ph := (46.0 if tall else 56.0) * u
 	var x := area.position.x + (8.0 if tall else 18.0) * u
-	for q in [[_shop_btn, 112.0 if tall else 160.0, 0], [_deco_btn, 146.0 if tall else 204.0, 1]]:
+	for q in [[_shop_btn, 112.0 if tall else 160.0, 0], [_deco_btn, 146.0 if tall else 204.0, 1], [_help_btn, 170.0 if tall else 220.0, 2]]:
 		var b: Button = q[0]
-		b.visible = not carded and garden._placing.is_empty() and not busy
+		b.visible = not carded and garden._placing.is_empty() and not busy and (b != _help_btn or not Game.unlocks.has("how_to"))
 		b.add_theme_font_size_override("font_size", int((14.0 if tall else 18.0) * u))
 		b.size = Vector2(q[1] * u, ph)
 		b.position = Vector2(x, area.position.y + (20.0 if tall else 18.0) * u + q[2] * (ph + 6.0 * u))

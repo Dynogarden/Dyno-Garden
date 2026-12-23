@@ -2537,19 +2537,21 @@ def acc_sweater(body, species):
 # The winter hat: the sweater's knit (same stitches, cream ribbed cuff and
 # zigzag band) as a cozy cap with a big pompom. Per species: a point inside the
 # head it's wrapped round, which way its top points (y, z), and how far down it
-# comes (degrees from the top). The triceratops's sits on its frill. Fin ears,
+# comes (degrees from the top), and how much it stands up at the top (0.10 m
+# if not given). The triceratops's sits on its forehead. Fin ears,
 # spikes and crests poke out through it.
 WINTER_HAT = {
     "blob": ((0, -0.37, 1.06), (0.26, 1.0), 62),
     "run_dino": ((0, -0.38, 1.24), (0.22, 1.0), 60),
     "swim_dino": ((0, -0.44, 1.02), (0.22, 1.0), 60),
     "flyno": ((0, -0.36, 1.06), (0.24, 1.0), 60),
-    "triceratops": ((0, -0.16, 1.24), (0.10, 1.0), 58),
+    "triceratops": ((0, -0.20, 1.06), (-0.36, 1.0), 33, 0.19),   # (on the forehead, behind the horns: further back it hung off the frill's edge)
 }
 
 
 def acc_winter_hat(body, species):
-    (cx, cy, cz), (ay, az), low = WINTER_HAT[species]
+    (cx, cy, cz), (ay, az), low, *up = WINTER_HAT[species]
+    up = up[0] if up else 0.10
     K = KNITS
     c = Vector((cx, cy, cz))
     axis = Vector((0, ay, az)).normalized()
@@ -2578,7 +2580,7 @@ def acc_winter_hat(body, species):
     points, half = 10, 0.05
     grid = []
     for j, (t, off, rib) in enumerate(prof):
-        rise = 0.10 * smoothstep(0.45, 1.0, t)        # it stands up a little at the top
+        rise = up * smoothstep(0.30 if up > 0.1 else 0.45, 1.0, t)        # it stands up a little at the top
         row = []
         for i in range(nu):
             d = dirs[j][i]
@@ -2592,7 +2594,7 @@ def acc_winter_hat(body, species):
         for i in range(nu):
             i2 = (i + 1) % nu
             bm.faces.new((a[i], a[i2], b[i2], b[i]))
-    top = bm.verts.new(c + axis * (rad[-1][0] + K["thick"] + 0.104))
+    top = bm.verts.new(c + axis * (rad[-1][0] + K["thick"] + up + 0.004))
     top[col] = (0.0, 0.0, 0.0, 1.0)
     for i in range(nu):
         bm.faces.new((grid[-1][i], grid[-1][(i + 1) % nu], top))

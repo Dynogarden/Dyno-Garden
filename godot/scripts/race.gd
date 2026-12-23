@@ -914,14 +914,11 @@ func _finish() -> void:
 	if _says:   # the rival has something to say about it
 		_says.reparent(_result_panel.col, false)
 		_result_panel.col.move_child(_says, 0)
-		_says.say(Cups.rival_says(event_id, "won" if place == 0 else "lost", tier if place == 0 else _rng.randi_range(0, 9)))
+		_says.say(Cups.rival_says(event_id, ("again" if _says.who.fond else "won") if place == 0 else "lost", tier if place == 0 else _rng.randi_range(0, 9)))
 		_says.run(true)
 		_says.who.mode = "stand" if place == 0 else "cheer"
-		if place == 0:   # (Thistle's shades go up, once you're looking)
-			create_tween().tween_callback(func(): _says.who.fond = true).set_delay(0.8)
-	for r in _racers:   # (Thistle's shades go up for anyone who beats him)
-		if not r.player and r.data.look != "" and place < r.place:
-			r.node.fond = true
+		if place == 0 and _says.who.data.look != "" and not _says.who.fond and Cups.thistle_likes(player):
+			_unmask()
 	Game.save_game()
 	_result_panel.head(["1st place!", "2nd place!", "3rd place!", "4th place", "5th place"][mini(place, 4)],
 		Ui.hot([Ui.LEMON, Ui.BLUE, Ui.PEACH, Ui.PURPLE, Ui.PURPLE][mini(place, 4)]), _faces.of(player))
@@ -934,6 +931,24 @@ func _finish() -> void:
 	Ui.confirm(_result_panel.buttons.get_child(-1 if next.is_empty() else -2))   # (on to the next race, or again)
 	_result_panel.buttons.add_child(_button("Back", func(): done.emit({})))
 	_result_panel.visible = true
+
+
+## Beaten in all five of his races, Thistle finally shows his face: a breath,
+## a drum roll, and his shades slide slowly up. (Until then nobody has seen
+## it: they stay down however often you beat him.)
+func _unmask() -> void:
+	var tw := create_tween()
+	tw.tween_interval(1.5)
+	tw.tween_callback(func(): Sfx.play("suspense"))
+	tw.tween_interval(1.15)
+	tw.tween_callback(func():
+		_says.who.fond = true
+		Sfx.play("reveal"))
+	tw.tween_interval(0.35)
+	tw.tween_callback(_says.shine)
+	for r in _racers:
+		if not r.player and r.data.look != "":
+			tw.tween_callback(func(): r.node.fond = true)
 
 
 ## The skill this race is mostly about: its cup's, or the one used most.
@@ -1575,7 +1590,9 @@ func _layout() -> void:
 	for p: PanelContainer in [_start_panel, _result_panel]:
 		var pw := minf(680.0, sz.x - 2.0 * m)
 		p.size = Vector2(pw, 0.0)
-		p.position = Vector2((sz.x - pw) * 0.5, sz.y - 2.0 * m - p.size.y)
+		var k := clampf((sz.y - 3.0 * m) / maxf(1.0, p.size.y), 0.55, 1.0) if p == _result_panel else 1.0   # (a lot of news on a phone held sideways: all of it a little smaller)
+		p.scale = Vector2.ONE * k
+		p.position = Vector2((sz.x - pw * k) * 0.5, sz.y - 2.0 * m - p.size.y * k)
 	_beside = _state == "ready" and sz.x > sz.y * 1.3   # (wide screens: the map gets the whole height)
 	if _beside:
 		var pw := clampf(sz.x * 0.34, 270.0, 430.0)

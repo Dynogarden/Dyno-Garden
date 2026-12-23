@@ -1,0 +1,141 @@
+--- a/godot/tools/make_models.py
++++ b/godot/tools/make_models.py
+@@ -414,6 +414,9 @@
+     return smoothstep(0.01, 0.08, (p - near).dot(n))
+ 
+ 
++NAP_WHO = [""]
++
++
+ def smoothstep(e0, e1, x):
+     t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
+     return t * t * (3 - 2 * t)
+@@ -1584,6 +1587,7 @@
+ 
+ def build_dino(species):
+     global HEAD, CURL, FRILL
++    NAP_WHO[:] = [species]
+     clear_scene()
+     spec = SPECS.get(species)
+     HEAD = Vector(spec["head"]) if spec else Vector((0, -0.42, 1.05))
+@@ -1846,6 +1850,8 @@
+ # all of it makes this much of the head's move, and the head rests over it.
+ # (Not the swim dino: its long neck bends gently enough.)
+ NAP_NECK = {"blob": 0.0, "triceratops": 0.0, "run_dino": 0.0, "flyno": 0.0, "swim_dino": None}
++if os.environ.get("NAPW"):
++    NAP_NECK = {k: float(os.environ["NAPW"]) for k in NAP_NECK}
+ 
+ 
+ UNDER_AT = (0.20, 0.45)   # from this much head (head_part) on, it covers neckwear
+@@ -1922,6 +1928,102 @@
+             extra.data[v.index].co = v.co + (b - a - m)
+ 
+ 
++def wrap_asleep(obj, key, body, species, w):
++    """Asleep, neckwear is wrapped afresh round the sleeping dino's neck and
++    shoulders, turned and tipped `w` of the way the head goes: each point keeps
++    its place round the band and its height above the skin. (The head lies on
++    top of it as before.)"""
++    faces = [tuple(q.vertices) for q in body.data.polygons]
++    awake = FRILL or BVHTree.FromPolygons([v.co.copy() for v in body.data.vertices], faces)
++    asleep = body.data.shape_keys.key_blocks["curl"].data
++    part = [head_part(v.co) for v in body.data.vertices]
++    calm = [f for f in faces if sum(part[k] for k in f) / len(f) < 0.6]     # neck and shoulders, not the head
++    skin = BVHTree.FromPolygons([v.co.copy() for v in asleep], calm)
++    c, e = (Vector(q) for q in ACC[species]["neck"])
++    a = (e - c).normalized()
++    e1 = Vector((1, 0, 0))
++    e2 = a.cross(e1).normalized()
++    mv = lambda q: curled(q, 0.0, w)
++    c2 = mv(c)
++    a2, f1 = (mv(c + a) - c2).normalized(), (mv(c + e1) - c2).normalized()
++    f2 = a2.cross(f1).normalized()
++    N, H0, H1, NH = 96, -0.45, 0.12, 20
++
++    def table(tree, o, ax, u1, u2):
++        rows = []
++        for h in range(NH):
++            hh = H0 + (H1 - H0) * h / (NH - 1)
++            row = []
++            for k in range(N):
++                an = math.tau * k / N
++                d = u1 * math.cos(an) + u2 * math.sin(an)
++                p = o + ax * hh
++                hit = tree.ray_cast(p + d * 0.75, -d, 0.75)[0]
++                row.append(None if hit is None else (hit - p).dot(d))
++            known = [(k, q) for k, q in enumerate(row) if q is not None]
++            if not known:
++                known = [(0, 0.2)]
++            full = []
++            for k in range(N):      # (under the head there's nothing to rest on: carry on from either side)
++                if row[k] is not None:
++                    full.append(row[k])
++                    continue
++                m1, q1 = min(((k - kk) % N, q) for kk, q in known)
++                m2, q2 = min(((kk - k) % N, q) for kk, q in known)
++                full.append((q1 * m2 + q2 * m1) / max(1, m1 + m2))
++            row = full
++            rows.append(row)
++        return rows
++    R0 = table(awake, c, a, e1, e2)
++    raw = table(skin, c2, a2, f1, f2)
++    R1 = [list(q) for q in raw]
++    for _ in range(14):     # cloth bridges the hollows, smooth, never inside the skin
++        R1 = [[max(raw[h][k], 0.4 * R1[h][k] + 0.2 * (R1[h][k - 1] + R1[h][(k + 1) % N]) + 0.1 * (R1[max(0, h - 1)][k] + R1[min(NH - 1, h + 1)][k])) for k in range(N)] for h in range(NH)]
++    for _ in range(3):
++        R1 = [[0.5 * R1[h][k] + 0.25 * (R1[h][k - 1] + R1[h][(k + 1) % N]) for k in range(N)] for h in range(NH)]
++
++    def look(T, an, hh):
++        x = (an / math.tau * N) % N
++        y = max(0.0, min(NH - 1.001, (hh - H0) / (H1 - H0) * (NH - 1)))
++        k, h = int(x), int(y)
++        fx, fy = x - k, y - h
++        g = lambda hh_, kk: T[hh_][kk % N]
++        return (g(h, k) * (1 - fx) + g(h, k + 1) * fx) * (1 - fy) + (g(h + 1, k) * (1 - fx) + g(h + 1, k + 1) * fx) * fy
++    loc = obj.location
++    TAIL = -0.075        # below this it's the end hanging down (or a bandana's point), not the band
++    spots = []
++    for v in obj.data.vertices:
++        q = v.co + loc - c
++        hh = q.dot(a)
++        q = q - a * hh
++        spots.append((hh, q, math.atan2(q.dot(e2), q.dot(e1))))
++    low = [s for s in spots if s[0] < TAIL]
++    mid = sum((s[1].normalized() for s in low), Vector())
++    an0 = math.atan2(mid.dot(e2), mid.dot(e1)) if low else 0.0
++    d0, t0 = e1 * math.cos(an0) + e2 * math.sin(an0), e2 * math.cos(an0) - e1 * math.sin(an0)
++    g0, s0 = f1 * math.cos(an0) + f2 * math.sin(an0), f2 * math.cos(an0) - f1 * math.sin(an0)
++    floor = NAP_FLOOR.get(species, 0.0)
++    for v, (hh, q, an) in zip(obj.data.vertices, spots):
++        off = max(0.004, min(0.10, q.length - look(R0, an, hh)))
++        d = f1 * math.cos(an) + f2 * math.sin(an)
++        p = c2 + a2 * hh + d * (look(R1, an, hh) + off)
++        if hh < TAIL + 0.04:      # hanging ends keep their own shape: they fall from the band, then lie along the ground
++            m = smoothstep(TAIL + 0.04, TAIL, hh)
++            top = look(R1, an0, TAIL)
++            r = min(look(R1, an0, hh), top + 0.05)
++            h = c2 + a2 * hh + g0 * (r + max(0.004, min(0.10, q.dot(d0) - look(R0, an0, hh)))) + s0 * q.dot(t0)
++            down = floor + 0.012 + off - h.z
++            if down > 0:
++                out = Vector((g0.x, g0.y, 0.0)).normalized()
++                h = h + out * down * 0.8 + Vector((0, 0, down))
++            p = p.lerp(h, m)
++        p.z = max(p.z, floor + 0.01 + off)
++        key.data[v.index].co = p - loc
++
++
++NAP_FLOOR = {"blob": 0.217, "triceratops": 0.206, "flyno": 0.217, "run_dino": 0.268, "swim_dino": 0.125}   # how high the ground is on a sleeping dino (Tune's SINK / scale)
++
++
+ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
+     """Copies the body's shape keys onto an accessory: each of its points
+     moves like the nearest bit of skin (the curl and the head swing, `moves`,
+@@ -1960,6 +2062,8 @@
+             else:
+                 _, i, _ = kd.find(w)
+                 k.data[v.index].co = v.co + (kb.data[i].co - basis.data[i].co)
++        if kb.name == "curl" and nap and os.environ.get("NAPW"):
++            wrap_asleep(obj, k, body, NAP_WHO[0], nap)
+         if kb.name == "curl" and tuck:
+             tuck_under(obj, k, body)
+ 

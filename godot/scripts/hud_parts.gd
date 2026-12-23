@@ -610,6 +610,28 @@ class Says extends VBoxContainer:
 		_doing.text = said[1]
 		_doing.visible = said[1] != ""
 
+	## A big moment: the picture swells and sparkles fly out from behind it.
+	func shine() -> void:
+		var mid := _pic.size * 0.5
+		_pic.pivot_offset = mid
+		var tw := _pic.create_tween()
+		tw.tween_property(_pic, "scale", Vector2.ONE * 1.28, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.9)
+		tw.tween_property(_pic, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+		for i in 12:
+			var s := Label.new()
+			s.text = "✨" if i % 3 else "💜"
+			s.add_theme_font_size_override("font_size", 20 if i % 2 else 27)
+			s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_pic.add_child(s)
+			var half := s.get_combined_minimum_size() * 0.5
+			var d := Vector2.from_angle(TAU * i / 12.0 + 0.2)
+			s.position = mid + d * 30.0 - half
+			var fly := s.create_tween().set_parallel()
+			fly.tween_property(s, "position", mid + d * (62.0 + 16.0 * (i % 2)) - half, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			fly.tween_property(s, "modulate:a", 0.0, 0.5).set_delay(0.55)
+			fly.chain().tween_callback(s.queue_free)
+
 	## Stops (or starts) the moving picture: no work for it while it's out of sight.
 	func run(on: bool) -> void:
 		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
