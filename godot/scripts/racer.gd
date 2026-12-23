@@ -137,6 +137,8 @@ func setup(d: DinoData) -> void:
 				_parts[n].visible = st == stage
 				if st == stage:
 					_wings.append(n)
+					if not sp.has("fixed_wings"):
+						_rest[n] = _rest[n] * Transform3D(Basis.from_scale(Vector3.ONE * d.grow_wing(_parts[n])), Vector3.ZERO)
 	if not d.dragon.is_empty():   # its dragon parts
 		var dragon := Dragon.fit(_model, _parts, [_rest], d)
 		_gear.append_array(dragon.keyed)

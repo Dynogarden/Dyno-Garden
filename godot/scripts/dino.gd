@@ -358,9 +358,8 @@ func apply_size() -> void:
 		var g: Array = Tune.WINGS.FIXED_GROWTH
 		wing = lerpf(g[0], g[1], clampf(float(data.stats.get("fly", 0)) / g[2], 0.0, 1.0))
 	else:
-		var ws: Array = data.wing_stage()
-		stage = ws[0]
-		wing = lerpf(Tune.WINGS.WITHIN_STAGE[0], Tune.WINGS.WITHIN_STAGE[1], ws[1]) * (1.0 + 0.35 * fly)
+		stage = data.wing_stage()[0]
+		wing = 1.0 + 0.35 * fly
 	_wings.clear()
 	for side in ["L", "R"]:
 		for st in WING_STAGES:
@@ -369,7 +368,8 @@ func apply_size() -> void:
 				continue
 			_parts[n].visible = st == stage
 			if st == stage:
-				_reshape(n, Vector3.ONE * wing)
+				var grown := 1.0 if sp.has("fixed_wings") else data.grow_wing(_parts[n])
+				_reshape(n, Vector3.ONE * wing * grown)
 				_wings.append(n)
 	if _dragon and _dragon.wings:   # dragon wings instead
 		for n in _wings:

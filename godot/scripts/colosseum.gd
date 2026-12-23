@@ -38,7 +38,7 @@ var _back: Button
 var _nap: Button
 var _faces: Portraits
 var _panels: Array[PanelContainer] = []   # the two fighters' cards
-var _bottom: PanelContainer               # what's happening, and the buttons
+var _bottom: HudParts.Sheet               # what's happening, and the buttons
 
 const C := Tune.COLOSSEUM
 const B := Tune.BONK
@@ -371,10 +371,10 @@ func _finish(winner: Dictionary, how: String) -> void:
 	if how == "out":
 		# (The loser has landed on the sand past the edge, seeing stars.)
 		loser.node.dazed = 2.5
-		lines.append(("🏆 %s nudged the sleepy %s right out of the ring!" if loser.napping > 0 else "🏆 %s bonked %s right out of the ring!") % [winner.data.name, loser.data.name])
+		lines.append(("%s nudged the sleepy %s right out of the ring!" if loser.napping > 0 else "%s bonked %s right out of the ring!") % [winner.data.name, loser.data.name])
 	else:
 		loser.node.mode = "stand"
-		lines.append("⏱️ Time! %s wins by holding more of the ring." % winner.data.name)
+		lines.append("Time! %s wins by holding more of the ring." % winner.data.name)
 	var won: bool = winner.player
 	Sfx.play("cheer" if won else "pop")
 	Music.sting("win" if won and bout == 4 else ("well_done" if won else "next_time"))
@@ -384,7 +384,7 @@ func _finish(winner: Dictionary, how: String) -> void:
 	Game.train(player, "stamina", C.STAMINA_EXP)
 	var coins := roundi(float(C.TIERS[tier].coins[bout]) * (1.0 if won else C.LOSS_COINS) * player.coins_mult())
 	Game.add_coins(coins)
-	lines.append("Exp: Power +%d, Stamina +%d · 🪙 +%d" % [pe, C.STAMINA_EXP, coins])
+	lines.append({"tags": [["coins", "+%d" % coins, Ui.hot(Ui.LEMON)], HudParts.exp_tag("power", pe), HudParts.exp_tag("stamina", C.STAMINA_EXP)]})
 	var t: Dictionary = C.TIERS[tier]
 	if not won:
 		lines.append("%s gave it a good go!%s" % [player.name, " The %s run ends at bout %d." % [t.label, bout + 1] if bout > 0 else ""])
@@ -402,15 +402,17 @@ func _finish(winner: Dictionary, how: String) -> void:
 		else:
 			_next = "restart"
 			_go.text = "Run it again"
-			lines.append("🎉 %s cleared the %s %s tier!" % [player.name, t.icon, t.label])
+			lines.append({"news": "🎉 %s cleared the %s %s tier!" % [player.name, t.icon, t.label]})
 			if first_clear:
-				lines.append(_give_prize(C.PRIZES.get(t.id, {})))
+				lines.append({"news": _give_prize(C.PRIZES.get(t.id, {}))})
 				if tier + 1 < C.TIERS.size():
 					var nt: Dictionary = C.TIERS[tier + 1]
-					lines.append("🔓 The %s %s tier is open!" % [nt.icon, nt.label])
+					lines.append({"news": "The %s %s tier is open!" % [nt.icon, nt.label]})
 	Game.save_game()
 	print("bout over: %s won (%s), contact %d" % [winner.data.name, how, roundi(_contact)])
-	_say("\n".join(lines.filter(func(x): return x != "")))
+	_say("")
+	_bottom.head(("Tier cleared!" if bout == 4 else "You win!") if won else "%s wins" % winner.data.name, Ui.hot(Ui.LEMON if won else Ui.PURPLE), _faces.of(player))
+	_bottom.fill(lines)
 	_go.disabled = false
 	_back.disabled = false
 	_draw_cards()
@@ -604,6 +606,9 @@ func _process(delta: float) -> void:
 
 func _say(text: String) -> void:
 	_status.text = text
+	_status.visible = text != ""
+	_bottom.head("", Color.WHITE)
+	_bottom.fill([])
 
 
 func _draw_cards() -> void:
@@ -748,16 +753,17 @@ func _build_ui(theme: Theme) -> void:
 		_cards.append({"name": nm, "stats": st, "bar": bar, "tag": tag, "face": face})
 
 	# Along the bottom: what's happening, and the buttons.
-	var panel := PanelContainer.new()
+	var panel := HudParts.Sheet.new()
 	_bottom = panel
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	panel.add_child(col)
+	panel.head("", Color.WHITE)
+	panel.fill([])
+	var col := panel.col
 	_status = Label.new()
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.add_theme_font_size_override("font_size", 18)
 	col.add_child(_status)
+	col.move_child(_status, 0)
 	_nap = Ui.meter_button(20)   # (it's its own gauge: your stamina)
 	_nap.custom_minimum_size = Vector2(420, 64)
 	_nap.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -765,11 +771,8 @@ func _build_ui(theme: Theme) -> void:
 	_nap.visible = false
 	_nap.button_down.connect(_nap_tap)
 	col.add_child(_nap)
-	var row := HFlowContainer.new()
-	row.alignment = FlowContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("h_separation", 12)
-	row.add_theme_constant_override("v_separation", 8)
-	col.add_child(row)
+	var row := panel.buttons
+	col.move_child(row, -1)
 	_go = Ui.confirm(_button("Start bout", _start_bout))
 	row.add_child(_go)
 	_back = _button("Back", func(): done.emit())

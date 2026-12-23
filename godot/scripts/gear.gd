@@ -56,6 +56,31 @@ static func slot_of(it: String) -> String:
 	return Tune.ACCESSORIES[kind_of(it)].slot
 
 
+## The colors a kind comes in: its own ("looks"), then the dino palette.
+static func colors(kind: String) -> Array:
+	var out: Array = Tune.ACCESSORIES[kind].get("looks", {}).keys()
+	for cid in Tune.COLORS:
+		if not cid in out:
+			out.append(cid)
+	return out
+
+
+static func _own_look(kind: String, color_id: String) -> Dictionary:
+	return Tune.ACCESSORIES.get(kind, {}).get("looks", {}).get(color_id, {})
+
+
+## "cream and coral", "light green"…
+static func color_label(it: String) -> String:
+	var own := _own_look(kind_of(it), color_id_of(it))
+	return own.label if own.has("label") else String(Tune.COLORS[color_id_of(it)].label)
+
+
+## An item's main color.
+static func color_of(it: String) -> Color:
+	var own := _own_look(kind_of(it), color_id_of(it))
+	return Color(own.main) if own.has("main") else color(color_id_of(it))
+
+
 ## Fabric colors: the dino palette, a bit richer so they stand out on a dino.
 static func color(color_id: String) -> Color:
 	var c := Color(Tune.COLORS[color_id].hex)
@@ -64,6 +89,9 @@ static func color(color_id: String) -> Color:
 
 static func trim(kind: String, color_id: String) -> Color:
 	var info: Dictionary = Tune.ACCESSORIES[kind]
+	var own := _own_look(kind, color_id)
+	if own.has("trim"):
+		return Color(own.trim)
 	var t: String = info.get("trim", "same")
 	if t == "self":
 		return color(color_id).lightened(0.25)
@@ -77,7 +105,7 @@ static func trim(kind: String, color_id: String) -> Color:
 
 
 static func label(it: String) -> String:
-	return "%s %s" % [Tune.COLORS[color_id_of(it)].label, Tune.ACCESSORIES[kind_of(it)].label.to_lower()]
+	return "%s %s" % [color_label(it), Tune.ACCESSORIES[kind_of(it)].label.to_lower()]
 
 
 ## Shows the worn accessories on a dino model (and hides the rest).
@@ -104,7 +132,7 @@ static func dress(model: Node, worn: Dictionary) -> Array[MeshInstance3D]:
 		var info: Dictionary = Tune.ACCESSORIES[kind]
 		var cid := color_id_of(wearing[mesh_name])
 		mi.material_override = material(info.get("wrap", false))
-		Look.param(mi, "main_color", Color(info.base) if info.has("base") else color(cid))
+		Look.param(mi, "main_color", Color(info.base) if info.has("base") else color_of(wearing[mesh_name]))
 		Look.param(mi, "trim_color", trim(kind, cid))
 		Look.param(mi, "part_color", Color(info.get("part", "#ffffff")))
 		Look.param(mi, "part_glass", 1.0 if info.get("glass", false) else 0.0)

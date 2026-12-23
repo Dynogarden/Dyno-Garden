@@ -208,6 +208,17 @@ func wing_stage() -> Array:
 	return [stages[i][0], t]
 
 
+## Shapes a wing (one of wing_stage()'s) for how far it has grown toward the
+## next stage. Gives how much bigger to draw it: only the last stage grows by size.
+func grow_wing(mi: MeshInstance3D) -> float:
+	var ws := wing_stage()
+	var i := mi.find_blend_shape_by_name("grow") if mi.mesh else -1
+	if i >= 0:
+		mi.set_blend_shape_value(i, ws[1])
+		return 1.0
+	return lerpf(1.0, Tune.WINGS.BIGGEST, ws[1])
+
+
 ## How big it is: babies grow from START_SIZE to full size.
 func size() -> float:
 	if baby:

@@ -49,9 +49,7 @@ var _ui: CanvasLayer
 var _bar: PanelContainer
 var _bar_text: Label
 var _big: Label
-var _results: PanelContainer
-var _res_title: Label
-var _res_body: Label
+var _results: HudParts.Sheet
 
 
 ## Starts a game for d (if it's up to it). Returns the game, or null.
@@ -701,11 +699,11 @@ func _finish() -> void:
 	if score > int(rec.get("today", 0)) and score > 0:
 		if int(rec.get("today", 0)) > 0:
 			coins += int(M.BEST_BONUS)
-			lines.append("🎉 New best today! +%d 🪙" % int(M.BEST_BONUS))
+			lines.append({"news": "🎉 New best today! +%d coins" % int(M.BEST_BONUS)})
 		rec["today"] = score
 	if score > int(rec.get("best", 0)):
 		if int(rec.get("best", 0)) > 0:
-			lines.append("🏆 Best ever!")
+			lines.append({"news": "🏆 Best ever!"})
 		rec["best"] = score
 	Game.minigames[game] = rec
 	if sections > 0:
@@ -718,13 +716,16 @@ func _finish() -> void:
 	dino.data.change("affection", float(M.AFFECTION))
 	dino._happy = 3.0
 	Sfx.play("cheer" if score > 0 else "no")
-	var reward := ("+%d %s exp" % [sections, stat.capitalize()]) if sections > 0 else "Not quite enough for exp this time"
+	var tags := [["points", str(score), Color.WHITE], ["coins", "+%d" % coins, Ui.hot(Ui.LEMON)]]
+	if sections > 0:
+		tags.append(HudParts.exp_tag(stat, sections))
 	if stamina > 0:
-		reward += " · +%d Stamina" % stamina
-	reward += " · +%d 🪙" % coins
-	lines.push_front(reward)
-	lines.append("Today's best %d · best ever %d" % [int(rec.today), int(rec.get("best", 0))])
-	_show_results("%s %s: %d points!" % [_info().icon, _info().label, score], "\n".join(lines))
+		tags.append(HudParts.exp_tag("stamina", stamina))
+	lines.push_front({"tags": tags})
+	if sections == 0:
+		lines.append("Not quite enough for exp this time.")
+	lines.append({"small": "Today's best %d · best ever %d" % [int(rec.today), int(rec.get("best", 0))]})
+	_show_results(String(_info().label), lines, Ui.hot(Ui.STAT_COLORS[stat]))
 	Game.save_game()
 
 
@@ -785,25 +786,8 @@ func _build_ui() -> void:
 	_boost = Ui.meter_button(20)
 	Screen.multi_touch(_boost)   # (one finger steers, another boosts)
 	root.add_child(_boost)
-	_results = PanelContainer.new()
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	_results.add_child(col)
-	var title := Ui.words("", 22)
-	_res_title = title
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(title)
-	var body := Label.new()
-	_res_body = body
-	body.add_theme_font_size_override("font_size", 19)
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(body)
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 12)
-	col.add_child(buttons)
+	_results = HudParts.Sheet.new()
+	var buttons := _results.buttons
 	var again := Ui.pill("Again", Ui.MINT, 18)
 	again.name = "Again"
 	again.custom_minimum_size = Vector2(140, 54)
@@ -821,7 +805,7 @@ func _build_ui() -> void:
 	root.add_child(_results)
 
 
-func _show_results(title: String, body: String) -> void:
+func _show_results(title: String, said: Array, color: Color) -> void:
 	_bar.visible = false
 	_big.text = "Time!"
 	_big.visible = true
@@ -829,8 +813,8 @@ func _show_results(title: String, body: String) -> void:
 	tw.tween_interval(1.0)
 	tw.tween_callback(func():
 		_big.visible = false
-		_res_title.text = title
-		_res_body.text = body
+		_results.head(title, color, garden.hud.portraits.of(dino.data))
+		_results.fill(said)
 		_results.visible = true)
 
 

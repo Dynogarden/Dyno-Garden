@@ -63,6 +63,7 @@ var life: Life                       # birthdays, and the ends of lives
 var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
 var _came_from := ""                 # races started from the plaza go back to it
+var _land: Node3D                    # the garden's ground, cliffs and water
 var _bell: Node3D                    # the temple garden's bell (it swings when rung)
 var _bell_swing := 0.0
 
@@ -88,6 +89,10 @@ func _ready() -> void:
 			e.z = snappedf(free.z, 0.01)
 		_add_item(e)
 	_add_scenery()
+	if Lawn.here():
+		var lawn := Lawn.new()
+		add_child(lawn)
+		lawn.setup(self, _land)
 	add_child(Glow.new())   # (glowing things lighting up what's round them)
 	for p in plants:
 		if Game.loaded_away > 0.0:
@@ -288,6 +293,7 @@ func _build_world() -> void:
 			mi.material_override = Look.cliff()   # phases out where it would block the view
 			mi.material_overlay = null
 	add_child(land)
+	_land = land
 
 	# The bridges: the owner's wooden bridge, or the temple garden's stone
 	# overpasses (their decks run along the model's z).
@@ -759,20 +765,22 @@ func _steer(delta: float) -> void:
 	var typing := get_viewport().gui_get_focus_owner() is LineEdit
 	var key := func(k: Key) -> bool: return not typing and Input.is_physical_key_pressed(k)
 	var turn := 0.0
-	# Holding or placing a decoration: Q / E (or the ⟲ ⟳ buttons) turn it instead.
-	var held := held_item()
+	# Holding or placing a decoration: Q / E turn it instead of the camera
+	# (never while you're with a dino). The ⟲ ⟳ buttons turn whatever's picked.
+	var held := turning_item()
+	var spin := float(item_turn)
 	if held:
-		var spin := float(item_turn)
-		if key.call(KEY_Q):
-			spin -= 1.0
-		if key.call(KEY_E):
-			spin += 1.0
-		if spin != 0.0:
-			turn_item(held, -spin * deg_to_rad(Tune.DECOR_TURN.SPEED) * delta)
-	elif key.call(KEY_Q) or cam_keys.get("left"):
+		spin += float(key.call(KEY_E)) - float(key.call(KEY_Q))
+	elif key.call(KEY_Q):
 		turn -= 1.0
-	if not held and (key.call(KEY_E) or cam_keys.get("right")):
+	elif key.call(KEY_E):
 		turn += 1.0
+	if cam_keys.get("left"):
+		turn -= 1.0
+	if cam_keys.get("right"):
+		turn += 1.0
+	if spin != 0.0 and held_item():
+		turn_item(held_item(), -spin * deg_to_rad(Tune.DECOR_TURN.SPEED) * delta)
 	var tilt := 0.0
 	if key.call(KEY_R) or cam_keys.get("up"):
 		tilt += 1.0
@@ -1223,6 +1231,20 @@ func held_item() -> Node3D:
 	if picked_item and is_instance_valid(picked_item):
 		return picked_item
 	return null
+
+
+## What Q / E and the mouse wheel turn: what's being placed or held, or
+## what's picked, unless the camera's with a dino (then they're the camera's).
+func turning_item() -> Node3D:
+	var it := held_item()
+	return null if it and it == picked_item and focus else it
+
+
+## Whether tapping a tree or toy should also pick it, to move or put away:
+## only while decorating, or with no dino to send to it. (Any time, holding
+## a thing moves it and leaves it picked.)
+func _tap_picks() -> bool:
+	return hud.decorating or chosen == null
 
 
 ## Picks a tree, bush or decoration (tapped, or just moved): it lifts a
@@ -2464,13 +2486,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
 				_touch = {"mode": "orbit", "kind": "orbit", "start": e.position}
 			MOUSE_BUTTON_WHEEL_UP:
-				if held_item():   # the wheel turns a held decoration
-					turn_item(held_item(), deg_to_rad(Tune.DECOR_TURN.WHEEL_STEP))
+				if turning_item():   # the wheel turns a held decoration
+					turn_item(turning_item(), deg_to_rad(Tune.DECOR_TURN.WHEEL_STEP))
 				else:
 					zoom_view(1.0 / Tune.CAMERA.ZOOM_STEP)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				if held_item():
-					turn_item(held_item(), -deg_to_rad(Tune.DECOR_TURN.WHEEL_STEP))
+				if turning_item():
+					turn_item(turning_item(), -deg_to_rad(Tune.DECOR_TURN.WHEEL_STEP))
 				else:
 					zoom_view(Tune.CAMERA.ZOOM_STEP)
 	elif e is InputEventScreenTouch and e.pressed:
@@ -2733,7 +2755,12 @@ func _tap(t: Dictionary) -> void:
 			var left := ceili(float(t.node.entry.left))
 			Game.say("🥚 Rock-a-bye… it'll hatch in about %d s." % left if left > 3 else "🥚 It's hatching!")
 		"plant":
-			pick_item(t.node)
+			if _tap_picks():
+				pick_item(t.node)
+				if hud.decorating:
+					return
+			else:
+				unpick_item()
 			if chosen and not chosen.is_asleep():
 				var p: Plant = t.node
 				Game.say("%s ran over to the %s! 💨" % [chosen.data.name, p.info.model.replace("_", " ")])
@@ -2742,8 +2769,15 @@ func _tap(t: Dictionary) -> void:
 				Game.say("%s is asleep. Let it rest first. 💤" % chosen.data.name)
 		"decor":
 			var dc: Decor = t.node
-			if dc.toy() != "":
+			var use: bool = dc.toy() != "" or dc.info.get("use", "") == "nap" and chosen and not chosen.is_asleep() and chosen.data.rest < 70.0
+			if not use or _tap_picks():
 				pick_item(dc)
+			else:
+				unpick_item()
+			if use and hud.decorating:
+				dc.wiggle()
+				return
+			if dc.toy() != "":
 				if dc.toy() == "ball":   # kicked away from you
 					var away := dc.position - camera.global_position
 					away.y = 0.0
@@ -2757,7 +2791,6 @@ func _tap(t: Dictionary) -> void:
 					Game.say("%s · pick a dino (menu: Dinos) and tap it to send them over." % dc.info.label)
 				return
 			dc.wiggle()
-			pick_item(dc)
 			if dc.info.get("use", "") == "nap" and chosen and not chosen.is_asleep():
 				if chosen.data.rest < 70.0:
 					chosen.nap(dc)

@@ -74,23 +74,19 @@ var _root: Control
 var _title: Label
 var _standings: HudParts.Standings
 var _faces: Portraits
-var _result_title: Label
 var _says: HudParts.Says     # a rival race: the rival's portrait and what they say
 var _strip: HudParts.Track
 var _next: HudParts.Next         # what's coming up
 var _big: Label
 var _boost: Button
-var _start_panel: PanelContainer
-var _course_name: Label
+var _start_panel: HudParts.Sheet
 var _course_info: Label
 var _course_bar: HudParts.Course
 var _times: HudParts.Times
 var _beside := false           # the panel stands beside the map
 var _names: Control            # names and buttons over the map
 var _pins: Array = []          # [what, where on the island, its kind]
-var _result_panel: PanelContainer
-var _result_text: Label
-var _result_buttons: HFlowContainer
+var _result_panel: HudParts.Sheet
 
 const REACH := 1.5             # how far ahead of a dino its ball sits when shoved
 const BALL := 0.7              # a ball's size (m from its middle)
@@ -849,23 +845,25 @@ func _finish() -> void:
 	_move.visible = false
 	var me: Dictionary = _racers.filter(func(x): return x.player)[0]
 	var place: int = me.place
-	var lines := []
-	lines.append(["🥇 %s won!", "🥈 %s came 2nd.", "🥉 %s came 3rd.", "%s came 4th.", "%s came 5th."][place] % player.name)
+	var lines := []   # (HudParts.Sheet's fill)
+	var tags := []
+	lines.append(["%s won!", "%s came 2nd.", "%s came 3rd.", "%s came 4th.", "%s came 5th."][place] % player.name)
 	if event_id == "family":
 		lines.append_array(_family_results())
 	elif _time > 0.0:
 		var k := Cups.time_key(level_id, event_id, tier, pieces)
 		var c := Cups.clock(player, k, _time)
-		var said := "Time: %s" % HudParts.secs(_time)
+		tags.append(["time", HudParts.secs(_time), Color.WHITE])
+		var said := ""
 		if c.record and not c.old.is_empty():
-			said += " · New record! 🏆 (It was %s, by %s.)" % [HudParts.secs(float(c.old.time)), c.old.get("who", "someone")]
+			said = "New record! 🏆 (It was %s, by %s.)" % [HudParts.secs(float(c.old.time)), c.old.get("who", "someone")]
 		elif c.record:
-			said += " · The first time on the board! 🏆"
+			said = "The first time on the board! 🏆"
 		elif c.mine and c.was > 0.0:
-			said += " · %s's best yet! (It was %s.)" % [player.name, HudParts.secs(c.was)]
+			said = "%s's best yet! (It was %s.)" % [player.name, HudParts.secs(c.was)]
 		else:
-			said += " · %s's best %s, overall best %s" % [player.name, HudParts.secs(float(player.times[k])), HudParts.secs(float(Game.records[k].time))]
-		lines.append(said)
+			said = "%s's best %s, overall best %s" % [player.name, HudParts.secs(float(player.times[k])), HudParts.secs(float(Game.records[k].time))]
+		lines.append({"small": said})
 	# Coins.
 	var coins := Cups.coins(level_id, tier, place, _len)
 	if event_id == "family":
@@ -875,17 +873,16 @@ func _finish() -> void:
 	if coins > 0:
 		Game.add_coins(coins)
 		Sfx.play("coin")
-		lines.append("🪙 +%d coins" % coins)
+		tags.append(["coins", "+%d" % coins, Ui.hot(Ui.LEMON)])
 	# Exp: the race's stats, plus Stamina.
 	var rc := Tune.RACE
-	var exp_bits := []
 	for leg in _legs:
 		var n: int = (rc.STAT_EXP if leg == _main_skill() else 1) + (rc.WIN_STAT_EXP if place == 0 else 0)
 		Game.train(player, leg, n)
-		exp_bits.append("%s +%d" % [leg.capitalize(), n])
+		tags.append(HudParts.exp_tag(leg, n))
 	Game.train(player, "stamina", rc.STAMINA_EXP)
-	exp_bits.append("Stamina +%d" % rc.STAMINA_EXP)
-	lines.append("Exp: " + ", ".join(exp_bits))
+	tags.append(HudParts.exp_tag("stamina", rc.STAMINA_EXP))
+	lines.append({"tags": tags})
 	# Winning: the next race opens; the last race of a cup wins its prize.
 	var next := {}
 	if place == 0:
@@ -896,27 +893,27 @@ func _finish() -> void:
 		if tier < 4:
 			next = {"tier": tier + 1}
 			if first:
-				lines.append("🔓 Race %d is open!" % (tier + 2))
+				lines.append({"news": "Race %d is open!" % (tier + 2)})
 		var lvd := Cups.level(level_id)
 		if lvd.has("rival"):
 			var pat: String = Tune.CUPS.RIVAL_UNLOCKS[event_id].get(tier, "")
 			if pat != "" and not Game.unlocks.has(pat):
 				Game.unlocks.append(pat)
 				var called: String = Tune.ACCESSORIES[pat].label.to_lower()
-				lines.append("🔓 The %s %s in the shop now! (🛒 → Accessories)" % [called, "are" if called.ends_with("shades") else "is"])
+				lines.append({"news": "The %s %s in the shop now! (🛒 Accessories)" % [called, "are" if called.ends_with("shades") else "is"]})
 		if tier == 4 and first and lvd.has("rival"):
-			lines.append("🏆 You beat %s in all five rival races!" % lvd.rival[event_id])
-			lines.append(_give_prize(Cups.prize(level_id, event_id)))
+			lines.append({"news": "🏆 You beat %s in all five rival races!" % lvd.rival[event_id]})
+			lines.append({"news": _give_prize(Cups.prize(level_id, event_id))})
 		elif tier == 4 and first:
-			lines.append("🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label])
-			lines.append(_give_prize(Cups.prize(level_id, event_id)))
+			lines.append({"news": "🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label]})
+			lines.append({"news": _give_prize(Cups.prize(level_id, event_id))})
 			for k in Cups.all_open(player):
 				if not k in had:
 					var l := Cups.level(k.get_slice("_", 0))
-					lines.append(Cups.rival_opens(k.get_slice("_", 1)) if l.has("rival") else "⭐ The %s %s cup is open!" % [l.label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label])
+					lines.append({"news": Cups.rival_opens(k.get_slice("_", 1)) if l.has("rival") else "⭐ The %s %s cup is open!" % [l.label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label]})
 	if _says:   # the rival has something to say about it
-		_says.reparent(_result_panel.get_child(0), false)
-		_result_panel.get_child(0).move_child(_says, 1)
+		_says.reparent(_result_panel.col, false)
+		_result_panel.col.move_child(_says, 0)
 		_says.say(Cups.rival_says(event_id, "won" if place == 0 else "lost", tier if place == 0 else _rng.randi_range(0, 9)))
 		_says.run(true)
 		_says.who.mode = "stand" if place == 0 else "cheer"
@@ -926,15 +923,16 @@ func _finish() -> void:
 		if not r.player and r.data.look != "" and place < r.place:
 			r.node.fond = true
 	Game.save_game()
-	_result_title.text = ["1st place!", "2nd place!", "3rd place!", "4th place", "5th place"][mini(place, 4)]
-	_result_text.text = "\n".join(lines)
-	for c in _result_buttons.get_children():
+	_result_panel.head(["1st place!", "2nd place!", "3rd place!", "4th place", "5th place"][mini(place, 4)],
+		Ui.hot([Ui.LEMON, Ui.BLUE, Ui.PEACH, Ui.PURPLE, Ui.PURPLE][mini(place, 4)]), _faces.of(player))
+	_result_panel.fill(lines)
+	for c in _result_panel.buttons.get_children():
 		c.queue_free()
 	if not next.is_empty():
-		_result_buttons.add_child(_button("Race %d" % (next.tier + 1), func(): done.emit(next)))
-	_result_buttons.add_child(_button("Again", func(): done.emit({"tier": tier})))
-	Ui.confirm(_result_buttons.get_child(-1 if next.is_empty() else -2))   # (on to the next race, or again)
-	_result_buttons.add_child(_button("Back", func(): done.emit({})))
+		_result_panel.buttons.add_child(_button("Race %d" % (next.tier + 1), func(): done.emit(next)))
+	_result_panel.buttons.add_child(_button("Again", func(): done.emit({"tier": tier})))
+	Ui.confirm(_result_panel.buttons.get_child(-1 if next.is_empty() else -2))   # (on to the next race, or again)
+	_result_panel.buttons.add_child(_button("Back", func(): done.emit({})))
 	_result_panel.visible = true
 
 
@@ -1377,11 +1375,8 @@ func _build_ui(theme: Theme) -> void:
 	_root.add_child(_names)
 	_root.move_child(_names, 0)
 	_start_panel = _panel()
-	var col: VBoxContainer = _start_panel.get_child(0)
+	var col := _start_panel.col
 	col.add_theme_constant_override("separation", 6)
-	_course_name = Ui.words("", 24)
-	_course_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(_course_name)
 	_course_bar = HudParts.Course.new()
 	_course_bar.custom_minimum_size = Vector2(0, 26)
 	col.add_child(_course_bar)
@@ -1392,11 +1387,8 @@ func _build_ui(theme: Theme) -> void:
 	col.add_child(_course_info)
 	_times = HudParts.Times.new()
 	col.add_child(_times)
-	var row := HFlowContainer.new()
-	row.alignment = FlowContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("h_separation", 12)
-	row.add_theme_constant_override("v_separation", 6)
-	col.add_child(row)
+	var row := _start_panel.buttons
+	col.move_child(row, -1)
 	row.add_child(Ui.confirm(_button("Start!", _start)))
 	if level_id == "custom":
 		var dice := _button("Surprise me", _surprise)
@@ -1416,26 +1408,12 @@ func _build_ui(theme: Theme) -> void:
 
 	_result_panel = _panel()
 	_result_panel.visible = false
-	var rcol: VBoxContainer = _result_panel.get_child(0)
-	_result_text = Label.new()
-	_result_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_result_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_result_text.add_theme_font_size_override("font_size", 20)
-	_result_title = Ui.words("", 26)
-	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rcol.add_child(_result_title)
-	rcol.add_child(_result_text)
-	_result_buttons = HFlowContainer.new()
-	_result_buttons.alignment = FlowContainer.ALIGNMENT_CENTER
-	_result_buttons.add_theme_constant_override("h_separation", 12)
-	_result_buttons.add_theme_constant_override("v_separation", 8)
-	rcol.add_child(_result_buttons)
 
 
 ## What this course is called, how long it is and what it takes; and its
 ## pieces' names over the map.
 func _label_course() -> void:
-	_course_name.text = Raceway.title(pieces)
+	_start_panel.head(Raceway.title(pieces), Ui.hot(Ui.STAT_COLORS.get(_main_skill(), Ui.MINT)))
 	_course_bar.parts = pieces.map(func(id): return [Raceway.net().edges[id].m, Raceway.SKILLS[Raceway.net().edges[id].skill]])
 	_course_bar.queue_redraw()
 	var bits := []
@@ -1548,11 +1526,8 @@ func _surprise() -> void:
 	_new_course()
 
 
-func _panel() -> PanelContainer:
-	var p := PanelContainer.new()
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	p.add_child(col)
+func _panel() -> HudParts.Sheet:
+	var p := HudParts.Sheet.new()
 	_root.add_child(p)
 	return p
 

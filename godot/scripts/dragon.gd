@@ -61,6 +61,8 @@ static func fit(model: Node3D, parts: Dictionary, rests: Array, d: DinoData) -> 
 				keep = keep and d.dragon_horns_grown()
 			elif nm.begins_with("DgFin"):   # (earmuffs and headphones sit there)
 				keep = keep and not Gear.kind_of(d.accessories.get("head", "")) in Tune.DRAGON.NO_FINS_WITH
+			elif part == "spines" and d.accessories.get("back", "") != "":   # (a shell sits there)
+				keep = false
 			if not keep:
 				n.free()
 				continue

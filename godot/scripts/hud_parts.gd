@@ -570,7 +570,7 @@ class Says extends VBoxContainer:
 		add_theme_constant_override("separation", 2)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_theme_constant_override("separation", 14)
+		row.add_theme_constant_override("separation", 20)
 		add_child(row)
 		_doing = Ui.note("", 17)
 		_doing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -584,8 +584,8 @@ class Says extends VBoxContainer:
 		bubble.draw.connect(func():   # (its little tail, toward whoever's talking)
 			var y := bubble.size.y * 0.5
 			var x := bubble.size.x
-			bubble.draw_colored_polygon(PackedVector2Array([Vector2(x - 4, y - 11), Vector2(x + 13, y + 3), Vector2(x - 4, y + 11)]), Ui.INK)
-			bubble.draw_colored_polygon(PackedVector2Array([Vector2(x - 6, y - 5), Vector2(x + 5, y + 2), Vector2(x - 6, y + 6)]), Ui.pale(color)))
+			HudParts.shape(bubble, PackedVector2Array([Vector2(x - 3, y - 11), Vector2(x + 15, y + 4), Vector2(x - 3, y + 11)]), Ui.INK)
+			HudParts.shape(bubble, PackedVector2Array([Vector2(x - 6, y - 6), Vector2(x + 7, y + 3), Vector2(x - 6, y + 6)]), Ui.pale(color)))
 		row.add_child(bubble)
 		_line = Label.new()
 		_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -835,3 +835,146 @@ class Pips extends Control:
 			s.set_corner_radius_all(2)
 			s.skew = Vector2(Ui.LEAN, 0)
 			draw_style_box(s, Rect2(3.0 + i * (w + gap), 0, w, size.y))
+
+
+# ---- Results ----
+
+## A card over the game, in the menus' style: a black frame, a colored strip
+## with its title (and maybe your dino's face), and a white page. What's
+## said on it: fill(); its buttons go in `buttons`.
+class Sheet extends PanelContainer:
+	var title: Label
+	var col: VBoxContainer          # the page: put your own things here…
+	var said: VBoxContainer         # …what fill() writes…
+	var buttons: HFlowContainer     # …and the buttons, last
+	var face: Texture2D
+	var _strip: Control
+	var _color := Ui.hot(Ui.MINT)
+
+	func _init() -> void:
+		add_theme_stylebox_override("panel", Ui.pad(Ui.box(Ui.INK, 28, 13, 0), 7, 7))
+		var all := VBoxContainer.new()
+		all.add_theme_constant_override("separation", 5)
+		add_child(all)
+		_strip = Control.new()
+		_strip.custom_minimum_size = Vector2(0, 50)
+		_strip.draw.connect(_draw_strip)
+		_strip.resized.connect(_fit)
+		all.add_child(_strip)
+		title = Ui.heading("", 25)
+		title.set_anchors_preset(Control.PRESET_FULL_RECT)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.clip_text = true
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_strip.add_child(title)
+		var page := PanelContainer.new()
+		var b := Ui.box(Ui.PAPER, 8, 8, 0)
+		b.corner_radius_bottom_right = 22
+		b.corner_radius_bottom_left = 8
+		page.add_theme_stylebox_override("panel", Ui.pad(b, 14, 12))
+		all.add_child(page)
+		col = VBoxContainer.new()
+		col.add_theme_constant_override("separation", 10)
+		page.add_child(col)
+		said = VBoxContainer.new()
+		said.add_theme_constant_override("separation", 9)
+		col.add_child(said)
+		buttons = HFlowContainer.new()
+		buttons.alignment = FlowContainer.ALIGNMENT_CENTER
+		buttons.add_theme_constant_override("h_separation", 12)
+		buttons.add_theme_constant_override("v_separation", 8)
+		col.add_child(buttons)
+
+	## The strip's words (none: no strip) and color.
+	func head(text: String, color: Color, who: Texture2D = null) -> void:
+		title.text = text
+		face = who
+		_color = color
+		_strip.visible = text != ""
+		_fit()
+
+	func _fit() -> void:   # (long names: smaller)
+		var room := _strip.size.x - (150.0 if face else 30.0)
+		var px := 25
+		while px > 14 and room > 60.0 and Ui.title_font().get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 12.0 > room:
+			px -= 1
+		title.add_theme_font_size_override("font_size", px)
+		title.add_theme_constant_override("outline_size", int(px * 0.42))
+		_strip.queue_redraw()
+
+	func _draw_strip() -> void:
+		var r := Rect2(Vector2.ZERO, _strip.size)
+		var b := Ui.box(_color, 21, 8, 0)
+		b.corner_radius_bottom_left = 8
+		b.corner_radius_bottom_right = 8
+		_strip.draw_style_box(b, r)
+		for i in 3:   # (slanted shines at the end, like the pills' lean)
+			var x := r.size.x - 34.0 - i * 24.0
+			var w := 12.0 - i * 3.0
+			var pts := PackedVector2Array([Vector2(x + 9, 7), Vector2(x + 9 + w, 7), Vector2(x - 1 + w, r.size.y - 7), Vector2(x - 1, r.size.y - 7)])
+			HudParts.shape(_strip, pts, Color(1, 1, 1, 0.38), 1.5)
+		if face:
+			_strip.draw_set_transform(Vector2(36, 27))
+			_strip.draw_circle(Vector2.ZERO, 26.0, Ui.INK, true, -1.0, true)
+			_strip.draw_circle(Vector2.ZERO, 22.0, Ui.pale(_color), true, -1.0, true)
+			HudParts.face(_strip, face, 22.0, 52.0)
+			_strip.draw_set_transform(Vector2.ZERO)
+
+	## What to say, top to bottom: words (a line in the hand font),
+	## {"tags": [[what, how much, color], …]} (black tags side by side),
+	## {"news": words} (something opened or won, on a bright strip) or
+	## {"small": words} (a quieter line).
+	func fill(items: Array) -> void:
+		for c in said.get_children():
+			said.remove_child(c)
+			c.queue_free()
+		said.visible = not items.is_empty()
+		for it in items:
+			if it is String:
+				if it != "":
+					said.add_child(_words(it, 20, Ui.INK))
+			elif it.has("small"):
+				said.add_child(_words(it.small, 17, Ui.SOFT))
+			elif it.has("news"):
+				for t in String(it.news).split("\n", false):
+					said.add_child(_news(t))
+			elif it.has("tags"):
+				var row := HFlowContainer.new()
+				row.alignment = FlowContainer.ALIGNMENT_CENTER
+				row.add_theme_constant_override("h_separation", 8)
+				row.add_theme_constant_override("v_separation", 6)
+				for q in it.tags:
+					row.add_child(_tag(q[0], q[1], q[2]))
+				said.add_child(row)
+
+	func _words(t: String, px: int, c: Color) -> Label:
+		var l := Ui.note(t, px, c)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		return l
+
+	func _tag(what: String, much: String, c: Color) -> Control:
+		var p := PanelContainer.new()
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.add_theme_stylebox_override("panel", Ui.pad(Ui.box(Ui.INK, 16, 7, 0), 14, 4))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		p.add_child(row)
+		if what == "coins":
+			row.add_child(Coin.new(22.0))
+		else:
+			row.add_child(Ui.words(what, 14, Color("#cfc8da")))
+		row.add_child(Ui.words(much, 21, c))
+		return p
+
+	func _news(t: String) -> Control:
+		var p := PanelContainer.new()
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.add_theme_stylebox_override("panel", Ui.pad(Ui.box(Ui.LEMON, 16, 7, 3), 12, 5))
+		p.add_child(_words(t, 19, Ui.INK))
+		return p
+
+
+## A stat's gain, for a Sheet's tags.
+static func exp_tag(stat: String, n: int) -> Array:
+	return [stat, "+%d" % n, Ui.hot(Ui.STAT_COLORS[stat])]

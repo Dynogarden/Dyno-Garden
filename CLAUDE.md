@@ -297,7 +297,7 @@ logs "already in use" and exits.
   Colosseum go to the plaza (`scripts/plaza.gd`), a 3D race hub. Buttons tap
   by themselves (`Sfx._hear`). Test `--wheel=food,1`, `--plaza=stadium`.
   The owner wants every screen in this style: build new ones from `Ui`
-  (`tile`, `pill`, `shell`, `words`, `meter_button`) and `HudParts`. Decor
+  (`tile`, `pill`, `shell`, `words`, `meter_button`) and `HudParts` (results and other cards over the game: `HudParts.Sheet`). Decor
   pictures: `tools/draw_things.gd` (rerun after changing decor models).
   The card's Food page feeds the dino there. Eating (README "Eating",
   `Tune.EATING`): dinos bend down to fruit on the grass; dinos with arms (the
@@ -312,10 +312,14 @@ logs "already in use" and exits.
   button (`Ui.confirm`; do that for new screens too). Flying through a ring in races
   plays a flying-fast burst (`racer.rush`, `Tune.RACE_SKILL.RUSH`,
   `race._burst_ring`).
-  Wings come in four modeled stages (nub → fan of feathers), shown
-  by Fly stage. Every dino is built on the baby model, made from the
-  owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`,
-  `BABY_WINGS` in make_models.py): a grown blob is the same model, just
+  Wings (`WING_SHAPES`, from the owner's wing drawing) have a smooth front edge,
+  one round tip and soft swoops down the back, one more at each Fly stage,
+  growing smoothly between stages (a "grow" shape key; `DinoData.grow_wing`);
+  never a scalloped fan. The Orchard's and Temple's lawns are painted in
+  patches of green with blades along their far edges, from the owner's grass
+  sketch (`scripts/lawn.gd`, `Tune.LAWN`; rerun `tools/bake_lawn.gd` after
+  changing the land). Every dino is built on the baby model, made from the
+  owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`, in make_models.py): a grown blob is the same model, just
   bigger (`blob.glb`); the triceratops is the baby with the power hint
   built in plus a frill and horns (`TRIKE`). The blob (babies too)
   and triceratops wear the run dino's head, the owner's favorite face
@@ -365,8 +369,8 @@ logs "already in use" and exits.
   (`SWIM`) have their own models from the owner's drawings, and flyno
   (`FLY`: feather crest, angel wings `ANGEL`, puffball tail) from the
   owner's concept `flyno_teal.psd`. Wings fold back asleep
-  (`Tune.CURL.WING_FOLD`). Wings are soft lobed
-  shapes (`BABY_WINGS`, `WING_FILL`). See godot/README.md.
+  (`Tune.CURL.WING_FOLD`).
+  See godot/README.md.
   Garden: a lawn ringed by layered cliffs with two
   waterfalls, a river cutting off an island reached by the owner's wooden
   bridge, the pond fed by a creek (`terrain.glb` + `garden_layout.json` from
@@ -386,7 +390,8 @@ logs "already in use" and exits.
   `Tune.CUPS`); the shop's 🥚 tab sells heart fruit and eggs (rarity,
   two-tone, shiny/jewel finishes; `eggs.gd`, `Tune.EGGS`) that sit in the
   garden until they hatch (`egg.gd`). See the README's test flags. Accessories (bandana, scarf,
-  party hat, earmuffs, swimming goggles, sunglasses, sweater) in every dino
+  party hat, earmuffs, swimming goggles, sunglasses, sweater, and a snail shell
+  on the back from the owner's sketchover: `SHELL` in make_models.py) in every dino
   color, plus Neon Night's equalizer bandana, shutter shades and neon
   headphones (glowing, pulsing to the beat): the shop 🧣 tab sells a
   rotating stock of 6 kinds, each in one color (`Game.shop_gear`,
@@ -477,7 +482,9 @@ logs "already in use" and exits.
   `_keep_apart`, two circles per body). Decor turns while placed or held
   (Q / E, wheel, ⟲ ⟳; `Tune.DECOR_TURN`). Tapping a tree, bush or decoration
   picks it (`garden.pick_item`, it glows): 📦 Put away and ⟲ ⟳ show for it
-  until you tap the grass (how phones store and turn things). Neon
+  until you tap the grass (how phones store and turn things); but one a dino can
+  use (trees, toys, nests) just sends your dino over, unless Decorate is open.
+  Holding it moves and picks it any time. With the camera on a dino, Q / E always turn the camera. Neon
   accessories swell on the beat (`Tune.GEAR_PULSE`); the headphones' colored
   shells glow, not the speaker faces. The lantern, fence and nest have a
   version per garden (`<id>_<garden>.glb`, make_models.py
@@ -1193,6 +1200,10 @@ addresses, keys, or other people's material, in files or in messages.
 
 ## Open threads
 
+- Long-neck dinos: the owner plans a long-neck shape key for bronto-like dinos.
+  The swim dino's first, long-necked body and its measurements are kept in
+  `godot/backups/swim_dino_long_neck/` as the starting point (the game's swim
+  dino now has a bigger head and a short neck, from their sketch).
 - Swim dino: no walk or run drawn yet (it sways along: `.dino.walking.sway`,
   added whenever a species has no run/walk art, `hasStride`, and flies
   flapping in its standing pose: `flyUp`/`flyDown` fall back to

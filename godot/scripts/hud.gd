@@ -918,8 +918,8 @@ func _fill_wear_shop() -> void:
 		var info: Dictionary = Tune.ACCESSORIES[kind]
 		var price := int(info.price)
 		var sold: bool = e.sold or Game.wardrobe.has(it)
-		var name := "%s %s" % [String(Tune.COLORS[Gear.color_id_of(it)].label), info.label]
-		var opts := {"tip": info.about, "color": Ui.pale(Gear.color(Gear.color_id_of(it)).lightened(0.2)), "w": 124.0}
+		var name := "%s %s" % [Gear.color_label(it), info.label]
+		var opts := {"tip": info.about, "color": Ui.pale(Gear.color_of(it).lightened(0.2)), "w": 124.0}
 		if sold:
 			opts["tag"] = "Yours!"
 		else:

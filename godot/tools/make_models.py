@@ -397,8 +397,8 @@ CURL_BABY = CURL
 CURLS = {
     "run_dino": {"turn": 0.85, "out": 0.24, "drop": 0.52, "pivot_y": -0.25,
                  "plane": (-0.20, 0.96, -0.406, 0.914, -0.06, 0.12), "pitch": 0.0, "pitch_at": (0.0, 0.0)},
-    "swim_dino": {"turn": 0.95, "out": 0.10, "drop": 0.02, "pivot_y": -0.25,
-                  "plane": (-0.28, 0.58, -0.30, 0.954, -0.02, 0.45), "pitch": 1.25, "pitch_at": (-0.28, 0.52)},
+    "swim_dino": {"turn": 0.95, "out": 0.14, "drop": 0.20, "pivot_y": -0.25,
+                  "plane": (-0.25, 0.56, -0.30, 0.954, -0.02, 0.26), "pitch": 0.70, "pitch_at": (-0.25, 0.50)},
 }
 
 
@@ -453,7 +453,7 @@ SWING_A, SWING_B = 0.4, 0.4
 SWING = {"pivot": (-0.12, 0.74), "plane": (-0.10, 0.82, -0.406, 0.914, -0.12, 0.12)}
 SWINGS = {
     "run_dino": {"pivot": (-0.20, 0.90), "plane": (-0.20, 0.96, -0.406, 0.914, -0.12, 0.12)},
-    "swim_dino": {"pivot": (-0.28, 0.66), "plane": (-0.28, 0.58, -0.30, 0.954, -0.02, 0.45)},
+    "swim_dino": {"pivot": (-0.25, 0.62), "plane": (-0.25, 0.56, -0.30, 0.954, -0.02, 0.26)},
 }
 
 
@@ -572,18 +572,33 @@ BABY = {
     "wing_up": (0.68, 0.10, 0.73),                    # the wings' main direction: out, back, up
 }
 
-# Wing stages, soft and plump at every size (no thin spokes): rounded
-# lobes fanned between two angles (from "up and out" toward the back), all
-# filled in by one soft wing body, so a grown wing reads as one puffy wing
-# with a scalloped edge. (first angle, last angle, lobes, length, lobe
-# radius, thickness). A new baby has the two plump petals of the drawing.
-BABY_WINGS = {
-    "nub":    (0.22, 1.20, 2, 0.46, 0.118, 0.13),
-    "small":  (0.25, 1.15, 2, 0.52, 0.128, 0.13),
-    "medium": (0.05, 1.12, 3, 0.57, 0.132, 0.125),
-    "big":    (-0.15, 1.18, 4, 0.63, 0.138, 0.12),
+# Wing stages, from the owner's wing drawing (drafts: concepts/wings, take B):
+# a smooth, arched front edge up to one big round tip, then soft round
+# "swoops" down the back, each smaller than the last. A growing wing gains
+# another swoop at each stage: nub, small and medium are traced from the
+# drawing and big goes one further. All in drawing px, (back, up) from where
+# the wing joins: the front edge, the round tip, then a list per swoop,
+# starting at the notch before it.
+WING_PX = 0.0031       # metres per drawing px
+WING_SHAPES = {
+    "nub": {"front": [(0, 0), (28, 25), (62, 42)], "tip": [(88, 36), (97, 16)],
+            "swoops": [[(72, -6), (58, -25), (34, -31), (12, -18)]]},
+    "small": {"front": [(0, 0), (38, 44), (84, 78)], "tip": [(114, 72), (126, 46)],
+              "swoops": [[(105, 24), (103, 6), (84, -5)], [(66, -5), (48, -15), (26, -17), (9, -8)]]},
+    "medium": {"front": [(0, 0), (46, 68), (92, 128)], "tip": [(122, 142), (154, 122), (158, 90)],
+               "swoops": [[(134, 64), (153, 42), (150, 14), (138, 0)], [(118, -5), (106, -21), (76, -29)],
+                          [(58, -23), (42, -28), (22, -23), (7, -10)]]},
+    "big": {"front": [(0, 0), (58, 96), (112, 178)], "tip": [(152, 206), (198, 190), (210, 148)],
+            "swoops": [[(182, 110), (210, 84), (208, 42), (190, 22)], [(166, 14), (164, -10), (140, -28), (118, -28)],
+                       [(103, -23), (90, -36), (66, -39)], [(50, -32), (36, -36), (18, -28), (6, -12)]]},
 }
-WING_FILL = 0.62   # how much of each stage's fan the soft wing body fills (0: separate petals)
+WING_STAGE_NAMES = ["nub", "small", "medium", "big"]
+# Standing in 3D: turned up a little (degrees) and sized, so the small ones
+# perch on the back like the drawn ones.
+WING_PERCH = {"nub": (20, 1.22), "small": (15, 1.16), "medium": (9, 1.05), "big": (7, 1.0)}
+WING_RAISE = 0.055     # where they join, raised (m)
+WING_NOTCH = 0.45      # how filled in the notches are: 0 cuts, as drawn … 1 gone
+WING_ARCH = 0.075      # how far the front edge arches forward (share of the wing's length)
 EDGE = 12.0   # how sharp painted edges are: the mask is a smooth ramp, so edges come out round, not stair-stepped
 
 # The triceratops: the baby's body with the power hint built in (chunky),
@@ -801,43 +816,182 @@ def dino_tail(spec=None):
     return tail
 
 
+def wing_curve(points, n=7):
+    """A smooth closed outline through the points, sharp at the notches."""
+    P = [Vector((p[0], p[1])) for p in points]
+    sharp = [len(p) > 2 for p in points]
+    out, N = [], len(P)
+    for i in range(N):
+        p1, p2 = P[i], P[(i + 1) % N]
+        p0 = P[i - 1] if not sharp[i] else p1 - (p2 - p1) * 0.4
+        p3 = P[(i + 2) % N] if not sharp[(i + 1) % N] else p2 + (p2 - p1) * 0.4
+        for j in range(n):
+            t = j / n
+            out.append(0.5 * ((2 * p1) + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+    return out
+
+
+def in_loop(p, loop):
+    c = False
+    for a, b in zip(loop, loop[1:] + loop[:1]):
+        if (a.y > p.y) != (b.y > p.y) and p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x:
+            c = not c
+    return c
+
+
+def loop_dist(p, loop):
+    best = 1e9
+    for a, b in zip(loop, loop[1:] + loop[:1]):
+        d = b - a
+        t = max(0.0, min(1.0, (p - a).dot(d) / max(1e-9, d.length_squared)))
+        best = min(best, (p - a - d * t).length)
+    return best
+
+
+def even_points(pts, n):
+    """n + 1 points spaced evenly along a line of points."""
+    d = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        d.append(d[-1] + (b - a).length)
+    out, k = [], 0
+    for i in range(n + 1):
+        t = d[-1] * i / n
+        while k < len(d) - 2 and d[k + 1] < t:
+            k += 1
+        out.append(pts[k].lerp(pts[k + 1], (t - d[k]) / max(1e-9, d[k + 1] - d[k])))
+    return out
+
+
+def wing_parts(stage, n=26):
+    """A stage's outline in parts that match from stage to stage: the front
+    and tip, then each swoop (n steps each)."""
+    S = WING_SHAPES[stage]
+    size = max(math.hypot(*p) for p in S["tip"])
+    pts = [(0.0, 0.0, 1)]
+    for x, y in S["front"][1:]:
+        pts.append((x - WING_ARCH * size * math.sin(math.pi * min(1, math.hypot(x, y) / size)), y + 0.02 * size))
+    pts += S["tip"]
+    firsts = [0]
+    for sw in S["swoops"]:
+        firsts.append(len(pts))
+        mid = ((pts[-1][0] + sw[1][0]) / 2, (pts[-1][1] + sw[1][1]) / 2)
+        pts.append(tuple(a + (m - a) * WING_NOTCH for a, m in zip(sw[0], mid)))   # (a wave, not a cut)
+        pts += sw[1:]
+    loop = wing_curve(pts, 12)
+    cuts = [f * 12 for f in firsts] + [len(loop)]
+    loop.append(loop[0])
+    return [even_points(loop[a:b + 1], n) for a, b in zip(cuts, cuts[1:])]
+
+
+def wing_loops(i):
+    """Stage i's outline and the next one's, point for point: its last swoop
+    splits in two there, so a new one buds out of it. (The last: no next.)"""
+    A = wing_parts(WING_STAGE_NAMES[i])
+    B = wing_parts(WING_STAGE_NAMES[i + 1]) if i + 1 < len(WING_STAGE_NAMES) else None
+    if B:
+        last = even_points(A[-1], 200)
+        A = A[:-1] + [even_points(last[:125], 26), even_points(last[124:], 26)]
+    join = lambda parts: [p for part in parts for p in part[:-1]]
+    return join(A), join(B) if B else None
+
+
+def carried(p, A, B):
+    """Where a point inside outline A goes when A becomes B (mean value
+    coordinates: it keeps its place among the edge's points)."""
+    n = len(A)
+    s = [a - p for a in A]
+    r = [max(1e-9, v.length) for v in s]
+    tan = []
+    for i in range(n):
+        j = (i + 1) % n
+        cross, dot = s[i].x * s[j].y - s[i].y * s[j].x, s[i].dot(s[j])
+        tan.append((r[i] * r[j] - dot) / cross if abs(cross) > 1e-9 else 0.0)
+    w = [(tan[i - 1] + tan[i]) / r[i] for i in range(n)]
+    total = sum(w)
+    return sum((B[i] * w[i] for i in range(n)), Vector((0.0, 0.0))) / total
+
+
+def wing_place(stage, loop, s, k):
+    """A function putting a point of a stage's outline in space (from where
+    the wing joins), on its outer (h = 1) or inner (-1) face."""
+    turn, grow = WING_PERCH[stage]
+    a, px = math.radians(turn), WING_PX * grow * k
+    up = Vector((s * 0.52, 0.0, 0.86)).normalized()
+    back = Vector((s * 0.16, 1.0, 0.0))
+    back = (back - up * back.dot(up)).normalized()
+    out = up.cross(back)
+    out = out if out.x * s > 0 else -out
+    size = max(p.length for p in loop) * px
+    thick, puff = (0.030 + 0.030 * size), (20.0 + 30.0 * size) / grow
+    root = Vector((-s * 0.02, 0, WING_RAISE * k))
+
+    def place(p, face, rim):
+        d = 0.0 if rim else loop_dist(p, loop)
+        h = thick * math.sqrt(max(0.0, 1 - (1 - min(1.0, d / puff)) ** 2))
+        x, y = (p.x * math.cos(a) - p.y * math.sin(a)) * px, (p.x * math.sin(a) + p.y * math.cos(a)) * px
+        r = math.hypot(x, y)
+        near = 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.25 * size, r))   # (a little slimmer where it joins)
+        return root + up * y + back * x + out * (0.16 * r * r + face * (h * near + 0.004))   # (bowed gently outward)
+    return place
+
+
 def dino_wings(side, body, spec=None):
-    """Soft, plump wings on the shoulder, one shape per wing stage: rounded
-    lobes fanned out and filled in by a soft wing body (BABY_WINGS)."""
+    """Soft, plump wings on the shoulder, one mesh per stage (WING_SHAPES).
+    Each has a "grow" shape key that turns it into the next stage, so wings
+    grow smoothly with Fly (dino.gd, Tune.WINGS)."""
     spec = spec or BABY
     s = 1 if side == "R" else -1
     sy, sz = spec["shoulder"]
     hit, normal = surface_point(body, (s * 0.9, sy, sz), (0, sy, sz))
     root = hit - normal * 0.025
-    ux, uy, uz = spec["wing_up"]
-    u = Vector((s * ux, uy, uz)).normalized()
-    back = Vector((0, 1, 0.1))
-    b = (back - u * back.dot(u)).normalized()
-    n = u.cross(b)
     k = spec.get("wing_size", 1.0)
     wings = []
     if spec.get("angel"):
+        ux, uy, uz = spec["wing_up"]
+        u = Vector((s * ux, uy, uz)).normalized()
+        back = Vector((0, 1, 0.1))
+        b = (back - u * back.dot(u)).normalized()
+        n = u.cross(b)
         for stage, grow in ANGEL_STAGES.items():
             wings.append(angel_wing("Wing%s_%s" % (side, stage), root, u, b, n, k * grow))
         return wings
-    for stage, (a0, a1, count, length, r, thick) in BABY_WINGS.items():
-        length, r, thick = length * k, r * k, thick * k
-        m = meta_object("Wing%s_%s" % (side, stage), location=root, resolution=0.012)
-        ball(m, (0, 0, 0), 0.045 * k)                          # where it joins
-        am = (a0 + a1) / 2
-        dm = (u * math.cos(am) + b * math.sin(am)).normalized()
-        # The soft wing body filling the fan (thin at the root, full near the edge).
-        span = (length - r) * math.sin((a1 - a0) / 2) * WING_FILL
-        if span > 0.01:
-            oriented(m, dm * length * 0.52, (length * 0.40, span + r * 0.35, thick * 0.42), (dm, n.cross(dm), n), stiffness=1.5)
-        for i in range(count):
-            a = a0 + (a1 - a0) * i / max(1, count - 1)
-            d = (u * math.cos(a) + b * math.sin(a)).normalized()
-            w = n.cross(d)
-            stem = length * 0.40
-            oriented(m, d * stem, (stem, r * 0.62, thick * 0.42), (d, w, n), stiffness=1.6)
-            oriented(m, d * (length - r), (r * 1.05, r, thick * 0.55), (d, w, n), stiffness=1.6)
-        wing = to_mesh(m)
+    step = 7.0
+    for i, stage in enumerate(WING_STAGE_NAMES):
+        A, B = wing_loops(i)
+        pts = list(A)
+        y, row = min(p.y for p in A), 0
+        while y < max(p.y for p in A):
+            x = min(p.x for p in A) + (step / 2 if row % 2 else 0)
+            while x < max(p.x for p in A):
+                p = Vector((x, y))
+                if in_loop(p, A) and loop_dist(p, A) > step * 0.45:
+                    pts.append(p)
+                x += step
+            y += step * 0.87
+            row += 1
+        vs, _e, fs, *_ = delaunay_2d_cdt(pts, [], [list(range(len(A)))], 1, 1e-5)
+        n = len(A)
+        here = wing_place(stage, A, s, k)
+        bm = bmesh.new()
+        top = [bm.verts.new(here(p, 1, q < n)) for q, p in enumerate(vs)]
+        bot = [bm.verts.new(here(p, -1, q < n)) for q, p in enumerate(vs)]
+        for f in fs:
+            bm.faces.new([top[q] for q in f])
+            bm.faces.new([bot[q] for q in reversed(f)])
+        for q in range(n):
+            j = (q + 1) % n
+            bm.faces.new((top[j], top[q], bot[q], bot[j]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        wing = bm_object("Wing%s_%s" % (side, stage), bm)
+        if B:
+            there = wing_place(WING_STAGE_NAMES[i + 1], B, s, k)
+            moved = [B[q] if q < n else carried(p, A, B) for q, p in enumerate(vs)]
+            wing.shape_key_add(name="Basis", from_mix=False)
+            key = wing.shape_key_add(name="grow", from_mix=False)
+            for q, p in enumerate(moved):
+                key.data[q].co = there(p, 1, q < n)
+                key.data[q + len(vs)].co = there(p, -1, q < n)
+        wing.location = root
         paint(wing, solid(ACCENT))
         material(wing, "Skin")
         wings.append(wing)
@@ -1098,7 +1252,7 @@ RUN = {
     "speckles": ((0.06, 0.86, 0.034), (0.18, 0.80, 0.042), (0.26, 0.70, 0.024)),   # high on each side of the back: y, z, radius
     "shoulder": (0.02, 0.86),
     "wing_up": (0.62, 0.30, 0.73),
-    "wing_size": 0.85,
+    "wing_size": 1.0,
     # The spikes: (y, z) on the middle line, from the top of the head back,
     # where a ray from above / behind meets the skin; then their height.
     "spikes": ((-0.52, 1.50, 0.13), (-0.36, 1.53, 0.16), (-0.19, 1.47, 0.16), (-0.07, 1.33, 0.14),
@@ -1130,32 +1284,34 @@ TRIKE_FACE = dict(CUTE_FACE, eye_aim=(0.60, -0.36, 0.03), cheek=((0.58, -0.10, -
 # Swim dino: a plesiosaur. A wide, low body on four flippers (the game's
 # legs), a long neck curving up to a small round head with two fin ears,
 # a pale stripe down the front of its neck, and a tail rising to its ball.
-SWIM = {
-    "head": (0, -0.50, 1.40),
-    "skull": ((0, -0.47, 1.42), (0.22, 0.21, 0.20)),
-    "snout": ((0, -0.66, 1.36), (0.17, 0.16, 0.13)),
-    "jaw": ((0, -0.57, 1.31), (0.19, 0.17, 0.12)),
-    "neck": (((0, -0.22, 0.56), 0.19), ((0, -0.33, 0.82), 0.145), ((0, -0.39, 1.06), 0.13), ((0, -0.42, 1.28), 0.14)),
-    "torso": ((0, 0.14, 0.41), (0.37, 0.52, 0.28)),
-    "chest": ((0, -0.20, 0.44), (0.25, 0.22, 0.25)),
-    "back": ((0, 0.04, 0.55), (0.24, 0.30, 0.16)),
-    "rump": ((0, 0.52, 0.40), (0.22, 0.22, 0.18)),
-    "ears": ((0.13, -0.42, 1.60), (0.55, 0.25, 1.0), (0.21, 0.085, 0.03)),   # where, pointing (out, back, up), radii
-    "flippers": {"FL": ((-0.26, -0.14, 0.28), (-0.56, 0.04, 0.05)), "FR": ((0.26, -0.14, 0.28), (0.56, 0.04, 0.05)),
-                 "BL": ((-0.25, 0.46, 0.27), (-0.50, 0.66, 0.05)), "BR": ((0.25, 0.46, 0.27), (0.50, 0.66, 0.05))},
-    "flipper_w": (0.17, 0.05),    # flipper width and thickness (wide paddles)
-    "tail_base": (0, 0.62, 0.42),
-    "tail_tip": (0, 1.12, 0.78),
-    "tail_bend": (0, 0.06, -0.10),
+SWIM = {   # proportions from the owner's sketch (concepts/swim_dino, take B; its first, long-necked shape: backups/swim_dino_long_neck)
+    "head": (0.0, -0.475, 1.0),
+    "skull": ((0.0, -0.438, 1.025), (0.273, 0.26, 0.248)),
+    "snout": ((0.0, -0.673, 0.95), (0.211, 0.198, 0.161)),
+    "jaw": ((0.0, -0.562, 0.888), (0.236, 0.211, 0.149)),
+    "neck": (((0.0, -0.209, 0.532), 0.186), ((0.0, -0.296, 0.647), 0.17), ((0.0, -0.35, 0.755), 0.155), ((0.0, -0.376, 0.851), 0.177)),
+    "torso": ((0.0, 0.133, 0.389), (0.38, 0.494, 0.287)),
+    "chest": ((0.0, -0.19, 0.418), (0.257, 0.209, 0.257)),
+    "back": ((0.0, 0.038, 0.522), (0.246, 0.285, 0.164)),
+    "rump": ((0.0, 0.494, 0.38), (0.226, 0.209, 0.185)),
+    "ears": ((0.161, -0.376, 1.248), (0.55, 0.25, 1.0), (0.247, 0.1, 0.035)),
+    "flippers": {"FL": ((-0.247, -0.133, 0.266), (-0.532, 0.038, 0.05)),
+                 "FR": ((0.247, -0.133, 0.266), (0.532, 0.038, 0.05)),
+                 "BL": ((-0.237, 0.437, 0.257), (-0.475, 0.627, 0.05)),
+                 "BR": ((0.237, 0.437, 0.257), (0.475, 0.627, 0.05))},
+    "flipper_w": (0.17, 0.05),
+    "tail_base": (0.0, 0.589, 0.399),
+    "tail_tip": (0.0, 0.968, 0.861),
+    "tail_bend": (0.0, 0.12, -0.142),
     "tail_r": (0.19, 0.12, 0.08, 0.05, 0.032),
     "tail_ball": 0.095,
-    "eye_aim": (0.70, -0.40, 0.08),
-    "eye_size": 0.82,
+    "eye_aim": (0.7, -0.4, 0.08),
+    "eye_size": 1.017,
     "cheek": ((0.62, -0.22, -0.18), (0.05, 0.06, 0.035)),
-    "speckles": ((0.20, 0.62, 0.032), (0.42, 0.56, 0.040), (0.56, 0.50, 0.026)),
-    "shoulder": (-0.02, 0.62),
+    "speckles": ((0.19, 0.589, 0.032), (0.399, 0.532, 0.04), (0.532, 0.475, 0.026)),
+    "shoulder": (-0.019, 0.589),
     "wing_up": (0.55, 0.35, 0.76),
-    "wing_size": 0.8,
+    "wing_size": 0.95,
 }
 # Flyno: from the owner's concept (flyno_teal.psd): the baby's four-legged
 # body, a bit lighter, with less forehead, a slimmer, slightly pointed
@@ -1294,7 +1450,7 @@ def swim_body():
     def mask(p, n):
         pale = 0.0
         # The pale stripe down the front of the neck, widening onto the chest.
-        if p.y < -0.05 and n.y < -0.2 and p.z < 1.30:
+        if p.y < -0.05 and n.y < -0.2 and p.z < head.z - 0.125:
             half = 0.075 + 0.08 * max(0.0, 0.7 - p.z)
             pale = ramp((half - abs(p.x)) * 0.8)
         if n.z < -0.55 and p.z < 0.32:
@@ -1513,7 +1669,7 @@ ACC = {
                  "eye_aim": RUN["eye_aim"]},
     "flyno": {"neck": ((0, -0.33, 0.67), (0, -0.38, 0.88)), "muff_y": 0.08, "hat_y": -0.50,   # hat in front of the crest
               "eye_aim": RUN["eye_aim"]},
-    "swim_dino": {"neck": ((0, -0.35, 0.84), (0, -0.385, 1.00)), "muff_y": 0.04, "hat_y": -0.50,
+    "swim_dino": {"neck": ((0, -0.315, 0.69), (0, -0.375, 0.85)), "muff_y": 0.05, "hat_y": -0.475,
                   "eye_aim": SWIM["eye_aim"]},
 }
 # The sweater, a knitted tube from the base of the neck to just in front of
@@ -1524,7 +1680,7 @@ ACC = {
 SWEATER = {
     "blob": {"collar": ((-0.33, 0.665), (-0.23, 0.97)), "hem": ((0.09, 0.40), (-0.95, 0.31))},
     "run_dino": {"collar": ((-0.25, 0.885), (-0.32, 0.95)), "hem": ((0.0, 0.565), (-0.14, 0.99))},
-    "swim_dino": {"collar": ((-0.29, 0.73), (-0.39, 0.92)), "hem": ((0.27, 0.40), (-0.97, 0.24))},
+    "swim_dino": {"collar": ((-0.27, 0.635), (-0.42, 0.91)), "hem": ((0.257, 0.38), (-0.97, 0.24))},
     "flyno": {"collar": ((-0.33, 0.665), (-0.23, 0.97)), "hem": ((0.13, 0.46), (-0.95, 0.31))},
 }
 SWEATER["triceratops"] = SWEATER["blob"]
@@ -1698,6 +1854,16 @@ def follow_body_keys(obj, body, moves):
     basis = keys.key_blocks["Basis"]
     loc = obj.location
     obj.shape_key_add(name="Basis", from_mix=False)
+    if "rigid" in obj:   # a hard thing on the back: all of it moves like the skin it sits on
+        seat = Vector(obj["rigid"])
+        i = kd.find(seat)[1]
+        for kb in keys.key_blocks:
+            if kb.name != "Basis" and kb.name != "curl" and kb.name not in moves:
+                k = obj.shape_key_add(name=kb.name, from_mix=False)
+                for v in obj.data.vertices:
+                    k.data[v.index].co = v.co + (kb.data[i].co - basis.data[i].co)
+        del obj["rigid"]
+        return
     for kb in keys.key_blocks:
         if kb.name == "Basis":
             continue
@@ -1873,7 +2039,7 @@ EYEWEAR = {
     "triceratops": {"side": 0.450, "front": 0.500, "strap": 112},   # tucks in behind the frill
     "flyno": {"side": 0.405, "front": 0.500, "strap": 180},
     "run_dino": {"side": 0.405, "front": 0.505, "strap": 180},
-    "swim_dino": {"side": 0.300, "front": 0.400, "strap": 180},
+    "swim_dino": {"side": 0.372, "front": 0.496, "strap": 180},
 }
 # The outlines' right halves, from the middle of the top edge round to the
 # middle of the bottom (which then rests wherever the snout is).
@@ -2283,13 +2449,86 @@ def acc_sweater(body, species):
     return obj
 
 
+# The snail shell, worn on the back: from the owner's sketchover
+# (concepts/swim_dino/6_your_shell.png). Seen from the dino's side it winds up
+# over the top and down the front, snug against the neck, its opening down
+# against the back. Per species: where its middle is (back, y), how big it is
+# (from the middle to the front, m), and how high it rides (× that size above
+# the back).
+SHELL = {
+    "swim_dino": (0.387, 0.54, 0.60),
+    "blob": (0.38, 0.47, 0.60),
+    "triceratops": (0.41, 0.47, 0.60),
+    "run_dino": (0.30, 0.45, 0.62),
+    "flyno": (0.34, 0.41, 0.60),
+}
+SHELL_TURNS, SHELL_GROW = 2.6, 2.0   # how many times it winds; how much bigger each time round
+SHELL_BAND = (0.02, 0.60)              # the color band along the coil: from … to (0 the coil's middle, 1 its outside)
+
+
+def acc_shell(body, species):
+    y0, size, ride = SHELL[species]
+    top, _n = surface_point(body, (0, y0, 3.0), (0, y0, 0.0))
+    mid = Vector((0, y0, top.z + size * ride))
+
+    end = math.radians(252)                     # the opening: low at the front, against the back
+    N, M = 220, 30
+    out_at = lambda a_back: size * SHELL_GROW ** ((math.degrees(a_back) - 180.0) / 360.0)   # the outside edge, by angle (180: the front)
+    bm = bmesh.new()
+    tag = bm.verts.layers.float.new("across")   # where round the tube each point is (for the band and the groove)
+    rows = []
+    for i in range(N + 1):
+        f = i / N
+        w = SHELL_TURNS * (f - 1.0)             # turns before the opening
+        a = end + math.tau * w
+        R = out_at(a)
+        r = R * (1 - 1 / SHELL_GROW) * 0.5      # each turn just reaches the last one's edge
+        rad = Vector((0, math.cos(a), math.sin(a)))
+        c = mid + rad * (R - r)
+        wide = max(r * 1.25, size * (0.20 + 0.10 * f))   # (the middle bulges out to the sides a little)
+        ring = []
+        for j in range(M):
+            b = math.tau * j / M
+            v = bm.verts.new(c + rad * (r * 1.04 * math.cos(b)) + Vector((wide * math.sin(b), 0, 0)))
+            v[tag] = math.cos(b)
+            ring.append(v)
+        rows.append(ring)
+    for p, q in zip(rows, rows[1:]):
+        for j in range(M):
+            bm.faces.new((p[j], p[(j + 1) % M], q[(j + 1) % M], q[j]))
+    bm.faces.new(rows[0][::-1])
+    bm.faces.new(rows[-1])
+    first = out_at(end - math.tau * SHELL_TURNS)   # a round button in the middle, that the coil winds out of
+    res = bmesh.ops.create_uvsphere(bm, u_segments=24, v_segments=16, radius=1.0)
+    for v in res["verts"]:
+        x, y, z = v.co
+        v.co = mid + Vector((x * size * 0.215, y * first * 1.12, z * first * 1.12))
+        v[tag] = -0.3
+    spots = [(v.co.copy(), v[tag]) for v in bm.verts]
+    kd = KDTree(len(spots))
+    for i, (co, _u) in enumerate(spots):
+        kd.insert(co, i)
+    kd.balance()
+    lo, hi = SHELL_BAND
+
+    def mask(p, n):
+        u = spots[kd.find(p)[1]][1]
+        band = smoothstep(lo - 0.03, lo + 0.03, u) * (1 - smoothstep(hi - 0.03, hi + 0.03, u))
+        groove = smoothstep(0.86, 0.93, -u)     # the spiral line
+        return (band * (1 - groove), 0.0, groove, 1.0)
+    shell = acc_object("Acc_snail_shell", bm, mask)
+    shell["rigid"] = tuple(top)                 # (it rides on the back in one piece)
+    return shell
+
+
 def build_accessories(body, species, under):   # (under: the body without a frill in the way)
     sweater = acc_sweater(under, species)
     parts = [acc_bandana(under, species, sweater), acc_scarf(under, species, sweater), acc_party_hat(body, species),
              acc_earmuffs(body, species), acc_eyewear(body, species, "swim_goggles"),
              acc_eyewear(body, species, "pilot_goggles"),
              acc_eyewear(body, species, "sunglasses"), acc_eyewear(body, species, "slick_shades"), sweater,
-             acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones")]
+             acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones"),
+             acc_shell(under, species)]
     return parts
 
 

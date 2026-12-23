@@ -185,7 +185,7 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 	the power hint built in plus a bumpy frill and three cream horns
 	(`TRIKE`). `run_dino.glb` (`RUN`: an upright little T. rex, two big
 	legs, tiny arms as its front legs, cream spikes from head to tail) and
-	`swim_dino.glb` (`SWIM`: a plesiosaur, long neck, fin ears, four
+	`swim_dino.glb` (`SWIM`: a plesiosaur, big head on a short neck, from the owner's sketch, fin ears, four
 	flippers as its legs) are built the same way from the owner's drawings.
 	`-- --only=run_dino,swim_dino` rebuilds just those.
 	The blob (babies and grown) and the triceratops wear the run
@@ -205,10 +205,27 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 	`clump_color` (per-clump leaf shading), and in the game `water_toon.gdshaderinc`,
 	`waterfall.gdshader`, `Tune.SPRAY`. Ink line width: `Tune.INK`. Eyes,
 	horns, cheeks and accessories find the head's surface, so they follow it.
-  - Wings: four shapes per side (`WingL_nub/_small/_medium/_big`,
-	`BABY_WINGS` in the script): soft and plump at every stage, rounded
-	lobes filled in by one soft wing body (`WING_FILL`): two petals, then
-	bigger, then a three- and a four-lobed puffy wing. The game shows the one for the dino's Fly stage.
+  - Wings: four shapes per side (`WingL_nub/_small/_medium/_big`), from the
+	owner's wing drawing (`WING_SHAPES` in the script, traced; drafts in
+	`concepts/wings/`, take B): a smooth arched front edge up to one big
+	round tip, then soft round swoops down the back, each smaller than the
+	last. Never a fan of same-size lobes (the owner found that scallopy).
+	They grow smoothly with Fly: each has a "grow" shape key that turns it
+	into the next stage, a new swoop budding out of the last one
+	(`wing_loops`, `carried`; `DinoData.grow_wing`), and the big ones keep
+	getting bigger up to `Tune.WINGS.BIGGEST`. Flyno keeps its angel wings.
+	Run `make_crowd.py` after changing them.
+  - The painted lawn (`scripts/lawn.gd`, `Tune.LAWN`; the Orchard and Temple
+	Terrace), from the owner's grass sketch (drafts in `concepts/grass/`,
+	take B): patches of lighter and darker green (`shaders/lawn_ground`),
+	with about 4,000 blades (`lawn_blades`) only along the patches' far
+	edges. A blade takes the color of the ground it grows from, so it melts
+	into its own patch and shows against the next. Blades face the camera,
+	sway, and keep off the practice course and out from under decorations
+	(`_mow`). Worked out ahead of time: after changing the land, or a ★
+	setting, run
+	`godot --headless --path godot --script res://tools/bake_lawn.gd -- --check`
+	(writes `models/lawn/`). The Beach, Frostlands and Neon Night don't have it.
   - The blob's Body has four shape keys, `power` / `run` / `swim` / `fly`:
 	hints of what it evolves into (`body_elements(..., hint)`), smoothed so
 	no specks show.
@@ -655,6 +672,14 @@ dino, `KNITS` the stitches, ribbed ends and zigzag; make_models.py
 shape that lifts them onto the sweater (`push_over`, `add_over_key`); `gear.gd`
 turns it on when both are worn.
 
+## Results cards
+
+`HudParts.Sheet` is the card over the game after (and before) a race, after a
+bout and after a garden minigame: a black frame, a colored strip with its
+title and your dino's face (`head`), and a page (`fill`) of lines, black tags
+(time, coins, exp in the stats' colors: `exp_tag`) and bright strips for
+anything newly opened or won ("news"). Use it for any new card like these.
+
 ## Enter confirms
 
 Enter presses a screen's main button, as Esc backs out: wrap the button in
@@ -725,7 +750,11 @@ one spot and prints how far apart they are each second.
 
 Decorations turn while you place or hold them: Q / E, the mouse wheel, or
 the ⟲ ⟳ buttons beside 📦 (`turn_item`, `Tune.DECOR_TURN`). The turn is
-saved with it (`rot`). Test: `--place=lantern --spin=90 --hold`.
+saved with it (`rot`). Test: `--place=lantern --spin=90 --hold`. While the
+camera's with a dino, Q / E and the wheel are always the camera's
+(`garden.turning_item`). Tapping a tree, toy or nest just sends your dino to
+it; it's only picked (📦 ⟲ ⟳) with Decorate open or no dino chosen
+(`_tap_picks`). Holding any item still moves it and leaves it picked, any time.
 
 Each garden has its own things in the shop (`Tune.DECOR` "garden"; the
 Garden tab shows this garden's set first, with buttons for the others):
@@ -1074,3 +1103,10 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
 - Garden shadows: a soft round shadow under every dino, plant, decor piece and
   egg (`Look.contact_shadow`, `Tune.SHADOW`); the sun shines from the front so
   its own shadows fall behind things (they looked like they floated before).
+- The snail shell (`acc_shell`, `SHELL`) is from the owner's sketchover
+  (`concepts/swim_dino/6_your_shell.png`): it winds up over the top and down
+  the front, snug against the neck. It has its own slot, "back", stays in one
+  piece while the dino curls up or bonks (`rigid`), and dragon spines tuck away
+  under it. An accessory can have colors of its own besides the usual ones
+  (`looks`: brown with a reddish-brown band, cream and coral; `Gear.colors`,
+  `color_of`, `color_label`), and `first` is what the shop sells until you own it.

@@ -91,11 +91,36 @@ const GAITS := {
 	"SHOW_OFF": 0.17,    # chance, per style, that a wander is a run, just because it can
 }
 
+# ---- The lawn ----
+# Painted patches of lighter and darker grass with blades standing along
+# their far edges, from the owner's grass sketch (scripts/lawn.gd). ★: run
+# tools/bake_lawn.gd after changing it.
+const LAWN := {
+	"GARDENS": ["orchard", "hero"],        # ★ the grassy gardens
+	"SIZE": 48.0,                          # ★ m across before the patches repeat
+	"LEVELS": Vector3(0.55, 0.56, 0.63),   # ★ dark, light, deep: higher = smaller and fewer patches
+	"DARK": Vector3(0.80, 0.88, 0.86),     # each patch's color, times the lawn's own…
+	"LIGHT": Vector3(1.12, 1.06, 0.92),
+	"DEEP": Vector3(0.66, 0.78, 0.80),
+	"STROKES": 0.3,                        # m: blade-shaped nicks painted in the patches' far edges
+	"EVERY": 0.42,                         # ★ m between clumps along an edge: higher = fewer blades
+	"EDGE": 0.36,                          # ★ m: how deep the strip of blades along an edge is
+	"STRAY": 0.008,                        # ★ chance of a clump anywhere else
+	"BLADES": 6,                           # ★ in a clump
+	"TALL": [0.20, 0.42],                  # ★ m, shortest and tallest
+	"TIPS": 0.07,                          # how much paler the tips are
+	"SWAY": 0.05,                          # m they sway at the tips
+	"CLEAR": 0.9,                          # no blades this close to a decoration (× its radius)
+}
+
 # ---- Wings grow with Fly ----
 const WING_STAGES := [["nub", 0], ["small", 25], ["medium", 45], ["big", 70]]
 const WINGS := {
 	"FULL_AT": 150,              # Fly where wings reach full size
-	"WITHIN_STAGE": [0.8, 1.0],  # each stage's wing grows from 80% to 100% of its drawn size
+	# Between stages a wing grows smoothly into the next one, another round
+	# swoop budding out of it (the "grow" shape in each wing). The last keeps
+	# getting bigger, up to:
+	"BIGGEST": 1.15,             # × its drawn size, at FULL_AT
 	"FIXED_GROWTH": [1.15, 1.35, 300],  # fixed wings (Flyno, shown extra big) grow 115% → 135% by Fly 300
 }
 
@@ -900,6 +925,11 @@ const ACCESSORIES := {
 		"about": "Slanted lenses with a violet gleam. Thistle had them first."},
 	"sweater": {"label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
+	# From the owner's sketchover. looks: colors of its own ([shell, band]),
+	# besides the usual ones; the shop has "first" till you own it.
+	"snail_shell": {"label": "Snail shell", "icon": "🐚", "slot": "back", "price": 260, "part": "#2b1b1a", "side_view": true, "first": "brown",
+		"looks": {"brown": {"main": "#9b7e70", "trim": "#874134"}, "cream": {"label": "cream and coral", "main": "#fbe8c4", "trim": "#ff9f88"}},
+		"about": "An oversized shell for a dino's back. Slow and steady!"},
 	# 🌴 Neon Night things (garden: turn up more often in the shop while
 	# you're there). glow_*: how much that part shines, pulsing to the music.
 	# base: a fixed cloth color, the item's color going to its trim instead.
@@ -914,7 +944,7 @@ const ACCESSORIES := {
 }
 const GEAR := {
 	"RICHER": 1.35,                   # accessory colors: the dino palette, this much more colorful
-	"SLOTS": {"head": "Head", "face": "Face", "neck": "Neck", "body": "Body"},
+	"SLOTS": {"head": "Head", "face": "Face", "neck": "Neck", "body": "Body", "back": "Back"},
 }
 
 ## Soft shadows right under dinos, plants, decor and eggs.
@@ -1003,7 +1033,7 @@ const CURL := {"TURN": 0.9, "OUT": 0.22, "DROP": 0.40, "PIVOT_Y": -0.25,
 	"SINK": 0.26,         # how far the body lowers onto the ground
 	"TAIL_TURN": -1.85,   # the tail swings round the head's side toward the front
 	"TAIL_DOWN": -0.95,
-	"WING_FOLD": 1.2}     # the wings fold back along the body (radians)   # ...and lies down flat (it normally tilts up)
+	"WING_FOLD": 0.75}     # the wings fold back along the body (radians)   # ...and lies down flat (it normally tilts up)
 
 # ---- Species ----
 # scale: how big the model shows; speed: walk speed multiplier.
@@ -1027,12 +1057,12 @@ const SPECIES := {
 		"curl": {"TURN": 0.85, "OUT": 0.24, "DROP": 0.52, "PIVOT_Y": -0.25,
 			"PLANE": [-0.20, 0.96, -0.406, 0.914, -0.06, 0.12], "SINK": 0.30},
 		"swing": {"PIVOT": [-0.20, 0.90], "PLANE": [-0.20, 0.96, -0.406, 0.914, -0.12, 0.12]}},
-	"swim_dino": {"label": "Swim dino", "scale": 1.12, "model": "swim_dino", "mouth": Vector2(1.30, 0.72),
-		"eat": {"HEAD": 1.5, "BOW": 0.0, "FEET": 0.4, "PAST": 0.04},   # (its long neck does it all)
-		"curl": {"TURN": 0.95, "OUT": 0.10, "DROP": 0.02, "PIVOT_Y": -0.25,
-			"PLANE": [-0.28, 0.58, -0.30, 0.954, -0.02, 0.45], "PITCH": 1.25, "PITCH_AT": [-0.28, 0.52],
+	"swim_dino": {"label": "Swim dino", "scale": 1.12, "model": "swim_dino", "mouth": Vector2(0.87, 0.80),
+		"eat": {"HEAD": 0.95, "BOW": 0.14, "FEET": 0.4, "PAST": 0.08},
+		"curl": {"TURN": 0.95, "OUT": 0.14, "DROP": 0.20, "PIVOT_Y": -0.25,
+			"PLANE": [-0.25, 0.56, -0.30, 0.954, -0.02, 0.26], "PITCH": 0.70, "PITCH_AT": [-0.25, 0.50],
 			"SINK": 0.14, "TUCK": 0.4},   # (flippers tuck in less)
-		"swing": {"PIVOT": [-0.28, 0.66], "PLANE": [-0.28, 0.58, -0.30, 0.954, -0.02, 0.45]}},
+		"swing": {"PIVOT": [-0.25, 0.62], "PLANE": [-0.25, 0.56, -0.30, 0.954, -0.02, 0.26]}},
 }
 
 # ---- The tail ball ----

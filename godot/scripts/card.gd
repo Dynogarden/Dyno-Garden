@@ -721,7 +721,7 @@ func _fill_wear() -> void:
 		flow.add_theme_constant_override("h_separation", 6)
 		flow.add_theme_constant_override("v_separation", 6)
 		_wear_box.add_child(flow)
-		owned.sort_custom(func(a, b): return Tune.ACCESSORIES.keys().find(Gear.kind_of(a)) * 100 + Tune.COLORS.keys().find(Gear.color_id_of(a)) < Tune.ACCESSORIES.keys().find(Gear.kind_of(b)) * 100 + Tune.COLORS.keys().find(Gear.color_id_of(b)))
+		owned.sort_custom(func(a, b): return Tune.ACCESSORIES.keys().find(Gear.kind_of(a)) * 100 + Gear.colors(Gear.kind_of(a)).find(Gear.color_id_of(a)) < Tune.ACCESSORIES.keys().find(Gear.kind_of(b)) * 100 + Gear.colors(Gear.kind_of(b)).find(Gear.color_id_of(b)))
 		for it in owned:
 			var on: bool = it == worn
 			var b := Button.new()
@@ -731,7 +731,7 @@ func _fill_wear() -> void:
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			b.tooltip_text = Gear.label(it) + (" (wearing: tap to take off)" if on else "")
 			b.custom_minimum_size = Vector2(56, 56)
-			var c := Ui.pale(Gear.color(Gear.color_id_of(it)).lightened(0.2))
+			var c := Ui.pale(Gear.color_of(it).lightened(0.2))
 			for st in ["normal", "hover", "pressed"]:
 				b.add_theme_stylebox_override(st, box(c.lightened(0.12 if st == "hover" else 0.0), 12, Ui.INK if on else Color("#cfc7d8"), 5 if on else 2))
 			b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())

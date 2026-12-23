@@ -283,7 +283,7 @@ func _roll_gear() -> Array:
 	for kind in Tune.ACCESSORIES:
 		if not Gear.unlocked(kind):
 			continue
-		for cid in Tune.COLORS:
+		for cid in Gear.colors(kind):
 			if not wardrobe.has(Gear.item(kind, cid)):
 				var home: bool = Tune.ACCESSORIES[kind].get("garden", "") == garden_id
 				pool[kind] = Tune.SHOP.GEAR_HOME_WEIGHT if home else 1.0
@@ -302,9 +302,12 @@ func _roll_gear() -> Array:
 				break
 		pool.erase(kind)
 		var colors := []
-		for cid in Tune.COLORS:
+		for cid in Gear.colors(kind):
 			if not wardrobe.has(Gear.item(kind, cid)):
 				colors.append(cid)
+		var first: String = Tune.ACCESSORIES[kind].get("first", "")
+		if first in colors:   # (its own color before any other)
+			colors = [first]
 		out.append({"it": Gear.item(kind, colors.pick_random()), "sold": false})
 	return out
 

@@ -13,7 +13,7 @@ var _shots := {}            # dino id -> {"look", "vp", "left"}
 
 ## The dino's picture (blank for the first few frames).
 func of(d: DinoData) -> Texture2D:
-	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], d.frown, d.build, d.look])
+	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], snappedf(d.wing_stage()[1], 0.2), d.frown, d.build, d.look])
 	var shot: Dictionary = _shots.get(d.id, {})
 	if shot.is_empty() or shot.look != look:
 		if not shot.is_empty():
@@ -47,7 +47,8 @@ func _photograph_gear(it: String) -> SubViewport:
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	vp.add_child(cam)
 	var mid := Vector3(0, 0.9, 0)
-	cam.look_at_from_position(mid + Vector3(0.4, 0.25, 1.0).normalized() * 6.0, mid)
+	var from := Vector3(1.0, 0.15, 0.35) if Tune.ACCESSORIES[Gear.kind_of(it)].get("side_view", false) else Vector3(0.4, 0.25, 1.0)
+	cam.look_at_from_position(mid + from.normalized() * 6.0, mid)
 	var r := Rect2()
 	var view := cam.transform.affine_inverse()
 	for k in pts.size():
@@ -73,7 +74,7 @@ func _photograph(d: DinoData) -> SubViewport:
 	who._next_blink = 99.0
 	who.rotation.y = Tune.LOOKS[d.look].FACES if d.look != "" else 0.5
 	var k := d.size()
-	var h: float = {"swim_dino": 1.55, "run_dino": 1.3, "triceratops": 1.32}.get(d.species, 1.22) * k
+	var h: float = {"swim_dino": 1.2, "run_dino": 1.3, "triceratops": 1.32}.get(d.species, 1.22) * k
 	var cam := Camera3D.new()
 	cam.fov = 25.0 if d.species == "triceratops" else 22.0
 	vp.add_child(cam)
