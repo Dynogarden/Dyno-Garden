@@ -1,6 +1,6 @@
 class_name HowTo
 extends RefCounted
-## How to play: short lessons (Settings → Help), each a looping clip from the
+## How to play: short lessons (the ? button), each a looping clip from the
 ## real game with the owner's hand showing the taps, and two or three lines
 ## to go with it. The clips are sheets of small pictures (art/ui/howto/),
 ## recorded by tools/record_howto.gd: record them again when what they show

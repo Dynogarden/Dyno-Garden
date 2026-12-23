@@ -744,10 +744,11 @@ what matters. The little dino pictures (`portraits.gd`) have bolder lines
 
 ## How to play
 
-Settings → Help: eleven short lessons (`scripts/how_to.gd` `LESSONS`), each a
+The ? under Shop and Decorate (the owner wants it right there, not in a menu;
+also Settings → Help): eleven short lessons (`scripts/how_to.gd` `LESSONS`), each a
 looping clip and two or three lines, worded for touch or for a mouse and keys
-(`hud._fill_help`, `_fill_lesson`). New players also get a How to play button
-under Decorate until they've opened it once (`Game.unlocks` "how_to"). The
+(`hud._fill_help`, `_fill_lesson`). The ? swells gently until it's been
+opened once (`Game.unlocks` "how_to"). The
 clips are recorded from the real game with the owner's hand showing the taps:
 `python godot/tools/make_howto.py [names]` (what happens in each:
 `tools/record_howto.gd`); do it again when what they show changes. The hole,
@@ -796,7 +797,7 @@ his other colors, how his shades move; `racer.gd` `_own_look`). Only racers can
 wear a look, not garden dinos.
 
 His five one-on-one Fly races sit beside Bramble's under Rivals in the plaza
-(level "rival", event "fly"; open after the Beginner Fly cup).Nobody
+(level "rival", event "fly"; open after the Beginner Fly cup). Nobody
 sees his face until he's beaten in the 5th of them (the owner's idea: suspense):
 his shades stay down however often he loses, in any cup. Then, with the results,
 a breath, a drum roll, and they slide up onto his forehead, with a blush and

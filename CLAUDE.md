@@ -590,7 +590,7 @@ logs "already in use" and exits.
   `Cups.pals`). Smoothness: races draw everything new behind the cover first
   (`race._warm`), don't autosave (`Game.hold_saves`), and `Screen.place` /
   `_keep_smooth` softens the 3D on slow phones.
-  How to play (Settings → Help, `scripts/how_to.gd`): lessons with looping clips
+  How to play (the ? button under Decorate, `scripts/how_to.gd`): lessons with looping clips
   recorded from the real game (`tools/make_howto.py`; README "How to play").
   Never mention the hole, Thistle's face or dragonfruit there: surprises.
   Neon glow lights its surroundings (`scripts/glow.gd`,

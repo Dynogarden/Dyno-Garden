@@ -70,8 +70,9 @@ func setup(g: Node) -> void:
 	_deco_btn.tooltip_text = "Place, move and put away decorations; buy new ones"
 	_deco_btn.pressed.connect(toggle_tray.bind("decorate"))
 	_root.add_child(_deco_btn)
-	# New here? How to play, until it's been looked at once (then it's in Settings → Help).
-	_help_btn = Ui.pill("How to play", Ui.PEACH)
+	# ?: how to play, always there (it swells gently until it's been opened once).
+	_help_btn = Ui.pill("?", Ui.PEACH)
+	_help_btn.tooltip_text = "How to play"
 	_help_btn.pressed.connect(toggle_tray.bind("help"))
 	_root.add_child(_help_btn)
 	# Your dino's level bar, top right (tap it for the card).
@@ -818,8 +819,9 @@ func _fill_extras() -> void:
 var _lesson := -1
 
 func _fill_help() -> void:
-	if not Game.unlocks.has("how_to"):   # (the button by Decorate has done its job)
+	if not Game.unlocks.has("how_to"):   # (the ? has been noticed)
 		Game.unlocks.append("how_to")
+		_help_btn.scale = Vector2.ONE
 	if _lesson >= 0:
 		_fill_lesson()
 		return
@@ -1468,12 +1470,16 @@ func _layout() -> void:
 	# Shop and Decorate, and the level bar (they step aside where they'd be in the way).
 	var ph := (46.0 if tall else 56.0) * u
 	var x := area.position.x + (8.0 if tall else 18.0) * u
-	for q in [[_shop_btn, 112.0 if tall else 160.0, 0], [_deco_btn, 146.0 if tall else 204.0, 1], [_help_btn, 170.0 if tall else 220.0, 2]]:
+	for q in [[_shop_btn, 112.0 if tall else 160.0, 0], [_deco_btn, 146.0 if tall else 204.0, 1], [_help_btn, 62.0 if tall else 74.0, 2]]:
 		var b: Button = q[0]
-		b.visible = not carded and garden._placing.is_empty() and not busy and (b != _help_btn or not Game.unlocks.has("how_to"))
+		b.visible = not carded and garden._placing.is_empty() and not busy
 		b.add_theme_font_size_override("font_size", int((14.0 if tall else 18.0) * u))
 		b.size = Vector2(q[1] * u, ph)
 		b.position = Vector2(x, area.position.y + (20.0 if tall else 18.0) * u + q[2] * (ph + 6.0 * u))
+	_help_btn.add_theme_font_size_override("font_size", int((20.0 if tall else 25.0) * u))
+	if not Game.unlocks.has("how_to"):
+		_help_btn.pivot_offset = _help_btn.size * 0.5
+		_help_btn.scale = Vector2.ONE * (1.0 + 0.07 * maxf(0.0, sin(Time.get_ticks_msec() * 0.004)))
 	_bar.visible = garden.chosen != null and is_instance_valid(garden.chosen) and not carded and not busy
 	if _bar.visible:
 		_bar.show_dino(garden.chosen.data, portraits.of(garden.chosen.data))
