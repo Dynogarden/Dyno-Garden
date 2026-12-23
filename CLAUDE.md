@@ -1147,10 +1147,49 @@ save can't write the old one back.
   red note (`/__dev/version` or `/status`), and look at it in a browser
   (also at phone width) when the change is visible.
 - Don't publish or update the claude.ai artifact unless they ask.
-- The folder is a git repo with a GitHub remote (`origin`). Treat every commit
-  as public: no emails, private links, local addresses, keys or other people's
-  material. Push only when they say to. They call a commit "taking a snapshot". Suggest one after a feature they've tested and liked, after an art
-  import, and before a big or risky change. Commit only when they say to.
+- Snapshots and publishing: see "Git: snapshots and publishing" below.
+
+## Git: snapshots and publishing
+
+The repo is public on GitHub (`origin`, Dynogarden/Dyno-Garden), so treat
+everything in a commit as public: no emails, private links, home network
+addresses, keys, or other people's material, in files or in messages.
+
+- **Work on `dev`.** Stay on it; never commit straight to `main`. The test
+  server builds whatever is in the folder, so the owner always tests dev.
+- **"Take a snapshot"** = commit to `dev`, check for leaks, push `dev`:
+  1. Commit everything (look over new files first).
+  2. `git fetch origin`, then `python tools/check_leaks.py`: scans every commit
+     GitHub doesn't have yet, each on its own (something added and later
+     removed would still be public). Also read through
+     `git log -p origin/dev..dev` for private things a script can't recognize.
+  3. Only if both are clean: `git push -u origin dev`. If something turns up,
+     don't push: fix the commits themselves (a later commit that removes it
+     isn't enough) and tell the owner.
+- **"Publish"** = merge `dev` into `main`, which puts the game online:
+  1. Everything meant to go out is in a snapshot, and the test server's build is clean.
+  2. `git fetch origin`, `python tools/check_leaks.py`, push `dev`.
+  3. `git fetch . dev:main` (moves main up to dev without touching the
+     folder; if it refuses, main has something dev doesn't: merge main into
+     dev first), then `git push origin main`.
+  4. Check that the "Publish the game" run on GitHub finishes.
+- Snapshot and publish only when they say to. Suggest a snapshot after a
+  feature they've tested and liked, after an art import, and before a big or
+  risky change. ("Publish" never means the claude.ai artifact.)
+- **Leak check** (`tools/check_leaks.py`): `--all` scans the whole history;
+  `--install` (once per computer) makes git run it before every push. Private
+  words to look for go in `.git/private_words.txt`, which git never uploads;
+  never write them in the repo.
+- **The published game:** `.github/workflows/publish.yml` builds `main` with
+  GitHub Actions and puts it on GitHub Pages
+  (https://dynogarden.github.io/Dyno-Garden/), on every push to `main` or by
+  hand (Actions → "Publish the game" → Run workflow). It imports a fresh copy,
+  runs the script check, exports a release build and adds `godot/web_shell/`,
+  like the test server but without its dev extras (build number, auto-reload).
+  A build with mistakes doesn't go out. Pages must be set to "GitHub Actions"
+  once (Settings → Pages). When Godot is updated, change the version and
+  checksums at the top of that file. Saves are per web address, so the
+  published game has its own.
 
 ## Open threads
 

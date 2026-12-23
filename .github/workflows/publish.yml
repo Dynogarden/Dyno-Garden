@@ -1,0 +1,106 @@
+# Builds the web game and puts it on GitHub Pages.
+# Runs by itself whenever main changes, or by hand: Actions → "Publish the
+# game" → Run workflow. (Pages has to be set to "GitHub Actions" once, in the
+# repository's Settings → Pages.)
+name: Publish the game
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time; a build that's already going out gets to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  GODOT: 4.8-stable
+  GODOT_TEMPLATES: 4.8.stable
+  # From the official release; a download that doesn't match stops the build.
+  GODOT_SHA256: df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893
+  TEMPLATES_SHA256: b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78
+
+# ("bash" spelled out also stops a step when anything in the middle of it fails.)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    # Only main is ever published, also when run by hand.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Godot (kept from last time)
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-web-release
+
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd "$RUNNER_TEMP"
+          from="https://github.com/godotengine/godot-builds/releases/download/$GODOT"
+          curl -fsSL --retry 3 -o godot.zip "$from/Godot_v${GODOT}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o templates.tpz "$from/Godot_v${GODOT}_export_templates.tpz"
+          echo "$GODOT_SHA256  godot.zip" | sha256sum -c
+          echo "$TEMPLATES_SHA256  templates.tpz" | sha256sum -c
+          unzip -q godot.zip && mv "Godot_v${GODOT}_linux.x86_64" ~/godot/godot
+          unzip -q -j templates.tpz templates/version.txt templates/web_nothreads_release.zip -d ~/godot/templates
+          rm godot.zip templates.tpz
+
+      - name: Set up Godot
+        run: |
+          chmod +x ~/godot/godot
+          mkdir -p ~/.local/share/godot/export_templates
+          cp -r ~/godot/templates ~/.local/share/godot/export_templates/$GODOT_TEMPLATES
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      # The first look at a fresh copy can complain about things that are only
+      # there once it's done, so what counts is the script check after it.
+      - name: Import the art, models and music
+        run: godot --headless --path godot --import || echo "::warning::The import reported a problem"
+
+      - name: Check every script
+        run: |
+          godot --headless --path godot res://tools/check_scripts.tscn -- --check 2>&1 | tee check.log
+          grep -q "SCRIPTS OK" check.log
+
+      - name: Build the web game
+        run: |
+          mkdir -p site
+          godot --headless --path godot --export-release "Web" "$PWD/site/index.html" 2>&1 | tee build.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Failed to export" build.log; then exit 1; fi
+          cp -r godot/web_shell/. site/
+          rm -f site/.gdignore site/icons/*.import
+          test -s site/index.html && test -s site/index.pck && test -s site/index.wasm
+          du -sh site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v5
