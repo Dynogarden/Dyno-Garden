@@ -59,6 +59,7 @@ var _bonked := {}        # "idA|idB" -> time they last bonked
 var _world_env: WorldEnvironment   # space round the garden (set aside during races: they have their own sky)
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
+var life: Life                       # birthdays, and the ends of lives
 var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
 var _came_from := ""                 # races started from the plaza go back to it
@@ -97,6 +98,9 @@ func _ready() -> void:
 		if Game.loaded_away > 0.0:
 			e.left = maxf(1.0, float(e.left) - minf(Game.loaded_away, 3600.0))   # eggs keep warming while you're away
 		_spawn_egg(e)
+	life = Life.new()
+	add_child(life)
+	life.setup(self)
 	Game.eggs_changed.connect(_sync_eggs)
 	if not dinos.is_empty():
 		choose(dinos[0])
@@ -107,6 +111,7 @@ func _ready() -> void:
 	home_view(true)
 	_read_test_args()
 	Music.play(Game.garden_id)
+	Screen.place(Game.garden_id)
 	var gi: Dictionary = Tune.GARDENS[Game.garden_id]
 	if dinos.is_empty():
 		Game.say("%s %s: no dinos here yet. Move one here from its card (🏡 Home), or bring one out of the Dino Box (menu: Gardens)." % [gi.icon, gi.label])
@@ -900,7 +905,9 @@ func _fade_around_focus(delta: float) -> void:
 		if fd:
 			var box: AABB = t.box
 			var base := Vector3(box.get_center().x, 0.0, box.get_center().z)
-			if cam.distance_to(base) < cam.distance_to(fd.global_position) and _screen_rect(box).intersects(fd_rect):
+			if t.get("node") != null and t.node == fd._toy:
+				pass   # (what it's bouncing or running on stays solid)
+			elif cam.distance_to(base) < cam.distance_to(fd.global_position) and _screen_rect(box).intersects(fd_rect):
 				goal = 1.0 if practice and t.get("node") in practice.parts else Tune.FADE_IN_FRONT   # (the course stands right by the camera: all gone)
 		var f := move_toward(float(t.f), goal, delta * 3.0)
 		if is_equal_approx(f, float(t.f)) and f == goal:
@@ -913,7 +920,7 @@ func _fade_around_focus(delta: float) -> void:
 			_fade_meshes(t.meshes, f)
 	for d in dinos:
 		var goal := 0.0
-		if fd and d != fd:
+		if fd and d != fd and not (d.action == "party" and fd.action == "party"):   # (guests stay in the picture)
 			var nearer := cam.distance_to(d.global_position) < cam.distance_to(fd.global_position)
 			var a := camera.unproject_position(d.global_position + Vector3(0, 0.6, 0))
 			var b := camera.unproject_position(fd.global_position + Vector3(0, 0.6, 0))
@@ -1312,7 +1319,7 @@ func _place_here(screen: Vector2) -> void:
 	hud.show_put_away(false)
 	match Tune.DECOR[node.entry.id].get("toy", ""):
 		"ball":
-			Game.say("Placed the beach ball! Tap it to kick it, or hold it and fling it: the dinos will chase it. 🏐")
+			Game.say("Placed the ball! Tap it to kick it, or hold it and fling it: the dinos will chase it. 🏐")
 		"bounce", "run":
 			Game.say("Placed the %s! Tap it to send your dino over (they'll use it on their own too). 🎉" % Tune.DECOR[node.entry.id].label.to_lower())
 		_:
@@ -2018,11 +2025,36 @@ func _sync_eggs() -> void:
 			_spawn_egg(e)
 
 
+## An egg with somebody in it who's lived before.
+func _hatch_again(egg: Egg) -> void:
+	var e := egg.entry
+	var d := DinoData.reborn(e.reborn)
+	d.affection = minf(100.0, d.affection + float(e.get("sooner", 0.0)) / 4.0)
+	d.pos = Vector2(egg.position.x, egg.position.z)
+	Game.eggs.erase(e)
+	eggs.erase(egg)
+	egg.queue_free()
+	Game.dinos.append(d)
+	var dino := _spawn(d)
+	dino._love = 3.0
+	Sfx.play("crack")
+	Music.sting("well_done")
+	float_text(dino, "🐣💗", Color.WHITE)
+	Game.say("🐣 %s is born again! Life number %d. Welcome back, %s! 💗" % [d.name, d.lives, d.name])
+	if not chosen or not is_instance_valid(chosen):
+		choose(dino)
+	Game.save_game()
+
+
 func _hatch(egg: Egg) -> void:
 	var e := egg.entry
 	var names := ["Bean", "Sprout", "Pebble", "Mochi", "Bloop", "Tater", "Nibs", "Pudding", "Gumdrop", "Sprinkle", "Waffles", "Biscuit"]
-	var d := DinoData.hatch("blob", e.color, names.pick_random())
-	d.tummy = e.get("tummy", "")
+	if e.has("reborn"):
+		_hatch_again(egg)
+		return
+	var own: float = Tune.TINT.BRED if e.has("parents") else 1.0   # (its own tint of the egg's colors)
+	var d := DinoData.hatch("blob", Eggs.tint(e.color, own), names.pick_random())
+	d.tummy = Eggs.tint(e.tummy, own) if e.get("tummy", "") != "" else ""
 	d.finish = e.get("finish", "plain")
 	var g: Dictionary = e.get("grades", {})   # a laid egg: grades from its parents
 	for s in g:
@@ -2101,7 +2133,7 @@ func add_baby() -> void:
 	if dinos.size() >= 6:
 		Game.say("The garden is full (6 dinos). 🏡")
 		return
-	var color: String = Tune.COLORS.values().pick_random().hex
+	var color := Eggs.tint(Tune.COLORS.values().pick_random().hex)
 	var names := ["Bean", "Sprout", "Pebble", "Mochi", "Bloop", "Tater", "Nibs", "Pudding"]
 	var d := DinoData.hatch("blob", color, names.pick_random())
 	d.baby = true
@@ -2238,6 +2270,8 @@ func start_colosseum(d: Dino, tier: int) -> bool:
 
 
 func _end_colosseum(d: Dino) -> void:
+	Music.play(Game.garden_id)
+	Screen.place(Game.garden_id)
 	colosseum.queue_free()
 	colosseum = null
 	if _garden_env:
@@ -2266,6 +2300,8 @@ func _end_race(next: Dictionary, d: Dino, level_id: String, event_id: String) ->
 	if next.has("tier"):
 		start_race(d, level_id, event_id, next.tier)
 	else:
+		Music.play(Game.garden_id)
+		Screen.place(Game.garden_id)
 		choose(d)
 		if _came_from != "":   # back to the plaza it left from
 			open_plaza("stadium", "%s_%s" % [level_id, event_id])
@@ -2313,10 +2349,14 @@ func _pick(screen: Vector2) -> Dictionary:
 			kind = "bell"
 		if body.has_meta("practice"):
 			kind = "practice"
+		if body.has_meta("memorial"):
+			kind = "memorial"
 		var rank: int = Tune.TOUCH.PICK_RANK.get(kind, 9)
 		if rank < best_rank:
 			best_rank = rank
 			best = {"kind": kind, "node": body.get_parent(), "screen": screen}
+			if kind == "memorial":
+				best["what"] = body.get_meta("memorial")
 			if kind == "practice":
 				best["what"] = body.get_meta("practice")
 	return best
@@ -2370,6 +2410,8 @@ func _hover_text(p: Dictionary) -> String:
 			return "Rock the egg"
 		"bell":
 			return "Ring the bell 🔔"
+		"memorial":
+			return "🌸"
 		"practice":
 			return Practice.WHAT[p.what].hint % who if who != "" else "The practice course"
 		"plant":
@@ -2449,6 +2491,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			cancel_placing()
 		else:
 			hud.back_out()
+	elif not _placing.is_empty() and e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		_place_here(get_viewport().get_mouse_position() if not Screen.touch else camera.unproject_position(_placing.node.position))   # (Enter puts it down)
 	elif e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_H:
 		if focus:
 			zoom_out()
@@ -2676,6 +2720,9 @@ func _tap(t: Dictionary) -> void:
 			collect_ground_fruit(t.node)
 		"bell":
 			ring_bell()
+		"memorial":
+			Game.say(t.what)
+			Sfx.play("pet", 0.8)
 		"practice":
 			if chosen:
 				practice.use(chosen, t.what, true)
@@ -3024,12 +3071,12 @@ func _run_test(delta: float) -> void:
 		_shot["brambled"] = true
 		var b := Cups.bramble(str(_shot.bramble) == "baby")
 		var d0: Dino = dinos[0]
-		for k in ["name", "species", "color", "tummy", "frown", "accessories", "baby", "grow"]:
+		for k in ["name", "species", "color", "tummy", "frown", "accessories", "baby", "grow", "build", "late_training"]:
 			d0.data.set(k, b.get(k))
 		d0._build_model()
-	# --unlock: every patterned bandana is open in the shop.
+	# --unlock: everything the rivals open is in the shop.
 	if _shot.has("unlock") and not Game.unlocks.has("bandana_dots"):
-		Game.unlocks.append_array(["bandana_dots", "bandana_stripes", "bandana_checks"])
+		Game.unlocks.append_array(["bandana_dots", "bandana_stripes", "bandana_checks", "slick_shades"])
 
 	# --game=star|fish|balloon|boulder: plays it with the first (or --focus) dino (--auto steers).
 	if _shot.has("game") and not _shot.has("gamed") and _shot.t > 0.5:
@@ -3054,6 +3101,16 @@ func _run_test(delta: float) -> void:
 		hud.open_wheel(wa[0])
 		if wa.size() > 1:
 			hud.wheel._point_at(int(wa[1]))
+	if _shot.has("birthday") and not _shot.has("partied") and _shot.t > 0.6:   # --birthday
+		_shot["partied"] = true
+		for o in dinos:
+			if o != dinos[0]:
+				dinos[0].data.befriend(o.data, 100.0)
+		dinos[0].data.age_min = Game.year_min * 3.01
+		life.birthday(dinos[0])
+	if _shot.has("endlife") and not _shot.has("ended") and _shot.t > 0.6:   # --endlife[=pass]
+		_shot["ended"] = true
+		life.end_of_life(dinos[0], "pass" if str(_shot.endlife) == "pass" else "reborn")
 	if _shot.has("practice") and not _shot.has("practised") and _shot.t > 0.6:   # --practice=lap|swim|fly|power|spar
 		_shot["practised"] = true
 		practice.use(chosen, String(_shot.practice), true)

@@ -2,7 +2,8 @@
 
     python3 tools/make_music.py            # writes godot/audio/music_<id>.wav
 
-One looping track per garden plus the Fortune Teller's tent. The mood
+One looping track per garden plus the Fortune Teller's tent, the races and the
+Colosseum, and short tunes for how a race went. The mood
 follows the brief: breezy, jazzy garden tunes (marimba, soft keys, a
 light shuffle) with each garden its own instruments and tempo, and a
 brighter, heroic one for the Temple Garden. Every melody is generated
@@ -645,7 +646,65 @@ def drums_calm(bar, later, fill, beats):
     return d
 
 
+def comp_race(bar, later, beats):
+    """Off-beat stabs, one after every step of the bass; busier later."""
+    return [(2, 1, 1.0), (6, 1, 0.95)] if not later else [(2, 1, 1.0), (6, 1, 0.9), (7, 1, 0.55)]
+
+
+def bass_race(root, nroot, q, bar, later, beats):
+    """Oom-pah: the root and its fifth, with a run up into every other bar."""
+    low = root + 7 if root + 7 < 50 else root - 5
+    if bar % 2:
+        return [(0, 2, root), (4, 1, low), (5, 1, low + 2), (6, 1, nroot - 2 if nroot > root else nroot + 2), (7, 1, nroot - 1 if nroot > root else nroot + 1)]
+    return [(0, 2, root), (4, 2, low)]
+
+
+def drums_race(bar, later, fill, beats):
+    d = [(0, "kick", 1.0), (4, "kick", 0.95), (2, "snare", 0.62), (6, "snare", 0.68)]
+    d += [(e, "hat", 0.55) for e in (1, 3, 5, 7)] + [(e, "shaker", 0.4) for e in range(8)]
+    if later:
+        d += [(3, "congahi", 0.4), (5, "conga", 0.45), (7, "congahi", 0.35)]
+    if fill:
+        d += [(e, "snare", 0.35 + 0.09 * e) for e in range(3, 8)]
+    return d
+
+
+def comp_arena(bar, later, beats):
+    return [(0, 3, 1.0), (3, 3, 0.8), (6, 2, 0.9)]
+
+
+def bass_arena(root, nroot, q, bar, later, beats):
+    return [(0, 1, root), (1, 1, root), (3, 1, root), (4, 1, root + 12), (6, 1, root + 7), (7, 1, root + 10 if 10 in q else root + 7)]
+
+
+def drums_arena(bar, later, fill, beats):
+    """Big drums, like a crowd stamping: boom, boom-boom, clack."""
+    d = [(0, "kick", 1.1), (3, "kick", 0.9), (4, "kick", 1.0), (0, "conga", 0.9), (3, "conga", 0.7), (4, "congahi", 0.6), (6, "gated", 0.8)]
+    d += [(e, "rim", 0.35) for e in (1, 2, 5, 7)]
+    if later:
+        d += [(2, "gated", 0.55), (7, "conga", 0.7)] + [(e, "softhat", 0.5) for e in range(8)]
+    if fill:
+        d += [(e, "conga" if e % 2 else "congahi", 0.6 + 0.06 * e) for e in range(8)]
+    return d
+
+
 TRACKS = {
+    # Raceway island: a quick, bouncing two-step. Two beats (0.6 s) are one swim
+    # stroke (Tune.RACE_SKILL.BEAT_S), so keep the tempo and that together.
+    "race": {"seed": 118, "key": "D", "mode": "major", "bpm": 200, "swing": 0.5,
+             "prog": ["D", "G", "Bm7", "A7", "D", "Em7", "G", "A7"],
+             "rhythms": [[2, 2, 4], [4, 2, 2], [2, 2, 2, 2], [3, 3, 2], [4, 4], [2, 4, 2], [-2, 2, 4], [6, 2]],
+             "ends": [[8], [4, 4], [6, 2]],
+             "lead": "steelpan", "lead_gain": 0.44, "center": 74, "counter": "brass", "counter_gain": 0.2,
+             "comp": "epiano", "comp_gain": 0.13, "comp_center": 64, "comp_rhythm": comp_race,
+             "bass_line": bass_race, "bass_gain": 0.5, "drums": drums_race, "drum_gain": 0.72},
+    # The Colosseum: stamping drums and low brass, a bit grand, a bit silly.
+    "colosseum": {"seed": 140, "key": "E", "mode": "minor", "bpm": 126, "swing": 0.5,
+                  "prog": ["Em", "C", "D", "Em", "Am", "C", "Bm7", "D"],
+                  "rhythms": [[3, 3, 2], [2, 2, 4], [4, 2, 2], [1, 1, 2, 4], [3, 1, 4], [-2, 2, 2, 2]],
+                  "lead": "brass", "lead_gain": 0.42, "center": 67, "counter": "strings", "counter_gain": 0.18,
+                  "comp": "strings", "comp_gain": 0.11, "comp_center": 59, "comp_rhythm": comp_arena,
+                  "bass_line": bass_arena, "bass_gain": 0.5, "drums": drums_arena, "drum_gain": 0.85},
     # Lazy, sunny and jazzy: marimba over soft electric piano, a swung shuffle.
     "orchard": {"seed": 11, "key": "F", "mode": "major", "bpm": 102, "swing": 0.62,
                 "prog": ["Fmaj7", "Dm7", "Gm7", "C7", "Am7", "D7", "Gm7", "Csus"],
@@ -693,21 +752,57 @@ TRACKS = {
 }
 
 
-def write_wav(path, samples):
+def write_wav(path, samples, loop=True):
     """16-bit mono WAV with a 'smpl' loop chunk (Godot loops it on import)."""
     data = (np.clip(samples, -1, 1) * 32000).astype("<i2").tobytes()
     n = len(samples)
     fmt = struct.pack("<HHIIHH", 1, 1, RATE, RATE * 2, 2, 16)
     smpl = struct.pack("<9I", 0, 0, int(1e9 / RATE), 60, 0, 0, 0, 1, 0) + struct.pack("<6I", 0, 0, 0, n - 1, 0, 0)
-    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"smpl" + struct.pack("<I", len(smpl)) + smpl \
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + (b"smpl" + struct.pack("<I", len(smpl)) + smpl if loop else b"") \
         + b"data" + struct.pack("<I", len(data)) + data
     with open(path, "wb") as fh:
         fh.write(b"RIFF" + struct.pack("<I", len(body)) + body)
 
 
+# Short tunes for the end of a race or a bout (Music.sting): notes as
+# [beat, beats long, [midi notes]], at 100 beats a minute.
+STINGS = {
+    "win": [(0, .25, [62, 66]), (.25, .25, [62, 66]), (.5, .25, [62, 66]), (.75, .75, [67, 71]), (1.5, .5, [69, 73]), (2, 2.4, [74, 78, 81, 62])],
+    "well_done": [(0, .3, [62, 66]), (.35, .3, [66, 69]), (.7, .3, [69, 73]), (1.05, 1.6, [74, 78, 66])],
+    # A birthday tune of our own (not the famous one).
+    "birthday": [(0, .7, [67, 64]), (.75, .25, [69]), (1, .9, [71, 67]), (2, .9, [74, 71]), (3, .7, [72, 69]), (3.75, .25, [71]), (4, .9, [69, 66]), (5, .9, [74, 66]),
+                 (6, .45, [71, 67]), (6.5, .45, [72, 69]), (7, .45, [74, 71]), (7.5, .45, [76, 72]), (8, 1.8, [79, 74, 71, 67])],
+    "next_time": [(0, .45, [69, 66]), (.5, .45, [67, 64]), (1, .45, [66, 62]), (1.5, .4, [64, 61]), (2, 1.6, [62, 57, 66])],
+}
+
+
+def sting(tid):
+    notes = STINGS[tid]
+    beat = 0.6
+    end = max(b + d for b, d, _ in notes) * beat + 1.2
+    mix = np.zeros(int(end * RATE))
+    for b, d, ms in notes:
+        for k, m in enumerate(ms):
+            for name, g in ((("brass", .5), ("steelpan", .3)) if tid not in ("next_time", "birthday") else (("marimba", .6), ("flute", .22))):
+                s = INSTR[name](mfreq(m), d * beat)
+                i = int(b * beat * RATE)
+                mix[i:i + len(s)] += s[:len(mix) - i] * g / (1 + .35 * k)
+    if tid == "win":
+        for b in (0, .25, .5, .75, 2):
+            for s, g in ((kick(), .6), (snare(.6), .4)):
+                i = int(b * beat * RATE)
+                mix[i:i + len(s)] += s[:len(mix) - i] * g
+    mix *= np.minimum(1, np.linspace(6, 0, len(mix)))
+    return np.tanh(mix / max(1e-6, np.abs(mix).max()) * 1.15) * .8
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
-    only = sys.argv[1:] or list(TRACKS)
+    only = sys.argv[1:] or list(TRACKS) + list(STINGS)
+    for tid in [t for t in only if t in STINGS]:
+        write_wav(os.path.join(OUT, "sting_%s.wav" % tid), sting(tid), loop=False)
+        print("wrote sting", tid)
+    only = [t for t in only if t in TRACKS]
     for tid in only:
         s = render(TRACKS[tid])
         path = os.path.join(OUT, "music_%s.wav" % tid)

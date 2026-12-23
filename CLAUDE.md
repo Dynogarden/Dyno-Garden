@@ -308,7 +308,8 @@ logs "already in use" and exits.
   drafts in `concepts/glasses/`). Aviator goggles (two round lenses, brass
   and leather) are `pilot_goggles` in saves, because the swimming goggles used
   to be `aviator_goggles` (`Gear.renamed` carries old saves over). Esc backs out of everything
-  (`hud.back_out`; keep new screens doing it). Flying through a ring in races
+  (`hud.back_out`; keep new screens doing it) and Enter presses the main
+  button (`Ui.confirm`; do that for new screens too). Flying through a ring in races
   plays a flying-fast burst (`racer.rush`, `Tune.RACE_SKILL.RUSH`,
   `race._burst_ring`).
   Wings come in four modeled stages (nub → fan of feathers), shown
@@ -316,16 +317,18 @@ logs "already in use" and exits.
   owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`,
   `BABY_WINGS` in make_models.py): a grown blob is the same model, just
   bigger (`blob.glb`); the triceratops is the baby with the power hint
-  built in plus a frill and horns (`TRIKE`). The blob (babies too),
-  triceratops and flyno wear the run dino's head, the owner's favorite face
+  built in plus a frill and horns (`TRIKE`). The blob (babies too)
+  and triceratops wear the run dino's head, the owner's favorite face
   (`CUTE_HEAD` / `CUTE_FACE` in make_models.py: its pieces moved down to the
   baby's head spot, its eyes and cheeks; from the owner's paintover, a
   lower forehead and the back of the head sloping into the neck through a
   `nape` instead of bulging back over the wings (the run dino's own head
   is unchanged); the triceratops with a shorter
   snout, `TRIKE_SNOUT`, and its frill flaring out of the face
-  into three soft lobes, from the owner's paintover: README "Triceratops frill"; the flyno with
-  a slimmer, pointier snout, `FLY_HEAD`). `FACE_SLIM` 0.9 (the swim dino's
+  into three soft lobes, from the owner's paintover: README "Triceratops frill"; the flyno has
+  its own head, `FLY_HEAD`, from the owner's rival drawing: round and high
+  with a short soft muzzle, and its own leaner, longer body, `FLY["frame"]`:
+  deep chest, tucked waist, hips and thighs, never an even tube). `FACE_SLIM` 0.9 (the swim dino's
   own head isn't slimmed). Ink lines are 1.2x their old width and grow a
   little as the camera comes closer (up to 1.6x zoomed in on a dino) so
   they look about as bold at every zoom (`Tune.INK`,
@@ -435,16 +438,27 @@ logs "already in use" and exits.
   the `Music` autoload (🎵 on/off in Settings). 🔮 Fortune Teller on the dino
   card (`scripts/fortune.gd`, `Tune.TAROT` / `TAROT_DECK`): one tarot card
   per life, upright buff or reversed quirk, shown on the About page
-  (`DinoData.fortune`, `fortunes`, `lives`). The 3D version has no
-  lifespan or rebirth yet. Dino outlines sit a little back in depth
+  (`DinoData.fortune`, `fortunes`, `lives`; a reborn dino draws anew). Dino outlines sit a little back in depth
   (`Look.DINO_LINE_PUSH`) so parts meeting don't draw black creases. Dye
   fruit (`scripts/dye.gd`, `Tune.DYE` / `DYE_BUZZ`; burps, hiccups, glitter
-  sneezes, zoomies then a crash nap, shimmer, tummy aches). Bramble: the
-  triceratops in pale brown with a `Frown` part and a plain gold bandana
+  sneezes, zoomies then a crash nap, shimmer, tummy aches). Bramble: a 5% smaller
+  triceratops (a small blob leaning to Power as a baby) in pale brown with a `Frown` part and a plain gold bandana
   (`Tune.CUPS.BRAMBLE`), a baby in the Beginner Power cup, then ⚔️ Rival
   races (level "rival"). Bandanas are solid; dots / stripes / gingham are
   drawn by the gear shader (`pattern`) and unlocked by beating Bramble
-  (`PATTERN_UNLOCKS`, `Game.unlocks`). README: "Dye fruit", "Bramble".
+  (`RIVAL_UNLOCKS`, `Game.unlocks`). Thistle, the Fly rival (the
+  owner's drawing; name suggested by Claude): an edgy flyno in black-rimmed
+  sunglasses, a top fang, always a smug smirk, shades up on his forehead once
+  you beat him (`tools/make_thistle.py`, `Tune.LOOKS`, `Tune.CUPS.THISTLE`).
+  Balance: skills reach ~4000, rivals top out at 1700 (`OPPONENT_BEST`, the
+  owner's number); race speed is a gentle curve (README "Balance"; simulate
+  before changing it). The
+  audience in the stands is tiny batched dinos (`crowd.gd`,
+  `tools/make_crowd.py`: rerun after changing a dino). Special moves per species (`Tune.SPECIALS`), movement
+  styles by skill (`gait.gd`, `Tune.GAITS`), and every egg hatches in its own
+  tint (`Eggs.tint`).
+  Rivals talk in a bubble beside a moving portrait (`RIVAL_LINES`: only
+  words said out loud go in the bubble, descriptions on their own line). README: "Dye fruit", "Bramble", "Thistle".
   Races have timing presses (`Tune.RACE_SKILL`, ⬆ / W / button): jump logs
   (Run), ring dashes (Fly), run-up shoves with oomph (Power; Power stat sets
   shove distance), strokes on the beat with streaks (Swim). Repeat tarot cards in
@@ -474,8 +488,9 @@ logs "already in use" and exits.
   pieces (`Tune.FENCE.CELL` 1 m): a post plus a "Rails" half-span the game
   copies toward each neighboring piece (`Decor.join`, `garden._join_fences`);
   a lone piece runs the way it's turned. Toys (`Tune.TOYS`, Tune.DECOR
-  "toy"; models `deco_ball` / `deco_trampoline` / `deco_treadmill`): a beach
-  ball (tap kicks it away, hold-and-fling throws it, `Decor._roll`; dinos
+  "toy"; models `deco_dream_ball` / `deco_trampoline` / `deco_treadmill`,
+  in dreamy pastels: README "The toys"): a starry ball (a beach ball at the
+  Beach) (tap kicks it away, hold-and-fling throws it, `Decor._roll`; dinos
   chase and nose-bop it, `Dino.chase_ball`, `garden.ball_noticed`), a
   trampoline (`bounce_on`: Stamina + Fly) and Neon Night's treadmill
   (`run_treadmill`: Run; one stands in Neon's front left corner, added once
@@ -556,6 +571,17 @@ logs "already in use" and exits.
   one of those). Best times per race: `DinoData.times` and `Game.records`
   (`Cups.time_key` / `clock`), shown by `HudParts.Times` in the plaza and on
   the map before a race.
+  Save files (Settings → Save; `scripts/save_box.gd`, `Game.check_save` /
+  `switch_to` / `backups`): on the web the page's own buttons save, share and
+  pick files. A dino's life (`scripts/life.gd`, `Tune.LIFE`): birthdays with
+  cake and party hats, old age, then a pink cocoon and an egg that hatches as
+  the same dino (`DinoData.reborn`). "Passing on" (Settings → Extras) is off
+  by default, so every dino comes back; on, some leave a flower instead.
+  Music: "race" (200 bpm: two beats = one swim stroke, `BEAT_S`), "colosseum"
+  and `Music.sting` tunes. Family races (level "custom", event "family",
+  `Cups.pals`). Smoothness: races draw everything new behind the cover first
+  (`race._warm`), don't autosave (`Game.hold_saves`), and `Screen.place` /
+  `_keep_smooth` softens the 3D on slow phones.
   Neon glow lights its surroundings (`scripts/glow.gd`,
   `shaders/glow_light.gdshaderinc` in every lit shader, `Tune.NEON.LIGHT`;
   glow spots from make_models.py `glow_points` → `models/glows.json`;
@@ -1121,8 +1147,9 @@ save can't write the old one back.
   red note (`/__dev/version` or `/status`), and look at it in a browser
   (also at phone width) when the change is visible.
 - Don't publish or update the claude.ai artifact unless they ask.
-- The folder is a local git repo with no remote. They call a commit "taking a
-  snapshot". Suggest one after a feature they've tested and liked, after an art
+- The folder is a git repo with a GitHub remote (`origin`). Treat every commit
+  as public: no emails, private links, local addresses, keys or other people's
+  material. Push only when they say to. They call a commit "taking a snapshot". Suggest one after a feature they've tested and liked, after an art
   import, and before a big or risky change. Commit only when they say to.
 
 ## Open threads

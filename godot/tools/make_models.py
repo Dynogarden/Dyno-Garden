@@ -531,7 +531,7 @@ def oriented(m, center, radii, frame, stiffness=2.0):
 # Faces slimmer than drawn: each head piece (skull, dome, snout, jaw,
 # nose) is this much as wide as written. The owner loves the run dino's
 # face at 0.9, and the blob, triceratops and flyno wear that same head
-# (CUTE_HEAD, below RUN; the flyno's with a pointier snout, FLY_HEAD).
+# (CUTE_HEAD, below RUN; the flyno has its own, FLY_HEAD).
 # The swim dino isn't slimmed. 1.0 = as written.
 FACE_SLIM = {"run_dino": 0.9}   # (the blob, triceratops and flyno wear the run dino's head: CUTE_HEAD)
 
@@ -608,12 +608,17 @@ TRIKE = {
 }
 
 
+def frame_of(species):
+    """The body's measurements: the baby's (BABY), with a species' own on top
+    (its spec's "frame": the flyno is leaner and longer)."""
+    return dict(BABY, **SPECS.get(species, {}).get("frame", {}))
+
+
 def body_elements(m, hint=None, species="blob", bare=False):   # (bare: a triceratops without its frill)
+    BABY = frame_of(species)
     trike = species == "triceratops"
     if trike:
         hint = "power"
-    if species == "flyno":
-        hint = "fly"
     torso, chest = BABY["torso"][1], BABY["chest"][1]
     if hint == "run":
         torso = (0.25, 0.42, 0.20)                       # sleek
@@ -624,11 +629,13 @@ def body_elements(m, hint=None, species="blob", bare=False):   # (bare: a tricer
     elif hint == "fly":
         torso = (0.27, 0.36, 0.215)                      # light
     ellipsoid(m, BABY["torso"][0], torso)
+    for part in BABY.get("more", ()):
+        ellipsoid(m, *part)
     # Haunches and shoulders swelling down over the top of each leg, so
     # the legs grow out of the body instead of hanging under it.
     hx, hy, hz = BABY["haunch"]
     for k, (x, y) in BABY["legs"].items():
-        ellipsoid(m, (x * 0.93, y, BABY["hip_z"] + 0.07), (hx, hy, hz), stiffness=1.8)
+        ellipsoid(m, (x * 0.93, y, BABY["hip_z"] + 0.07), BABY.get("thigh", (hx, hy, hz)) if k[0] == "B" else (hx, hy, hz), stiffness=1.8)
     ellipsoid(m, *BABY["shoulders"])
     ellipsoid(m, BABY["chest"][0], chest)
     ellipsoid(m, *BABY["chest_low"])
@@ -636,7 +643,7 @@ def body_elements(m, hint=None, species="blob", bare=False):   # (bare: a tricer
     for co, radii in BABY["neck"]:
         ellipsoid(m, co, radii)
     if species == "flyno":
-        for k, part in zip(("skull", "dome", "nape", "jaw", "snout", "nose"), FLY_HEAD):   # the run dino's head, a pointier snout
+        for k, part in zip(("skull", "dome", "nape", "jaw", "snout", "nose"), FLY_HEAD):
             ellipsoid(m, *face(part, "run_dino"), stiffness=HEAD_BLEND.get(k, 2.0))
         return
     for k in ("skull", "dome", "nape", "snout", "jaw"):   # the run dino's head (CUTE_HEAD)
@@ -694,6 +701,7 @@ def ramp(d):
 
 
 def dino_body(species):
+    BABY = frame_of(species)
     m = meta_object("Body", resolution=BABY["res"])
     body_elements(m, species=species)
     body = to_mesh(m)
@@ -723,7 +731,7 @@ def dino_body(species):
         if p.y < -0.08 and (n.y < -0.2 or (n.z < -0.5 and p.z < 0.4)):
             pale = ramp(min(shield(p.z) - abs(p.x), 0.725 - p.z))
         # ...and the tummy, seen between the legs.
-        if -0.12 < p.y < 0.28 and n.z < -0.55:
+        if -0.12 < p.y < BABY["legs"]["BL"][1] - 0.02 and n.z < -0.55:
             pale = max(pale, ramp(min(0.30 - p.z, 0.15 - abs(p.x))))
         speck = 0.0
         for c, radii in ovals:
@@ -741,8 +749,9 @@ def dino_body(species):
     return body
 
 
-def dino_leg(name, hip):
+def dino_leg(name, hip, species="blob"):
     """A fat stubby column with a round bottom."""
+    BABY = frame_of(species)
     m = meta_object(name, location=hip)
     h, r = hip[2], BABY["leg_r"]
     fx, fy, fz = BABY["foot"]
@@ -1154,10 +1163,14 @@ SWIM = {
 # feathered wings (fixed: they grow gently with Fly), a long tail and a
 # puffball at its tip.
 FLY = {
-    # The head: the run dino's (CUTE_HEAD, set a little lower: FLY_HEAD below)
-    # with a slimmer snout coming to a soft point.
-    "snout": ((0, -0.75, 1.14), (0.235, 0.24, 0.175)),   # (in the run dino's place; moved down with the head)
-    "nose": ((0, -0.97, 1.11), (0.12, 0.10, 0.10)),
+    # The head has the shape of the owner's rival drawing (concepts/rival):
+    # round and high, dipping at the eyes to a short soft muzzle.
+    "skull": ((0, -0.37, 1.05), (0.345, 0.30, 0.285)),
+    "dome": ((0, -0.35, 1.10), (0.30, 0.25, 0.25)),
+    "nape": ((0, -0.23, 0.89), (0.175, 0.175, 0.21)),
+    "jaw": ((0, -0.51, 0.885), (0.275, 0.24, 0.150)),
+    "snout": ((0, -0.67, 0.925), (0.255, 0.215, 0.175)),
+    "nose": ((0, -0.82, 0.905), (0.190, 0.125, 0.130)),
     # Crest feathers: where on the head (x, y; a ray from above finds the
     # skin), which way they sweep (x, y, z), length, width.
     # Crest feathers (big rounded leaves, like the drawing): where on the
@@ -1168,13 +1181,33 @@ FLY = {
               ((0.0, -0.22), (0, 1.0, 0.18), 0.31, 0.12),
               ((-0.16, -0.32), (-0.45, 0.85, 0.15), 0.25, 0.105),
               ((0.16, -0.32), (0.45, 0.85, 0.15), 0.25, 0.105)),
-    "tail_base": (0, 0.36, 0.49),
-    "tail_tip": (0, 0.98, 0.74),
-    "tail_bend": (0, 0.0, -0.10),
-    "tail_r": (0.18, 0.12, 0.075, 0.05, 0.035),
+    # Leaner and longer than the blob (over BABY's measurements), with an
+    # animal's lines, not a tube's: a deep chest, a waist tucked up behind
+    # it, round hips with real thighs, slim legs, and a long tail that
+    # flows out of the hips and sweeps up.
+    "frame": {
+        "torso": ((0, -0.02, 0.555), (0.205, 0.27, 0.205)),   # the ribs
+        "more": (((0, 0.20, 0.605), (0.145, 0.22, 0.115)),     # the waist
+                 ((0, 0.35, 0.575), (0.185, 0.19, 0.170))),    # the hips
+        "chest": ((0, -0.26, 0.55), (0.165, 0.20, 0.225)),
+        "chest_low": ((0, -0.20, 0.40), (0.115, 0.13, 0.15)),
+        "rump_low": ((0, 0.38, 0.46), (0.115, 0.12, 0.12)),
+        "shoulders": ((0, -0.10, 0.66), (0.165, 0.20, 0.155)),
+        "hip_z": 0.36,
+        "legs": {"FL": (-0.18, -0.17), "FR": (0.18, -0.17), "BL": (-0.185, 0.37), "BR": (0.185, 0.37)},
+        "haunch": (0.105, 0.130, 0.15),
+        "thigh": (0.115, 0.170, 0.185),   # (the back legs' haunches)
+        "leg_r": 0.078,
+        "foot": (0.092, 0.122, 0.082),
+        "speckles": ((0.36, 0.66, 0.030), (0.42, 0.58, 0.019), (0.27, 0.62, 0.025)),
+    },
+    "tail_base": (0, 0.48, 0.60),
+    "tail_tip": (0, 1.34, 0.95),
+    "tail_bend": (0, 0.05, -0.17),
+    "tail_r": (0.150, 0.112, 0.078, 0.054, 0.038),
     "tail_ball": 0.12,
     "tail_puff": True,             # a fluffy puffball, not a smooth ball
-    "head": (0, -0.42, 1.0),
+    "head": (0, -0.42, 1.0),   # (its middle: the eyes aim from here)
     "eye_aim": RUN["eye_aim"],
     "eye_size": RUN["eye_size"],
     "shoulder": (-0.04, 0.70),
@@ -1182,9 +1215,7 @@ FLY = {
     "wing_size": 1.0,
     "angel": True,                  # feathered angel wings (angel_wing)
 }
-_FLY_DOWN = Vector(FLY["head"]) - Vector((0, -0.42, 1.05))
-FLY_HEAD = [(tuple(Vector(CUTE_HEAD[k][0]) + _FLY_DOWN), CUTE_HEAD[k][1]) for k in ("skull", "dome", "nape", "jaw")] + \
-           [(tuple(Vector(FLY[k][0]) + _DOWN + _FLY_DOWN), FLY[k][1]) for k in ("snout", "nose")]
+FLY_HEAD = [FLY[k] for k in ("skull", "dome", "nape", "jaw", "snout", "nose")]
 SPECS = {"run_dino": RUN, "swim_dino": SWIM, "flyno": FLY}
 
 
@@ -1417,8 +1448,9 @@ def build_dino(species):
     else:
         body = dino_body(species)
         parts = [body]
-        for k, (x, y) in BABY["legs"].items():
-            parts.append(dino_leg("Leg" + k, (x, y, BABY["hip_z"])))
+        F = frame_of(species)
+        for k, (x, y) in F["legs"].items():
+            parts.append(dino_leg("Leg" + k, (x, y, F["hip_z"]), species))
     tail = dino_tail(spec)
     parts.append(tail)
     eyes = dino_eyes(body, TRIKE_FACE if species == "triceratops" else spec)
@@ -1428,6 +1460,7 @@ def build_dino(species):
         parts.append(wob)
     if species == "triceratops":
         parts += dino_horns(body)
+    if species in ("triceratops", "blob"):   # (Bramble: a blob as a baby)
         parts.append(dino_frown(body))
     for side in ("L", "R"):
         parts += dino_wings(side, body, dict(BABY, **TRIKE["wings"]) if species == "triceratops" else spec)
@@ -1451,6 +1484,7 @@ def build_dino(species):
     add_swing_keys(body, species)
     for g in gear:
         follow_body_keys(g, body, swing_moves(species))
+        add_over_key(g)
     for p in parts:
         if p.parent is None:
             parent_keep(p, root)
@@ -1482,24 +1516,21 @@ ACC = {
     "swim_dino": {"neck": ((0, -0.35, 0.84), (0, -0.385, 1.00)), "muff_y": 0.04, "hat_y": -0.50,
                   "eye_aim": SWIM["eye_aim"]},
 }
-# The sweater's shape on each body: which skin it covers, the ribbed edges
-# (trim), the zigzag band (its axis, middle and how far along), knit lines.
+# The sweater, a knitted tube from the base of the neck to just in front of
+# the back legs. "collar" / "hem": where each end goes round the body, as a
+# cut straight through it: a point (y, z) on the cut and which way it faces
+# (y, z), both toward the head. The rows between lean over evenly from one
+# to the other.
 SWEATER = {
-    "blob": {"inside": lambda p: 0.2 < p.z < 0.80 and -0.62 < p.y < 0.40 and (p.z < 0.62 or p.y > -0.12),
-             "trim": lambda p: p.y > 0.33 or (p.y < -0.12 and p.z > 0.56) or (p.y >= -0.12 and p.z > 0.74),
-             "band": lambda p: (math.atan2(p.z - 0.46, p.x), p.y - 0.05), "knit": lambda p: p.y,
-             "middle": lambda c: Vector((0, c.y, 0.48))},
-    "run_dino": {"inside": lambda p: 0.30 < p.z < 0.98 and p.y > -0.52 and p.y < 0.40 and not (p.y < -0.36 and p.z > 0.86),
-                 "trim": lambda p: p.z > 0.90 or p.z < 0.37 or p.y > 0.34 or (p.y < -0.30 and p.z > 0.82),
-                 "band": lambda p: (math.atan2(p.y, p.x), p.z - 0.60), "knit": lambda p: p.z,
-                 "middle": lambda c: Vector((0, 0.0, c.z))},
-    "swim_dino": {"inside": lambda p: 0.17 < p.z < 0.74 and -0.44 < p.y < 0.62,
-                  "trim": lambda p: (p.y < -0.12 and p.z > 0.64) or p.y > 0.55 or p.z < 0.22,
-                  "band": lambda p: (math.atan2(p.z - 0.40, p.x), p.y - 0.14), "knit": lambda p: p.y,
-                  "middle": lambda c: Vector((0, c.y, 0.40))},
+    "blob": {"collar": ((-0.33, 0.665), (-0.23, 0.97)), "hem": ((0.09, 0.40), (-0.95, 0.31))},
+    "run_dino": {"collar": ((-0.25, 0.885), (-0.32, 0.95)), "hem": ((0.0, 0.565), (-0.14, 0.99))},
+    "swim_dino": {"collar": ((-0.29, 0.73), (-0.39, 0.92)), "hem": ((0.27, 0.40), (-0.97, 0.24))},
+    "flyno": {"collar": ((-0.33, 0.665), (-0.23, 0.97)), "hem": ((0.13, 0.46), (-0.95, 0.31))},
 }
 SWEATER["triceratops"] = SWEATER["blob"]
-SWEATER["flyno"] = SWEATER["blob"]
+KNITS = {"around": 120, "rows": 44, "cuff": 0.13,   # stitches round it, rows along it, how much of its length each ribbed end takes
+         "thick": 0.036, "roll": 0.056,             # how far it stands off the skin, and the ribbed ends
+         "line": 4, "zig": (0.50, 0.055, 12, 0.026)}   # a knit line every so many stitches; the zigzag: where along, how tall, how many points, half its width
 MAIN, TRIM, PART, KNIT = (0.0, 0.0, 0.0, 1.0), (1.0, 0.0, 0.0, 1.0), (0.0, 0.0, 1.0, 1.0), (0.0, 1.0, 0.0, 1.0)
 
 
@@ -1564,12 +1595,40 @@ def split_runs(P, N):
     return runs
 
 
-def add_sheet(bm, P, N, gap, th, closed=False):
-    """A thick strip lying over the skin: P/N are rows (along it) of points
-    (across it) and their outward normals."""
+def push_over(P, N, sweater, closed):
+    """How far out each point of a strip of neckwear has to go to lie on top
+    of the sweater instead of on the skin (0 where there's no sweater)."""
+    tree = BVHTree.FromObject(sweater, bpy.context.evaluated_depsgraph_get())
+    loc = sweater.location
     rows, cols = len(P), len(P[0])
+    far = [[0.0] * cols for _ in range(rows)]
+    for i in range(rows):
+        for j in range(cols):
+            hit = tree.ray_cast(P[i][j] + N[i][j] * 0.16 - loc, -N[i][j], 0.17)[0]
+            if hit is not None:
+                far[i][j] = max(0.0, (hit + loc - P[i][j]).dot(N[i][j]))
+    top = [list(q) for q in far]
+    for _ in range(8):   # evened out, so it lies smoothly, but never under the wool
+        def at(i, j):
+            i = i % rows if closed else max(0, min(rows - 1, i))
+            return far[i][max(0, min(cols - 1, j))]
+        far = [[max(top[i][j], 0.4 * far[i][j] + 0.15 * (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1))) for j in range(cols)] for i in range(rows)]
+    return far
+
+
+def add_sheet(bm, P, N, gap, th, closed=False, over=None):
+    """A thick strip lying over the skin: P/N are rows (along it) of points
+    (across it) and their outward normals. over: the sweater it lies on when
+    both are worn (kept as each point's "over" move: add_over_key)."""
+    rows, cols = len(P), len(P[0])
+    lay = (bm.verts.layers.float_vector.get("over") or bm.verts.layers.float_vector.new("over")) if over else None   # (before any points: it would lose track of them)
     out = [[bm.verts.new(P[i][j] + N[i][j] * (gap + th)) for j in range(cols)] for i in range(rows)]
     inn = [[bm.verts.new(P[i][j] + N[i][j] * gap) for j in range(cols)] for i in range(rows)]
+    if over:
+        far = push_over(P, N, over, closed)
+        for i in range(rows):
+            for j in range(cols):
+                out[i][j][lay] = inn[i][j][lay] = N[i][j] * far[i][j]
     for i in range(rows if closed else rows - 1):
         i2 = (i + 1) % rows
         for j in range(cols - 1):
@@ -1654,6 +1713,19 @@ def follow_body_keys(obj, body, moves):
                 k.data[v.index].co = v.co + (kb.data[i].co - basis.data[i].co)
 
 
+def add_over_key(obj):
+    """The "over" shape: neckwear moved out onto the sweater (gear.gd turns
+    it on when both are worn)."""
+    att = obj.data.attributes.get("over")
+    if att is None:
+        return
+    moves = [Vector(d.vector) for d in att.data]
+    obj.data.attributes.remove(att)
+    k = obj.shape_key_add(name="over", from_mix=False)
+    for v, mv in zip(obj.data.vertices, moves):
+        k.data[v.index].co = v.co + mv
+
+
 def eye_spots(body, species):
     spots = []
     ax, ay, az = ACC[species]["eye_aim"]
@@ -1663,12 +1735,12 @@ def eye_spots(body, species):
     return spots
 
 
-def acc_bandana(body, species):
+def acc_bandana(body, species, over=None):
     """A kerchief: a band round the neck and a dotted triangle on the chest."""
     bm = bmesh.new()
     c, e = ACC[species]["neck"]
     P, N = ring_grid(body, c, e, (-0.03, 0.0, 0.03))
-    add_sheet(bm, P, N, 0.012, 0.018, closed=True)
+    add_sheet(bm, P, N, 0.012, 0.018, closed=True, over=over)
     # The flap: hangs from the front of the band down over the chest.
     top = min((row[1] for row in P), key=lambda p: p.y)
     rowsP, rowsN = [], []
@@ -1687,7 +1759,7 @@ def acc_bandana(body, species):
             nrow.append(n)
         rowsP.append(row)
         rowsN.append(nrow)
-    add_sheet(bm, rowsP, rowsN, 0.016, 0.016)
+    add_sheet(bm, rowsP, rowsN, 0.016, 0.016, over=over)
 
     def mask(p, n):
         gx, gz = (p.x + 0.3) / 0.055, (p.z - 0.2) / 0.055
@@ -1696,13 +1768,13 @@ def acc_bandana(body, species):
     return acc_object("Acc_bandana", bm, mask)
 
 
-def acc_scarf(body, species):
+def acc_scarf(body, species, over=None):
     """A chunky striped winter scarf with one end hanging down the front."""
     bm = bmesh.new()
     c, e = ACC[species]["neck"]
     c = Vector(c) + Vector((0, 0, 0.015))
     P, N = ring_grid(body, c, e, (-0.055, -0.02, 0.02, 0.055))
-    add_sheet(bm, P, N, 0.022, 0.05, closed=True)
+    add_sheet(bm, P, N, 0.022, 0.05, closed=True, over=over)
     front = min((row[1] for row in P), key=lambda p: p.y)
     rowsP, rowsN = [], []
     nv, nu = 9, 5
@@ -1714,13 +1786,17 @@ def acc_scarf(body, species):
         for j in range(nu):
             x = x0 + (j / (nu - 1) - 0.5) * 0.11
             hit, n = surface_point(body, (x, -1.5, z), (x, 0.0, z))
+            if species == "flyno" and rowsP:   # (its chest tucks up high: past it the end just hangs down)
+                y = rowsP[-1][j].y + 0.012
+                if hit is None or hit.y > y:
+                    hit, n = Vector((x, y, z)), Vector((0, -1, 0.1)).normalized()
             if hit is None:
                 hit, n = Vector((x, front.y, z)), Vector((0, -1, 0))
             row.append(hit + Vector((0, -0.03 * (1 - v), 0)))
             nrow.append(n)
         rowsP.append(row)
         rowsN.append(nrow)
-    add_sheet(bm, rowsP, rowsN, 0.03, 0.04)
+    add_sheet(bm, rowsP, rowsN, 0.03, 0.04, over=over)
 
     def mask(p, n):
         if p.z < front.z - 0.05:     # the hanging end: stripes across it
@@ -1807,6 +1883,12 @@ GOGGLES = [(0, .165), (20, .185), (46, .185), (67, .155), (74, .03), (67, -.10),
 AVIATOR = [(17, .125), (29, .185), (46, .195), (62, .15), (70, .045), (67, -.075), (55, -.155), (40, -.155), (26, -.095), (16, .01), (13, .075)]
 SHADES = [(0, .125), (16, .135), (80, .235), (72, .05), (50, -.155), (24, -.03), (10, .07), (0, .078)]
 SHADES_LENS = [(9, .106), (17, .112), (68, .182), (63, .04), (49.5, -.112), (27, -.01), (14, .083)]
+
+
+# Slick shades (Thistle's): a slanted lens per eye, high at the temples and
+# low by the nose, with a streak of light down each.
+SLICK = [(17, .030), (40, .078), (71, .135), (73, .06), (67, -.085), (45, -.092), (22, -.085)]
+SLICK_STREAK = [(37, .062), (52, .090), (46, .02), (50, -.082), (35, -.082), (40, .0)]
 
 
 class FaceCurve:
@@ -2031,6 +2113,20 @@ def acc_eyewear(body, species, kind):
                 eyewear_tube(bm, P, [face.way(s * d)] * len(P), 0.009 * k, 0.009 * k, 8)
         part(TRIM, buckles)
         part(PART, lambda bm: eyewear_shine(bm, face, [(51, 55, -0.01, 0.105, 6), (58, 59.5, 0.01, 0.095, 6)], 0.010 * k), False)
+    elif kind == "slick_shades":
+        face.z += 0.022
+        for s in (1, -1):
+            half = [(s * d, h) for d, h in SLICK]
+            loop = face.outline(half if s > 0 else half[::-1], 0.012 * k, 2)
+            P = [face.at(d, h) for d, h in loop]
+            part(TRIM, lambda bm: eyewear_plate(bm, face, loop, 0.006 * k, -0.010 * k))
+            part(MAIN, lambda bm: eyewear_tube(bm, P, [face.way(d) for d, h in loop], 0.018 * k, 0.019 * k, 8))
+            half = [(s * d, h) for d, h in SLICK_STREAK]
+            glare = face.outline(half if s > 0 else half[::-1], -1.0, 3)
+            part(PART, lambda bm: eyewear_plate(bm, face, glare, 0.013 * k, 0.004 * k))
+        b = [(d, (0.030 + 0.020 * math.cos(math.radians(d * 4.6))) * k) for d in range(-19, 20, 2)]
+        part(MAIN, lambda bm: eyewear_tube(bm, [face.at(d, h, 0.004) for d, h in b], [face.way(d) for d, h in b], 0.013 * k, 0.012 * k, 8, closed=False))
+        part(MAIN, lambda bm: eyewear_band(bm, face, 72, min(112, face.fit["strap"]), 0.095 * k, 0.05 * k, 0.020 * k, 0.012 * k, 0.010, 0.018))
     elif kind == "swim_goggles":
         loop = face.outline(GOGGLES, 0.022 * k, 5)
         P = [face.at(d, h) for d, h in loop]
@@ -2093,44 +2189,106 @@ def acc_eyewear(body, species, kind):
 
 
 def acc_sweater(body, species):
-    """A cozy knit sweater over the body, with cream cuffs and a zigzag band."""
-    dg = bpy.context.evaluated_depsgraph_get()
+    """A cozy knit sweater: rings of stitches round the body from the collar
+    to the hem (SWEATER), with thick ribbed ends that close onto the skin and
+    a zigzag band. Built as an even grid, so its edges and lines are clean."""
+    sw, K = SWEATER[species], KNITS
+    tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    inv = body.matrix_world.inverted()
+
+    def outside_in(c, d):   # the outermost skin that way
+        hit = tree.ray_cast(inv @ (c + d * 1.6), -d)[0]
+        return None if hit is None else (hit - inv @ c).dot(d)
+    ends = []
+    for (y, z), n in (sw["collar"], sw["hem"]):
+        n = Vector((0, n[0], n[1])).normalized()
+        ends.append((n, n.dot(Vector((0, y, z))), Vector((0, y, z))))
+    cu = K["cuff"]
+    m = K["rows"]
+    # (how far along, how far off the skin, is it ribbing) for each row
+    prof = [(0.0, -0.012, 1), (0.0, 0.030, 1), (0.012, K["roll"] * 0.93, 1), (cu * 0.5, K["roll"], 1), (cu * 0.93, K["roll"] * 0.93, 1), (cu, K["thick"] + 0.004, 1), (cu, K["thick"], 0)]
+    mid = [(cu + (1 - 2 * cu) * i / m, K["thick"], 0) for i in range(1, m)]
+    prof = prof + mid + [(1 - t, o, k) for t, o, k in reversed(prof)]
+    nu = K["around"]
+    X = Vector((1, 0, 0))
+    P = []
+    for t, _o, _k in prof:
+        n = ends[0][0] * (1 - t) + ends[1][0] * t
+        d = ends[0][1] * (1 - t) + ends[1][1] * t
+        size = n.length
+        n, d = n / size, d / size
+        e = n.cross(X).normalized()          # along the cut, front to back
+        c = ends[0][2].lerp(ends[1][2], t)
+        c = c - n * (n.dot(c) - d)
+        a, b = outside_in(c, e), outside_in(c, -e)
+        c = c + e * ((a if a else 0.2) - (b if b else 0.2)) * 0.5   # (its middle)
+        P.append((c, [X * math.cos(math.tau * i / nu) + e * math.sin(math.tau * i / nu) for i in range(nu)]))
+    rad = []
+    for c, dirs in P:
+        r = [outside_in(c, q) for q in dirs]
+        for i in range(nu):
+            if r[i] is None:
+                r[i] = next((r[(i + k) % nu] for k in range(1, nu) if r[(i + k) % nu]), 0.2)
+        rad.append(r)
+    raw = [list(r) for r in rad]
+    for _ in range(10):   # knitted wool bridges the hollows: smooth, but never inside the skin
+        new = []
+        for j in range(len(rad)):
+            up, dn = rad[max(0, j - 1)], rad[min(len(rad) - 1, j + 1)]
+            new.append([max(raw[j][i], 0.4 * rad[j][i] + 0.2 * (rad[j][i - 1] + rad[j][(i + 1) % nu]) + 0.1 * (up[i] + dn[i])) for i in range(nu)])
+        rad = new
+    skin = [[c + dirs[i] * rad[j][i] for i in range(nu)] for j, (c, dirs) in enumerate(P)]
+    # Which way is out, from the grid itself (evened out, so it's soft).
+    out = []
+    for j, (c, dirs) in enumerate(P):
+        row = []
+        for i in range(nu):
+            j0, j1 = max(0, j - 3), min(len(P) - 1, j + 3)
+            n = (skin[j][(i + 2) % nu] - skin[j][i - 2]).cross(skin[j1][i] - skin[j0][i])
+            n = n.normalized() if n.length > 1e-9 else dirs[i].copy()
+            if n.dot(dirs[i]) < 0:
+                n = -n
+            row.append((n + dirs[i] * 0.5).normalized())
+        out.append(row)
+    for _ in range(4):
+        out = [[(out[j][i] * 2 + out[j][i - 1] + out[j][(i + 1) % nu] + out[max(0, j - 1)][i] + out[min(len(P) - 1, j + 1)][i]).normalized() for i in range(nu)] for j in range(len(P))]
     bm = bmesh.new()
-    bm.from_object(body, dg)
-    bm.transform(body.matrix_world)
+    col = bm.verts.layers.float_color.new("Col")
+    at, tall, points, half = K["zig"]
+    grid = []
+    for j, (t, off, rib) in enumerate(prof):
+        row = []
+        for i in range(nu):
+            v = bm.verts.new(skin[j][i] + out[j][i] * off)
+            zig = abs(((i / nu * points) % 1.0) * 2 - 1) - 0.5
+            trim = 1.0 if rib else max(0.0, min(1.0, 0.5 + 14.0 * (half - abs(t - at - zig * tall))))
+            v[col] = (trim, 1.0 if i % K["line"] == 0 else 0.0, 0.0, 1.0)
+            row.append(v)
+        grid.append(row)
+    for a, b in zip(grid, grid[1:]):
+        for i in range(nu):
+            i2 = (i + 1) % nu
+            bm.faces.new((a[i], a[i2], b[i2], b[i]))
     bm.normal_update()
-
-    sw = SWEATER[species]
-    inside = sw["inside"]
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not inside(f.calc_center_median())], context="FACES")
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
-    # One layer floating off the skin, turned to face outward (checked
-    # against the body's middle line, since the skin's own facing can't be
-    # trusted on this open piece).
+    f = bm.faces[:] and max(bm.faces, key=lambda q: q.calc_area())
+    if f.normal.dot(f.calc_center_median() - P[len(P) // 2][0]) < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    c = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
     for v in bm.verts:
-        v.co += v.normal * 0.045
-    for f in bm.faces:
-        c = f.calc_center_median()
-        if f.normal.dot(c - sw["middle"](c)) < 0:
-            f.normal_flip()
-    bm2 = bm
-
-    def mask(p, n):
-        if sw["trim"](p):
-            return TRIM                                   # ribbed cuffs and collar
-        a, along = sw["band"](p)
-        zig = 0.035 * abs(((a * 6 / math.pi) % 2) - 1)
-        if abs(along - zig) < 0.022:
-            return TRIM                                   # a zigzag band round the middle
-        return KNIT if math.sin(sw["knit"](p) * 90) > 0.82 else MAIN
-    return acc_object("Acc_sweater", bm2, mask, recalc=False)
+        v.co -= c
+    obj = bm_object("Acc_sweater", bm, location=c)
+    use_colors(obj)
+    material(obj, "Gear")
+    bpy.context.view_layer.update()
+    return obj
 
 
 def build_accessories(body, species, under):   # (under: the body without a frill in the way)
-    parts = [acc_bandana(under, species), acc_scarf(under, species), acc_party_hat(body, species),
+    sweater = acc_sweater(under, species)
+    parts = [acc_bandana(under, species, sweater), acc_scarf(under, species, sweater), acc_party_hat(body, species),
              acc_earmuffs(body, species), acc_eyewear(body, species, "swim_goggles"),
              acc_eyewear(body, species, "pilot_goggles"),
-             acc_eyewear(body, species, "sunglasses"), acc_sweater(under, species),
+             acc_eyewear(body, species, "sunglasses"), acc_eyewear(body, species, "slick_shades"), sweater,
              acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones")]
     return parts
 
@@ -5191,8 +5349,100 @@ TOY_MAT_Z = 0.42    # the trampoline's mat height (Tune.TOYS.TRAMPOLINE.MAT)
 TOY_BELT_Z = 0.25   # the treadmill's belt height (Tune.TOYS.TREADMILL.BELT)
 
 
+# Dreamy colors for the toys: a night-sky pastel swirl.
+DREAM_PINK, DREAM_LILAC, DREAM_BLUE, DREAM_MINT = (1.0, 0.74, 0.86), (0.78, 0.68, 0.98), (0.62, 0.80, 1.0), (0.70, 0.95, 0.90)
+DREAM_CREAM, DREAM_GOLD, DREAM_NIGHT = (1.0, 0.96, 0.84), (1.0, 0.85, 0.42), (0.40, 0.36, 0.72)
+
+
+def blend(cols, t):
+    """A color along a row of them (t from 0 to 1)."""
+    t = max(0.0, min(1.0, t)) * (len(cols) - 1)
+    i = min(int(t), len(cols) - 2)
+    return tuple(a + (b - a) * (t - i) for a, b in zip(cols[i], cols[i + 1]))
+
+
+def soft_star(bm, col, c, out, R, thick, mid, tip, up=Vector((0, 0, 1))):
+    """A plump rounded five-pointed star facing `out`."""
+    out = out.normalized()
+    side = up.cross(out)
+    side = (side if side.length > 0.1 else Vector((1, 0, 0))).normalized()
+    top = out.cross(side).normalized()
+    n, rings = 60, 6
+    def edge(a):   # a star with its points and dips rounded off
+        x = (a - math.pi / 2) % (math.tau / 5)
+        x = min(x, math.tau / 5 - x)
+        q, dip = math.pi / 5, 0.55
+        r = dip * math.sin(q) / (math.sin(x) + dip * math.sin(q - x))
+        k = 0.5 + 0.5 * math.cos(5 * x)
+        return R * (0.72 * r + 0.28 * (0.60 + 0.30 * k))
+    grid = []
+    for face_side in (1, -1):
+        rows = []
+        for j in range(rings):
+            f = 1.0 - j / rings
+            h = thick * math.sqrt(max(0.0, 1 - f * f)) * face_side
+            row = []
+            for i in range(n):
+                a = i / n * math.tau
+                r = edge(a) * f
+                v = bm.verts.new(c + side * math.cos(a) * r + top * math.sin(a) * r + out * h)
+                v[col] = blend((mid, tip), f) + (1.0,)
+                row.append(v)
+            rows.append(row)
+        pole = bm.verts.new(c + out * thick * face_side)
+        pole[col] = mid + (1.0,)
+        grid.append((rows, pole))
+    for k, (rows, pole) in enumerate(grid):
+        for a, b in zip(rows, rows[1:]):
+            for i in range(n):
+                q = (a[i], a[(i + 1) % n], b[(i + 1) % n], b[i])
+                bm.faces.new(q if k == 0 else q[::-1])
+        for i in range(n):
+            q = (rows[-1][i], rows[-1][(i + 1) % n], pole)
+            bm.faces.new(q if k == 0 else q[::-1])
+    bmesh.ops.remove_doubles(bm, verts=grid[0][0][0] + grid[1][0][0], dist=1e-5)   # (front and back share their rim, so the ink line stays whole)
+
+
+def deco_dream_ball():
+    """A pearly ball swirled in pastels with little gold stars set all over
+    it, for every garden but the Beach (which keeps the beach ball). Its
+    pivot is its middle, so the game can roll it ("Ball")."""
+    R = TOY_BALL_R
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    res = bmesh.ops.create_icosphere(bm, subdivisions=5, radius=R)
+    swirl = (DREAM_PINK, DREAM_CREAM, DREAM_BLUE, DREAM_LILAC, DREAM_PINK)
+    for v in res["verts"]:
+        d = v.co.normalized()
+        a = math.atan2(d.y, d.x) / math.tau + 0.42 * d.z + 0.05 * math.sin(d.z * 7)   # (stripes twisting from pole to pole)
+        t = (a * 2) % 1.0
+        v[col] = blend(swirl, t) + (1.0,)
+    o = bm_object("Ball", bm, location=(0, 0, R))
+    use_colors(o)
+    material(o, "Scenery")
+    bm = bmesh.new()   # (no ink line round the little stars)
+    col = bm.verts.layers.float_color.new("Col")
+    golden = math.pi * (3 - math.sqrt(5))
+    for i in range(11):
+        z = 1 - 2 * (i + 0.5) / 11
+        r = math.sqrt(1 - z * z)
+        d = Vector((math.cos(i * golden) * r, math.sin(i * golden) * r, z))
+        soft_star(bm, col, d * R * 0.985, d, R * (0.32 if i % 2 else 0.23), R * 0.07, DREAM_CREAM, DREAM_GOLD,
+                  Vector((0, 0, 1)) if abs(d.z) < 0.9 else Vector((0, 1, 0)))
+    for v in bm.verts:   # (hugging the ball's curve)
+        k = v.co.length
+        flat = v.co.normalized() * (R * 0.99)
+        v.co = flat + v.co.normalized() * max(0.0, min(R * 0.05, k - R * 0.93))
+    stars = bm_object("Plain_BallStars", bm, location=(0, 0, R))
+    use_colors(stars)
+    material(stars, "Scenery")
+    bpy.context.view_layer.update()
+    parent_keep(stars, o)
+    return [o]
+
+
 def deco_ball():
-    """A beach ball: six colored panels and white caps. Its pivot is its
+    """The Beach's ball, a classic beach ball: six colored panels and white caps. Its pivot is its
     middle, so the game can roll it ("Ball")."""
     R = TOY_BALL_R
     bm = bmesh.new()
@@ -5230,19 +5480,100 @@ def deco_ball():
 
 
 def deco_trampoline():
-    """A round trampoline: a blue padded ring on six legs round a dark mat ("Mat")."""
+    """A cloud to bounce on: a ring of puffs, white on top and pink and
+    lilac underneath, round a soft mat like a dawn sky with a crescent moon
+    ("Mat", which dips), and little stars drifting round it ("Glow_Orbit",
+    turned by the game)."""
     Z = TOY_MAT_Z
-    def frame(bm, col):
-        _colored(bm, col, (0.30, 0.62, 0.98), lambda: add_torus(bm, Vector((0, 0, Z)), Vector((0, 0, 1)), 0.92, 0.085, 40, 8))
-        for i in range(6):
-            a = i / 6 * math.tau + 0.3
-            top = Vector((math.cos(a) * 0.9, math.sin(a) * 0.9, Z - 0.04))
-            foot = Vector((math.cos(a) * 1.0, math.sin(a) * 1.0, 0.0))
-            _dtube(bm, col, [foot, top], 0.035, (0.62, 0.64, 0.70), 8)
+    rnd = random.Random(12)
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    for count, ring, z, size, turn in ((13, 0.90, Z - 0.03, 0.185, 0.0), (11, 0.93, 0.17, 0.215, 0.3)):   # the rim, and the cloud under it
+        for i in range(count):
+            a = (i + turn) / count * math.tau
+            r = size * rnd.uniform(0.86, 1.16)
+            c = Vector((math.cos(a) * ring, math.sin(a) * ring, max(z + rnd.uniform(-0.02, 0.03), r * 0.80)))
+            before = set(bm.verts)
+            res = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1.0)
+            for v in res["verts"]:
+                n = v.co.copy()
+                v.co = Vector((c.x + n.x * r * 1.08, c.y + n.y * r * 1.08, c.z + n.z * r * 0.92))
+                t = 0.62 * (v.co.z / (Z + 0.16)) + 0.38 * (0.5 + 0.5 * n.z)
+                v[col] = blend(((0.70, 0.62, 0.96), (0.86, 0.76, 1.0), (1.0, 0.86, 0.94), (1.0, 0.97, 0.98), (1.0, 1.0, 1.0)), t) + (1.0,)
+    cloud = bm_mesh("Frame", bm)
+
     def mat(bm, col):
-        _lathe(bm, col, (0, 0, Z - 0.02), [(0.0, 0.84), (0.03, 0.84)],
-               lambda p: (0.98, 0.86, 0.30) if 0.5 < p.xy.length < 0.58 else (0.16, 0.16, 0.22), 40)
-    return [_bm_part("Frame", frame), _bm_part("Mat", mat, False)]
+        segs, rings = 72, 14
+        rows = []
+        for j in range(rings + 1):
+            f = j / rings
+            row = []
+            for i in range(segs if j else 1):
+                a = i / segs * math.tau
+                v = bm.verts.new(Vector((math.cos(a) * 0.86 * f, math.sin(a) * 0.86 * f, Z + 0.012 - 0.035 * (1 - f * f))))
+                swirl = 0.05 * math.sin(a * 3 + f * 6)
+                v[col] = blend(((0.52, 0.46, 0.86), (0.66, 0.56, 0.94), (0.88, 0.68, 0.95), (1.0, 0.78, 0.86), (1.0, 0.90, 0.80)), f + swirl) + (1.0,)
+                row.append(v)
+            rows.append(row)
+        for i in range(segs):
+            bm.faces.new((rows[0][0], rows[1][i], rows[1][(i + 1) % segs]))
+        for a, b in zip(rows[1:], rows[2:]):
+            for i in range(segs):
+                bm.faces.new((a[i], b[i], b[(i + 1) % segs], a[(i + 1) % segs]))
+
+    def sky(bm, col):
+        # The crescent moon, and stars round it, a little raised.
+        moon, n = [], 40
+        R, c0 = 0.36, Vector((-0.02, -0.04))
+        out = [(math.radians(52 + 256 * i / n), 1) for i in range(n + 1)]
+        for a, _k in out:
+            moon.append(c0 + Vector((math.cos(a), math.sin(a))) * R)
+        p0, p1 = moon[-1], moon[0]
+        inner = c0 + Vector((0.165, 0.0))
+        a0 = math.atan2((p0 - inner).y, (p0 - inner).x) % math.tau
+        a1 = math.atan2((p1 - inner).y, (p1 - inner).x) % math.tau
+        r0 = (p0 - inner).length
+        for i in range(1, n):
+            a = a0 + (a1 - a0) * i / n
+            moon.append(inner + Vector((math.cos(a), math.sin(a))) * r0)
+        half = n
+        top = []
+        for q in moon:
+            v = bm.verts.new((q.x, q.y, Z + 0.018))
+            v[col] = DREAM_CREAM + (1.0,)
+            top.append(v)
+        m = len(top)
+        for i in range(half):   # strips across the crescent, tip to tip
+            o0, o1 = top[i], top[i + 1]
+            i0, i1 = top[(m - i) % m], top[(m - i - 1) % m]
+            q = [o0, o1, i1, i0]
+            q = [v for k, v in enumerate(q) if v not in q[:k]]
+            if len(q) > 2:
+                bm.faces.new(q)
+        for x, y, r in ((0.24, 0.16, 0.11), (0.36, -0.16, 0.075), (0.12, -0.12, 0.06), (-0.50, 0.40, 0.07), (0.02, 0.56, 0.085), (-0.42, -0.48, 0.08), (0.50, 0.36, 0.055), (0.28, -0.52, 0.06)):
+            soft_star(bm, col, Vector((x, y, Z + 0.014)), Vector((0, 0, 1)), r, 0.012, DREAM_CREAM, DREAM_GOLD, Vector((0, 1, 0)))
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    mat(bm, col)
+    for f in bm.faces:
+        f.normal_update()
+        if f.normal.z < 0 and f.calc_center_median().z > Z - 0.03 and abs(f.normal.z) > 0.9 and len(f.verts) == 4:
+            f.normal_flip()
+    pad = bm_mesh("Mat", bm)
+    bm = bmesh.new()   # (the moon and stars have no ink line: it would swallow them)
+    col = bm.verts.layers.float_color.new("Col")
+    sky(bm, col)
+    moon = bm_mesh("Plain_Sky", bm)
+    parent_keep(moon, pad)
+    # Stars drifting round the cloud.
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    for i, (r, z, tint) in enumerate(((0.16, 0.74, (1.0, 0.78, 0.25)), (0.12, 0.95, (1.0, 0.60, 0.78)), (0.145, 0.68, (0.45, 0.72, 1.0)), (0.13, 0.90, (1.0, 0.78, 0.25)), (0.15, 0.72, (0.68, 0.52, 0.98)), (0.115, 1.00, (1.0, 0.78, 0.25)))):
+        a = i / 6 * math.tau + 0.4
+        d = Vector((math.cos(a), math.sin(a), 0))
+        soft_star(bm, col, d * 1.22 + Vector((0, 0, z)), d * 0.55 + Vector((0, 0, 1)), r, r * 0.42, DREAM_CREAM, tint)
+    stars = bm_mesh("Glow_Orbit", bm)
+    return [cloud, pad, stars]
 
 
 def deco_treadmill():
@@ -5267,7 +5598,30 @@ def deco_treadmill():
         for i in range(n):   # stripes from -1.05 to 1.05 - spacing (the game slides them one spacing at most)
             x = -1.05 + i * 0.26
             _dbox(bm, col, (x, 0, Z + 0.012), (0.05, 0.74, 0.012), NEON_CYAN if i % 2 else (0.70, 0.55, 1.0))
-    return [_bm_part("Deck", deck, False), _bm_part("Neon_Edges", edges), _bm_part("Neon_Belt", belt, False)]
+    # A crescent moon and a star over the handlebar.
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    c = Vector((1.12, 0.10, Z + 1.14))
+    n, R = 28, 0.19
+    rows = []
+    for i in range(n + 1):   # a plump crescent: a tube, fat in the middle and thin at its tips
+        a = math.radians(-40 + 260 * i / n) + math.pi / 2
+        u = math.sin(math.pi * i / n)
+        w = 0.004 + 0.052 * u ** 0.8
+        q = c + Vector((0, math.cos(a), math.sin(a))) * (R - w * 0.6)
+        o = Vector((0, math.cos(a), math.sin(a)))
+        rows.append([bm.verts.new(q + o * math.cos(t) * w + Vector((1, 0, 0)) * math.sin(t) * w * 0.75) for t in [j / 8 * math.tau for j in range(8)]])
+        for v in rows[-1]:
+            v[col] = (0.80, 0.62, 1.0, 1.0)
+    for a, b in zip(rows, rows[1:]):
+        for j in range(8):
+            bm.faces.new((a[j], a[(j + 1) % 8], b[(j + 1) % 8], b[j]))
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    soft_star(bm, col, c + Vector((0, -0.03, 0.0)), Vector((1, 0, 0)), 0.085, 0.035, (1.0, 0.92, 0.70), (1.0, 0.72, 0.42))
+    crest = bm_mesh("NeonPlain_Crest", bm)
+    return [_bm_part("Deck", deck, False), _bm_part("Neon_Edges", edges), _bm_part("Neon_Belt", belt, False), crest]
 
 
 DECO_PROPS = {
@@ -5288,7 +5642,8 @@ DECO_PROPS = {
     "stone_bench": deco_bench,
     "hay_bale": deco_hay_bale,
     "birdhouse": deco_birdhouse,
-    "ball": deco_ball,
+    "ball": deco_dream_ball,
+    "ball_beach": deco_ball,
     "trampoline": deco_trampoline,
     "treadmill": deco_treadmill,
     "neon_palm": lambda: prop_neon_palm(0.0, 0.3, 1.0)[0],

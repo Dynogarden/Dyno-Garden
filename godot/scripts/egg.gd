@@ -28,6 +28,18 @@ func setup(e: Dictionary) -> void:
 		Look.param(mi, "tummy_color", Color(speck) if speck != "" else Color(e.color).lightened(0.55))
 		Look.param(mi, "finish", Tune.FINISH_IDS.get(e.get("finish", "plain"), 0.0))
 		_skin.append(mi)
+	if e.has("reborn"):   # somebody on their way back
+		var heart := Label3D.new()
+		heart.text = "💗"
+		heart.font = Ui.title_font()
+		heart.font_size = 64
+		heart.pixel_size = 0.005
+		heart.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		heart.position.y = 1.35
+		add_child(heart)
+		var tw := heart.create_tween().set_loops()
+		tw.tween_property(heart, "position:y", 1.5, 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(heart, "position:y", 1.35, 0.8).set_trans(Tween.TRANS_SINE)
 	# Something to tap.
 	var body := StaticBody3D.new()
 	body.collision_layer = 32

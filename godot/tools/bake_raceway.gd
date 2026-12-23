@@ -159,8 +159,6 @@ func fr(id: String, f: float) -> float:
 
 func _stadium() -> void:
 	var seats := [Color("#8bd7ea"), Color("#f4989a"), Color("#fbdf72"), Color("#8fe3b0"), Color("#d799ec")]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4
 	var y0 := M
 	group = "Floor_Plain"
 	rod(7.05, 0.05, Color.WHITE, Vector3(0, y0 + 0.02, 0), Vector3.ZERO, -1.0, 72)
@@ -183,13 +181,7 @@ func _stadium() -> void:
 			var h := 0.9 + t * 0.8
 			group = "Stand%d_Plain" % q
 			box(Vector3(TAU * r / 60.0 + 0.16, h, 1.3), seats[(i / 3) % 5].lerp(Color.WHITE, 0.24 * (t % 2)), out * r + Vector3.UP * (y0 + h * 0.5), turn)
-			if rng.randf() < 0.74:   # somebody watching
-				group = "Crowd%d" % ((i * 3 + t) % 3)
-				var c := Color.from_hsv(rng.randf(), 0.36, 0.94)
-				var at := out * r + Vector3.UP * (y0 + h)
-				ball(0.4, c, at + Vector3.UP * 0.32, 0.92, 10)
-				for s in [-1.0, 1.0]:
-					ball(0.065, INK, at + Vector3.UP * 0.42 - out * 0.36 + out.cross(Vector3.UP) * s * 0.14, 1.0, 6)
+			# (who sits here: raceway.gd _fill_stands, with the same rows and gates)
 		var r3 := 14.6 + 4 * 1.25
 		group = "Stand%d" % q
 		box(Vector3(TAU * r3 / 60.0 + 0.16, 4.6, 0.35), Color("#fff8ee"), out * (r3 - 0.4) + Vector3.UP * (y0 + 2.3), turn)

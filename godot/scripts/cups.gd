@@ -29,7 +29,7 @@ static func cup_open(d: DinoData, level_id: String, event_id: String) -> bool:
 	var needs: Array = level(level_id).get("needs", [])   # (Expert, Grand Tour: another level's cup)
 	if not needs.is_empty():
 		return won(d, needs[0], needs[1] if needs.size() > 1 else event_id) >= 5
-	if level(level_id).has("rival"):   # Bramble one-on-one: after the Beginner cup
+	if level(level_id).has("rival"):   # one-on-one with a rival: after that event's Beginner cup
 		return won(d, "beginner", event_id) >= 5
 	if event_id == "mixed":
 		for e in level("beginner").events:
@@ -44,7 +44,7 @@ static func why_locked(level_id: String, event_id: String) -> String:
 	if not needs.is_empty():
 		return "Win the %s %s cup to open it." % [level(needs[0]).label, Tune.CUPS.EVENTS[needs[1] if needs.size() > 1 else event_id].label]
 	if level(level_id).has("rival"):
-		return "Win all five Beginner %s races to face %s one-on-one." % [Tune.CUPS.EVENTS[event_id].label, level(level_id).rival]
+		return "Win all five Beginner %s races to face %s one-on-one." % [Tune.CUPS.EVENTS[event_id].label, level(level_id).rival[event_id]]
 	if event_id == "mixed":
 		return "Win all four Beginner cups to open it."
 	return "Win the Beginner %s cup to open it." % Tune.CUPS.EVENTS[event_id].label
@@ -75,7 +75,9 @@ static func own_course() -> Dictionary:
 
 
 static func keep_own(c: Dictionary) -> void:
+	var pals_too: Array = Game.minigames.get("raceway", {}).get("pals", [])
 	Game.minigames["raceway"] = c.duplicate(true)
+	Game.minigames["raceway"]["pals"] = pals_too
 
 
 ## …as the way each turntable along it points.
@@ -87,12 +89,55 @@ static func own_ways(c: Dictionary) -> Array:
 	return out
 
 
+# ---- Your dinos against each other ----
+
+## Everybody who could race: all your dinos, in every garden and the Dino Box
+## (this garden's first), except `you`.
+static func family(you: DinoData) -> Array:
+	var out: Array = Game.dinos.duplicate()
+	for id in Tune.GARDEN_ORDER:
+		if id != Game.garden_id and Game.gardens.has(id):
+			out.append_array(Game.gardens[id].dinos)
+	out.append_array(Game.box)
+	return out.filter(func(d): return d != you and d.cocoon_left <= 0.0)
+
+
+## Why a dino can't race just now ("" if it can).
+static func too_tired(d: DinoData) -> String:
+	if d.rest <= Tune.SLEEPY_AT:
+		return "too sleepy"
+	return "too hungry" if d.fullness < Tune.RACE.MIN_FULLNESS else ""
+
+
+## The ones you've picked (up to four), or the first four who can.
+static func pals(you: DinoData) -> Array:
+	var able := family(you).filter(func(d): return too_tired(d) == "")
+	var picked: Array = Game.minigames.get("raceway", {}).get("pals", [])
+	var mine := able.filter(func(d): return d.id in picked)
+	return (mine if not mine.is_empty() else able).slice(0, 4)
+
+
+static func pick_pals(ids: Array) -> void:
+	var c: Dictionary = Game.minigames.get("raceway", {})
+	c["pals"] = ids
+	Game.minigames["raceway"] = c
+
+
+## How one of your dinos likes to boost, by its nature.
+static func style_of(d: DinoData) -> String:
+	if d.traits.get("playful", 0.4) + d.traits.get("brave", 0.4) > 1.1:
+		return "sprinter"
+	return "steady" if d.traits.get("shy", 0.4) > 0.5 or d.elder() else "all-rounder"
+
+
 # ---- Best times ----
 
 ## What a race's times are kept under: each cup race on its own (its rivals set
 ## the pace), and each course you make yourself.
 static func time_key(level_id: String, event_id: String, tier: int, pieces: Array) -> String:
-	return "own_" + "-".join(pieces) if level_id == "custom" else "%s_%d" % [key(level_id, event_id), tier]
+	# ("b2": the board started over when races were rebalanced; the old times,
+	# from when a strong dino flew past everyone, are kept but not shown.)
+	return "b2_" + ("own_" + "-".join(pieces) if level_id == "custom" else "%s_%d" % [key(level_id, event_id), tier])
 
 
 ## This dino finished a race in `secs`: keeps its best time and the overall
@@ -153,17 +198,18 @@ static func legs_of(event_id: String) -> Array:
 ## (`share`: how much of the course uses each).
 static func rivals(level_id: String, event_id: String, tier: int, you: DinoData = null, share := {}) -> Array:
 	var lv := level(level_id)
+	if event_id == "family":
+		return pals(you).map(func(d): return {"data": d, "style": style_of(d)})
 	var scale: float = lv.scales[tier % lv.scales.size()]
 	if level_id == "custom":
 		scale = 0.0
 		for s in share:
 			scale += you.stats.get(s, 0) * share[s]
-		scale = maxf(Tune.RACEWAY.OWN_RIVALS[0], scale * Tune.RACEWAY.OWN_RIVALS[1])
+		scale = clampf(scale * Tune.RACEWAY.OWN_RIVALS[1], Tune.RACEWAY.OWN_RIVALS[0], Tune.OPPONENT_BEST)
 	var out := []
-	if lv.has("rival"):   # one-on-one with Bramble, grown up
-		var b := bramble(false)
-		for s in Tune.STATS:
-			b.stats[s] = int(round(scale * Tune.CUPS.BRAMBLE_RIVAL_BOOST))
+	if lv.has("rival"):   # one-on-one with Bramble, grown up, or Thistle
+		var b := thistle() if event_id == "fly" else bramble(false)
+		_skills(b, minf(scale * Tune.CUPS.RIVAL_BOOST[event_id], Tune.OPPONENT_BEST), event_id)
 		return [{"data": b, "style": "all-rounder"}]
 	var list: Array = Tune.CUPS.RIVALS[event_id]
 	var top: Array = Tune.CUPS.TOP_SPECIES[event_id]
@@ -172,39 +218,91 @@ static func rivals(level_id: String, event_id: String, tier: int, you: DinoData 
 		var d := DinoData.new()
 		d.name = r[0]
 		d.color = Tune.COLORS[r[1]].hex
-		var wobble: float = [0.97, 1.0, 1.03, 0.94][i]   # not quite equal
-		for s in Tune.STATS:
-			d.stats[s] = int(round(scale * wobble))
-		d.stats.stamina = int(round(scale * wobble * Tune.CUPS.STYLE_STAMINA[r[2]]))
+		var wobble: float = [0.95, 0.98, 1.0, 0.92][i]   # not quite equal
 		if d.name == "Bramble":   # always himself: a baby at Beginner, grown after
 			var b := bramble(level_id == "beginner")
-			b.stats = d.stats
 			d = b
+		elif event_id == "fly" and level_id in ["intermediate", "expert"] and r[2] == Tune.CUPS.THISTLE.style:
+			var th := thistle()
+			d = th
 		elif level_id == "beginner":
 			d.species = "blob"
-			d.stats.fly = mini(d.stats.fly, 20)          # nub wings
-		elif level_id in ["expert", "grand"] or tier == 4 and level_id == "intermediate":
+		elif level_id in ["expert", "grand"] or event_id == "mixed" or tier == 4 and level_id == "intermediate":
 			d.species = top[i % top.size()]
 		else:
 			d.species = ["blob", "triceratops", "blob", "triceratops"][i]
+		_skills(d, scale * wobble, event_id, Tune.CUPS.STYLE_STAMINA[r[2]])
+		if level_id == "beginner":
+			d.stats.fly = mini(d.stats.fly, 20) if event_id != "fly" else d.stats.fly   # (nub wings)
 		out.append({"data": d, "style": r[2]})
 	return out
 
 
-## Bramble as he's drawn: pale brown triceratops, little frown, plain gold bandana.
+## A rival's skills: `best` in what it's best at (this kind of race's skill;
+## in mixed ones its own kind's), less in the rest. In a race of your own it's
+## as good at everything.
+static func _skills(d: DinoData, best: float, event_id: String, stamina := 1.0) -> void:
+	var main: String = Tune.CUPS.EVENTS.get(event_id, {}).get("stat", "")
+	var mixed := event_id in ["mixed", "free"]
+	if mixed:
+		main = Tune.SPECIALS[d.species].skill
+	for s in Tune.STATS:
+		var k: float = 1.0 if s == main or event_id == "free" else float(Tune.CUPS.OTHERS["mixed" if mixed else "one"])
+		d.stats[s] = int(round(best * k))
+	d.stats.stamina = int(round(minf(best * stamina * (0.85 if mixed else 1.0), Tune.OPPONENT_BEST)))
+
+
+## Bramble as he's drawn: pale brown triceratops, little frown, plain gold
+## bandana. As a baby he's a blob about to evolve into one (Tune.CUPS.BRAMBLE).
 static func bramble(baby: bool) -> DinoData:
 	var B: Dictionary = Tune.CUPS.BRAMBLE
 	var d := DinoData.new()
 	d.name = "Bramble"
-	d.species = "triceratops"
+	d.species = "blob" if baby else "triceratops"
 	d.color = B.color
 	d.tummy = B.tummy
 	d.frown = true
 	d.accessories = B.wear.duplicate()
 	d.baby = baby
-	d.grow = 0.25
+	d.build = B.BABY_BUILD if baby else B.BUILD
+	if baby:
+		d.grow = B.BABY_GROW
+		d.late_training = {"power": 24}
 	d.stats.fly = 0
 	return d
+
+
+## Thistle, the Fly rival, in his shades.
+static func thistle() -> DinoData:
+	var T: Dictionary = Tune.CUPS.THISTLE
+	var d := DinoData.new()
+	d.name = T.NAME
+	d.species = "flyno"
+	d.color = T.color
+	d.tummy = T.tummy
+	d.look = T.look
+	return d
+
+
+## Does Thistle like this dino by now? (It's beaten him in all his rival races.)
+static func thistle_likes(d: DinoData) -> bool:
+	return won(d, "rival", "fly") >= 5
+
+
+## What this race's rival says ("meet", "fond", "won": you beat them, "lost"),
+## and what they're doing meanwhile: [words, "" or a description].
+static func rival_says(event_id: String, how: String, tier: int) -> Array:
+	var said: Array = Tune.CUPS.RIVAL_LINES[event_id][how]
+	return said[tier % said.size()].map(func(line): return _named(line))
+
+
+## …and the news when their races open.
+static func rival_opens(event_id: String) -> String:
+	return _named(Tune.CUPS.RIVAL_LINES[event_id].opens)
+
+
+static func _named(line: String) -> String:
+	return line.replace("%s", Tune.CUPS.THISTLE.NAME)
 
 
 static func coins(level_id: String, tier: int, place: int, meters := 0.0) -> int:

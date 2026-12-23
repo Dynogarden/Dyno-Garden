@@ -812,7 +812,7 @@ func _build_ui() -> void:
 			_restart()
 		else:
 			_quit())
-	buttons.add_child(again)
+	buttons.add_child(Ui.confirm(again))
 	var done := Ui.pill("Done", Ui.BLUE, 18)
 	done.custom_minimum_size = Vector2(140, 54)
 	done.pressed.connect(_quit)

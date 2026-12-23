@@ -90,6 +90,10 @@ fdw_glow={
 "type": "sampler2D",
 "value": ""
 }
+fdw_glow_cells={
+"type": "sampler2D",
+"value": ""
+}
 fdw_glow_count={
 "type": "int",
 "value": 0

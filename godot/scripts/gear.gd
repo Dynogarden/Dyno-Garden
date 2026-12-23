@@ -95,6 +95,9 @@ static func dress(model: Node, worn: Dictionary) -> Array[MeshInstance3D]:
 		var mesh_name := mi.name.trim_prefix("Acc_")
 		all.append(mi)
 		mi.visible = wearing.has(mesh_name)
+		var on_top := mi.find_blend_shape_by_name("over")   # (neckwear goes over a sweater)
+		if on_top >= 0:
+			mi.set_blend_shape_value(on_top, 1.0 if wearing.has("sweater") else 0.0)
 		if not mi.visible:
 			continue
 		var kind := kind_of(wearing[mesh_name])

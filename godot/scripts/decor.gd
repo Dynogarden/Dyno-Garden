@@ -26,6 +26,8 @@ var _belt: Node3D         # treadmill: the stripes that slide
 var _belt_x := 0.0
 var _mat: Node3D          # trampoline: dips when bounced on
 var _dip := 0.0
+var _cloud: Node3D        # ...and its cloud, which puffs out as the mat dips
+var _orbit: Node3D        # little stars drifting round it
 var _halo: MeshInstance3D
 var _flick := randf() * 10.0
 
@@ -78,6 +80,8 @@ func setup(e: Dictionary) -> void:
 	_spin = _model.find_child("Ball", true, false)
 	_belt = _model.find_child("Neon_Belt", true, false)
 	_mat = _model.find_child("Mat", true, false)
+	_cloud = _model.find_child("Frame", true, false) if _mat else null
+	_orbit = _model.find_child("Glow_Orbit", true, false)
 
 
 func toy() -> String:
@@ -344,7 +348,14 @@ func _process(delta: float) -> void:
 		_belt.position.x = -_belt_x
 	if _mat and _dip > 0.0:
 		_dip = maxf(0.0, _dip - delta * 4.0)
-		_mat.position.y = -0.12 * sin(_dip * PI)
+		var down := sin(_dip * PI)
+		_mat.position.y = -0.12 * down
+		if _cloud:
+			_cloud.scale = Vector3(1.0 + 0.05 * down, 1.0 - 0.12 * down, 1.0 + 0.05 * down)
+	if _orbit:   # (they drift faster while someone's bouncing)
+		_flick += delta
+		_orbit.rotate_y(delta * (0.9 if user else 0.25))
+		_orbit.position.y = 0.05 * sin(_flick * 1.3)
 	if _light:   # a gentle candle flicker
 		_flick += delta
 		var f: float = 1.0 + Tune.LANTERN.FLICKER * (sin(_flick * 7.0) * 0.5 + sin(_flick * 13.3 + 1.0) * 0.3 + sin(_flick * 2.1) * 0.2)

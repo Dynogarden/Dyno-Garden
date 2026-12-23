@@ -8,7 +8,6 @@ render_mode cull_back;
 #include "res://shaders/dither_fade.gdshaderinc"   // (faded out of the way in front of a zoomed-in dino)
 #include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
 
-global uniform float fdw_beat;
 uniform vec4 tint : source_color = vec4(1.0);   // times the vertex colors (shapes made in the game have none)
 uniform float glow = 1.4;          // how brightly it glows (over 1 blooms)
 uniform float pulse = 0.5;         // how much brighter on each beat

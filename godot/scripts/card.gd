@@ -536,11 +536,11 @@ func refresh() -> void:
 		_name.add_theme_font_size_override("font_size", px)
 	var sp: String = Tune.SPECIES.get(d.species, {}).get("label", d.species)
 	if dino.action == "cocoon":
-		_pill.text = "In a cocoon, evolving… 💙"
+		_pill.text = {"": "In a cocoon, evolving… 💙", "reborn": "In a soft pink cocoon… 💗", "pass": "In a quiet gray cocoon… 🩶"}[d.cocoon_kind]
 	elif d.baby:
 		_pill.text = "Baby %s · growing up %d%%" % [sp.to_lower(), int(d.grow * 100)]
 	else:
-		_pill.text = "%s · %s" % [sp, "asleep 💤" if dino.is_asleep() else "%d min old" % int(d.age_min)]
+		_pill.text = "%s · %s" % [sp, "asleep 💤" if dino.is_asleep() else d.age_text() + (" · getting on in years" if d.elder() else "")]
 	if d.dye_tier() > 0:   # a hint, no spoilers
 		_pill.text += ["", " · 🎨 feeling a bit… colorful", " · 🎨 feeling very… colorful", " · 🎨 feeling WAY too colorful"][d.dye_tier()]
 	for need in Tune.NEEDS:
@@ -799,6 +799,9 @@ func _about(d: DinoData) -> String:
 		var v: float = d.traits.get(trait_name, 0.0)
 		var n := roundi(v * 5)
 		t += "%s  [color=#ff9f1c]%s[/color][color=#d6cfde]%s[/color]\n" % [trait_name.capitalize(), "●".repeat(n), "●".repeat(5 - n)]
+	var move: Dictionary = Tune.SPECIALS[d.species]
+	t += "\n[b]💥 Special move[/b]  [color=#6f6679](in races)[/color]\n[b]%s[/b]: [color=#6f6679]%s[/color]\n" % [move.name, move.about]
+	t += "\n[b]🐾 Gets about[/b]\n[color=#6f6679]%s, %s and %s[/color]\n" % [Gait.words(d, "run").capitalize().left(1) + Gait.words(d, "run").substr(1), Gait.words(d, "swim"), Gait.words(d, "fly")]
 	t += "\n[b]⭐ Talents[/b]\n"
 	for stat in Tune.STATS:
 		var g: String = d.grades[stat]

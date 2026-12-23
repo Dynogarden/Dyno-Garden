@@ -12,7 +12,6 @@ uniform float pattern_size = 0.075; // meters between dots / stripes / checks
 // How much the main / trim / part colors shine (neon), pulsing on the beat.
 uniform vec3 glow = vec3(0.0);
 uniform float pulse = 1.0;   // how much brighter on each beat (Tune.GEAR_PULSE)
-global uniform float fdw_beat;
 
 uniform float shadow_strength = 0.28;
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);

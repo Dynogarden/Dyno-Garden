@@ -76,10 +76,68 @@ func _fit() -> void:
 	changed.emit()
 
 
+# ---- Keeping it smooth ----
+
+var _place := ""                # where we are ("neon", "race"…)
+var _soft := {}                 # place -> how far down SOFTER it's gone there
+var _time := 0.0                # seconds and frames counted since the last look
+var _count := 0
+var _rest_s := 3.0              # not looking yet (things are still loading)
+var _before := 0.0              # frames a second before the last step down (0: none to check)
+var _settled := {}              # places where softer didn't help: left alone
+
+
+## A new place: it starts at the sharpness that worked there before.
+func place(id: String) -> void:
+	_place = id
+	_rest_s = 3.0
+	_before = 0.0
+	_time = 0.0
+	_count = 0
+	_sharpen()
+
+
+func _sharpen() -> void:
+	var s: Array = Tune.SCREEN.SOFTER
+	var to: float = s[mini(int(_soft.get(_place, 0)), s.size() - 1)]
+	get_tree().root.scaling_3d_scale = maxf(to, minf(1.0, Tune.SCREEN.SOFTEST / density()))
+
+
+## On dense screens (phones), a place that runs slowly gets a slightly softer
+## 3D picture, a step at a time, until it's smooth; the menus stay sharp. If
+## that doesn't help (a phone saving its battery, say), it goes back.
+func _keep_smooth(delta: float) -> void:
+	if density() < 1.5 or _settled.has(_place) or delta > 0.25:
+		return
+	if _rest_s > 0.0:
+		_rest_s -= delta
+		return
+	_time += delta
+	_count += 1
+	if _time < 2.5:
+		return
+	var fps := _count / _time
+	_time = 0.0
+	_count = 0
+	var at := int(_soft.get(_place, 0))
+	if _before > 0.0 and fps < _before * 1.06:   # (no better: that wasn't it)
+		_soft[_place] = maxi(0, at - 1)
+		_settled[_place] = true
+		_sharpen()
+		return
+	_before = 0.0
+	if fps < Tune.SCREEN.SMOOTH_FPS and at < Tune.SCREEN.SOFTER.size() - 1:
+		_before = fps
+		_soft[_place] = at + 1
+		_rest_s = 0.5
+		_sharpen()
+
+
 ## The density can change without the window changing size (the browser's
 ## zoom, Ctrl + / Ctrl -, or a window dragged to another screen), and Godot
 ## only says when the size changes, so check every frame (it's cheap).
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_keep_smooth(delta)
 	var win := Vector2(get_tree().root.size)
 	if Vector3(win.x, win.y, density()) != _fit_for:
 		_fit()
@@ -131,6 +189,26 @@ func multi_touch(b: BaseButton) -> void:
 
 func held(b: BaseButton) -> bool:
 	return b in _held.values()
+
+
+## Enter presses the main button of whatever's open (Ui.confirm). Typing a
+## name, the wheel and the plaza hear it first and do their own thing.
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_ENTER, KEY_KP_ENTER] and confirm():
+		get_viewport().set_input_as_handled()
+
+
+func confirm() -> bool:
+	var main: BaseButton = null
+	for b: BaseButton in get_tree().get_nodes_in_group("confirm"):   # (in the order they're drawn: the last is on top)
+		if b.is_visible_in_tree() and not b.disabled and not b.is_queued_for_deletion():
+			main = b
+	if main == null:
+		return false
+	main.button_down.emit()   # (the squash of a real press)
+	main.button_up.emit()
+	main.pressed.emit()
+	return true
 
 
 func _input(e: InputEvent) -> void:

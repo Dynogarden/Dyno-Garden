@@ -13,7 +13,7 @@ var _shots := {}            # dino id -> {"look", "vp", "left"}
 
 ## The dino's picture (blank for the first few frames).
 func of(d: DinoData) -> Texture2D:
-	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], d.frown])
+	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], d.frown, d.build, d.look])
 	var shot: Dictionary = _shots.get(d.id, {})
 	if shot.is_empty() or shot.look != look:
 		if not shot.is_empty():
@@ -58,19 +58,32 @@ func _photograph_gear(it: String) -> SubViewport:
 	return vp
 
 
+## A moving picture of a dino (the caller keeps it, and stops it when it's
+## out of sight): its viewport's child "Who" is the Racer to animate.
+func live(d: DinoData) -> SubViewport:
+	return _photograph(d)
+
+
 func _photograph(d: DinoData) -> SubViewport:
 	var vp := _studio()
 	var who := Racer.new()
 	vp.add_child(who)
 	who.setup(d)
+	who.name = "Who"
 	who._next_blink = 99.0
-	who.rotation.y = 0.5
+	who.rotation.y = Tune.LOOKS[d.look].FACES if d.look != "" else 0.5
 	var k := d.size()
 	var h: float = {"swim_dino": 1.55, "run_dino": 1.3, "triceratops": 1.32}.get(d.species, 1.22) * k
 	var cam := Camera3D.new()
 	cam.fov = 25.0 if d.species == "triceratops" else 22.0
 	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0.18 * k, h + 0.2 * k, 4.6 * k), Vector3(0.18 * k, h, 0))
+	var side := 0.18 * k   # (toward its nose)
+	if d.look != "":
+		side = -0.27 * k
+		cam.fov = 23.5
+		for w in who._wings:   # (such big wings would be cut off by the frame)
+			who._parts[w].visible = false
+	cam.look_at_from_position(Vector3(side, h + 0.2 * k, 4.6 * k), Vector3(side, h, 0))
 	return vp
 
 

@@ -31,6 +31,7 @@ var _auto_t := 0.0
 var _root: Control
 var _title: Label
 var _status: Label
+var _crowd: Crowd
 var _cards: Array = []        # per fighter: {name, stats, bar, tag}
 var _go: Button
 var _back: Button
@@ -45,6 +46,8 @@ const MAT_Y := 0.26           # the top of the mat
 
 
 func setup(d: DinoData, t: int, theme: Theme) -> void:
+	Music.play("colosseum")
+	Screen.place("colosseum")
 	player = d
 	tier = t
 	_rng.randomize()
@@ -101,8 +104,8 @@ func _fighter(d: DinoData, is_player: bool, side: int, roll_form: bool, care: fl
 		return 1.0 + spread * clampf(_rng.randf_range(-1.0, 1.0) + care * Tune.RACE.CARE_SHIFT, -1.0, 1.0)
 	var fp: float = roll.call(C.FORM_POWER)
 	var fs: float = roll.call(C.FORM_STAMINA)
-	var power := maxf(1.0, float(d.stats.get("power", 0))) * fp
-	var stam := maxf(1.0, float(d.stats.get("stamina", 0))) * fs
+	var power := float(d.stats.get("power", 0)) * fp
+	var stam := (float(d.stats.get("stamina", 0)) + C.SOFT) * fs
 	return {"data": d, "player": is_player, "side": side, "power": power, "max": stam, "stamina": stam,
 		"tired": false, "napping": 0, "nap_req": false, "mashed": 0, "streak": 0, "big": false,
 		"when_tired": "push" if is_player else C.LINEUP[bout][2], "node": null, "far": {}, "slide": null}
@@ -111,6 +114,8 @@ func _fighter(d: DinoData, is_player: bool, side: int, roll_form: bool, care: fl
 func _load_bout(b: int, note := "") -> void:
 	_token += 1
 	bout = b
+	if _crowd:
+		_crowd.excited = Tune.CROWD.IDLE
 	_contact = 0.0
 	if b == 0:
 		_carry = 1.0
@@ -199,7 +204,7 @@ func _force(f: Dictionary) -> float:
 	f.big = false
 	if f.napping > 0:
 		return 0.0
-	var force := pow(maxf(0.0, f.power), C.POWER_EFFECT) * (1.0 + _rng.randf_range(-1.0, 1.0) * C.VARIANCE)
+	var force := pow(f.power + C.SOFT, C.POWER_EFFECT) * (1.0 + _rng.randf_range(-1.0, 1.0) * C.VARIANCE)
 	var chance: float = C.BIG_BONK_CHANCE * (C.BEHIND_MULT if _pushed_back(f) > C.BEHIND_AT else 1.0)
 	if _rng.randf() < chance:
 		f.big = true
@@ -283,6 +288,7 @@ func _run_bout(tok: int) -> void:
 		var big: bool = L.big or R.big
 		if not snoozing:
 			_shake = 0.35 if big else 0.18
+			_crowd.stir(0.9 if big else 0.4)
 			Sfx.play("oomph" if big else "bonk", _rng.randf_range(0.9, 1.1))
 			_pow(Vector3(meet, MAT_Y + 0.75 * minf(L.node.size(), R.node.size()), 0.35), big)
 		var napper = L if L.napping > 0 else (R if R.napping > 0 else null)
@@ -331,7 +337,7 @@ func _run_bout(tok: int) -> void:
 				if f.napping == 0:
 					_say("☀️ %s wakes up from the power nap, refreshed!" % f.data.name)
 			elif not f.tired:
-				f.stamina -= C.STAMINA_PER_BONK * f.power
+				f.stamina -= C.STAMINA_PER_BONK * (float(C.TIERS[tier].scales[bout]) + C.SOFT)
 				if f.stamina <= 0.0:
 					f.stamina = 0.0
 					if f.when_tired == "nap":
@@ -352,6 +358,7 @@ func _run_bout(tok: int) -> void:
 
 
 func _finish(winner: Dictionary, how: String) -> void:
+	_crowd.excited = 1.0 if winner.player else 0.5
 	_running = false
 	_nap.visible = false
 	var loser: Dictionary = _f[1] if winner == _f[0] else _f[0]
@@ -370,6 +377,7 @@ func _finish(winner: Dictionary, how: String) -> void:
 		lines.append("⏱️ Time! %s wins by holding more of the ring." % winner.data.name)
 	var won: bool = winner.player
 	Sfx.play("cheer" if won else "pop")
+	Music.sting("win" if won and bout == 4 else ("well_done" if won else "next_time"))
 	# What your dino gets.
 	var pe: int = C.POWER_EXP + (C.WIN_POWER_EXP if won else 0)
 	Game.train(player, "power", pe)
@@ -603,7 +611,7 @@ func _draw_cards() -> void:
 		var f: Dictionary = _f[i]
 		var c: Dictionary = _cards[i]
 		c.name.text = f.data.name
-		c.stats.text = "Power %d · Stamina %d" % [roundi(f.power), roundi(f.max)]
+		c.stats.text = "Power %d · Stamina %d" % [roundi(f.power), maxi(0, roundi(f.max - C.SOFT))]
 		c.bar.value = f.stamina / maxf(1.0, f.max)
 		c.bar.color = Ui.PINK if f.tired else (Ui.PURPLE if f.napping > 0 else Ui.MINT)
 		c.face.show_face(_faces.of(f.data), Color(f.data.color))
@@ -632,6 +640,7 @@ func _build_arena() -> void:
 	# Stepped stone stands round the back, with dinos watching, and arches on top.
 	var rows := 5
 	var segs := 30
+	var seats := []
 	for row in rows:
 		var r := 11.0 + row * 1.5
 		var y := 0.55 + row * 1.0
@@ -640,10 +649,13 @@ func _build_arena() -> void:
 			var w := r * (3.8 / segs) * 1.04
 			var b := _box(Vector3(w, 1.0, 1.5), Vector3(sin(a) * r, y - 0.5 + 0.5, -cos(a) * r), Color("#e2d6bd") if row % 2 == 0 else Color("#cfc0a1"), 1.5)
 			b.rotation.y = -a
-			if row < rows - 1 and _rng.randf() < 0.45:   # someone watching
-				var crowd := [Color("#80a8a0"), Color("#dea3b9"), Color("#d9c070"), Color("#9a86c2"), Color("#7797c9"), Color("#d69a66")]
-				var cr := r + 0.1
-				_sphere(0.32, Vector3(sin(a) * cr, y + 0.35, -cos(a) * cr), crowd[_rng.randi() % crowd.size()], 1.5)
+			if row < rows - 1 and _rng.randf() < Tune.CROWD.COLOSSEUM:   # someone watching
+				seats.append({"at": Vector3(sin(a) * r, y + 0.5, -cos(a) * r), "turn": -a, "block": 0, "front": row == 0})
+	_crowd = Crowd.new()
+	add_child(_crowd)
+	_crowd.fill(seats, Cups.family(player))
+	_crowd.excited = Tune.CROWD.IDLE
+	_crowd.watch(Vector3(0, 0.8, 0))
 	var top_r := 11.0 + rows * 1.5 + 0.2
 	var top_y := 0.55 + rows * 1.0
 	for i in 16:
@@ -758,7 +770,7 @@ func _build_ui(theme: Theme) -> void:
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 8)
 	col.add_child(row)
-	_go = _button("Start bout", _start_bout)
+	_go = Ui.confirm(_button("Start bout", _start_bout))
 	row.add_child(_go)
 	_back = _button("Back", func(): done.emit())
 	row.add_child(_back)

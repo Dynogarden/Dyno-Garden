@@ -6,6 +6,7 @@ extends Node
 const STATS := ["swim", "fly", "run", "power", "stamina"]
 const NEEDS := ["affection", "rest", "fullness"]
 const STAT_MAX := 4000
+const OPPONENT_BEST := 1700   # no rival's best skill is higher than this, anywhere, so a well-trained dino beats the game
 const NEED_MAX := 100.0
 
 # ---- Needs ----
@@ -27,14 +28,67 @@ const PLAY_MIN_FULLNESS := 10.0      # too hungry to play / paddle / fly below t
 const LEVELING := {
 	"SECTIONS": 8,    # exp sections to fill for one level up
 	"MAX_LEVEL": 99,  # a stat stops leveling up here (the meter turns gold)
-	# points per level up, [lowest, highest], for each grade
-	"GAIN": {"E": [10, 12], "D": [12, 14], "C": [14, 16], "B": [16, 18], "A": [18, 20], "S": [20, 23]},
+	# Points per level up, [lowest, highest], for each grade. In one life (level
+	# 99) an E ends up near 1780 (just past the best rivals: OPPONENT_BEST) and an
+	# S near 3600; only an S reborn a couple of times (keeping LIFE.REBORN_STATS)
+	# gets to STAT_MAX.
+	"GAIN": {"E": [17, 19], "D": [20, 23], "C": [24, 26], "B": [28, 30], "A": [31, 34], "S": [35, 38]},
 	# how likely each grade is when a dino hatches (out of 100)
 	"ODDS": {"E": 20, "D": 30, "C": 27, "B": 14, "A": 7, "S": 2},
 }
 const GRADE_COLORS := {
 	"S": Color("#e040b0"), "A": Color("#e2463f"), "B": Color("#f08a24"),
 	"C": Color("#e8be1c"), "D": Color("#3fae4a"), "E": Color("#3a7fe0"),
+}
+
+# ---- How a dino moves, by how good it is (gait.gd) ----
+# Four styles for each skill, reached at AT, blending from one to the next.
+# (Angles in radians, + pitch = nose down; lengths in m; speed: × how fast it gets about in the garden.)
+const GAITS := {
+	"AT": [0, 120, 600, 1500],
+	"run": {
+		"NAMES": ["toddles", "jogs", "runs", "gallops like the wind"],
+		"speed": [0.85, 1.05, 1.3, 1.65],
+		"amp": [0.32, 0.6, 0.95, 1.0],       # how far the legs swing
+		"cadence": [1.25, 1.0, 1.0, 1.0],     # how quick its steps are
+		"bob": [0.6, 1.0, 1.8, 1.5],
+		"waddle": [0.17, 0.04, 0.0, 0.0],     # rocking side to side
+		"pitch": [-0.07, 0.0, 0.13, 0.17],
+		"gallop": [0.0, 0.0, 0.2, 1.0],      # front legs together, then the back ones
+		"tail": [0.25, 0.12, 0.08, 0.04],     # its tail's sway: a toddler's swings about, a galloper's streams out behind
+		"sweep": [0.0, 0.0, 0.2, 0.7],        # wings pressed back
+	},
+	"swim": {
+		"NAMES": ["dog-paddles", "paddles", "swims a smooth crawl", "swims like a dolphin"],
+		"speed": [0.8, 1.05, 1.45, 1.95],
+		"pitch": [-0.5, -0.22, -0.03, 0.0],   # nose held up out of the water
+		"sink": [0.10, 0.04, 0.0, 0.0],
+		"rate": [13.0, 8.0, 5.5, 5.0],        # strokes: how quick…
+		"stroke": [0.4, 0.55, 0.95, 0.12],    # …and how long
+		"roll": [0.05, 0.06, 0.24, 0.04],     # rolling into each stroke
+		"wave": [0.0, 0.0, 0.03, 0.26],       # up and under…
+		"dive": [0.0, 0.0, 0.04, 0.42],       # …nose first
+		"trail": [0.0, 0.0, 0.25, 0.95],      # legs streaming out behind
+		"tail": [0.1, 0.2, 0.3, 0.55],
+	},
+	"fly": {
+		"NAMES": ["flutters", "flaps along", "flies strongly", "soars"],
+		"speed": [0.8, 1.0, 1.35, 1.8],
+		"pitch": [-0.42, -0.14, 0.07, 0.13],
+		"rate": [31.0, 23.0, 15.0, 9.0],      # wingbeats: how quick…
+		"flap": [0.75, 0.9, 1.0, 1.0],        # …and how big
+		"glide": [0.0, 0.0, 0.35, 0.9],       # holding its wings out between beats
+		"wobble": [0.17, 0.09, 0.05, 0.12],   # up and down
+		"roll": [0.15, 0.06, 0.05, 0.24],     # a flutterer wobbles; a soarer banks
+		"sway": [5.5, 3.0, 1.6, 1.1],         # how quickly it does those two
+		"dangle": [1.0, 0.55, 0.0, 0.0],      # legs hanging and kicking
+		"height": [0.0, 1.0, 1.7, 2.4],       # practising in the garden: how high it gets (0: flutter-hops)
+	},
+	"SPREAD": {"flyno": -0.72},   # the angle that holds a kind's wings out wide (a flyno's stand up tall at rest); others: SPREAD_REST
+	"SPREAD_REST": 0.2,
+	"HURRY": 1.7,        # going at least this fast (m/s) it moves as well as it can; slower is just a stroll (style STROLL at most)
+	"STROLL": 0.9,
+	"SHOW_OFF": 0.17,    # chance, per style, that a wander is a run, just because it can
 }
 
 # ---- Wings grow with Fly ----
@@ -66,6 +120,8 @@ const SCREEN := {
 	"BASE": Vector2(1280, 720),   # the layout's design size: bigger windows show it scaled up to fit
 	"MIN_SCALE": 0.75,            # but never smaller than this x the browser's own text size (readable on phones); past that, screens rearrange to fit
 	"MAX_SCALE": 3.0,
+	"SOFTER": [1.0, 0.85, 0.72, 0.6],   # phones: how sharp the 3D is drawn, a step softer while a place runs slower than SMOOTH_FPS…
+	"SMOOTH_FPS": 50.0, "SOFTEST": 1.5,   # …but never under this many pixels per browser pixel
 	"MARGIN": 12.0,               # room between things and the screen's edge
 	"FOV_ASPECT": 16.0 / 9.0,     # cameras show what they were made for at this shape or wider...
 	"FOV_KEEP_WIDTH": 0.5,        # ...on narrower screens they widen to keep this share of the side-to-side view (0 none, 1 all)
@@ -80,7 +136,7 @@ const SCREEN := {
 }
 
 const TOUCH := {
-	"PICK_RANK": {"practice": 3, "fruit": 0, "dino": 1, "egg": 1, "plant": 2, "decor": 3, "bell": 3},   # what a click prefers when several things are under the pointer (lower wins)
+	"PICK_RANK": {"memorial": 2, "practice": 3, "fruit": 0, "dino": 1, "egg": 1, "plant": 2, "decor": 3, "bell": 3},   # what a click prefers when several things are under the pointer (lower wins)
 	"DRAG_PX": 8.0,          # moving this far while pressing picks a dino up (or drags fruit)
 	"HOLD_MS": 350,          # pressing this long without moving starts a long pet
 	"PET_THEN_CARRY_PX": 16.0,   # moving this far during a long pet picks the dino up after all
@@ -213,10 +269,10 @@ const DECOR := {
 		"about": "A glowing lamp: a paper lantern, a tiki torch, a snow lantern, a brazier or a neon orb, to suit its garden."},
 	"fence": {"label": "Fence", "price": 40, "icon": "🪵", "radius": 0.5, "about": "A piece of fence. Pieces side by side join up; each garden has its own style."},
 	# Toys ("toy": what dinos do with it; Tune.TOYS).
-	"ball": {"label": "Beach ball", "price": 60, "icon": "🏐", "radius": 0.35, "toy": "ball", "walk_over": true, "low": true,
-		"about": "Tap it to kick it, or hold it and fling it. Dinos love to chase it (Run)."},
-	"trampoline": {"label": "Trampoline", "price": 250, "icon": "🤸", "radius": 1.05, "toy": "bounce", "low": true,
-		"about": "Dinos bounce on it (Stamina and Fly). Tap it to send your dino."},
+	"ball": {"label": "Starry ball", "price": 60, "icon": "🔮", "radius": 0.35, "toy": "ball", "walk_over": true, "low": true,
+		"about": "A pastel ball full of stars (a beach ball at the Beach). Tap it to kick it, or hold it and fling it. Dinos love to chase it (Run)."},
+	"trampoline": {"label": "Cloud trampoline", "price": 250, "icon": "🤸", "radius": 1.05, "toy": "bounce", "low": true,
+		"about": "A bouncy cloud with stars drifting round it. Dinos bounce on it (Stamina and Fly). Tap it to send your dino."},
 	"treadmill": {"label": "Neon treadmill", "price": 300, "icon": "🏃", "radius": 1.3, "toy": "run", "low": true, "garden": "neon",
 		"about": "A wide glowing treadmill: dinos run on it to train Run. Tap it to send your dino."},
 	# Garden-themed things ("garden": the shop shows each garden's own first;
@@ -391,9 +447,7 @@ const NEON := {
 		"WEB": 0.8,             # times this in the browser's renderer (it lights in screen colors)
 		"SPILL": 0.15,          # how much colored light lands even on dark things (the night lawn)
 		"PULSE": 0.35,          # brighter on each beat, like the neon itself
-		"MOST": 32,             # at most this many at once (the nearest the camera)
-		"MOST_PHONE": 20,       # on touch screens
-		"EVERY": 0.05,          # seconds between updates
+		"EVERY": 0.05,          # seconds between looks at whether something glowing has moved
 	},
 	"SUN": {"at": Vector3(0, 26, -150), "size": 58.0},   # the big striped sun, low behind the garden
 	# Two rings of soft purple mountains: the far one paler (hazier).
@@ -591,6 +645,7 @@ const TOYS := {
 	"TRAMPOLINE": {
 		"MAT": 0.42,             # mat height (make_models.py TOY_MAT_Z)
 		"HOP": 6.5,              # how hard each bounce (up to ~1.5 m)
+		"PUFFS": ["#ffc2dc", "#cdb6ff", "#a9d3ff", "#fff0c0"],   # a puff of cloud in one of these at every bounce
 		"PLAY_CHANCE": 0.04,
 		"SECONDS": [10.0, 16.0], "EXP_EVERY": 3.0, "STAMINA_EVERY": 6.0,
 		"BORED_EXTRA": 1.0, "ENERGY_EXTRA": 0.8,
@@ -820,7 +875,7 @@ const ACCESSORIES := {
 	"bandana": {"label": "Bandana", "icon": "🔻", "slot": "neck", "price": 150, "pattern": 1,
 		"about": "A plain kerchief round the neck, like Bramble's."},
 	# Patterned bandanas: the same kerchief, opened by beating Bramble in his
-	# rival races (Tune.CUPS.PATTERN_UNLOCKS).
+	# rival races (Tune.CUPS.RIVAL_UNLOCKS).
 	"bandana_dots": {"label": "Polka dot bandana", "icon": "🔴", "slot": "neck", "price": 180, "mesh": "bandana",
 		"pattern": 2, "trim": "#fffaf0", "locked": true, "about": "A kerchief with little white dots."},
 	"bandana_stripes": {"label": "Striped bandana", "icon": "🟥", "slot": "neck", "price": 180, "mesh": "bandana",
@@ -840,6 +895,9 @@ const ACCESSORIES := {
 		"about": "A chunky gold frame on a strap. Ready for a dip."},
 	"sunglasses": {"label": "Sunglasses", "icon": "🕶️", "slot": "face", "price": 200, "trim": "#c3c9d8", "part": "#20242f",   # (trim: the shine on the lenses)
 		"about": "Sharp, dark and very cool."},
+	# Opened by Thistle's rival races (RIVAL_UNLOCKS).
+	"slick_shades": {"label": "Slick shades", "icon": "🕶️", "slot": "face", "price": 240, "trim": "#150f28", "part": "#b38aff", "locked": true,
+		"about": "Slanted lenses with a violet gleam. Thistle had them first."},
 	"sweater": {"label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
 	# 🌴 Neon Night things (garden: turn up more often in the shop while
@@ -1042,7 +1100,25 @@ const MEAN := {
 	"BOSSY_DOWN": 0.03,         # ...and being stood up to a bully a little less bossy
 }
 
-const SAVE := {"EVERY": 5.0, "BACKUPS": 6}   # seconds between saves; backups kept
+# ---- A dino's life (scripts/life.gd) ----
+const LIFE := {
+	"YEAR_MIN": 180.0,           # a dino year: this many minutes of play with it in the garden you're in
+	"LIFESPAN": [4.0, 8.0],      # years it lives with a Bond of 0 … 100 (usual care lands around 5 to 7)
+	"OLD_FROM": 0.8,             # the last fifth of its life it shows its age…
+	"OLD_WALK": 0.72,            # …walks at this speed
+	"OLD_SLEEPY": 1.35,          # …and gets sleepy this much faster
+	"GROWS": 0.03, "GROWS_MOST": 0.12,   # grown dinos get this much bigger a year, up to this much
+	"CHECK_S": 3.0,              # how often the garden looks whether somebody's big day has come
+	"FRIEND_AT": 55.0,           # Good friends come to a birthday (and help a dino come back)
+	"PARTY_FRIENDS": 3, "CAKE_FULLNESS": 6.0, "PARTY_FRIENDSHIP": 5.0, "PARTY_BOND": 3.0, "PARTY_AFFECTION": 15.0,
+	"REBORN_BOND": 60.0,         # with "Passing on" switched on: it takes this much Bond to come back
+	"REBORN_STATS": 0.1,         # the reborn baby starts with this share of each stat…
+	"REBORN_BOND_KEPT": 0.6,     # …and of its Bond
+	"EGG_S": 45.0,               # seconds until its egg hatches (rocking helps)
+	# Bond (hidden): care adds to it, at most PER_HOUR; a need below NEGLECT_BELOW costs some.
+	"BOND_PER_LOVE": 0.05, "BOND_PER_FOOD": 0.02, "PER_HOUR": 15.0, "NEGLECT_BELOW": 15.0, "NEGLECT_PER_MIN": 0.15,
+}
+const SAVE := {"EVERY": 5.0, "BACKUPS": 4, "BACKUP_DAYS": 6}   # seconds between saves; the newest backups kept, and days with one each
 
 
 # ---- Eggs ----
@@ -1052,6 +1128,11 @@ const SAVE := {"EVERY": 5.0, "BACKUPS": 6}   # seconds between saves; backups ke
 # colors, a two-tone egg (a second color for the pale parts: it shows as
 # speckles) and a special finish each add to the price. The baby that hatches
 # keeps all of it.
+# Every egg hatches into its own tint of its color: hue, colorfulness and
+# brightness each nudged by up to this much (hue in turns, the others ×/±),
+# as unlike the dinos you have as TRIES tries find. Laid eggs: BRED of it, so a
+# family stays recognizable. Grays (black, white) get a hint of a color (GRAY).
+const TINT := {"HUE": 0.042, "SAT": 0.32, "VALUE": 0.09, "BRED": 0.5, "GRAY": 0.11, "TRIES": 8}
 const EGGS := {
 	"HATCH_SECONDS": 120.0,      # an egg hatches this long after it's set down...
 	"ROCK_SOONER": 12.0,         # ...each rock (tap it) makes it this many seconds sooner...
@@ -1083,12 +1164,15 @@ const FINISH_IDS := {"plain": 0.0, "shiny": 1.0, "jewel": 2.0}   # the shader's 
 # whatever the stats (only how they compare matters). Hold Space or the boost
 # button to boost; empty the bar and your dino is winded until it refills.
 const RACE := {
-	"BASE_SPEED": 20.0,          # speed at stat 0...
-	"STAT_SPEED": 0.5,           # ...plus this per point of the stat
+	# Speed grows with the stat on a gentle curve, (stat + SOFT) ^ CURVE: what
+	# counts is how many times better you are. Twice a rival's stat is about 15%
+	# faster, five times is about 38%.
+	"SOFT": 30.0, "CURVE": 0.2,
 	"HOLD_BOOST": 0.5,           # +50% speed while boosting
-	"HOLD_SECONDS": 6.0,         # seconds of boost in a full bar when Stamina = the race's stat...
+	"HOLD_SECONDS": 6.0,         # seconds of boost in a full bar when Stamina = the rivals' skill...
+	"HOLD_CURVE": 0.4,           # ...(4 times theirs: ×1.7; a quarter: ×0.6)
 	"MIN_HOLD": 1.6,             # ...never shorter than this...
-	"MAX_HOLD": 14.0,            # ...or longer than this
+	"MAX_HOLD": 12.0,            # ...or longer than this
 	"DRAIN_SPEED": 1.0 / 1.05,   # how fast the bar empties while boosting
 	"REFILL_VS_DRAIN": 1.1,      # and refills this much faster when you let go
 	"WINDED_SPEED": 0.8,         # emptied it: 80% speed until the bar is full again
@@ -1146,7 +1230,7 @@ const RACE_SKILL := {
 	# Swim: stroke on the beat (⬆ as the button pulses). Each stroke on the
 	# beat glides you forward; strokes in a row build a streak that glides
 	# farther. Miss a beat or stroke off it and the streak starts over.
-	"BEAT_S": 0.62,              # seconds between strokes
+	"BEAT_S": 0.6,               # seconds between strokes (two beats of the race music: tools/make_music.py)
 	"BEAT_WINDOW_S": 0.15,       # this close to the beat counts
 	"GLIDE": 0.08,               # speed from one stroke on the beat (+8%)...
 	"GLIDE_STEP": 0.03,          # ...plus this per stroke in the streak...
@@ -1155,6 +1239,28 @@ const RACE_SKILL := {
 	# Rivals: how often they time it right (and miss a log).
 	"RIVAL_PERFECT": 0.35,
 	"RIVAL_TRIP": 0.12,
+}
+
+# Special moves, one for each kind of dino (E, ↓ or the button). Its meter fills
+# as you race (all of it in FILL of a course, sooner for good timing: TIMING
+# each) and lasts LASTS of the race's usual time. "skill": what it's best at: there it's HOME
+# faster, anywhere else AWAY. Rivals from the Rival races up have theirs too.
+# What each does besides: race.gd (_use_special, and where r.special is checked).
+const SPECIAL := {"FILL": 0.42, "TIMING": 0.02, "LASTS": 0.075, "SECONDS": [1.5, 3.6], "HOME": 0.48, "AWAY": 0.17, "KICK": 1.6,
+	# Sky Glide's wings: so many beats, how long each takes, then a glide; how far they swing (round MIDDLE: a flyno's stand up tall at rest) and tilt, and how much each beat lifts it (m).
+	"GLIDE": {"BEATS": 3, "BEAT_S": 0.44, "HOLD_S": 0.75, "MIDDLE": -0.32, "SWING": 0.8, "TILT": 0.28, "LIFT": 0.15},
+}
+const SPECIALS := {
+	"blob": {"name": "Roly-Poly", "skill": "", "speed": 0.26, "color": "#ffcb1f",
+		"about": "Tucks in and tumbles along anywhere, and its boost bar fills right up."},
+	"triceratops": {"name": "Horn Charge", "skill": "power", "color": "#ff6f78",
+		"about": "Head down and charging: best with a ball to shove or a wall to climb. Nothing trips it."},
+	"flyno": {"name": "Sky Glide", "skill": "fly", "color": "#c765f2",
+		"about": "One long glide on wide wings: best in the air, where every ring is perfect. Over land it sails above the logs."},
+	"run_dino": {"name": "Stampede", "skill": "run", "color": "#35d583",
+		"about": "A thundering sprint: best on foot, where it smashes straight through the logs."},
+	"swim_dino": {"name": "Dolphin Dive", "skill": "swim", "color": "#2fc4ea",
+		"about": "Leaps and dives like a dolphin: best in the water, with every stroke on the beat. On land it belly-slides."},
 }
 
 # 🏛️ The Colosseum: bonking, mostly Power. Two dinos
@@ -1181,14 +1287,21 @@ const BONK := {
 # How the head turns on the neck (make_models.py's SWING, same numbers: keep
 # them in step). PIVOT (y, z), PLANE like CURL's; A, B: how far the models'
 # swing_a / swing_b shapes go at full. Per species: Tune.SPECIES "swing".
+# Dinos with a model of their own (DinoData.look), worn over their species:
+# model: the .glb; accent: the pale parts; dark: the lower legs. SHADES: how
+# far they go up on the forehead (height, back, tip in radians) and how fast.
+# FACES: which way it looks in its portrait (the smirk's side).
+const LOOKS := {
+	"thistle": {"model": "thistle", "accent": "#c4b9f3", "dark": "#5049ab", "SHADES": [0.235, 0.10, -0.42], "SHADES_S": 0.45, "FACES": -0.55},
+}
 const HEAD_SWING := {"PIVOT": [-0.12, 0.74], "PLANE": [-0.10, 0.82, -0.406, 0.914, -0.12, 0.12], "A": 0.4, "B": 0.4}
 
 const COLOSSEUM := {
 	"TIERS": [   # scales: the rivals' Power in each bout; coins: a win's coins
-		{"id": "beginner", "label": "Beginner", "icon": "🥉", "scales": [6, 9, 12, 16, 22], "coins": [40, 55, 70, 90, 120]},
-		{"id": "novice", "label": "Novice", "icon": "🥈", "scales": [30, 40, 52, 66, 85], "coins": [130, 160, 200, 240, 290]},
-		{"id": "intermediate", "label": "Intermediate", "icon": "🥇", "scales": [110, 140, 180, 230, 290], "coins": [320, 380, 450, 530, 620]},
-		{"id": "champion", "label": "Champion", "icon": "👑", "scales": [360, 450, 560, 700, 880], "coins": [700, 800, 920, 1060, 1250]},
+		{"id": "beginner", "label": "Beginner", "icon": "🥉", "scales": [6, 14, 26, 42, 62], "coins": [40, 55, 70, 90, 120]},
+		{"id": "novice", "label": "Novice", "icon": "🥈", "scales": [90, 130, 180, 240, 310], "coins": [130, 160, 200, 240, 290]},
+		{"id": "intermediate", "label": "Intermediate", "icon": "🥇", "scales": [360, 440, 530, 640, 770], "coins": [320, 380, 450, 530, 620]},
+		{"id": "champion", "label": "Champion", "icon": "👑", "scales": [920, 1090, 1280, 1480, 1700], "coins": [700, 800, 920, 1060, 1250]},
 	],
 	# The five opponents in order (Bramble last): name, color, what they do
 	# once out of stamina ("push" on softly, or "nap"), and their habit in words.
@@ -1221,7 +1334,8 @@ const COLOSSEUM := {
 	"BIG_BONK": 1.7,            # …this many times harder…
 	"BEHIND_AT": 0.4,           # …twice as likely once pushed past this share of the way back
 	"BEHIND_MULT": 2.0,
-	"STAMINA_PER_BONK": 0.2,    # stamina each bonk uses, × the dino's Power
+	"STAMINA_PER_BONK": 0.2,    # stamina each bonk uses, × this bout's level (the rival's Power), the same for both
+	"SOFT": 20.0,               # (added to both sides' Power and Stamina: a brand-new dino still has a chance)
 	"TIRED_FORCE": 0.55,        # out of stamina and pushing on: bonks this hard
 	"NAP_CLASHES": 2,           # a rival's power nap lasts this many clashes…
 	"NAP_REFILL": 0.35,         # …each giving back this share of stamina
@@ -1247,7 +1361,8 @@ const COLOSSEUM := {
 # first race is open; winning one opens the next. Winning a cup's last race
 # the first time wins its prize. Intermediate cups open once that event's
 # Beginner cup is won; the Mixed cup once all four Beginner cups are.
-# scales: the rivals' stat in each race; coins: a win's coins in each.
+# scales: the rivals' best stat in each race (their others are OTHERS of it:
+# everyone has a specialty); coins: a win's coins in each.
 # Raceway island (scripts/raceway.gd), where races are run.
 const RACEWAY := {
 	"HOVER": 1.1,                # flying racers go this high over their path (m)
@@ -1257,6 +1372,9 @@ const RACEWAY := {
 	"CAMERA": {"BACK": 8.8, "SIDE": 1.8, "UP": 5.0, "AHEAD": 4.5},   # behind your dino (m)
 	"MAP_FOV": 24.0,             # the view of the whole island before a race
 	"OWN_RIVALS": [6.0, 1.0],    # a race of your own: rivals at least this good, else this × your dino
+	# Your dinos against each other: how far apart they are is squeezed (1: not at
+	# all, 0: all the same speed), so a champion and a beginner still make a race.
+	"FAMILY_SQUEEZE": 0.2, "FAMILY_COINS": 0.5, "FAMILY_FRIENDS": 3.0, "FAMILY_LINGER": 14.0,
 	"OWN_COINS": 0.28,           # …and coins per meter for winning it
 	# Each cup's courses: [where it starts, the way each turntable points].
 	# Ways: meadow → wall or cave, quarry → clouds or bridge, cliffs → falls or
@@ -1265,6 +1383,7 @@ const RACEWAY := {
 	"COURSES": {
 		"beginner_run": [["meadow", []]], "beginner_power": [["quarry", []]], "beginner_fly": [["cliffs", []]], "beginner_swim": [["lagoon", []]],
 		"rival_power": [["quarry", []], ["quarry", []], ["meadow", ["wall"]], ["quarry", []], ["meadow", ["wall"]]],
+		"rival_fly": [["cliffs", []], ["cliffs", []], ["quarry", ["clouds"]], ["cliffs", []], ["quarry", ["clouds", "canyon"]]],
 		"intermediate_run": [["lagoon", ["shore"]], ["meadow", ["cave"]]],
 		"intermediate_power": [["meadow", ["wall"]], ["meadow", ["cave"]]],
 		"intermediate_fly": [["quarry", ["clouds"]], ["quarry", ["bridge"]]],
@@ -1289,23 +1408,36 @@ const RACEWAY := {
 		["Champion Circuit", "quarry", ["clouds", "falls", "sea"]], ["Island Loop", "cliffs", ["canyon", "sea", "wall"]], ["Waves and Walls", "cliffs", ["falls", "sea", "wall"]],
 	],
 }
+# The audience in the raceway's stands and the Colosseum (scripts/crowd.gd).
+const CROWD := {
+	"SIZE": 0.65,          # how big a grown dino in the stands is
+	"BABIES": 0.16,        # this share of them are little ones
+	"FULL": 0.9,          # how many of the raceway's seats are taken…
+	"COLOSSEUM": 0.6,      # …and of the Colosseum's
+	"INK": 1.7,            # their ink line
+	"NEAR_END": 22.0,      # they start cheering when your dino's this close to the finish (m)
+	"SEEN": 85.0,          # during a race they're only drawn this near the camera (m): easier on phones
+	"IDLE": 0.12,          # how lively they are just watching
+}
 const CUPS := {
 	"LEVELS": [
 		{"id": "beginner", "label": "Beginner", "icon": "🌱", "events": ["run", "swim", "fly", "power"],
-			"scales": [4, 9, 15, 23, 33], "coins": [30, 45, 60, 80, 110], "pace": 3.4},   # (pace: about how fast races run, meters a second)
-		# Bramble one-on-one, grown up and wearing his bandana: opens once the
-		# Beginner Power cup is won. Wins open patterned bandanas (PATTERN_UNLOCKS).
-		{"id": "rival", "label": "Rival: Bramble", "icon": "⚔️", "events": ["power"], "rival": "Bramble",
-			"scales": [30, 50, 75, 105, 140], "coins": [90, 120, 160, 210, 280], "pace": 3.6},
+			"scales": [8, 22, 42, 70, 105], "coins": [30, 45, 60, 80, 110], "pace": 3.4},   # (pace: about how fast races run, meters a second)
+		# One-on-one with a rival, one for each event here: Bramble (Power,
+		# grown up and wearing his bandana) and Thistle (Fly). Each opens once
+		# that event's Beginner cup is won. Wins open things in the shop
+		# (RIVAL_UNLOCKS).
+		{"id": "rival", "label": "Rivals", "icon": "⚔️", "events": ["power", "fly"], "rival": {"power": "Bramble", "fly": "Thistle"},
+			"scales": [150, 220, 320, 450, 600], "coins": [90, 120, 160, 210, 280], "pace": 3.6},
 		{"id": "intermediate", "label": "Intermediate", "icon": "⭐", "events": ["run", "swim", "fly", "power", "mixed"],
-			"scales": [50, 75, 105, 140, 185], "coins": [140, 180, 230, 290, 360], "pace": 4.0},
+			"scales": [150, 210, 290, 390, 510], "coins": [140, 180, 230, 290, 360], "pace": 4.0},
 		# "needs": the level whose cup of the same kind (or the cup named) opens it.
 		{"id": "expert", "label": "Expert", "icon": "🔥", "events": ["run", "swim", "fly", "power"], "needs": ["intermediate"],
-			"scales": [230, 285, 350, 425, 520], "coins": [280, 340, 410, 490, 600], "pace": 4.4},
+			"scales": [580, 700, 830, 980, 1150], "coins": [280, 340, 410, 490, 600], "pace": 4.4},
 		{"id": "grand", "label": "Grand Tour", "icon": "🏆", "events": ["mixed"], "needs": ["intermediate", "mixed"],
-			"scales": [260, 340, 430, 540, 680], "coins": [380, 470, 570, 690, 850], "pace": 4.7},
+			"scales": [980, 1130, 1300, 1490, 1700], "coins": [380, 470, 570, 690, 850], "pace": 4.7},
 		# Races of your own: you flip the turntables.
-		{"id": "custom", "label": "Your own", "icon": "🔀", "events": ["free"], "scales": [10], "coins": [0], "pace": 4.0},
+		{"id": "custom", "label": "Your own", "icon": "🔀", "events": ["free", "family"], "scales": [10], "coins": [0], "pace": 4.0},
 	],
 	"EVENTS": {
 		"run": {"label": "Run", "icon": "💨", "stat": "run", "about": "Mostly running: jump the logs."},
@@ -1314,6 +1446,7 @@ const CUPS := {
 		"power": {"label": "Power", "icon": "💪", "stat": "power", "about": "Mostly Power: push the ball to the goal, climb."},
 		"mixed": {"label": "Mixed", "icon": "🏅", 
 			"about": "A bit of everything."},
+		"family": {"label": "Family race", "icon": "🏡", "about": "Your own dinos, side by side."},
 		"free": {"label": "Your own", "icon": "🔀", "about": "Flip the turntables and make your own race."},
 	},
 	# Prizes for winning a cup's last race (the first time, per dino). Eggs:
@@ -1324,6 +1457,7 @@ const CUPS := {
 		"beginner_fly": {"egg": {"rare": true}},
 		"beginner_power": {"egg": {"finish": "shiny"}},
 		"rival_power": {"egg": {"finish": "shiny", "two_tone": true}, "fruit": {"heart": 1}},
+		"rival_fly": {"egg": {"finish": "shiny", "mix": true}, "fruit": {"heart": 1}},
 		"intermediate_run": {"egg": {"finish": "shiny", "two_tone": true}},
 		"intermediate_swim": {"egg": {"finish": "jewel"}},
 		"intermediate_fly": {"egg": {"finish": "jewel", "two_tone": true}},
@@ -1349,10 +1483,45 @@ const CUPS := {
 		"mixed": ["run_dino", "flyno", "swim_dino", "triceratops"], "free": ["blob"]},
 	"STYLE_STAMINA": {"all-rounder": 1.0, "steady": 1.2, "sprinter": 1.05},   # rivals' Stamina vs their speed stat
 	# Bramble, the first rival (the owner's bramble.psd): a pale brown
-	# triceratops with a meek little frown and a plain gold bandana. A baby in
-	# the Beginner races, grown up in his rival races and later cups.
-	"BRAMBLE": {"color": "#948775", "tummy": "#e0e0d1", "wear": {"neck": "bandana:yellow"}},
-	"BRAMBLE_RIVAL_BOOST": 1.08,   # his rival races: his stats are this much over the race's scale
-	# Rival race won (0-4) -> the patterned bandana it opens in the shop.
-	"PATTERN_UNLOCKS": {0: "bandana_dots", 2: "bandana_stripes", 4: "bandana_checks"},
+	# triceratops with a meek little frown and a plain gold bandana, a bit
+	# smaller than most (BUILD). In the Beginner races and the Colosseum's
+	# Beginner tier he's still a baby: a blob nearly grown (BABY_GROW) and
+	# leaning hard toward Power (its frill and horn buds showing: EVOLVE.BABY_LEAN,
+	# as much of the shape as shows), smaller than the grown blobs he faces.
+	"BRAMBLE": {"color": "#948775", "tummy": "#e0e0d1", "wear": {"neck": "bandana:yellow"},
+		"BUILD": 0.95, "BABY_BUILD": 0.88, "BABY_GROW": 0.95},
+	# Thistle, the Fly rival (the owner's drawing, concepts/rival): an edgy
+	# looking flyno in black-rimmed shades with a permanent smug smirk, who's
+	# friendlier than he seems. (To rename him: NAME here, "rival" in LEVELS
+	# and the slick shades' "about".)
+	# He's in the Intermediate and Expert Fly cups too (instead of the
+	# sprinter). His looks are in LOOKS.
+	"THISTLE": {"NAME": "Thistle", "color": "#7779cc", "tummy": "#b4a8ea", "look": "thistle", "style": "sprinter"},
+	"OTHERS": {"mixed": 0.72, "one": 0.55},   # rivals' other stats: in the Mixed races and Grand Tour, and in races mostly about one
+	"RIVAL_BOOST": {"power": 1.08, "fly": 1.05},   # rival races: their stats are this much over the race's scale
+	# Rival race won (0-4) -> what it opens in the shop.
+	"RIVAL_UNLOCKS": {"power": {0: "bandana_dots", 2: "bandana_stripes", 4: "bandana_checks"}, "fly": {2: "slick_shades"}},
+	# What a rival says, each as [their words, for the speech bubble; what
+	# they do or how it looks, on its own line under it ("" for nothing)]:
+	# before each race ("meet"; "fond" once you've beaten them in all five),
+	# when you win it, when they win; and the news when their races open.
+	"RIVAL_LINES": {
+		"power": {
+			"meet": [["Oh. Um. Hi. I practised a lot.", ""], ["Ready! I think.", "Bramble tied his bandana twice."], ["That's… a really tall wall.", "Bramble gulps."],
+				["I ate a whole peach for this.", ""], ["This is my best one.", "Bramble takes a big breath."]],
+			"fond": [["You came back! I mean… hi.", ""]],
+			"won": [["Good race…", "Bramble sniffles and wipes his nose with his bandana."], ["I almost had it.", "Bramble's frown gets a little frownier."],
+				["Next time…", "Bramble kicks a pebble."], ["You're really good at this.", "Bramble hides behind his bandana."], ["Can we race again? Please?", "Bramble's frown isn't so frowny any more."]],
+			"lost": [["I… I won?", "Bramble checks the board twice."], ["I won! I won!", "Bramble is so happy he forgets to frown. Almost."]],
+			"opens": "⚔️ Bramble wants a rematch! His rival races are open."},
+		"fly": {
+			"meet": [["Try to keep up.", ""], ["Back for more? Bold.", ""], ["Love the wings. Shame about the timing.", ""],
+				["I barely even warmed up.", "He's been here since sunrise."], ["Don't you dare go easy on me.", "%s straightens his shades."]],
+			"fond": [["Oh good, it's you! I mean… whatever.", ""], ["I saved you the good lane. Don't mention it.", "No, really. He'd like you not to mention it."]],
+			"won": [["Huh. Not bad.", "%s pushes up his shades to get a better look at you."], ["I had something in my eye.", "He was wearing sunglasses."],
+				["You want shades like mine? Fine. But I had them first.", ""], ["Okay. That was kind of amazing.", "%s's smirk is starting to look a lot like a smile."], ["Same time tomorrow? …No reason.", ""]],
+			"lost": [["Don't feel bad. I do this all the time.", "He practised all week."], ["There's snacks, if you want. Whatever.", "%s saved you a spot at the snack table."],
+				["Too easy.", "%s fluffs up his chest and hopes you don't notice he's out of breath."]],
+			"opens": "🕶️ Somebody in sunglasses has been watching you fly… %s's rival races are open!"},
+	},
 }

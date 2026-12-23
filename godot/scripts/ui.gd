@@ -124,6 +124,13 @@ static func pill(text: String, color: Color, px := 18) -> Button:
 	return b
 
 
+## Marks a screen's main button: Enter presses it, like Esc backs out
+## (Screen.confirm). Returns it, so it can wrap the button being made.
+static func confirm(b: BaseButton) -> BaseButton:
+	b.add_to_group("confirm")
+	return b
+
+
 static func color_pill(b: Button, color: Color) -> void:
 	b.add_theme_stylebox_override("normal", Pill.of(color))
 	b.add_theme_stylebox_override("hover", Pill.of(color.lerp(hot(color), 0.5), 2.0))

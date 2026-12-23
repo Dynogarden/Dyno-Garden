@@ -15,6 +15,7 @@ var boosting := false
 var winded := false
 var lunge := 0.0          # a shove at the Power race's ball (1, fading)
 var trip := 0.0           # tripped over a log (1, fading)
+var fond := false         # Thistle: he likes you, so his shades are up on his forehead
 var teeter := false       # the Colosseum: wobbling on the very edge
 
 var _pivot: Node3D
@@ -25,6 +26,7 @@ var _skin: Array[MeshInstance3D] = []
 var _wings: Array[String] = []
 var _t := 0.0
 var _stride := 0.0
+var _gait := {}           # how it runs, swims and flies, by how good it is (Gait)
 var _blink := 0.0
 var _next_blink := 2.0
 var _hop := 0.0
@@ -50,8 +52,20 @@ var _rush := 0.0          # seconds of it left
 var _rush_k := 0.0        # how much it shows now (0 to 1)
 var _spin := 0.0          # turns of barrel roll still to go
 var _spin_s := 0.4        # seconds a turn takes
+# Its special move (Tune.SPECIALS), while it lasts.
+var _move := ""
+var _move_left := 0.0
+var _move_k := 0.0        # how much it shows now (0 to 1)
+var _wing_t := 0.0
+var _glide_t := 0.0       # Sky Glide: how far through its beats…
+var _beat := Vector3.ZERO # …and the wings now: angle, tilt, and how far the beat has lifted it
+var _roll_turn := 0.0     # Roly-Poly: how far it's tumbled
 var _streaks: Array[MeshInstance3D] = []
 var _streak_at := []      # each streak's place round the body: [angle, how far out, where along, how fast]
+var _shades: Node3D       # Thistle's (Tune.LOOKS): they slide up when he's `fond`
+var _shades_up := 0.0     # 0 on his nose, 1 on his forehead
+var _shades_cfg: Dictionary = {}
+var _blush: Array[Node3D] = []
 var _points := PackedVector3Array()   # points on its skin (model space), and how much
 var _point_w := PackedFloat32Array()  # each moves with the head: for `reach`
 
@@ -67,6 +81,8 @@ func setup(d: DinoData) -> void:
 	for node in _model.find_children("*", "Node3D", true, false):
 		_parts[node.name] = node
 		_rest[node.name] = node.transform
+	for k in ["run", "swim", "fly"]:
+		_gait[k] = Gait.of(d, k)
 	_swing_cfg = Tune.HEAD_SWING.duplicate()
 	_swing_cfg.merge(sp.get("swing", {}), true)
 	var gear := Gear.dress(_model, d.accessories)
@@ -76,6 +92,10 @@ func setup(d: DinoData) -> void:
 			continue
 		if mi.name.begins_with("Eye") or mi.name == "Frown" or mi.name.begins_with("Squint") or mi.name == "Wobble":
 			mi.material_override = Look.eye()
+		elif mi.name.begins_with("Ink"):   # (Thistle's smirk)
+			mi.material_override = Look.flat(Color("#0d0a14"))
+		elif mi.name.begins_with("Paint") or mi.name.begins_with("Plain"):   # (…his shades, cuffs and wing panels)
+			mi.material_override = Look.scenery(0.0 if mi.name.begins_with("Plain") else 2.4)
 		else:
 			mi.material_override = Look.skin()
 			_skin.append(mi)
@@ -92,6 +112,8 @@ func setup(d: DinoData) -> void:
 		Look.param(mi, "tummy_color", Color(d.tummy if d.tummy != "" else Tune.DEFAULT_TUMMY))
 		Look.param(mi, "accent_color", main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE))
 		Look.param(mi, "finish", Tune.FINISH_IDS.get(d.finish, 0.0))
+	if d.look != "":
+		_own_look(Tune.LOOKS[d.look])
 	# Body shape (babies lean toward their evolution; stand-in species show theirs).
 	var body := _parts.get("Body") as MeshInstance3D
 	var shape := d.shape_weights()
@@ -101,6 +123,11 @@ func setup(d: DinoData) -> void:
 			if i >= 0:
 				body.set_blend_shape_value(i, shape[k])
 			Gear.set_shape(gear, k, shape[k])
+	var thick := 1.0 + 0.22 * float(shape.get("power", 0.0))   # (sturdier legs, like in the garden: dino.gd apply_size)
+	if thick > 1.0:
+		for leg in ["LegFL", "LegFR", "LegBL", "LegBR"]:
+			if _parts.has(leg):
+				_rest[leg] = _rest[leg] * Transform3D(Basis.from_scale(Vector3(thick, 1.0, thick)), Vector3.ZERO)
 	# Wings: the stage its Fly has reached.
 	var stage: String = sp.get("fixed_wings", d.wing_stage()[0])
 	for side in ["L", "R"]:
@@ -131,6 +158,41 @@ func setup(d: DinoData) -> void:
 	_zzz.position = Vector3(0, 1.5, 0)
 	_puff = _label("💨", 56)
 	_puff.position = Vector3(0, 0.6, 0.9)
+
+
+## A dino with a model of its own (Tune.LOOKS): its other colors, and the
+## bits that sit on its body (they follow the head like accessories do).
+func _own_look(cfg: Dictionary) -> void:
+	_shades_cfg = cfg
+	for mi in _skin:
+		Look.param(mi, "accent_color", Color(cfg.accent))
+		if mi.name.begins_with("Leg"):
+			Look.param(mi, "tummy_color", Color(cfg.dark))
+	for mi in Look.meshes(_model):
+		if mi.name != "Body" and mi.find_blend_shape_by_name("swing_a") >= 0 and not mi in _gear:
+			_gear.append(mi)
+	_shades = _parts.get("Plain_Shades")
+	for side in ["L", "R"]:
+		if _parts.has("Plain_Blush" + side):
+			_blush.append(_parts["Plain_Blush" + side])
+			_parts["Plain_Blush" + side].visible = false
+
+
+## Shades already up: he liked you before this race.
+func like_you() -> void:
+	fond = true
+	_shades_up = 1.0
+
+
+func _show_shades(delta: float) -> void:
+	_shades_up = move_toward(_shades_up, 1.0 if fond else 0.0, delta / float(_shades_cfg.SHADES_S))
+	var u := _shades_up
+	u = u * u * (3.0 - 2.0 * u) + 0.12 * sin(u * PI)   # (up a touch too far, then settling)
+	var to: Array = _shades_cfg.SHADES
+	var r: Transform3D = _rest.Plain_Shades
+	_shades.transform = Transform3D(r.basis * Basis(Vector3.RIGHT, to[2] * u), r.origin + Vector3(0, to[0], -to[1]) * u)
+	for b in _blush:
+		b.visible = _shades_up > 0.6
 
 
 func _label(text: String, size: int) -> Label3D:
@@ -207,8 +269,9 @@ func _play(what: String, keys: Array) -> void:
 
 func _act_tick(delta: float) -> void:
 	dazed = maxf(0.0, dazed - delta)
-	if _act == "":   # (napping, its head droops)
-		_head = move_toward(_head, Tune.BONK.NAP_DROOP if mode == "nap" else 0.0, delta * 1.5)
+	if _act == "":   # (napping, its head droops; charging, its horns go first)
+		var to: float = Tune.BONK.NAP_DROOP if mode == "nap" else (0.5 if _move == "Horn Charge" and _move_left > 0.0 else 0.0)
+		_head = move_toward(_head, to, delta * (1.5 if mode == "nap" else 4.0))
 		return
 	_act_t += delta
 	var from := _act_from
@@ -276,6 +339,34 @@ func rush(secs: float, turns: float, colors := [Color.WHITE, Color("#7fe3ff")]) 
 	_rush = maxf(_rush, secs)
 	_spin = minf(_spin + turns, 2.0)
 	_spin_s = Tune.RACE_SKILL.RUSH.SPIN_S if _spin <= 1.0 else Tune.RACE_SKILL.RUSH.PERFECT_SPIN_S
+	_make_streaks(colors)
+
+
+## Its special move begins: Stampede, Sky Glide, Dolphin Dive, Horn Charge or
+## Roly-Poly, for `secs`.
+func special(what: String, secs: float, color: Color) -> void:
+	_move = what
+	_move_left = secs
+	_roll_turn = 0.0
+	_glide_t = 0.0
+	_make_streaks([color, Color.WHITE, color.lightened(0.4)])
+
+
+## Sky Glide's wings: BEATS strong strokes (up slowly, down hard), then a
+## glide on wide wings before the next few. x: the wings' angle (+ up), y: their
+## tilt, z: how far the stroke lifts the body (m).
+static func _glide_beat(t: float) -> Vector3:
+	var G: Dictionary = Tune.SPECIAL.GLIDE
+	var beats: float = G.BEATS * G.BEAT_S
+	var u := fmod(t, beats + G.HOLD_S)
+	var on := smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(beats - 0.1, beats + 0.12, u))
+	var p := TAU * u / float(G.BEAT_S)
+	var q := p + 0.5 * sin(p)   # (quick down, easy up)
+	var wide: float = Tune.GAITS.SPREAD.flyno + sin(t * 4.0) * 0.05
+	return Vector3(lerpf(wide, G.MIDDLE + sin(q + 0.6) * G.SWING, on), -cos(q + 0.6) * G.TILT * on, -sin(q - 0.5) * G.LIFT * on)
+
+
+func _make_streaks(colors: Array) -> void:
 	if _streaks.is_empty():
 		var ball := SphereMesh.new()   # (squashed into a long thin sliver)
 		ball.radius = 0.5
@@ -298,6 +389,7 @@ func rush(secs: float, turns: float, colors := [Color.WHITE, Color("#7fe3ff")]) 
 ## Over the finish line: it just rounds off the turn it's in.
 func end_rush() -> void:
 	_rush = 0.0
+	_move_left = 0.0
 	_spin = minf(_spin, fmod(_spin, 1.0))
 
 
@@ -306,16 +398,19 @@ func _rush_tick(delta: float) -> void:
 	_rush = maxf(0.0, _rush - delta)
 	_rush_k = move_toward(_rush_k, 1.0 if _rush > 0.0 and mode == "fly" else 0.0, delta / (0.12 if _rush > 0.0 else 0.25))
 	_spin = maxf(0.0, _spin - delta / _spin_s)
+	_move_left = maxf(0.0, _move_left - delta)
+	_move_k = move_toward(_move_k, 1.0 if _move_left > 0.0 else 0.0, delta / 0.2)
+	var show := maxf(_rush_k, _move_k * 0.8)
 	for i in _streaks.size():
 		var s := _streaks[i]
-		s.visible = _rush_k > 0.02
+		s.visible = show > 0.02
 		if s.visible:
 			var q: Array = _streak_at[i]
 			q[2] = fmod(q[2] + delta * q[3], 1.0)
 			var size: float = _model.scale.x
 			var long := sin(q[2] * PI)   # (each one stretches out as it goes by, and thins away)
 			s.position = Vector3(cos(q[0]) * q[1] * size, 0.75 * size + sin(q[0]) * q[1] * 0.85 * size, lerpf(1.6, -2.6, q[2]) * size)
-			s.scale = Vector3(0.075, 0.075, 1.9 * long + 0.05) * size * Vector3(_rush_k, _rush_k, 1.0)
+			s.scale = Vector3(0.075, 0.075, 1.9 * long + 0.05) * size * Vector3(show, show, 1.0)
 
 
 func _process(delta: float) -> void:
@@ -330,22 +425,32 @@ func _process(delta: float) -> void:
 		_next_blink = _t + randf_range(2.0, 5.0)
 	var moving := mode in ["run", "swim", "fly", "push", "climb"]
 	var legs_go := speed * (0.6 if winded else 1.0)
-	_stride += delta * (9.0 if mode == "run" else 6.0) * legs_go * (1.25 if boosting else 1.0)
+	var gr: Dictionary = _gait.run
+	var gs: Dictionary = _gait.swim
+	var gf: Dictionary = _gait.fly
+	_stride += delta * (9.0 * gr.cadence if mode == "run" else 6.0) * legs_go * (1.25 if boosting else 1.0)
+	if _move_k > 0.0 and _move in ["Stampede", "Horn Charge"]:   # (legs a blur)
+		_stride += delta * 9.0 * _move_k
 	var swing := sin(_stride) * (0.75 if moving else 0.0)
 
 	var lift := 0.0
 	var pitch := 0.0
 	var roll := 0.0
-	var bob := absf(sin(_stride)) * 0.08 if mode in ["run", "push"] else 0.0
+	var bob: float = absf(sin(_stride)) * 0.08 * gr.bob if mode in ["run", "push"] else 0.0
+	if mode == "run":
+		swing = sin(_stride) * gr.amp
+		roll += cos(_stride) * gr.waddle
+		pitch += gr.pitch + sin(_stride + 0.7) * 0.1 * gr.gallop   # (a galloper rocks front to back)
 	match mode:
 		"swim":
-			lift = -0.42 + sin(_t * 3.0) * 0.04
-			pitch = -0.08
-			swing *= 0.8
-			roll = sin(_t * 2.6) * 0.05
+			lift = -0.42 - gs.sink + sin(_t * 3.0) * 0.03 + sin(_t * 5.2) * gs.wave
+			pitch = gs.pitch - cos(_t * 5.2) * gs.dive
+			swing = sin(_t * gs.rate) * gs.stroke
+			roll = sin(_t * gs.rate) * gs.roll
 		"fly":
-			lift = sin(_t * 2.2) * 0.12
-			pitch = 0.12 + Tune.RACE_SKILL.RUSH.DIVE * _rush_k
+			lift = sin(_t * gf.sway * 1.6) * gf.wobble
+			roll = sin(_t * gf.sway) * gf.roll
+			pitch = gf.pitch + Tune.RACE_SKILL.RUSH.DIVE * _rush_k
 		"push":
 			pitch = 0.18 + lunge * 0.25
 		"climb":
@@ -357,6 +462,38 @@ func _process(delta: float) -> void:
 			pitch = 0.22
 	if boosting and mode in ["run", "swim", "push"]:
 		pitch += 0.14
+	var gliding := 0.0    # Sky Glide: wings held out wide, legs tucked
+	var sliding := 0.0    # Dolphin Dive on land: on its belly
+	if _move_k > 0.0:
+		var size: float = _model.scale.x
+		match _move:
+			"Stampede":
+				pitch += 0.22 * _move_k
+				bob *= 1.0 + 0.8 * _move_k
+			"Horn Charge":
+				pitch += 0.12 * _move_k
+				bob *= 1.0 + 0.5 * _move_k
+			"Sky Glide":
+				gliding = _move_k
+				bob *= 1.0 - _move_k
+				_glide_t += delta
+				_beat = _glide_beat(_glide_t)
+				lift += _beat.z * _move_k   # (each beat lifts it)
+				if mode in ["run", "push", "swim"]:
+					lift += (0.95 + sin(_t * 3.0) * 0.08) * _move_k
+				pitch = lerpf(pitch, (0.05 - _beat.z * 0.5) if mode != "climb" else pitch, _move_k)
+				roll += sin(_t * 2.4) * 0.16 * _move_k
+			"Dolphin Dive":
+				if mode == "swim":   # up out of the water and under again
+					lift += sin(_t * 7.5) * 0.85 * _move_k
+					pitch -= cos(_t * 7.5) * 0.6 * _move_k
+				elif mode in ["run", "push"]:
+					sliding = _move_k
+					bob *= 1.0 - _move_k
+					lift -= 0.22 * size * _move_k
+					roll += sin(_t * 9.0) * 0.07 * _move_k
+				else:
+					roll += sin(_t * 5.0) * 0.25 * _move_k
 	lift += sin(_hop * PI) * 0.7
 	if teeter:   # arms-out wobble on the edge
 		roll += sin(_t * 9.0) * 0.18
@@ -384,6 +521,16 @@ func _process(delta: float) -> void:
 	if _rush_k > 0.0:   # stretched out, slim and fast
 		var st: float = Tune.RACE_SKILL.RUSH.STRETCH * _rush_k
 		_pivot.scale *= Vector3(1.0 - st * 0.4, 1.0 - st * 0.4, 1.0 + st)
+	if _move == "Roly-Poly" and _move_k > 0.0 or fmod(_roll_turn, TAU) > 0.05 and _move == "Roly-Poly":   # head over heels, all tucked in (it finishes the turn it's in)
+		var was := _roll_turn
+		_roll_turn += delta * TAU * 1.9
+		if _move_left <= 0.0 and floorf(_roll_turn / TAU) > floorf(was / TAU):
+			_roll_turn = 0.0
+			_move = ""
+		var mid := Vector3(0, 0.62 * _model.scale.x, 0)
+		var by := Basis(Vector3.RIGHT, _roll_turn)
+		_pivot.basis = by * _pivot.basis
+		_pivot.position = by * (_pivot.position - mid) + mid
 	if _spin > 0.0:   # a barrel roll round its middle (not its feet), easing out of the last turn
 		var turn := TAU * (_spin if _spin > 1.0 else _spin * _spin * (3.0 - 2.0 * _spin))
 		var mid := Vector3(0, 0.75 * _model.scale.x, 0)
@@ -396,30 +543,47 @@ func _process(delta: float) -> void:
 	for leg in LEGS:
 		var front: bool = leg.begins_with("LegF")
 		var a: float = swing if (leg == "LegFL" or leg == "LegBR") else -swing
+		if mode == "run" and gr.gallop > 0.0:
+			a = lerpf(a, sin(_stride + (0.0 if front else 2.4) + (0.25 if leg.ends_with("L") else 0.0)) * gr.amp, gr.gallop)
+		elif mode == "swim":
+			a = lerpf(a, (1.0 if not front else 0.75) + a * 0.3, gs.trail)
 		if mode == "fly":
-			a = (0.9 if not front else 0.5) + 0.35 * _rush_k
+			a = lerpf((0.9 if not front else 0.5) + 0.35 * _rush_k, sin(_t * 9.0 + (0.0 if front else 1.6)) * 0.3, gf.dangle * (1.0 - _rush_k))
 		elif mode == "stand" or mode == "cheer":
 			a = 0.0
 		elif mode == "nap":
 			a = 0.9 if front else -0.7   # legs tucked
+		if gliding > 0.0:
+			a = lerpf(a, 0.9 if not front else 0.5, gliding)
+		if sliding > 0.0:
+			a = lerpf(a, -1.2 if front else 1.2, sliding)
+		if _roll_turn > 0.0:   # (tucked in)
+			a = 1.1 if front else -1.1
 		if splay > 0.0:   # knocked off its feet: legs flung forward
 			a = -splay if front else -splay * 0.6
 		_set_part(leg, Basis(Vector3.RIGHT, a))
 	# Wings: flapping hard in flight, a flutter when boosting, resting otherwise.
 	var flap := 0.0
 	if mode == "fly":
-		flap = sin(_t * (26.0 if boosting else 18.0) * (0.7 if winded else 1.0)) * 0.9
+		_wing_t += delta * gf.rate * (1.4 if boosting else 1.0) * (0.7 if winded else 1.0)
+		var hold: float = gf.glide * smoothstep(-0.2, 0.5, sin(_t * 1.5)) * (0.3 if boosting else 1.0)   # (a few beats, then a glide)
+		var wide := Gait.spread(data)
+		flap = lerpf(sin(_wing_t) * gf.flap + minf(wide, 0.0) * 0.4, wide + sin(_t * 2.5) * 0.05, hold)
 	elif mode == "cheer" or boosting:
 		flap = sin(_t * 20.0) * 0.5
 	else:
 		flap = sin(_t * 2.0) * 0.05
+	var feather := 0.0   # (the wings' tilt: they slice up and push down)
+	if gliding > 0.0:   # Sky Glide: three big, easy beats, then it rides them, wings wide
+		flap = lerpf(flap, _beat.x, gliding)
+		feather = _beat.y * gliding
 	for w in _wings:
 		var side := 1.0 if w.begins_with("WingR") else -1.0
 		# (flying fast: swept back and held there, just trembling)
-		_set_part(w, Basis(Vector3.UP, side * Tune.RACE_SKILL.RUSH.SWEEP * _rush_k) * Basis(Vector3.BACK, side * lerpf(flap, 0.12 + sin(_t * 40.0) * 0.06, _rush_k)))
+		_set_part(w, Basis(Vector3.UP, side * maxf(Tune.RACE_SKILL.RUSH.SWEEP * _rush_k, gr.sweep if mode == "run" else 0.0)) * Basis(Vector3.RIGHT, feather) * Basis(Vector3.BACK, side * lerpf(flap, 0.12 + sin(_t * 40.0) * 0.06, _rush_k)))
 	# Tail wags; the ball turns into a heart for a winner.
 	if _parts.has("Tail"):
-		var wag := sin(_t * (14.0 if mode == "cheer" else 5.0)) * (0.5 if mode == "cheer" else 0.15)
+		var wag := sin(_t * (14.0 if mode == "cheer" else 5.0)) * (0.5 if mode == "cheer" else (float(gr.tail) if mode == "run" else (float(gs.tail) if mode == "swim" else 0.15)))
 		_set_part("Tail", Basis(Vector3.UP, wag))
 	if _parts.has("TailHeart") and _parts.has("TailBall"):
 		_parts.TailHeart.visible = _heart > 0.0
@@ -428,11 +592,14 @@ func _process(delta: float) -> void:
 			var k := 1.0 + 0.1 * maxf(0.0, sin(_t * TAU * 2.4))
 			_parts.TailHeart.transform = Transform3D(_rest.TailHeart.basis.scaled(Vector3.ONE * k), _rest.TailHeart.origin)
 	var closed := _blink > 0.0 or mode == "cheer" or mode == "nap" or (boosting and mode != "fly")
-	var ouch := dazed > 0.0 and _parts.has("SquintL")
+	var hidden := _shades != null and _shades_up < 0.35   # (his eyes are behind his shades)
+	if _shades:
+		_show_shades(delta)
+	var ouch := dazed > 0.0 and _parts.has("SquintL") and not hidden
 	for e in ["EyeL", "EyeR"]:
 		_set_part(e, Basis.from_scale(Vector3(1, 0.15 if closed else 1.0, 1)))
 		if _parts.has(e):
-			_parts[e].visible = not ouch
+			_parts[e].visible = not ouch and not hidden
 	for e in ["SquintL", "SquintR", "Wobble"]:
 		if _parts.has(e):
 			_parts[e].visible = ouch

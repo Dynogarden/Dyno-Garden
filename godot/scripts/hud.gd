@@ -220,6 +220,7 @@ func toggle_tray(id: String) -> void:
 
 
 func close_tray() -> void:
+	_found = {}
 	_tray_open = ""
 	decorating = false
 	_tray.visible = false
@@ -376,7 +377,7 @@ func _wheel_items(id: String) -> Array:
 			out = [
 				{"id": "music", "label": "Music", "color": Ui.PURPLE, "icon": "🎵", "off": not Game.music_on, "note": "It's on. Tap to switch it off." if Game.music_on else "It's off. Tap to switch it on."},
 				{"id": "sound", "label": "Sound", "color": Ui.BLUE, "icon": "🔇" if Game.muted else "🔊", "off": Game.muted, "note": "It's off. Tap to switch it on." if Game.muted else "It's on. Tap to switch it off."},
-				{"id": "save", "label": "Save", "color": Ui.MINT, "icon": "💾", "note": "The game saves itself, too."},
+				{"id": "saves", "label": "Save", "color": Ui.MINT, "icon": "💾", "note": "Keep a copy of your game, or bring one back."},
 				{"id": "help", "label": "Help", "color": Ui.LEMON, "icon": "❔", "note": "How to pet, carry and look around."},
 				{"id": "extras", "label": "Extras", "color": Ui.PINK, "icon": "🧪", "note": "Things for testing, and starting over."}]
 	return out
@@ -451,9 +452,6 @@ func _on_wheel(level: String, id: String) -> void:
 				"sound":
 					Game.muted = not Game.muted
 					Music.refresh()
-				"save":
-					Game.save_game()
-					_say("Saved! 💾")
 				_:
 					toggle_tray(id)
 					return
@@ -661,6 +659,8 @@ func _fill_tray(id: String) -> void:
 			_fill_decorate()
 		"games":
 			_fill_games(garden.chosen)
+		"saves":
+			_fill_saves()
 		"extras":
 			_fill_extras()
 		"help":
@@ -668,6 +668,97 @@ func _fill_tray(id: String) -> void:
 
 
 ## Things for testing, and starting over.
+## Your game as a file: save it, load one, or go back to a backup.
+var _found := {}              # a save that was opened (or picked from the backups), waiting for a yes
+
+func _fill_saves() -> void:
+	if not _found.is_empty():
+		_ask_about_save()
+		return
+	_tray_box.add_child(_title("Your game"))
+	Game.save_game()
+	_tray_box.add_child(Ui.note("Saved! It saves by itself every few seconds. Your dinos live %s, though. Keep a file somewhere safe now and then, or take it to another device to carry on there." % (
+		"in this browser, on this device" if OS.has_feature("web") else "on this computer")))
+	var row := _flow(6)
+	_tray_box.add_child(row)
+	var save := Ui.pill("Save to a file", Ui.MINT, 15)
+	save.custom_minimum_size.y = 50
+	save.pressed.connect(func():
+		Game.save_game()
+		SaveBox.save(Game.save_text(), func(ok: bool):
+			if ok:
+				Sfx.play("pop")
+				Game.say("Your game's saved to a file! 💾")))
+	row.add_child(save)
+	var open := Ui.pill("Load from a file", Ui.BLUE, 15)
+	open.custom_minimum_size.y = 50
+	open.pressed.connect(func():
+		SaveBox.open(func(text: String):
+			if text != "":
+				_look_at_save(text)))
+	row.add_child(open)
+	var list: Array = Game.backups().slice(0, 10)
+	if list.is_empty():
+		return
+	_tray_box.add_child(Ui.words("Backups", 16))
+	_tray_box.add_child(Ui.note("Kept by themselves each time the game opens: the newest, and one from each day before. Tap one to see what's in it."))
+	var old := _flow(6)
+	_tray_box.add_child(old)
+	for b in list:
+		var p := Ui.pill(_ago(b.when), Color.WHITE, 13)
+		p.custom_minimum_size.y = 44
+		p.pressed.connect(func(): _look_at_save(FileAccess.get_file_as_string(b.path)))
+		old.add_child(p)
+
+
+func _look_at_save(text: String) -> void:
+	var c := Game.check_save(text)
+	if c.ok:
+		_found = c
+		Sfx.play("open")
+	else:
+		Sfx.play("no")
+		Game.say(c.why)
+	_fill_tray("saves")
+
+
+## Who's in the save that was picked, and whether to play it.
+func _ask_about_save() -> void:
+	var c := _found
+	_tray_box.add_child(_title("Play this game?"))
+	var names: Array = c.names.slice(0, 8)
+	var who := ", ".join(names) + (" and %d more" % (c.names.size() - 8) if c.names.size() > 8 else "")
+	_tray_box.add_child(Ui.note("%s · %d coins · saved %s" % [who, c.coins, _ago(c.when) if c.when > 0.0 else "a while ago"], 17, Ui.INK))
+	_tray_box.add_child(Ui.note("It takes the place of the game you're playing now, which is kept in the backups."))
+	var row := _flow(6)
+	_tray_box.add_child(row)
+	var yes := Ui.pill("Play this one", Ui.MINT, 15)
+	yes.custom_minimum_size.y = 50
+	yes.pressed.connect(func():
+		var text: String = c.text
+		_found = {}
+		if not Game.switch_to(text):
+			Game.say("That save couldn't be opened. Nothing's changed."))
+	row.add_child(Ui.confirm(yes))
+	var no := Ui.pill("Keep mine", Ui.BLUE, 15)
+	no.custom_minimum_size.y = 50
+	no.pressed.connect(func():
+		_found = {}
+		_fill_tray("saves"))
+	row.add_child(no)
+
+
+func _ago(when: float) -> String:
+	var s := maxf(0.0, Time.get_unix_time_from_system() - when)
+	if s < 90.0:
+		return "just now"
+	for q in [[3600.0, 60.0, "minute"], [86400.0, 3600.0, "hour"], [INF, 86400.0, "day"]]:
+		if s < q[0]:
+			var n := int(s / q[1])
+			return "%d %s%s ago" % [n, q[2], "" if n == 1 else "s"]
+	return ""
+
+
 func _fill_extras() -> void:
 	_tray_box.add_child(_title("Extras"))
 	var row := _flow(6)
@@ -684,10 +775,13 @@ func _fill_extras() -> void:
 	add.call("Fast growing: %s" % ("on" if Game.fast_grow else "off"), Ui.LEMON if Game.fast_grow else Color.WHITE, func():
 		Game.fast_grow = not Game.fast_grow
 		_fill_tray("extras"))
+	add.call("Passing on: %s" % ("on" if Game.passing_on else "off"), Ui.PURPLE if Game.passing_on else Color.WHITE, func():
+		Game.passing_on = not Game.passing_on
+		_fill_tray("extras"))
 	add.call("+500 coins", Ui.PEACH, func(): Game.add_coins(500))
 	var over: Button = add.call("Start over…", Ui.PINK, func(): pass)
 	over.pressed.connect(_start_over.bind(over))
-	_tray_box.add_child(Ui.note("Fast growing: babies grow up in 3 minutes instead of an hour. Starting over wipes this save."))
+	_tray_box.add_child(Ui.note("Fast growing: babies grow up in 3 minutes instead of an hour. Passing on: when it's off, every dino is born again at the end of its long life. When it's on, only the ones with a strong bond and a good friend come back. Starting over wipes this save (it's kept in the backups)."))
 
 
 func _fill_help() -> void:
@@ -1329,7 +1423,7 @@ func _layout() -> void:
 		g.position = Vector2(open.position.x + m, gy)
 	# The strip's color: whatever's open (the wheel sets its own, `_describe`).
 	if _tray_open != "":
-		frame.accent = Ui.hot({"shop": Ui.LEMON, "decorate": Ui.MINT, "games": Ui.LEMON, "box": Ui.PINK, "extras": Ui.PINK}.get(_tray_open, Ui.PEACH))
+		frame.accent = Ui.hot({"shop": Ui.LEMON, "decorate": Ui.MINT, "games": Ui.LEMON, "box": Ui.PINK, "extras": Ui.PINK, "saves": Ui.MINT}.get(_tray_open, Ui.PEACH))
 	elif not busy:
 		frame.accent = _strip_tint(Color(card.dino.data.color)) if carded else Ui.hot(Ui.BLUE)
 

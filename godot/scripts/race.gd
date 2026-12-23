@@ -42,10 +42,15 @@ var _go_at := 0.0               # when the race began…
 var _time := -1.0               # …and how long your dino took (s)
 const RAINBOW := [Color("#ff6f78"), Color("#ffcb1f"), Color("#35d583"), Color("#2fc4ea"), Color("#c765f2"), Color.WHITE]   # a perfect ring's streaks
 var _spark_mesh: SphereMesh
+var _bit_mesh: SphereMesh
+var _bit_looks := {}
 var _spark_looks := []
 var _goals: Array = []          # where a ball is pushed: [Vector2(from, to), its goal, how far to push it]
 var _act_queued := false       # ⬆ was pressed (Up / W / the button) this frame
 var _act_held := false
+var _special_queued := false   # …and the special move (E / ↓ / its button)
+var _special_held := false
+var _move: Button
 var _act: Button
 var _cue: Label                # "Nice jump!", "Oomph!"... in the middle of the screen
 var _cue_t := 0.0
@@ -56,8 +61,9 @@ var _cam_look := Vector3.ZERO
 var _heading := Vector3.FORWARD # which way the camera faces along the course
 var _drop := 0.0               # how much it looks down a waterfall…
 var _low := 0.0                # …or ducks under the cave's roof (0 to 1)
-var _new := 4                  # frames until everything's in its place (covered till then)
+var _new := 6                  # frames until everything's in its place (covered till then)
 var _cover: ColorRect
+var _kept := []                 # sounds loaded ready for the finish
 var _fly_in := 0.0              # 0: looking at the map; 1: behind your dino
 var _map_view: Array = []       # the map camera, worked out for this screen
 var _own := {}                  # a race of your own: {"start", "turns"}
@@ -69,6 +75,7 @@ var _title: Label
 var _standings: HudParts.Standings
 var _faces: Portraits
 var _result_title: Label
+var _says: HudParts.Says     # a rival race: the rival's portrait and what they say
 var _strip: HudParts.Track
 var _next: HudParts.Next         # what's coming up
 var _big: Label
@@ -94,10 +101,13 @@ func setup(d: DinoData, lv: String, ev: String, t: int, theme: Theme) -> void:
 	level_id = lv
 	event_id = ev
 	tier = t
+	Music.play("race")
+	Screen.place("race")
 	_rng.randomize()   # (everyone's good and bad days are new each race)
 	_build_light()
 	way = Raceway.new()
 	add_child(way)
+	way.yours = Cups.family(player).filter(func(o): return ev != "family" or not o in Cups.pals(player))
 	way.build()
 	if lv == "custom":
 		_own = Cups.own_course()
@@ -110,6 +120,7 @@ func setup(d: DinoData, lv: String, ev: String, t: int, theme: Theme) -> void:
 	_build_ui(theme)
 	_place_all(0.0)
 	_snap_camera()
+	_warm()
 
 
 ## This race's course (or, in a race of your own, the one you've just made).
@@ -131,7 +142,7 @@ func _take_course(now := false) -> void:
 # ---- Who's racing ----
 
 func _base_speed(stat: float) -> float:
-	return Tune.RACE.BASE_SPEED + stat * Tune.RACE.STAT_SPEED
+	return pow(stat + Tune.RACE.SOFT, Tune.RACE.CURVE)
 
 
 ## How well cared for your dino is (-1 to 1): tilts its form roll.
@@ -150,20 +161,24 @@ func _build_racers() -> void:
 		r["player"] = false
 		field.append(r)
 	var lanes := [2, 1, 3, 0, 4] if field.size() > 2 else [1, 3]
+	var par := 0.0   # (how good the rivals are at this course: what everyone's Stamina is measured against)
+	for f in field.slice(1):
+		for leg in _legs:
+			par += f.data.stats.get(leg, 0) * _share[leg] / (field.size() - 1)
 	for i in field.size():
 		var f: Dictionary = field[i]
 		var d: DinoData = f.data
 		var care := _care() if f.player else 0.0
 		var speeds := {}
-		var avg_stat := 0.0
 		for leg in _legs:
 			speeds[leg] = _base_speed(d.stats.get(leg, 0))
-			avg_stat += d.stats.get(leg, 0) * _share[leg]
-		var bar := clampf(Tune.RACE.HOLD_SECONDS * float(d.stats.get("stamina", 0)) / maxf(1.0, avg_stat) * _roll(Tune.RACE.FORM_STAMINA, care),
+		var bar := clampf(Tune.RACE.HOLD_SECONDS * pow((float(d.stats.get("stamina", 0)) + Tune.RACE.SOFT) / (par + Tune.RACE.SOFT), Tune.RACE.HOLD_CURVE) * _roll(Tune.RACE.FORM_STAMINA, care),
 			Tune.RACE.MIN_HOLD, Tune.RACE.MAX_HOLD)
 		var node := Racer.new()
 		add_child(node)
 		node.setup(d)
+		if d.look != "" and Cups.thistle_likes(player):
+			node.like_you()
 		var r := {
 			"data": d, "node": node, "lane": lanes[i], "player": f.player,
 			"ai": Tune.RACE.AI.get(f.style, Tune.RACE.AI["all-rounder"]),
@@ -173,7 +188,8 @@ func _build_racers() -> void:
 			"place": -1, "ball": null, "ball_s": 0.0, "ball_target": 0.0, "ball_end": 0.0, "hopped": {}, "doing": "",
 			"air": 0.0, "jump_mid": -99.0, "trip": 0.0, "burst": 0.0, "pause": 0.0,
 			"ring_press": -99.0, "ring_at": -99.0, "ring_hit": -1.0, "oomph": false, "spent": false,
-			"beat0": -1.0, "last_beat": -1, "streak": 0, "glide": 0.0, "glide_t": 0.0,
+			"move": Tune.SPECIALS[d.species], "charge": 0.0, "special": 0.0, "special_s": 0.0, "gone": 0.0, "uses": 0, "moves": f.player or level_id != "beginner",
+			"time": -1.0, "beat0": -1.0, "last_beat": -1, "streak": 0, "glide": 0.0, "glide_t": 0.0,
 		}
 		_racers.append(r)
 	for leg in _legs:
@@ -181,6 +197,9 @@ func _build_racers() -> void:
 		for r in _racers:
 			total += r.speeds[leg]
 		_norm[leg] = total / _racers.size()
+		if event_id == "family":   # (your champion and your newest baby, in the same race)
+			for r in _racers:
+				r.speeds[leg] = _norm[leg] * pow(r.speeds[leg] / _norm[leg], Tune.RACEWAY.FAMILY_SQUEEZE)
 
 
 ## How far a lane is from the middle of the track (five lanes).
@@ -205,12 +224,13 @@ func _process(delta: float) -> void:
 	if _new > 0:
 		_new -= 1
 		if _new == 0:
+			_warmed()
 			_cover.create_tween().tween_property(_cover, "modulate:a", 0.0, 0.25)
 	_layout()
 	var rushing := 0.0
 	for r in _racers:
 		if r.player:
-			rushing = r.node._rush_k
+			rushing = maxf(r.node._rush_k, 0.6 * r.node._move_k)
 	_cam.fov = Screen.fov(45.0 + Tune.RACE_SKILL.RUSH.FOV * smoothstep(0.0, 1.0, rushing))
 	match _state:
 		"count":
@@ -233,18 +253,26 @@ func _process(delta: float) -> void:
 			if held and not _act_held:
 				_act_queued = true
 			_act_held = held
+			var move := Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_DOWN)
+			if move and not _special_held:
+				_special_queued = true
+			_special_held = move
 			if _big.text != "" and _t > 0.0:
 				_count -= delta
 				if _count <= -0.8:
 					_big.text = ""
 			_step(delta)
 			_act_queued = false
+			_special_queued = false
 	_cue_t -= delta
 	if _cue and _cue_t <= 0.0:
 		_cue.text = ""
 	_place_all(delta)
 	_follow_camera(delta)
 	_update_ui()
+	var us := _me()
+	way.crowd.watch(us.node.position + Vector3.UP * 0.6)
+	way.crowd.excited = 1.0 if _state == "done" and us.place == 0 or us.place >= 0 and _state == "racing" or _state == "racing" and us.pos > _len - Tune.CROWD.NEAR_END else (0.45 if _state == "count" else float(Tune.CROWD.IDLE))
 
 
 ## Esc: back before the start and after the finish; in the middle of a race
@@ -291,10 +319,11 @@ func _step(delta: float) -> void:
 			r.pace_target = 1.0 + _rng.randf_range(-rc.PACE_VARIANCE, rc.PACE_VARIANCE)
 			r.pace_next = _t + _rng.randf_range(rc.PACE_CHANGE[0], rc.PACE_CHANGE[1])
 		r.pace = lerpf(r.pace, r.pace_target, minf(1.0, delta * 3.0))
+		_special(r, delta)
 		# The boost bar.
 		r.boosting = _wants_boost(r)
 		if r.boosting:
-			r.stamina -= delta * rc.DRAIN_SPEED
+			r.stamina -= delta * rc.DRAIN_SPEED * (0.0 if r.special > 0.0 else 1.0)   # (a special move is free)
 			if r.stamina <= 0.0:
 				r.stamina = 0.0
 				r.winded = true
@@ -310,14 +339,17 @@ func _step(delta: float) -> void:
 		var doing := _does(r.pos)
 		if doing != r.doing:
 			_changed(r, doing)
-		if doing == "shove" and r.ball:   # everyone runs up at the same pace; Power is in the shove
-			v = (_len - _from) / _secs * Tune.RACE_SKILL.RUN_UP * r.pace
+		if doing == "shove" and r.ball:   # running up to it (Power's in this and in the shove)
+			v *= Tune.RACE_SKILL.RUN_UP
 		elif doing == "climb":
 			v *= Tune.RACE_SKILL.CLIMB_SPEED
+		var plain := v   # (before boosts)
 		if r.boosting:
 			v *= 1.0 + rc.HOLD_BOOST
 		if r.winded:
 			v *= rc.WINDED_SPEED
+		if r.special > 0.0:
+			v += plain * _special_speed(r, leg)   # (on top of a boost, not times it)
 		r.trip = maxf(0.0, r.trip - delta)
 		r.burst = maxf(0.0, r.burst - delta)
 		r.air = maxf(0.0, r.air - delta)
@@ -333,6 +365,7 @@ func _step(delta: float) -> void:
 			v = 0.0
 		var was: float = r.pos
 		r.pos += v * delta
+		r.gone += v * delta
 		r.node.speed = clampf(v / ((_len - _from) / _secs), 0.6, 2.0)
 		r.node.boosting = r.boosting or r.burst > 0.0
 		r.node.winded = r.winded
@@ -346,6 +379,7 @@ func _step(delta: float) -> void:
 			var over: float = r.pos - _len
 			r.pos = _len
 			r.place = _finish_order.size()
+			r.time = snappedf(_t - _go_at - (over / v if v > 0.1 else 0.0), 0.1)   # (to the moment it crossed, not the end of the frame)
 			_finish_order.append(r)
 			r.node.boosting = false
 			r.node.winded = false
@@ -360,13 +394,13 @@ func _step(delta: float) -> void:
 				r.node.show_heart(true)
 			if r.player:
 				_player_done_at = _t
-				_time = snappedf(_t - _go_at - (over / v if v > 0.1 else 0.0), 0.1)   # (to the moment it crossed, not the end of the frame)
+				_time = r.time
 				Sfx.play("cheer" if r.place == 0 else "pop")
 				_big.text = ["1st!", "2nd!", "3rd!", "4th", "5th"][r.place]
 				_count = 0.0
 	# Everyone in, or a little while after you: done.
 	var all_in := _finish_order.size() == _racers.size()
-	if all_in or (_player_done_at >= 0.0 and _t - _player_done_at > Tune.RACE.LINGER):
+	if all_in or (_player_done_at >= 0.0 and _t - _player_done_at > (Tune.RACEWAY.FAMILY_LINGER if event_id == "family" else Tune.RACE.LINGER)):
 		var rest := _racers.filter(func(x): return x.place < 0)
 		rest.sort_custom(func(a, b): return a.pos > b.pos)
 		for r in rest:
@@ -374,6 +408,86 @@ func _step(delta: float) -> void:
 			_finish_order.append(r)
 			r.node.mode = "stand"
 		_finish()
+
+
+# ---- Special moves (Tune.SPECIAL, SPECIALS) ----
+
+## Fills its meter, lets it go when it's asked for (rivals pick their moment)
+## and runs it down.
+func _special(r: Dictionary, delta: float) -> void:
+	if r.special > 0.0:
+		r.special = maxf(0.0, r.special - delta)
+		return
+	if not r.moves:
+		return
+	var full: bool = r.charge >= 1.0
+	r.charge = minf(1.0, r.charge + r.gone / (_len - _from) / Tune.SPECIAL.FILL)
+	if r.player and not full and r.charge >= 1.0:
+		Sfx.play("ring", 1.5)
+		if r.uses == 0:
+			_flash("%s is ready!%s" % [r.move.name, Screen.key_hint("E")], Ui.hot(Color(r.move.color)))
+	r.gone = 0.0
+	var want: bool = _special_queued if r.player and not auto else r.charge >= 1.0 and _good_moment(r)
+	if not want:
+		return
+	if r.charge < 1.0:
+		if r.player:
+			Sfx.play("no")
+			_flash("Not ready yet…", Color("#c9c9c9"))
+		return
+	var sp := Tune.SPECIAL
+	r.charge = 0.0
+	r.uses += 1
+	r.special_s = clampf(_secs * sp.LASTS, sp.SECONDS[0], sp.SECONDS[1])
+	r.special = r.special_s
+	r.trip = 0.0
+	r.pause = 0.0
+	if r.move.skill == "":   # Roly-Poly: a full boost bar
+		r.stamina = r.bar
+		r.winded = false
+	r.node.special(r.move.name, r.special_s, Color(r.move.color))
+	if r.player:
+		Sfx.play("whoosh", 0.8)
+		Sfx.play("level", 1.3)
+		_flash(r.move.name + "!", Ui.hot(Color(r.move.color)))
+	elif _racers.size() == 2:
+		_flash("%s: %s!" % [r.data.name, r.move.name], Color.WHITE)
+
+
+## When a rival lets its move go: where it's at its best (with enough of that
+## left), or once nothing like that is coming any more.
+func _good_moment(r: Dictionary) -> bool:
+	var skill: String = r.move.skill
+	if skill == "":
+		return r.stamina < r.bar * 0.35 or r.pos > _len * 0.75
+	if _leg_at(r.pos) == skill:
+		return way.span(r.pos).y - r.pos > 6.0 or r.pos > _len * 0.85
+	for i in range(way.piece_at(r.pos) + 1, pieces.size()):
+		if Raceway.net().edges[pieces[i]].skill == skill:
+			return false
+	return true
+
+
+func _special_speed(r: Dictionary, leg: String) -> float:
+	if r.move.has("speed"):
+		return r.move.speed
+	return Tune.SPECIAL.HOME if leg == r.move.skill else Tune.SPECIAL.AWAY
+
+
+## Good timing fills the meter a little.
+func _well_timed(r: Dictionary, k := 1.0) -> void:
+	if r.moves and r.special <= 0.0:
+		r.charge = minf(1.0, r.charge + Tune.SPECIAL.TIMING * k)
+
+
+## A log goes to splinters.
+func _smash(at: float, r: Dictionary) -> void:
+	var p := way.spot(at, _side(r.lane))
+	for i in 9:
+		var a := TAU * i / 9.0
+		_bit(p + Vector3.UP * 0.3, Vector3(cos(a) * 1.8, 1.6 + 0.6 * (i % 3), sin(a) * 1.8), [Color("#a8683a"), Color("#e6b27a"), Color("#7a4524")][i % 3], 0.14)
+	if r.player:
+		Sfx.play("bonk", 1.2)
 
 
 # ---- Timing presses (Tune.RACE_SKILL) ----
@@ -409,6 +523,12 @@ func _hurdles(r: Dictionary, was: float, v: float) -> void:
 		if next > 0.0 and r.air <= 0.0 and not r.hopped.has(next) and next - r.pos <= v * sk.JUMP_S * 0.5:
 			r.hopped[next] = true
 			jump = (r.player and auto) or randf() > sk.RIVAL_TRIP
+	if next > 0.0 and r.special > 0.0:   # (nothing trips it now)
+		jump = jump and r.move.name != "Stampede"
+		if r.pos >= next:
+			if r.move.name in ["Stampede", "Horn Charge"]:
+				_smash(next, r)
+			return
 	if jump:
 		r.air = sk.JUMP_S
 		r.jump_mid = r.pos + v * sk.JUMP_S * 0.5
@@ -418,6 +538,7 @@ func _hurdles(r: Dictionary, was: float, v: float) -> void:
 	if next > 0.0 and r.pos >= next:   # crossing a log
 		if r.air > 0.0:
 			if absf(r.jump_mid - next) <= sk.PERFECT_M:
+				_well_timed(r)
 				r.burst = maxf(r.burst, sk.NICE_BURST_S)
 				if r.player:
 					_flash("Nice jump! ✨")
@@ -479,6 +600,7 @@ func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
 		if _t - r.ring_at <= sk.RING_WINDOW_S and r.ring_hit < 0.0:
 			r.ring_hit = 1.0
 			r.burst = maxf(r.burst, sk.RING_BURST_S * sk.RING_PERFECT)
+			_well_timed(r)
 			r.node.rush(sk.RUSH.PERFECT_S, 1.0, RAINBOW)
 			Sfx.play("whoosh", 1.25)
 			_flash("Perfect ring! ✨")
@@ -487,8 +609,10 @@ func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
 			r.ring_at = _t
 			r.ring_hit = -1.0
 			var perfect: bool = (_t - r.ring_press <= sk.RING_WINDOW_S) if (r.player and not auto) else randf() < sk.RIVAL_PERFECT
+			perfect = perfect or r.special > 0.0 and r.move.skill == "fly"
 			if perfect:
 				r.ring_hit = 1.0
+				_well_timed(r)
 			r.burst = maxf(r.burst, sk.RING_BURST_S * (sk.RING_PERFECT if perfect else 1.0))
 			if perfect:
 				r.node.rush(sk.RUSH.PERFECT_S, 2.0, RAINBOW)
@@ -510,7 +634,7 @@ func _ring_dash(r: Dictionary, was: float, _v: float) -> void:
 func _strokes(r: Dictionary) -> void:
 	var sk := Tune.RACE_SKILL
 	if r.beat0 < 0.0:   # just reached the water: the first beat is a stroke away
-		r.beat0 = _t + sk.BEAT_S * (1.0 if r.player else randf_range(0.5, 1.5))
+		r.beat0 = _t + (Music.until_beat(2.0, 0.45) if r.player and Music.current == "race" else sk.BEAT_S * randf_range(0.5, 1.5))   # (yours are in time with the music)
 		r.last_beat = -1
 		r.streak = 0
 	var idx := roundi((_t - r.beat0) / sk.BEAT_S)
@@ -533,9 +657,14 @@ func _strokes(r: Dictionary) -> void:
 		else:
 			r.last_beat = idx
 			r.streak = 0
+	if r.special > 0.0 and r.move.skill == "swim" and idx >= 0 and idx != r.last_beat and off >= 0.0:
+		hit = true   # (diving, every stroke's on the beat)
+		lost = false
 	if lost:
 		r.streak = 0
 	if hit:
+		if r.streak >= 1:
+			_well_timed(r, 0.4)
 		r.last_beat = idx
 		r.streak = mini(r.streak + 1, 99)
 		r.glide = sk.GLIDE + sk.GLIDE_STEP * (mini(r.streak, sk.GLIDE_MAX_STREAK) - 1)
@@ -574,11 +703,24 @@ func _splash(at: Vector3) -> void:
 
 ## A little ball that flies off and is gone.
 func _bit(at: Vector3, fly: Vector3, c: Color, size: float) -> void:
-	var s := _sphere(size, at, c, 0.0)
+	if not _bit_mesh:   # (one little ball, and one look per color, shared by them all)
+		_bit_mesh = SphereMesh.new()
+		_bit_mesh.radius = 1.0
+		_bit_mesh.height = 2.0
+		_bit_mesh.radial_segments = 8
+		_bit_mesh.rings = 4
+	if not _bit_looks.has(c):
+		_bit_looks[c] = Look.flat(c, 0.0)
+	var s := MeshInstance3D.new()
+	s.mesh = _bit_mesh
+	s.material_override = _bit_looks[c]
+	s.position = at
+	s.scale = Vector3.ONE * size
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(s)
 	var tw := s.create_tween()
 	tw.tween_method(func(t: float): s.position = at + fly * t + Vector3.DOWN * 1.8 * t * t, 0.0, 1.0, 0.5)
-	tw.parallel().tween_property(s, "scale", Vector3.ONE * 0.2, 0.5).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(s, "scale", Vector3.ONE * size * 0.2, 0.5).set_ease(Tween.EASE_IN)
 	tw.tween_callback(s.queue_free)
 
 
@@ -650,6 +792,10 @@ func _shove(r: Dictionary, v: float) -> void:
 	kick *= sk.BOOST_KICK if r.boosting else 1.0
 	kick *= sk.WINDED_KICK if r.winded else 1.0
 	kick *= sk.OOMPH if oomph else 1.0
+	if r.special > 0.0 and r.move.skill == "power":
+		kick *= Tune.SPECIAL.KICK
+	elif oomph:
+		_well_timed(r)
 	r.ball_target = minf(r.ball_target + kick, r.ball_end + REACH)
 	r.pause = sk.SHOVE_PAUSE
 	r.oomph = false
@@ -688,17 +834,26 @@ func _place_all(delta: float) -> void:
 
 # ---- The end ----
 
+func _exit_tree() -> void:
+	Game.hold_saves = false
+
+
 func _finish() -> void:
+	Game.hold_saves = false
 	_state = "done"
+	Music.sting(["win", "well_done", "well_done", "next_time", "next_time"][mini(_me().place, 4)])
 	if OS.get_cmdline_user_args().size() > 0:   # (test runs: how long it took)
 		print("race over: %.1f s, places %s" % [_t, ", ".join(_finish_order.map(func(x): return "%s@%.0f" % [x.data.name, x.pos]))])
 	_boost.visible = false
 	_act.visible = false
+	_move.visible = false
 	var me: Dictionary = _racers.filter(func(x): return x.player)[0]
 	var place: int = me.place
 	var lines := []
 	lines.append(["🥇 %s won!", "🥈 %s came 2nd.", "🥉 %s came 3rd.", "%s came 4th.", "%s came 5th."][place] % player.name)
-	if _time > 0.0:
+	if event_id == "family":
+		lines.append_array(_family_results())
+	elif _time > 0.0:
 		var k := Cups.time_key(level_id, event_id, tier, pieces)
 		var c := Cups.clock(player, k, _time)
 		var said := "Time: %s" % HudParts.secs(_time)
@@ -713,6 +868,8 @@ func _finish() -> void:
 		lines.append(said)
 	# Coins.
 	var coins := Cups.coins(level_id, tier, place, _len)
+	if event_id == "family":
+		coins = Cups.coins(level_id, tier, 0, _len * Tune.RACEWAY.FAMILY_COINS)   # (whoever wins: they're all yours)
 	if coins > 0 and player is DinoData:
 		coins = roundi(coins * player.coins_mult())   # (its fortune card)
 	if coins > 0:
@@ -742,14 +899,13 @@ func _finish() -> void:
 				lines.append("🔓 Race %d is open!" % (tier + 2))
 		var lvd := Cups.level(level_id)
 		if lvd.has("rival"):
-			lines.append(["Bramble sniffles and wipes his nose with his bandana. \"Good race…\"",
-				"Bramble's frown gets a little frownier.", "Bramble kicks a pebble. \"Next time…\""][tier % 3])
-			var pat: String = Tune.CUPS.PATTERN_UNLOCKS.get(tier, "")
+			var pat: String = Tune.CUPS.RIVAL_UNLOCKS[event_id].get(tier, "")
 			if pat != "" and not Game.unlocks.has(pat):
 				Game.unlocks.append(pat)
-				lines.append("🔓 The %s is in the shop now! (🛒 → Accessories)" % Tune.ACCESSORIES[pat].label.to_lower())
+				var called: String = Tune.ACCESSORIES[pat].label.to_lower()
+				lines.append("🔓 The %s %s in the shop now! (🛒 → Accessories)" % [called, "are" if called.ends_with("shades") else "is"])
 		if tier == 4 and first and lvd.has("rival"):
-			lines.append("🏆 You beat %s in all five rival races!" % lvd.rival)
+			lines.append("🏆 You beat %s in all five rival races!" % lvd.rival[event_id])
 			lines.append(_give_prize(Cups.prize(level_id, event_id)))
 		elif tier == 4 and first:
 			lines.append("🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label])
@@ -757,7 +913,18 @@ func _finish() -> void:
 			for k in Cups.all_open(player):
 				if not k in had:
 					var l := Cups.level(k.get_slice("_", 0))
-					lines.append("⚔️ Bramble wants a rematch! His rival races are open." if l.has("rival") else "⭐ The %s %s cup is open!" % [l.label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label])
+					lines.append(Cups.rival_opens(k.get_slice("_", 1)) if l.has("rival") else "⭐ The %s %s cup is open!" % [l.label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label])
+	if _says:   # the rival has something to say about it
+		_says.reparent(_result_panel.get_child(0), false)
+		_result_panel.get_child(0).move_child(_says, 1)
+		_says.say(Cups.rival_says(event_id, "won" if place == 0 else "lost", tier if place == 0 else _rng.randi_range(0, 9)))
+		_says.run(true)
+		_says.who.mode = "stand" if place == 0 else "cheer"
+		if place == 0:   # (Thistle's shades go up, once you're looking)
+			create_tween().tween_callback(func(): _says.who.fond = true).set_delay(0.8)
+	for r in _racers:   # (Thistle's shades go up for anyone who beats him)
+		if not r.player and r.data.look != "" and place < r.place:
+			r.node.fond = true
 	Game.save_game()
 	_result_title.text = ["1st place!", "2nd place!", "3rd place!", "4th place", "5th place"][mini(place, 4)]
 	_result_text.text = "\n".join(lines)
@@ -766,6 +933,7 @@ func _finish() -> void:
 	if not next.is_empty():
 		_result_buttons.add_child(_button("Race %d" % (next.tier + 1), func(): done.emit(next)))
 	_result_buttons.add_child(_button("Again", func(): done.emit({"tier": tier})))
+	Ui.confirm(_result_buttons.get_child(-1 if next.is_empty() else -2))   # (on to the next race, or again)
 	_result_buttons.add_child(_button("Back", func(): done.emit({})))
 	_result_panel.visible = true
 
@@ -774,6 +942,27 @@ func _finish() -> void:
 func _main_skill() -> String:
 	var own: String = Tune.CUPS.EVENTS[event_id].get("stat", "")
 	return own if own in _legs else _legs[0]
+
+
+## Your dinos raced each other: everyone's time, and what each gets from it.
+func _family_results() -> Array:
+	var out := []
+	var rows := []
+	for i in _finish_order.size():
+		var r: Dictionary = _finish_order[i]
+		rows.append("%d. %s %s" % [i + 1, r.data.name, HudParts.secs(r.time) if r.time > 0.0 else "still going"])
+	out.append("   ".join(rows))
+	for r in _racers:
+		if r.player:
+			continue
+		var d: DinoData = r.data
+		d.change("rest", -Tune.RACE.REST_COST)
+		d.change("fullness", -Tune.RACE.FULLNESS_COST)
+		d.train(_main_skill(), Tune.RACE.STAT_EXP)
+		d.train("stamina", 1)
+		player.befriend(d, Tune.RACEWAY.FAMILY_FRIENDS)
+	out.append("Everyone trained a little, and they're better friends for it. 💛")
+	return out
 
 
 func _give_prize(p: Dictionary) -> String:
@@ -797,6 +986,32 @@ func _give_prize(p: Dictionary) -> String:
 
 
 # ---- Camera ----
+
+## Everything that would otherwise be made in the middle of the race (its
+## words, sparks and streaks) is drawn once now, behind the cover: the first
+## time a phone draws something new, it stops for a moment.
+func _warm() -> void:
+	_cue.text = "Nice jump! ✨ Whoosh! Perfect ring! Goal! ⚽ Oomph! 💪 Stroke streak ×0123456789 🌊 Good grip Tripped! Too soon! Off the beat… Not ready yet: " + " ".join(Tune.SPECIALS.values().map(func(q): return q.name))
+	_cue_t = 9.0
+	_big.text = "123GO!sthndrd45"
+	var at: Vector3 = _racers[0].node.position + Vector3.UP * 2.0
+	for i in RAINBOW.size():
+		_bit(at, Vector3.UP * 0.1, RAINBOW[i], 0.05)
+	_bit(at, Vector3.UP * 0.1, Color("#e4f8ff"), 0.05)
+	for r in _racers:
+		if "fly" in _legs:
+			r.node.rush(0.05, 0.0)
+			for s in r.node._streaks:
+				s.visible = true
+	for id in ["win", "well_done", "next_time"]:
+		_kept.append(load("res://audio/sting_%s.wav" % id))
+
+
+func _warmed() -> void:
+	_cue.text = ""
+	_big.text = ""
+	_cue_t = 0.0
+
 
 func _me() -> Dictionary:
 	return _racers.filter(func(x): return x.player)[0]
@@ -1101,9 +1316,9 @@ func _build_ui(theme: Theme) -> void:
 
 	_title = Ui.heading("%s cup · race %d of 5" % [(lv.label if ev.label == "Mixed" and lv.id == "grand" else lv.label + " " + ev.label), tier + 1], 20)
 	if level_id == "custom":
-		_title.text = "Your own race"
+		_title.text = "Your own race" if event_id == "free" else "Your dinos' race"
 	if lv.has("rival"):
-		_title.text = "%s's rival race · %d of 5" % [lv.rival, tier + 1]
+		_title.text = "%s's rival race · %d of 5" % [lv.rival[event_id], tier + 1]
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_root.add_child(_title)
@@ -1138,6 +1353,11 @@ func _build_ui(theme: Theme) -> void:
 	_act.visible = false
 	_act.button_down.connect(func(): _act_queued = true)
 	_root.add_child(_act)
+	_move = Ui.meter_button(19)   # its special move, filling up
+	Screen.multi_touch(_move)
+	_move.visible = false
+	_move.button_down.connect(func(): _special_queued = true)
+	_root.add_child(_move)
 	_cue = Ui.heading("", 40)
 	_cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1177,13 +1397,22 @@ func _build_ui(theme: Theme) -> void:
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 6)
 	col.add_child(row)
-	row.add_child(_button("Start!", _start))
+	row.add_child(Ui.confirm(_button("Start!", _start)))
 	if level_id == "custom":
 		var dice := _button("Surprise me", _surprise)
 		Ui.color_pill(dice, Ui.LEMON)
 		row.add_child(dice)
 	row.add_child(_button("Back", func(): done.emit({})))
 	_label_course()
+	if lv.has("rival"):   # who you're up against
+		var rd: DinoData = _racers.filter(func(r): return not r.player)[0].data
+		_says = HudParts.Says.new(_faces.live(rd), Color(rd.color).lightened(0.25))
+		var fond := Cups.won(player, level_id, event_id) >= 5
+		if fond and rd.look != "":
+			_says.who.like_you()
+		_says.say(Cups.rival_says(event_id, "fond" if fond else "meet", tier))
+		col.add_child(_says)
+		col.move_child(_says, 0)
 
 	_result_panel = _panel()
 	_result_panel.visible = false
@@ -1215,7 +1444,7 @@ func _label_course() -> void:
 	var text := "%d m · about %d s · %s" % [roundi(_len - _from), roundi(_secs * 0.75), ", ".join(bits)]   # (boosts and all)
 	var t := Screen.touch
 	if level_id == "custom":
-		text += "\nTap a turntable to flip it, or a Start to begin there. Rivals match %s." % player.name
+		text += "\nTap a turntable to flip it, or a Start to begin there. %s" % ("Rivals match %s." % player.name if event_id == "free" else "Racing: %s." % ", ".join(_racers.map(func(r): return r.data.name)))
 	else:
 		var key := "Tap the button" if t else "Press ↑"
 		if _legs.size() > 1:
@@ -1224,7 +1453,9 @@ func _label_course() -> void:
 			text += "\n" + {"run": "%s to jump each log, or you'll trip!", "swim": "%s on the beat. Strokes in a row glide farther!",
 				"fly": "Every ring gives a burst. %s as you fly through for a bigger one!", "power": "%s just as you reach the ball for extra oomph!"}[_legs[0]] % key
 		text += " %s to boost." % ("Hold Boost" if t else "Hold Space")
+	text += "\n%s: %s when its meter's full." % [_me().move.name, "tap it" if t else "E"]
 	_course_info.text = text
+	_times.visible = event_id != "family"
 	_times.show_times(player, Cups.time_key(level_id, event_id, tier, pieces))
 	for c in _names.get_children():
 		c.queue_free()
@@ -1360,6 +1591,8 @@ func _layout() -> void:
 	var bx := (sz.x - bw) * 0.5
 	if _act.visible:
 		bx = minf(bx, _act.position.x - m - bw)
+	_move.size = Vector2(aw, 64.0)   # over ⬆ (under the same thumb)
+	_move.position = Vector2(sz.x - m - aw, by - 64.0 - 8.0)
 	_boost.size = Vector2(bw, 80.0)
 	_boost.position = Vector2(bx, by)
 	for p: PanelContainer in [_start_panel, _result_panel]:
@@ -1412,8 +1645,13 @@ func _start() -> void:
 	if _state != "ready":
 		return
 	_start_panel.visible = false
+	if _says:
+		_says.run(false)
 	_state = "count"
+	Game.save_game()
+	Game.hold_saves = true
 	way.show_line(false)
+	way.crowd.only_near(true)
 	player.change("rest", -Tune.RACE.REST_COST)
 	player.change("fullness", -Tune.RACE.FULLNESS_COST)
 	_count = 3.0
@@ -1468,6 +1706,14 @@ func _update_ui() -> void:
 	if not _does(me.pos) in ["swim", "climb"]:
 		Ui.set_meter(_act, 1.0, Ui.hot(Ui.PEACH))
 	_act.text = act
+	_move.visible = _state == "racing" and me.place < 0
+	if _move.visible:
+		var hot := Ui.hot(Color(me.move.color))
+		var full: float = me.special / me.special_s if me.special > 0.0 else me.charge
+		var ready: bool = me.special <= 0.0 and me.charge >= 1.0
+		Ui.set_meter(_move, full, hot.lerp(Color.WHITE, 0.35 + 0.35 * sin(_t * 9.0)) if ready else (hot if me.special > 0.0 else hot.lerp(Color("#8d8497"), 0.45)))
+		_move.text = me.move.name + (Screen.key_hint("E") if ready else "")
+		Screen.fit_text(_move, 19)
 	Screen.fit_text(_boost, 22)
 	Screen.fit_text(_act, 20)
 	_strip.marks = _racers.map(func(r): return [clampf(r.pos / _len, 0.0, 1.0), r.data.color, r.player])

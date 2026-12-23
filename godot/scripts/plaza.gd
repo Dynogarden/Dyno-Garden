@@ -42,6 +42,7 @@ var _left: HudParts.StripButton
 var _right: HudParts.StripButton
 var _sheet: VBoxContainer
 var _scroll: ScrollContainer
+var _faces: Portraits
 
 
 func setup(g: Node, gate: String, cup := "") -> void:
@@ -423,6 +424,10 @@ func enter() -> void:
 			_frame.say("🔒 " + Cups.why_locked(level_id, event_id))
 			Sfx.play("no")
 			return
+		if event_id == "family" and Cups.pals(d.data).is_empty():
+			_frame.say("Everyone else is too sleepy or too hungry to race just now.")
+			Sfx.play("no")
+			return
 		garden.start_race(d, level_id, event_id, race_n)
 	else:
 		if not Colosseum.tier_open(d.data, tier):
@@ -479,7 +484,7 @@ func _fill() -> void:
 	_sheet.add_child(row)
 	var lv := Cups.level(level_id)
 	for l in Tune.CUPS.LEVELS:
-		var b := Ui.pill("Rival" if l.has("rival") else l.label, hot if l.id == level_id else Color.WHITE, 15)
+		var b := Ui.pill(l.label, hot if l.id == level_id else Color.WHITE, 15)
 		b.custom_minimum_size = Vector2(0, 44)
 		b.pressed.connect(func():
 			level_id = l.id
@@ -494,9 +499,29 @@ func _fill() -> void:
 	if level_id == "custom":   # flip the turntables on the island itself
 		var own := Cups.own_course()
 		var now := Raceway.route(own.start, Cups.own_ways(own))
-		_sheet.add_child(_ticket("Make your own race", "Pick a start and flip the turntables: 60 different races. Last time: %s, %d m." % [Raceway.title(now), roundi(Raceway.long(now) - float(Raceway.net().start) + 1.6)],
-			true, true, -1, -1, func(_n): enter()))
-		_add_times(Cups.time_key("custom", "free", 0, now))
+		_sheet.add_child(grid)
+		grid.columns = 2 if _wide else 1
+		var family := Cups.family(d)
+		grid.add_child(_ticket("Race the rivals", "Pick a start and flip the turntables: 60 different races. Last time: %s, %d m." % [Raceway.title(now), roundi(Raceway.long(now) - float(Raceway.net().start) + 1.6)],
+			true, event_id == "free", -1, -1, func(_n):
+				event_id = "free"
+				_fill()))
+		grid.add_child(_ticket("Race your own dinos", "%s and up to four of your others, side by side." % d.name if not family.is_empty() else "🔒 You need at least two dinos.",
+			not family.is_empty(), event_id == "family", -1, -1, func(_n):
+				if family.is_empty():
+					Sfx.play("no")
+					return
+				event_id = "family"
+				_fill()))
+		for t in grid.get_children():
+			t.custom_minimum_size.y = 74
+		if event_id == "family" and not _wide:   # (what's picked on top, next to the faces)
+			grid.move_child(grid.get_child(1), 0)
+		if event_id == "family":
+			_sheet.add_child(_line_up(d, family))
+			_sheet.move_child(_sheet.get_child(-1), 1)
+		else:
+			_add_times(Cups.time_key("custom", "free", 0, now))
 		return
 	_sheet.add_child(grid)
 	grid.columns = lv.events.size() if _wide else mini(2, lv.events.size())
@@ -509,12 +534,82 @@ func _fill() -> void:
 			note = "Race %d of 5 · %s" % [race_n + 1, Raceway.title(Cups.course(lv.id, ev, race_n))] if picked else ("Cup won! 🏆" if won >= 5 else "%d of 5 won" % won)
 			if picked and race_n == 4 and won < 5 and not Cups.prize(lv.id, ev).is_empty():
 				note += " · 🎁 " + Cups.prize_text(Cups.prize(lv.id, ev))
-		grid.add_child(_ticket(Tune.CUPS.EVENTS[ev].label if not lv.has("rival") else "Bramble", note, open, picked, won, race_n if picked else -1, func(n: int):
+		grid.add_child(_ticket(Tune.CUPS.EVENTS[ev].label if not lv.has("rival") else "%s · %s" % [lv.rival[ev], Tune.CUPS.EVENTS[ev].label], note, open, picked, won, race_n if picked else -1, func(n: int):
 			event_id = ev
 			race_n = clampi(n, 0, _next_race()) if n >= 0 else _next_race()
 			_fill()))
 	if Cups.cup_open(d, level_id, event_id):
 		_add_times(Cups.time_key(level_id, event_id, race_n, []))
+
+
+## Who's lining up: a face for each of your other dinos; tap to put them in
+## the race or take them out (four at most, one at least).
+func _line_up(d: DinoData, family: Array) -> Control:
+	if not _faces:
+		_faces = Portraits.new()
+		add_child(_faces)
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 4)
+	var inside := Cups.pals(d)
+	for o: DinoData in family.slice(0, 24):
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(74, 78)
+		b.set_meta("quiet", true)
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var tired := Cups.too_tired(o)
+		var on := o in inside
+		b.tooltip_text = o.name if tired == "" else "%s is %s to race" % [o.name, tired]
+		b.draw.connect(func():
+			var mid := Vector2(37, 32)
+			b.draw_circle(mid, 30.0, Ui.INK, true, -1.0, true)
+			b.draw_circle(mid, 26.0, Ui.hot(Ui.MINT) if on else (Color.WHITE if tired == "" else Color("#cfc9d6")), true, -1.0, true)
+			b.draw_set_transform(mid)
+			HudParts.face(b, _faces.of(o), 26.0, 60.0)
+			b.draw_set_transform(Vector2.ZERO)
+			if on:
+				b.draw_circle(Vector2(60, 12), 11.0, Ui.INK, true, -1.0, true)
+				b.draw_polyline(PackedVector2Array([Vector2(55, 12), Vector2(59, 16), Vector2(66, 8)]), Color.WHITE, 3.0, true)
+			if tired != "":
+				b.draw_circle(mid, 26.0, Color(1, 1, 1, 0.55), true, -1.0, true)
+				b.draw_string(Look.hand_font(), Vector2(44, 20), "💤" if tired == "too sleepy" else "🍎", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+			var f := Ui.title_font()
+			var px := 13
+			while px > 8 and f.get_string_size(o.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 72.0:
+				px -= 1
+			b.draw_string_outline(f, Vector2(0, 76), o.name, HORIZONTAL_ALIGNMENT_CENTER, 74, px, 6, Color.WHITE)
+			b.draw_string(f, Vector2(0, 76), o.name, HORIZONTAL_ALIGNMENT_CENTER, 74, px, Ui.INK))
+		b.ready.connect(func():   # (its picture's been taken by then)
+			var tw := b.create_tween()
+			tw.tween_interval(0.25)
+			tw.tween_callback(b.queue_redraw))
+		b.pressed.connect(func():
+			var ids := Cups.pals(d).map(func(x): return x.id)
+			if tired != "":
+				_frame.say("%s is %s to race just now." % [o.name, tired])
+				Sfx.play("no")
+				return
+			if o.id in ids:
+				if ids.size() == 1:
+					Sfx.play("no")
+					_frame.say("Somebody has to race %s!" % d.name)
+					return
+				ids.erase(o.id)
+				Sfx.play("close")
+			elif ids.size() >= 4:
+				Sfx.play("no")
+				_frame.say("The track has five lanes: take somebody out first.")
+				return
+			else:
+				ids.append(o.id)
+				Sfx.play("pick")
+			Cups.pick_pals(ids)
+			_fill())
+		row.add_child(b)
+	return row
 
 
 ## How your dino's best time in the picked race compares, between the levels

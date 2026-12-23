@@ -316,7 +316,7 @@ static func dress(root: Node, line := 3.0, smooth_line := false) -> void:
 			if n == "Water" and not GardenMap.L.is_empty():   # the pond (make_models.py's garden_pond): foam inside its rim
 				Look.param(mi, "oval", Vector2(float(GardenMap.L.pond[2]), float(GardenMap.L.pond[3])))
 		elif n.begins_with("Glow"):
-			mi.material_override = glowing(line)
+			mi.material_override = glowing(0.0 if n.begins_with("Glow_Orbit") else line)   # (little stars: an ink line would swallow them)
 		elif n.begins_with("Neon"):   # Neon Night: glows in its own colors, pulsing on the beat
 			mi.material_override = neon(0.0 if n.begins_with("NeonPlain") else line)
 			if n.begins_with("NeonPlain_Step"):   # floor tiles light up one after another, away from the boombox

@@ -37,6 +37,10 @@ var asleep := false
 var baby := false
 var grow := 1.0               # 0 just hatched → 1 grown up
 var late_training := {}       # exp sections trained per stat over its childhood
+var cocoon_kind := ""         # why it's in a cocoon: "" (evolving), "reborn" or "pass" (Life)
+var birthdays := 0            # birthdays it's had
+var told_old := false         # you've been told it's getting on in years
+var _bond_hour := [0.0, 0.0]  # [age (min) this hour began, Bond gained in it]
 var cocoon_left := 0.0        # seconds left in its evolving cocoon
 
 # Friends and family
@@ -51,6 +55,8 @@ var dragon := {}              # dragon parts grown from dragonfruit: {"n": eaten
 var dragon_off := []          # …the parts tucked away for now
 var lives := 1                # which life it's on (rebirth adds one)
 var frown := false            # wears a little frown (Bramble)
+var look := ""                # a model of its own (Tune.LOOKS: Thistle; not saved)
+var build := 1.0              # bigger or smaller than most of its kind (Bramble; not saved)
 var dance := 0.0              # dance skill, 0 to 100 (Tune.DANCE; grows dancing, faster with a good teacher)
 var rivals := {}              # other dino's id -> rivalry (0 to 100): competitive, not unkind (Tune.TOYS.GROUP)
 var fortune := {}             # this life's tarot card: {"card", "reversed"} (Tune.TAROT_DECK)
@@ -93,7 +99,75 @@ func clamp_need(need: String, value: float) -> void:
 	set(need, clampf(value, 0.0, Tune.NEED_MAX))
 
 
+# ---- Its life (Tune.LIFE) ----
+
+func years() -> float:
+	return age_min / Game.year_min
+
+
+func lifespan() -> float:
+	return lerpf(Tune.LIFE.LIFESPAN[0], Tune.LIFE.LIFESPAN[1], clampf(bond / 100.0, 0.0, 1.0))
+
+
+func elder() -> bool:
+	return not baby and years() >= lifespan() * Tune.LIFE.OLD_FROM
+
+
+## "5 months old", "2 years old".
+func age_text() -> String:
+	var y := int(years())
+	if y >= 1:
+		return "%d year%s old" % [y, "" if y == 1 else "s"]
+	var m := int(years() * 12.0)
+	return "%d month%s old" % [m, "" if m == 1 else "s"] if m > 0 else "just hatched"
+
+
+## How cared for it feels. Grows slowly, a little for each kind thing (at most
+## so much an hour), and slips when it's left hungry, tired or lonely.
+func add_bond(amount: float) -> void:
+	if age_min - _bond_hour[0] > 60.0 or age_min < _bond_hour[0]:
+		_bond_hour = [age_min, 0.0]
+	if amount > 0.0:
+		amount = minf(amount, Tune.LIFE.PER_HOUR - _bond_hour[1])
+		_bond_hour[1] += amount
+	bond = clampf(bond + amount, 0.0, 100.0)
+
+
+## The same dino, born again: a baby blob in its own colors, with its name,
+## friends, family, grades, nature, medals and what it wears; a little of what
+## it knew, and some of its Bond. A new life has a new fortune.
+static func reborn(src: Dictionary) -> DinoData:
+	var L: Dictionary = Tune.LIFE
+	var d := DinoData.from_dict(src)
+	for s in Tune.STATS:
+		d.stats[s] = int(round(d.stats[s] * L.REBORN_STATS))
+		d.exp[s] = 0
+		d.levels[s] = 0
+	d.species = "blob"
+	d.baby = true
+	d.grow = 0.0
+	d.late_training = {}
+	d.age_min = 0.0
+	d.birthdays = 0
+	d.told_old = false
+	d.lives += 1
+	d.bond *= L.REBORN_BOND_KEPT
+	d.fortune = {}
+	d.cocoon_left = 0.0
+	d.cocoon_kind = ""
+	d.mate = 0.0
+	d.dye_buzz = 0.0
+	d.tummy_ache_until = 0.0
+	d.asleep = false
+	d.affection = 80.0
+	d.rest = 90.0
+	d.fullness = 60.0
+	return d
+
+
 func change(need: String, amount: float) -> void:
+	if amount >= 1.0 and need != "rest":
+		add_bond(minf(0.6, amount * (Tune.LIFE.BOND_PER_LOVE if need == "affection" else Tune.LIFE.BOND_PER_FOOD)))
 	clamp_need(need, get(need) + amount)
 
 
@@ -136,7 +210,9 @@ func wing_stage() -> Array:
 
 ## How big it is: babies grow from START_SIZE to full size.
 func size() -> float:
-	return lerpf(Tune.EVOLVE.START_SIZE, 1.0, grow) if baby else 1.0
+	if baby:
+		return lerpf(Tune.EVOLVE.START_SIZE, 1.0, grow) * build
+	return build + minf(Tune.LIFE.GROWS_MOST, years() * Tune.LIFE.GROWS)   # (grown dinos grow a little with age)
 
 
 ## Moves growing up along by some seconds of childhood. True once grown.
@@ -382,7 +458,7 @@ func to_dict() -> Dictionary:
 		"favorite": favorite, "affection": affection, "rest": rest, "fullness": fullness,
 		"stats": stats, "grades": grades, "exp": exp, "levels": levels, "traits": traits,
 		"bond": bond, "ageMin": age_min, "x": pos.x, "z": pos.y, "asleep": asleep,
-		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left,
+		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left, "cocoonKind": cocoon_kind, "birthdays": birthdays, "toldOld": told_old,
 		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
 		"lives": lives, "fortune": fortune, "fortunes": fortunes,
 		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
@@ -424,6 +500,9 @@ static func from_dict(src: Dictionary) -> DinoData:
 	for k in lt:
 		d.late_training[k] = int(lt[k])
 	d.cocoon_left = float(src.get("cocoonLeft", 0.0))
+	d.cocoon_kind = str(src.get("cocoonKind", ""))
+	d.birthdays = int(src.get("birthdays", int(d.years())))   # (older saves: no parties all at once)
+	d.told_old = bool(src.get("toldOld", false))
 	var fr: Dictionary = src.get("friends", {})
 	for k in fr:
 		d.friends[k] = float(fr[k])

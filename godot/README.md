@@ -188,11 +188,12 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 	`swim_dino.glb` (`SWIM`: a plesiosaur, long neck, fin ears, four
 	flippers as its legs) are built the same way from the owner's drawings.
 	`-- --only=run_dino,swim_dino` rebuilds just those.
-	The blob (babies and grown), the triceratops and the flyno wear the run
+	The blob (babies and grown) and the triceratops wear the run
 	dino's head (`CUTE_HEAD`: its skull, dome, snout and jaw moved down to
 	where the baby's head sits, with its eyes and rosy cheeks, `CUTE_FACE`);
 	the triceratops has a shorter snout (`TRIKE_SNOUT`) and its frill sits
-	further back; the flyno's snout is slimmer and pointier (`FLY_HEAD`).
+	further back. The flyno has its own head, from the owner's drawing of
+	the shades rival: round and high, dipping to a short soft muzzle (`FLY_HEAD`).
 	`FACE_SLIM` narrows heads (0.9; not the swim dino).
 
 	Scenery look (from the owner's painted reference): see `THEMES`
@@ -383,9 +384,10 @@ fruit and crystals to collect, rhythm games and touch sounds come later).
   their colors (`glow_points`: blobs about `GLOW_CELL` across, one per
   color, at most `GLOW_MOST` per model; the land's string lights blended)
   in `models/glows.json` ("<file>.glb" or "scenery_<garden>.glb/<piece>"),
-  and the game sends the nearest `MOST` (`MOST_PHONE` on touch screens) to
-  every lit shader in a little data texture (shader globals `fdw_glow`,
-  `fdw_glow_count`, `fdw_glow_spill`). They follow decorations as they're
+  and the game sends them to every lit shader in two little data textures
+  (shader globals `fdw_glow`, and `fdw_glow_cells`: a map of the garden in 2 m
+  cells listing the lamps that reach each, so a pixel only looks at the few
+  beside it; much lighter on phones). They follow decorations as they're
   moved. Test `--noglow` turns it off to compare.
 
 Legs blend into the body through a rounded haunch over each leg
@@ -416,7 +418,7 @@ life), `fortunes` (every life's), `lives`. Effects: grade up, exp
 multipliers (`train`), need drain (`drain_mult`), friendship speed
 (`befriend`), race coins (`coins_mult`), personality. The cards are
 placeholders (symbol, numeral, name on a colored circle) until drawn.
-The 3D version has no rebirth yet: when it does, a reborn dino gets
+A reborn dino gets
 `lives` + 1 and `fortune` cleared, keeping `fortunes`.
 Tests: `--fortune` (open), `--fortune=pick`, `--fortune=about`;
 `--sfxlog` prints each sound effect played.
@@ -424,8 +426,7 @@ Tests: `--fortune` (open), `--fortune=pick`, `--fortune=about`;
 Drawing the same card the same way up in a later life stacks: its helpful
 effects grow by `Tune.TAROT.STACK` (10%) per earlier draw, up to
 `STACK_MAX` (`DinoData.echoes`, `stacked`). Bothers don't grow; grades and
-personality nudges stack on their own. (The 3D version has no rebirth yet,
-so this waits for lifespans.) Test: `--echo=magician,2 --fortune`.
+personality nudges stack on their own. (Rebirth: "A dino's life".) Test: `--echo=magician,2 --fortune`.
 
 ## The garden (land, water, decor)
 
@@ -493,8 +494,11 @@ the bridge), `--pet`, `--debug` (prints dino 0's state), `--hover=dino|plant|dec
   `backups/trees_before_revamp/`. Fruit shine like the owner's models: a
   crisp highlight (`gloss`) and a soft rim (`sheen`), per fruit in
   `Tune.FRUIT_SHINE`.
-- Flyno (`FLY` in make_models.py, from the owner's concept): the baby's
-  body with less forehead and a slimmer muzzle, a crest of feather leaves
+- Flyno (`FLY` in make_models.py, from the owner's concept): leaner and
+  longer than the blob, with an animal's lines (`FLY["frame"]`, laid over
+  `BABY`'s measurements by `frame_of`: a deep chest, a tucked-up waist,
+  round hips with `thigh`s, slim legs, a long tail flowing out of the
+  hips; an even tube looked like CatDog), a crest of feather leaves
   swept back (`fly_crest`, `feather_bm`), angel wings (`ANGEL`,
   `angel_wing`: an arched edge with long flight feathers) and a puffball
   tail (`tail_puff`). Wings fold back along the body asleep
@@ -573,14 +577,125 @@ Test: `--dye=N [--dyecolor=blue] --quirk=burp|fidget|hiccups|sneeze|shimmer|zoom
 
 ## Bramble, the first rival
 
-Bramble (the owner's `bramble.psd`) is the triceratops model in pale brown
-with a little frown (a hidden `Frown` part in `triceratops.glb`, shown only
+Bramble (the owner's `bramble.psd`) is the triceratops model in pale brown,
+5% smaller than most (`BUILD` → `DinoData.build`),
+with a little frown (a hidden `Frown` part in `triceratops.glb` and `blob.glb`, shown only
 when `DinoData.frown`; `FROWN` in make_models.py) and a plain gold bandana
-(`Tune.CUPS.BRAMBLE`, `Cups.bramble`). He races as a baby in the Beginner
-Power cup. Winning all five opens ⚔️ Rival: Bramble (`Tune.CUPS.LEVELS`
+(`Tune.CUPS.BRAMBLE`, `Cups.bramble`). In the Beginner Power cup
+and the Colosseum's Beginner tier he's still a baby: a small blob about to
+evolve, leaning hard toward Power (`BABY_BUILD`, `BABY_GROW`), so his horn
+buds and the start of a frill show. Winning all five opens ⚔️ Rival: Bramble (`Tune.CUPS.LEVELS`
 "rival"): five one-on-one Power races against him grown up, each a bit
 harder; races 1, 3 and 5 open patterned bandanas, and the 5th's first win
 gives a prize. Test: `--bramble[=baby] --focus=0`, `--race=rival,power,0`.
+
+## Balance (skills up to ~4000, rivals up to 1700)
+
+- In one life (level 99) an E gets near 1780 and an S near 3600
+  (`LEVELING.GAIN`); 4000 (`STAT_MAX`) is only for an S reborn a couple of
+  times, since rebirth keeps 10% (the owner's idea of the very top); no rival's best skill is over `OPPONENT_BEST` 1700 (the
+  owner's number), so any dino can beat the game.
+- Race speed is (stat + SOFT) ^ CURVE (`Tune.RACE`): what counts is how many
+  times better you are (twice = ~15% faster), so nobody flies past everyone.
+  Boost bars compare Stamina with the rivals' skill (`HOLD_CURVE`).
+- Rivals are at the race's scale in their best skill only (`CUPS.OTHERS`,
+  `Cups._skills`): the cup's own, or their own kind's in Mixed and Grand Tour.
+- Aim, checked by simulation: as good as the rivals wins about half to
+  three-quarters, 1.5 times as good nearly always, 0.6 rarely; not using the
+  special move costs about as much as a third of your skill. The Colosseum:
+  1.3 times as good clears a tier about 80% of the time (each bonk costs both
+  sides the same stamina, set by the bout's level).
+- Best times started over with the new speeds (`Cups.time_key` "b2_"); the
+  old ones stay in the save, unseen.
+
+## Special moves
+
+One per kind of dino (`Tune.SPECIAL`, `SPECIALS`; race.gd `_special`,
+racer.gd `special`): Roly-Poly (blob), Horn Charge (triceratops), Sky Glide
+(flyno), Stampede (run dino), Dolphin Dive (swim dino). E, ↓ or the button
+over ⬆. The meter fills with the course (and a little with good timing), about
+twice a race. HOME faster on its own kind of track, AWAY elsewhere. Rivals use
+theirs from the Rival races up. Each dino's is on its card's About page.
+
+Sky Glide flaps: three big strokes that lift it, then a glide with its wings
+held out wide (`SPECIAL.GLIDE`, `Racer._glide_beat`; `Gait.spread`: a flyno's
+wings stand up tall at rest, so wide is a good way down).
+
+## The audience (crowd.gd)
+
+Dinos of every kind and tint in the raceway's stands and the Colosseum
+(`Tune.CROWD`), watching your racer, hopping and swaying, and cheering as you
+come in to the finish or win; your own dinos who aren't racing get front
+seats. Tiny models (`tools/make_crowd.py` → `models/crowd.glb`, under 1,000
+triangles each; rerun it after changing a dino) drawn in batches (one
+MultiMesh per kind and block of seats) and moved entirely in the shader
+(`crowd_move.gdshaderinc`), so about 125 of them cost about 0.05 ms on this
+PC. During a race they're only drawn within `SEEN` m.
+
+## How they move (gait.gd)
+
+Run, Swim and Fly each have four styles by skill (`Tune.GAITS`, blended):
+toddles / jogs / runs / gallops, dog-paddles / paddles / crawl / dolphin,
+flutters / flaps / flies / soars. In races, and in the garden (they get about
+faster too; strolling is always calm, hurrying shows their best; practising
+Fly goes from flutter-hops to real laps in the air).
+
+## Every egg its own tint
+
+`Eggs.tint` (`Tune.TINT`): a hatchling's color is its egg's, nudged in hue,
+colorfulness and brightness, and picked to be unlike the dinos you have. Laid
+eggs drift half as much. Reborn dinos keep their own color.
+
+## The sweater and what goes over it
+
+The sweater is knitted as an even grid of rings from the base of the neck to
+just in front of the back legs (`SWEATER` says where each end cuts through each
+dino, `KNITS` the stitches, ribbed ends and zigzag; make_models.py
+`acc_sweater`), so its edges stay clean. Bandanas and scarves carry an "over"
+shape that lifts them onto the sweater (`push_over`, `add_over_key`); `gear.gd`
+turns it on when both are worn.
+
+## Enter confirms
+
+Enter presses a screen's main button, as Esc backs out: wrap the button in
+`Ui.confirm` (`Screen.confirm` presses the topmost one showing). Start and the
+next race, Start bout, Again after a minigame, "Play this one" for a save, home
+from the fortune teller; it also puts down what you're placing, picks on the
+wheel and enters from the plaza. Typing a name, Enter only saves the name.
+
+## Thistle, the Fly rival
+
+From the owner's flying drawing (`concepts/rival/0_your_drawing.png`): an edgy
+flyno in black-rimmed sunglasses (they are glasses, not eyes) with one fang
+pointing down from his top lip and always a smug smirk, friendlier than he
+seems. `models/thistle.glb` is built by `tools/make_thistle.py` (rerun it after
+changing the Flyno's body); `DinoData.look` "thistle" puts it on (`Tune.LOOKS`:
+his other colors, how his shades move; `racer.gd` `_own_look`). Only racers can
+wear a look, not garden dinos.
+
+His five one-on-one Fly races sit beside Bramble's under Rivals in the plaza
+(level "rival", event "fly"; open after the Beginner Fly cup). Beat him and his
+shades slide up onto his forehead, with a blush (`Racer.fond`); once you've won
+all five he starts every race like that. Race 3 opens slick shades in the shop
+(`Tune.CUPS.RIVAL_UNLOCKS`), the 5th gives an egg. He's in the Intermediate and
+Expert Fly cups too.
+
+Rivals talk (`HudParts.Says`): a speech bubble beside a moving portrait
+(`Portraits.live`) on the map before the race and with the results. What they
+say is in `Tune.CUPS.RIVAL_LINES` ("meet", "fond", "won", "lost", "opens"),
+each [words, description]. The owner wants only words said out loud in the
+bubble: no "says Thistle", and what they're doing goes on its own line under it. Test: `--race=rival,fly,2 --go --auto --stats=400`.
+
+## The toys
+
+Dreamy pastels (`DREAM_…`, `soft_star` in make_models.py). The trampoline is
+a ring of cloud puffs round a dawn-sky mat with a crescent moon; stars drift
+round it (`Glow_Orbit`, turned by decor.gd, faster while someone bounces),
+the cloud puffs out as the mat dips and every bounce gives a puff of color
+(`Tune.TOYS.TRAMPOLINE.PUFFS`). The ball is a pearly swirl with stars; the
+Beach keeps the classic beach ball (`ball_beach.glb`). Neon Night's treadmill
+has a glowing crescent and star on its handlebar. What the zoomed-in dino is
+using never fades (`_fade_around_focus`).
 
 ## Time of day and clouds
 
@@ -811,6 +926,10 @@ to the stadium or on to the next area by one of two ways:
   (`race._label_course`, `_new_course`); it's remembered in
   `Game.minigames.raceway`. Rivals match your dino (`OWN_RIVALS`) and it pays
   by its length (`OWN_COINS`). A race only tires your dino once it starts.
+- **Race your own dinos** (event "family"): pick up to four others from any
+  garden or the Dino Box (`Plaza._line_up`, `Cups.pals`). Speeds are squeezed
+  together (`FAMILY_SQUEEZE`) so it stays a race; everybody trains a little
+  and they become better friends. No records, as it depends who's running.
 - Tracks are five lanes wide with five racers. ⬆ jumps logs, dashes through
   hoops, strokes on the beat, grabs holds on the wall, and puts oomph into
   the ball. Where there's Power each dino pushes a ball to a goal (`_shove`,
@@ -831,6 +950,34 @@ to the stadium or on to the next area by one of two ways:
   hoops: `THINGS` in make_raceway.py.
 - Test: `--race=LEVEL,EVENT,N [--go --auto --stats=300]`, e.g.
   `--race=grand,mixed,1`, `--race=custom,free,0`.
+
+## Save files
+
+Settings → Save: "Save to a file", "Load from a file", and the backups (the
+newest few, plus one for each of the last days: `Tune.SAVE`). `Game.check_save`
+looks a file over before it's offered (who's in it, coins, when), and
+`Game.switch_to` keeps the game you had as a backup. On the web
+`scripts/save_box.gd` asks with buttons of the page's own, because iPhones only
+save, share and open files from those. In `--shot` test runs backups go to
+`test_backups`.
+
+## A dino's life
+
+`scripts/life.gd`, numbers in `Tune.LIFE`. A dino year is 3 hours of play in
+the garden it's in; dinos live 4 to 8 years, longer the stronger their hidden
+Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
+
+- Birthdays: a cake with a candle a year, party hats and a tune; up to three
+  Good friends come.
+- The last fifth of its life it's slower and sleepier (the card says so).
+- Then it curls up in a pink cocoon and leaves an egg (💗) that hatches as the
+  same dino: a baby blob with its name, colors, friends, family, grades,
+  medals, times and accessories, a tenth of its stats, and a new life number.
+  It can evolve into something else this time, and draw a new tarot card.
+- "Passing on" (Settings → Extras, off by default): when it's on, only dinos
+  with a strong Bond and a Good friend come back; the others rest in a gray
+  cocoon and a flower in their color grows there. Tap it to remember them.
+- Test: `--birthday`, `--endlife[=pass]`, `--years=fast`.
 
 ## Names and best times
 
@@ -920,7 +1067,7 @@ to the stadium or on to the next area by one of two ways:
   share the plain one's model (`"mesh": "bandana"`) and draw their pattern in
   the shader (`pattern`, `pattern_size` in `toon_gear.gdshaderinc`). They're
   🔒 in the shop until you beat Bramble in his rival races
-  (`Tune.CUPS.PATTERN_UNLOCKS`: race 1, 3, 5), kept in `Game.unlocks` (saved).
+  (`Tune.CUPS.RIVAL_UNLOCKS`: race 1, 3, 5), kept in `Game.unlocks` (saved).
   `--unlock` opens them all for a test.
 - Test flags: `--wear=kind:color,...` (dino 0), `--wear2=` (dino 1),
   `--about --page=wear`, `--tray=shop --shoptab=wear`, `--hidebody`.

@@ -56,6 +56,9 @@ var _t := 0.0
 var _next_think := 1.0
 var _path: Array[Vector3] = []
 var _speed := 1.0
+var _style := 0.0                     # which running style it's in (Gait): its best when hurrying, a stroll otherwise
+var _dust_t := 0.0
+var _deep := 0.0                      # how much it's really swimming (not wading out over the bank)
 var _walking := false
 var _stride := 0.0
 var _headway := 0.0                    # how far it still had to go at the last check (stuck in traffic?)
@@ -238,7 +241,7 @@ func footprint() -> Array:
 ## Can it be nudged aside? 0: not at all (carried, flying), a little when
 ## settled (asleep, eating, bashing), 1: freely.
 func give() -> float:
-	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame", "huddle", "practice", "spar"] or _lift > 0.3 or _hop_y > 0.6:
+	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame", "huddle", "practice", "spar", "party"] or _lift > 0.3 or _hop_y > 0.6:
 		return 0.0
 	if is_asleep() or action in ["eat", "bash", "court", "ache"]:
 		return Tune.PERSONAL_SPACE.SETTLED_GIVE
@@ -247,6 +250,8 @@ func give() -> float:
 
 ## Which 3D model a dino wears (Tune.SPECIES' model).
 static func model_name(d: DinoData) -> String:
+	if d.look != "":
+		return Tune.LOOKS[d.look].model
 	var sp: Dictionary = Tune.SPECIES.get(d.species, Tune.SPECIES.blob)
 	return sp.get("model", d.species)
 
@@ -267,8 +272,21 @@ func _label(text: String, color: Color, size: int) -> Label3D:
 
 ## Puts on what it's wearing (data.accessories), hides the rest.
 ## (Its dragon parts go on here too, and take the body's shapes like gear.)
+## A party hat for a birthday, over whatever it wears on its head.
+var _hat_on := ""
+
+func party_hat(on: bool) -> void:
+	var to: String = "party_hat:" + ["red", "blue", "yellow", "pink", "purple", "green"][absi(hash(data.id)) % 6] if on else ""
+	if to != _hat_on:
+		_hat_on = to
+		dress()
+
+
 func dress() -> void:
-	_gear = Gear.dress(_model, data.accessories)
+	var worn := data.accessories.duplicate()
+	if _hat_on != "":
+		worn["head"] = _hat_on
+	_gear = Gear.dress(_model, worn)
 	if _dragon or not data.dragon.is_empty():
 		_dragon = Dragon.fit(_model, _parts, [_base_rest, _rest], data)
 		_gear.append_array(_dragon.keyed)
@@ -378,6 +396,7 @@ func set_fade(f: float) -> void:
 			Look.param(mi, "fade", f, true)   # a dot pattern (shaders/dither_fade.gdshaderinc)
 		else:
 			mi.transparency = f   # (the eyes)
+			mi.layers = 0 if f > 0.45 else 1   # (browsers can't make them see-through: they'd be left floating)
 	_ring.transparency = f
 
 
@@ -460,8 +479,15 @@ func _needs(delta: float) -> void:
 		if data.rest >= Tune.NEED_MAX:
 			wake()
 	else:
-		data.change("rest", -Tune.DRAIN.REST_PER_MIN * minutes * data.drain_mult("rest"))
+		data.change("rest", -Tune.DRAIN.REST_PER_MIN * minutes * data.drain_mult("rest") * (Tune.LIFE.OLD_SLEEPY if data.elder() else 1.0))
 	data.age_min += minutes
+	if data.fullness < Tune.LIFE.NEGLECT_BELOW or data.rest < Tune.LIFE.NEGLECT_BELOW or data.affection < Tune.LIFE.NEGLECT_BELOW:
+		data.add_bond(-Tune.LIFE.NEGLECT_PER_MIN * minutes)
+	if not data.baby:   # (grown dinos still grow a little as the years go by)
+		_size_tick += delta
+		if _size_tick > 20.0:
+			_size_tick = 0.0
+			apply_size()
 	if data.dye_buzz > 0.0:   # the dye wears off
 		data.dye_buzz *= pow(0.5, minutes / Tune.DYE_BUZZ.HALF_LIFE_MIN)
 		if data.dye_buzz < 0.05:
@@ -544,6 +570,7 @@ func _animate(delta: float) -> void:
 	if _run_in_place:
 		_stride += _speed * delta
 	_wade = lerpf(_wade, _wade_goal, minf(1.0, delta * 3.0))
+	_deep = lerpf(_deep, _wade_goal if _wade_goal < 0.6 or garden.in_pond(position, -0.25) else 0.0, minf(1.0, delta * 6.0))
 	_curl = lerpf(_curl, 1.0 if is_asleep() else 0.0, minf(1.0, delta * 3.0))
 	if _t >= _next_blink:
 		_blink = 0.14
@@ -574,7 +601,22 @@ func _animate(delta: float) -> void:
 
 	# Walking: legs swing in diagonal pairs and the body bobs.
 	var walking := (_walking or _run_in_place) and action != "carried"
-	_leg_amp = lerpf(_leg_amp, clampf(_speed * 0.3, 0.3, 0.75) if walking else 0.0, minf(1.0, delta * 8.0))
+	if _run_in_place:
+		_style = Gait.level(float(data.stats.get("run", 0)))
+	var gr := Gait.at_level("run", _style)
+	var gs := Gait.of(data, "swim")
+	var gf := Gait.of(data, "fly")
+	_leg_amp = lerpf(_leg_amp, clampf(_speed * 0.3, 0.3, 0.75) * gr.amp / 0.66 if walking else 0.0, minf(1.0, delta * 8.0))
+	var going := clampf(_leg_amp * 2.0, 0.0, 1.0) * (1.0 - _wade)   # (how much it's moving on foot)
+	var aloft := 0.0   # …or in the air, on its own wings
+	if action != "carried" and (_lift_goal > 0.3 or _flap > 0.0 and _hop_y > 0.1):
+		aloft = smoothstep(0.1, 0.6, _lift + _hop_y)
+	going *= 1.0 - aloft
+	if walking and _style > 2.1 and aloft < 0.1 and _wade < 0.1:   # a galloper kicks up a little dust
+		_dust_t -= delta
+		if _dust_t <= 0.0:
+			_dust_t = 0.38
+			garden.color_puff(global_position + Vector3(0, 0.12, 0), Color("#efe3c4"), 2)
 	# Dancing: everything moves in time with the music's beat.
 	_groove = lerpf(_groove, 1.0 if action == "dance" else 0.0, minf(1.0, delta * 4.0))
 	var D: Dictionary = Tune.DANCE
@@ -584,13 +626,15 @@ func _animate(delta: float) -> void:
 		_last_beat = int(beat)
 		if _last_beat % 8 == 0 and data.traits.get("playful", 0.4) >= D.HOP_PLAYFUL:
 			hop(2.2)
-	var swing: float = sin(_stride * 7.0) * _leg_amp + _groove * sin(beat * PI) * D.STOMP
-	var bob: float = absf(sin(_stride * 7.0)) * 0.05 * _leg_amp / 0.5 + _groove * on_beat * D.BOUNCE
+	var step := _stride * 7.0 * float(gr.cadence) / maxf(1.0, float(gr.speed))   # (a fast dino takes longer strides, not quicker ones)
+	var swing: float = sin(step) * _leg_amp + _groove * sin(beat * PI) * D.STOMP
+	var bob: float = absf(sin(step)) * 0.05 * gr.bob * _leg_amp / 0.5 * (1.0 - aloft) + _groove * on_beat * D.BOUNCE
 	var breathe := 1.0 + sin(_t * 2.2) * 0.012 * (2.0 if is_asleep() else 1.0)
 
 	var carried := action == "carried"
 	var dangle := sin(_t * 3.0) * 0.35 if carried else 0.0
-	var paddle := sin(_t * 6.0) * 0.5 * _wade
+	var paddle: float = sin(_t * gs.rate) * gs.stroke * _deep
+	swing *= 1.0 - _deep * 0.8
 	var tuck: float = _curl_cfg.TUCK
 	var arm: float = Tune.SPECIES.get(data.species, {}).get("arm_swing", 1.0)
 	if has_hands() and _hold > 0.0:   # little arms up, hands together
@@ -603,11 +647,22 @@ func _animate(delta: float) -> void:
 		_leg("LegFR", (-swing - dangle - paddle) * arm, -tuck)
 	_leg("LegBR", swing + dangle + paddle, tuck)
 	_leg("LegBL", -swing - dangle - paddle, tuck)
+	if _hold <= 0.0:
+		var gallop: float = gr.gallop * going
+		var trail: float = gs.trail * _deep
+		if gallop > 0.01 or trail > 0.01 or aloft > 0.01:   # galloping, streaming out behind, or tucked up in flight
+			for leg in LEGS:
+				var front: bool = leg.begins_with("LegF")
+				var a: float = (swing + paddle) * (1.0 if leg in ["LegFL", "LegBR"] else -1.0)
+				a = lerpf(a, sin(step + (0.0 if front else 2.4) + (0.25 if leg.ends_with("L") else 0.0)) * _leg_amp, gallop)
+				a = lerpf(a, (0.75 if front else 1.0) + a * 0.3, trail)
+				a = lerpf(a, lerpf(0.5 if front else 0.9, sin(_t * 9.0 + (0.0 if front else 1.6)) * 0.3, gf.dangle), aloft)
+				_leg(leg, a * (arm if front else 1.0), -tuck if front else tuck)
 
 	# The whole dino: hops, dangling, sinking into the pond, curling up.
 	var s: float = _model.scale.x
 	var nested := 0.12 if _nest and is_asleep() else 0.0
-	_pivot.position = Vector3(0, nested + _perch + _hop_y + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - _curl * _curl_cfg.SINK * s, _lunge * 0.35)
+	_pivot.position = Vector3(0, nested + _perch + _hop_y + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - _deep * (gs.sink - sin(_t * 5.2) * gs.wave) + aloft * sin(_t * gf.sway * 1.6) * gf.wobble - _curl * _curl_cfg.SINK * s, _lunge * 0.35)
 	# The shadow stays on the ground, smaller and fainter the higher it goes
 	# (hidden while it swims: the water's in the way).
 	var up := maxf(0.0, _hop_y + _lift + bob)
@@ -617,9 +672,10 @@ func _animate(delta: float) -> void:
 	var dizzy := sin(_t * 11.0) * 0.16 * minf(1.0, _oops * 1.5)   # tripped: a wobble
 	var clumsy := (1.0 - data.dance / 100.0) * 0.6   # (clumsy dancers sway a little off the beat)
 	_pivot.rotation = Vector3(
-		_nod * 0.18 + _dash * 0.2 + _curl * 0.05 - _lunge * 0.25 + _groove * on_beat * D.BOB + (0.1 if _sulk > 0.0 else 0.0),
+		_nod * 0.18 + _dash * 0.2 + _curl * 0.05 - _lunge * 0.25 + _groove * on_beat * D.BOB + (0.1 if _sulk > 0.0 else 0.0)
+			+ going * (gr.pitch + sin(step + 0.7) * 0.1 * gr.gallop) + _deep * (gs.pitch - cos(_t * 5.2) * gs.dive) + aloft * gf.pitch,
 		sin(_shake_no * 25.0) * 0.25 * minf(1.0, _shake_no * 3.0) + (TAU * (1.0 - _twirl) if _twirl > 0.0 else 0.0),
-		sin(_t * 1.6) * 0.06 * _wade + (sin(_t * 2.0) * 0.12 if carried else 0.0) + _groove * sin(beat * PI + clumsy) * D.SWAY + dizzy)
+		sin(_t * 1.6) * 0.03 * _wade + sin(_t * gs.rate) * gs.roll * _deep + cos(step) * gr.waddle * going + aloft * sin(_t * gf.sway) * gf.roll + (sin(_t * 2.0) * 0.12 if carried else 0.0) + _groove * sin(beat * PI + clumsy) * D.SWAY + dizzy)
 	_pivot.scale = Vector3(1.0, breathe, 1.0)
 	if _bow != 0.0:   # bowing round its back feet, which stay where they are
 		var feet: float = _eat_cfg.FEET * s
@@ -631,6 +687,8 @@ func _animate(delta: float) -> void:
 	var wag := 0.0
 	if _parts.has("Tail"):
 		wag = sin(_t * (14.0 if _happy > 0.0 else 3.0)) * (0.55 if _happy > 0.0 else 0.12)
+		if _happy <= 0.0:
+			wag = lerpf(lerpf(wag, sin(_t * 5.0) * gr.tail, going), sin(_t * 5.0) * gs.tail, _deep)
 		if _fidget > 0.0:   # too much dye: a twitchy, fidgety tail
 			wag = sin(_t * 23.0) * 0.5 + sin(_t * 9.0) * 0.25
 		wag = lerpf(wag, sin(beat * PI) * 0.5, _groove)   # dancing: the tail swings in time
@@ -639,10 +697,14 @@ func _animate(delta: float) -> void:
 
 	# Wings: flapping, or a gentle rest.
 	var flap := sin(_t * 22.0) * 0.8 if _flap > 0.0 else sin(_t * 2.0) * 0.05
+	if aloft > 0.0:   # flying its own way: a flutter, a steady beat, or a few beats and a long glide
+		var hold: float = gf.glide * smoothstep(-0.2, 0.5, sin(_t * 1.5))
+		flap = lerpf(flap, lerpf(sin(_t * gf.rate) * gf.flap + minf(Gait.spread(data), 0.0) * 0.4, Gait.spread(data) + sin(_t * 2.5) * 0.05, hold), aloft)
+	var swept: float = gr.sweep * going
 	var fold: float = _curl * float(_curl_cfg.get("WING_FOLD", 0.0))   # asleep: folded back along the body
 	for w in _wings:
 		var side := 1.0 if w.begins_with("WingR") else -1.0
-		_set_part(w, Basis(Vector3.RIGHT, -fold) * Basis(Vector3.BACK, side * flap))
+		_set_part(w, Basis(Vector3.UP, side * swept) * Basis(Vector3.RIGHT, -fold) * Basis(Vector3.BACK, side * flap))
 	if _cocoon and _cocoon.visible:
 		_cocoon.rotation.z = sin(_t * 2.3) * 0.06 + sin(_t * 9.0) * 0.02 * maxf(0.0, 3.0 - data.cocoon_left)
 		_cocoon.scale = Vector3.ONE * (1.0 + sin(_t * 1.7) * 0.02)
@@ -1032,7 +1094,12 @@ func _walk(job: int, to: Vector3, speed: float, wade := false) -> bool:
 	_path = garden.route(position, to, wade)
 	_headway = INF
 	_stuck_s = 0.0
-	_speed = speed * (0.8 if wade else 1.0)
+	var hurry := speed >= Tune.GAITS.HURRY
+	_style = Gait.level(float(data.stats.get("run", 0)))
+	if not hurry:
+		_style = minf(_style, Tune.GAITS.STROLL)
+	var pace: float = Gait.of(data, "fly").speed if _lift_goal > 0.3 else (Gait.of(data, "swim").speed if wade else Gait.at_level("run", _style).speed)
+	_speed = speed * pace * (0.8 if wade else 1.0) * (Tune.LIFE.OLD_WALK if data.elder() else 1.0)
 	_walking = true
 	var ok: bool = await walk_done
 	return ok and _alive(job)
@@ -1130,7 +1197,8 @@ func _think() -> void:
 func wander() -> void:
 	var job := _start_job("walk")
 	var to: Vector3 = garden.random_lawn_point(position)
-	await _walk(job, to, Tune.IDLE.WALK_SPEED * randf_range(0.8, 1.15))
+	var show_off := randf() < Tune.GAITS.SHOW_OFF * (Gait.level(float(data.stats.get("run", 0))) - 0.5) and data.rest > 35.0
+	await _walk(job, to, Tune.IDLE.RUN_SPEED if show_off else Tune.IDLE.WALK_SPEED * randf_range(0.8, 1.15))
 	_done(job)
 
 
@@ -1446,6 +1514,7 @@ func bounce_on(tr: Decor, asked: bool) -> void:
 		if not await _wait(job, 0.12):
 			return
 		tr.squash()
+		garden.color_puff(tr.position + Vector3(0, float(T.MAT) + 0.1, 0), Color(T.PUFFS[i % T.PUFFS.size()]), 7)
 		hop(float(T.HOP) * randf_range(0.85, 1.05))
 		_flap = 0.7
 		_happy = maxf(_happy, 1.0)
@@ -1677,7 +1746,7 @@ func pet() -> void:
 	Sfx.play("pet")
 	_flash = 1.0
 	if action == "cocoon":
-		Game.say("Something's stirring inside %s's cocoon… 💙" % data.name)
+		Game.say("Something's stirring inside %s's cocoon… %s" % [data.name, "💙" if data.cocoon_kind == "" else "💗"])
 		return
 	if is_asleep():
 		data.change("affection", 1)   # gentle enough that it stays asleep
@@ -2357,12 +2426,27 @@ func practice_fly() -> void:
 	data.change("rest", -f.REST)
 	data.change("fullness", -f.FULLNESS)
 	data.change("affection", f.AFFECTION)
-	Game.say("%s flapped and flapped! 🪽" % data.name)
+	Game.say("%s %s 🪽" % [data.name, ["flapped and flapped!", "is up in the air, flapping along!", "is flying laps of the garden!", "is soaring over the garden!"][clampi(roundi(Gait.level(float(data.stats.get("fly", 0))) - 0.12), 0, 3)]])
 	_face_goal = atan2(garden.camera_position().x - position.x, garden.camera_position().z - position.z)
-	for i in 3:
-		_flap = 0.9
-		hop(4.0)
-		if not await _wait(job, 0.95):
+	var high: float = Gait.of(data, "fly").height
+	if high < 0.5:   # still learning: flutter-hops
+		for i in 3:
+			_flap = 0.9
+			hop(4.0)
+			if not await _wait(job, 0.95):
+				return
+	else:   # up and round over the lawn, higher and farther the better it flies
+		hop(2.5)
+		_flap = 0.4
+		_lift_goal = high
+		if not await _wait(job, 0.6):
+			return
+		for i in 2 + int(high):
+			if not await _walk(job, garden.random_lawn_point(position, 3.0 + high * 1.5), Tune.IDLE.RUN_SPEED):
+				_lift_goal = 0.0
+				return
+		_lift_goal = 0.0
+		if not await _wait(job, 0.6):
 			return
 	var before: String = data.wing_stage()[0]
 	Game.train(data, "fly", f.FLY)
@@ -2496,13 +2580,17 @@ func _enter_cocoon() -> void:
 		egg.height = 1.3
 		_cocoon.mesh = egg
 		_cocoon.position.y = 0.62
-		_cocoon.material_override = Look.flat(Color("#7fb8f0"), 3.2)
 		add_child(_cocoon)
+	_cocoon.material_override = Look.flat(Color({"reborn": "#ff9ec4", "pass": "#c3c0cc"}.get(data.cocoon_kind, "#7fb8f0")), 3.2)
 	_cocoon.visible = true
 	_model.visible = false
 
 
 func _open_cocoon() -> void:
+	if data.cocoon_kind != "":   # its last one
+		data.cocoon_left = INF   # (just once)
+		garden.life.cocoon_opened(self)
+		return
 	data.cocoon_left = 0.0
 	_build_model()
 	_model.visible = true

@@ -553,6 +553,69 @@ class Next extends Control:
 		draw_string(Ui.title_font(), Vector2(68, 48), _name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Ui.INK)
 
 
+## Someone talking: what they say in a speech bubble, beside it a moving
+## portrait poking up out of a round frame (Portraits.live), and under it, on
+## its own, what they're doing. Only words they say out loud go in the bubble.
+class Says extends VBoxContainer:
+	var who: Racer
+	var _doing: Label
+	var _vp: SubViewport
+	var _line: Label
+	var _pic: Control
+
+	func _init(vp: SubViewport, color: Color) -> void:
+		_vp = vp
+		who = vp.get_node("Who")
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_theme_constant_override("separation", 2)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 14)
+		add_child(row)
+		_doing = Ui.note("", 17)
+		_doing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_doing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		add_child(_doing)
+		var bubble := PanelContainer.new()
+		bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bubble.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bubble.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bubble.add_theme_stylebox_override("panel", Ui.pad(Ui.box(Ui.pale(color), 20, 9, 4), 14, 8))
+		bubble.draw.connect(func():   # (its little tail, toward whoever's talking)
+			var y := bubble.size.y * 0.5
+			var x := bubble.size.x
+			bubble.draw_colored_polygon(PackedVector2Array([Vector2(x - 4, y - 11), Vector2(x + 13, y + 3), Vector2(x - 4, y + 11)]), Ui.INK)
+			bubble.draw_colored_polygon(PackedVector2Array([Vector2(x - 6, y - 5), Vector2(x + 5, y + 2), Vector2(x - 6, y + 6)]), Ui.pale(color)))
+		row.add_child(bubble)
+		_line = Label.new()
+		_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_line.add_theme_font_size_override("font_size", 19)
+		bubble.add_child(_line)
+		_pic = Control.new()
+		_pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_pic.custom_minimum_size = Vector2(92, 92)
+		_pic.draw.connect(func():
+			var mid := Vector2(46, 50)
+			_pic.draw_circle(mid, 41.0, Ui.INK, true, -1.0, true)
+			_pic.draw_circle(mid, 36.0, Ui.hot(color), true, -1.0, true)
+			_pic.draw_set_transform(mid)
+			HudParts.face(_pic, _vp.get_texture(), 36.0, 86.0)
+			_pic.draw_set_transform(Vector2.ZERO))
+		row.add_child(_pic)
+
+	## said: [their words, what they're doing] (Cups.rival_says).
+	func say(said: Array) -> void:
+		_line.text = said[0]
+		_doing.text = said[1]
+		_doing.visible = said[1] != ""
+
+	## Stops (or starts) the moving picture: no work for it while it's out of sight.
+	func run(on: bool) -> void:
+		_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+		who.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+
 ## A dino's best time in a race beside the best anyone's run it in, and how
 ## far off it is.
 class Times extends PanelContainer:

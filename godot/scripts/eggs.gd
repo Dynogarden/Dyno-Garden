@@ -98,3 +98,37 @@ static func mix_colors(a: Color, b: Color) -> String:
 	var h := fposmod((h1 + h2) * 0.5, 1.0)
 	var c := Color.from_hsv(h, maxf(a.s, b.s) * 0.9, (a.v + b.v) * 0.5)
 	return "#" + c.to_html(false)
+
+
+## A dino's own tint of its egg's color (Tune.TINT): one of a few rolled, the
+## one least like the dinos you already have.
+static func tint(hex: String, much := 1.0) -> String:
+	var T: Dictionary = Tune.TINT
+	var from := Color(hex)
+	var best := hex
+	var best_gap := -1.0
+	for i in int(T.TRIES):
+		var c := Color(shade(hex, much))
+		var gap := 9.0
+		for o in Game.dinos + Game.box:
+			var q := Color(o.color)
+			gap = minf(gap, Vector3(c.r - q.r, c.g - q.g, c.b - q.b).length())
+		gap = minf(gap, 0.12) + 0.5 * Vector3(c.r - from.r, c.g - from.g, c.b - from.b).length()   # (and not just the plain color again)
+		if gap > best_gap:
+			best_gap = gap
+			best = "#" + c.to_html(false)
+	return best
+
+
+## Any tint of a color.
+static func shade(hex: String, much := 1.0) -> String:
+	var T: Dictionary = Tune.TINT
+	var from := Color(hex)
+	var h: float = from.h + randf_range(-1.0, 1.0) * T.HUE * much
+	var s: float = from.s * (1.0 + randf_range(-1.0, 1.0) * T.SAT * much)
+	var v: float = from.v + randf_range(-1.0, 1.0) * T.VALUE * much
+	if from.s < 0.13:   # black and white: a hint of any color
+		h = randf()
+		s = randf_range(0.02, T.GRAY * (1.6 if from.v < 0.5 else 1.0))
+		v = from.v + randf_range(-0.5, 0.7) * T.VALUE * much if from.v < 0.5 else from.v + randf_range(-0.4, 0.5) * T.VALUE * much
+	return "#" + Color.from_hsv(fposmod(h, 1.0), clampf(s, 0.0, 0.85), clampf(v, 0.16, 0.98)).to_html(false)

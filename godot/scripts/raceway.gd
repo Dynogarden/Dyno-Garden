@@ -34,7 +34,8 @@ var _arrow_to := {}              # …and the angle it's turning to
 var _gates := {}                 # way -> the barrier across it when it's shut
 var _gate_to := {}
 var _blades: Array[Node3D] = []
-var _crowds: Array[Node3D] = []
+var crowd: Crowd                 # everybody watching in the stands
+var yours: Array = []            # your dinos who aren't racing (front seats)
 var _hill: Array[MeshInstance3D] = []   # the cave's hill: fades while you're inside
 var _hill_f := 0.0
 var inside := false              # you're in the cave
@@ -312,8 +313,6 @@ func build() -> void:
 			_blades.append(mi)
 		elif n.begins_with("Start_") or n.begins_with("Gate_"):
 			_arches[n] = mi
-		elif n.begins_with("Crowd"):
-			_crowds.append(mi)
 	for p in net().props:
 		var tree: Node3D = load("res://models/%s.glb" % {"palm": "palm_tree"}.get(p[0], p[0])).instantiate()
 		add_child(tree)
@@ -324,6 +323,26 @@ func build() -> void:
 		_trees.append([tree, 1.4 * float(p[5]), 0.0])
 	_build_hoops()
 	_build_turntables()
+	_fill_stands()
+
+
+## Dinos in the stadium's seats (bake_raceway.gd's _stadium: 60 columns round
+## it but for the four gates, four rows up).
+func _fill_stands() -> void:
+	var seats := []
+	for i in 60:
+		var a := TAU * (i + 0.5) / 60.0
+		if absf(wrapf(a, 0.0, PI * 0.5) - PI * 0.25) > PI * 0.25 - 0.36:
+			continue
+		for t in 4:
+			if randf() > Tune.CROWD.FULL:
+				continue
+			var out := Vector3(cos(a), 0, sin(a))
+			seats.append({"at": out * (14.5 + t * 1.25) + Vector3.UP * (1.1 + 0.9 + t * 0.8), "turn": atan2(-out.x, -out.z), "block": int(a / (PI * 0.5)), "front": t == 0})
+	crowd = Crowd.new()
+	add_child(crowd)
+	crowd.fill(seats, yours)
+	crowd.excited = Tune.CROWD.IDLE
 
 
 func _sea() -> void:
@@ -732,8 +751,6 @@ func _process(delta: float) -> void:
 		_balloons.position.y = sin(_t * 1.6) * 0.18
 	for b in _blades:
 		b.rotation.z += delta * 1.1
-	for i in _crowds.size():
-		_crowds[i].position.y = absf(sin(_t * 4.2 + i * 1.1)) * 0.16
 	for z in _arrow_to:
 		_arrows[z].rotation.y = lerp_angle(_arrows[z].rotation.y, _arrow_to[z], 1.0 - exp(-9.0 * delta))
 	for w in _gate_to:

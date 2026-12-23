@@ -17,6 +17,7 @@ var _cards: Array[Control] = []
 var _offer: Array = []
 var _picked := false
 var _line: Label
+var _back: Button
 var _reading: VBoxContainer
 var _row: HBoxContainer
 var _row_box: Control       # holds the cards' row, shrunk to fit the screen (_fit)
@@ -101,6 +102,7 @@ func _ready() -> void:
 	col.add_child(_reading)
 
 	var back := Ui.pill("Garden", Ui.PURPLE, 18)
+	_back = back
 	back.custom_minimum_size = Vector2(170, 58)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(close)
@@ -165,6 +167,8 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed:
 		if e.is_action_pressed("ui_cancel"):
 			close()
+		elif e.keycode in [KEY_ENTER, KEY_KP_ENTER] and not e.echo:
+			Screen.confirm()
 		get_viewport().set_input_as_handled()
 
 
@@ -314,6 +318,7 @@ func _pick(c: Control) -> void:
 func _show_reading(id: String, reversed: bool, fresh: bool) -> void:
 	for ch in _reading.get_children():
 		ch.queue_free()
+	Ui.confirm(_back)   # (nothing left to choose: Enter goes home)
 	var info: Dictionary = Tune.TAROT_DECK[id]
 	var side: Dictionary = info["rev" if reversed else "up"]
 	var d := dino.data

@@ -11,7 +11,7 @@ signal coins_changed
 signal eggs_changed
 
 var save_path := "user://save.json"
-const BACKUP_DIR := "user://backups"
+var BACKUP_DIR := "user://backups"
 
 var coins := 0
 var basket := {"apple": 2, "peach": 1}   # fruit id -> how many ("hugeApple" for huge ones)
@@ -27,6 +27,8 @@ var minigames := {}              # garden minigames: id -> {"day", "today" (toda
 var unlocks: Array = []            # things opened for good (patterned bandanas)
 var eggs := []                           # eggs in the garden: an egg (see Eggs) + "x", "z", "left" (seconds), "rocks"
 var shop := {"eggs": [], "restock_at": 0.0}   # eggs on sale (each with "sold"), and when they're restocked
+var passing_on := false                  # Settings → Extras: dinos without a strong bond don't come back at the end of their life
+var year_min: float = Tune.LIFE.YEAR_MIN # how many minutes a dino year is (testing: --years=fast)
 var muted := false
 var music_on := true                      # ⚙️ Settings: background music
 var fast_grow := false                    # testing: babies grow up in minutes
@@ -34,6 +36,7 @@ var saved_at := 0.0                      # unix time of the last save (for catch
 var loaded_away := 0.0                   # seconds the game was closed (set by load)
 
 var _save_timer := 0.0
+var hold_saves := false                  # a race or bout is on: writing the save would make it stutter (it's saved at the end)
 
 
 func _ready() -> void:
@@ -44,11 +47,14 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot"):
 			save_path = "user://test_save.json"
+			BACKUP_DIR = "user://test_backups"
 			DirAccess.remove_absolute(save_path)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--load=") and save_path.ends_with("test_save.json"):
 			# Testing: start from a copy of a save file (it saves to the test save).
 			DirAccess.copy_absolute(a.trim_prefix("--load="), ProjectSettings.globalize_path(save_path))
+	if OS.get_cmdline_user_args().has("--years=fast"):
+		year_min = 0.5
 	load_game()
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--garden=") and save_path.ends_with("test_save.json"):
@@ -75,11 +81,13 @@ func _web_hooks() -> void:
 		return
 	_js_save = JavaScriptBridge.create_callback(func(_args: Array) -> void: save_game())
 	JavaScriptBridge.get_interface("window").funkyDinoSave = _js_save
+	# Ask the browser not to clear this game away when it tidies up (https only).
+	JavaScriptBridge.eval("if (navigator.storage && navigator.storage.persist) navigator.storage.persist();", true)
 
 
 func _process(delta: float) -> void:
 	_save_timer += delta
-	if _save_timer >= Tune.SAVE.EVERY:
+	if _save_timer >= Tune.SAVE.EVERY and not hold_saves:
 		_save_timer = 0.0
 		save_game()
 
@@ -381,21 +389,26 @@ func rename_dino(d: DinoData, text: String) -> bool:
 func save_game() -> void:
 	if save_path.is_empty():   # (--check)
 		return
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	if f:
+		f.store_string(save_text())
+
+
+## The whole game as text: what a save file holds.
+func save_text() -> String:
 	saved_at = Time.get_unix_time_from_system()
 	var gs := {}
 	for id in gardens:
 		gs[id] = {"dinos": gardens[id].dinos.map(func(d): return d.to_dict()),
-			"decor": gardens[id].decor, "eggs": gardens[id].eggs, "taken": gardens[id].get("taken", [])}
+			"decor": gardens[id].decor, "eggs": gardens[id].eggs, "taken": gardens[id].get("taken", []), "memorials": gardens[id].get("memorials", [])}
 	var data := {
 		"version": 3, "savedAt": saved_at, "coins": coins, "basket": basket,
-		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow,
+		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow, "passingOn": passing_on,
 		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks, "minigames": minigames, "records": records,
 		"garden": garden_id, "gardens": gs,
 		"box": box.map(func(d): return d.to_dict()),
 	}
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data, "\t"))
+	return JSON.stringify(data, "\t")
 
 
 func load_game() -> void:
@@ -434,7 +447,7 @@ func load_game() -> void:
 			var ds: Array[DinoData] = []
 			for src in g.get("dinos", []):
 				ds.append(DinoData.from_dict(src))
-			gardens[id] = {"dinos": ds, "decor": g.get("decor", []), "eggs": g.get("eggs", []), "taken": g.get("taken", [])}
+			gardens[id] = {"dinos": ds, "decor": g.get("decor", []), "eggs": g.get("eggs", []), "taken": g.get("taken", []), "memorials": g.get("memorials", [])}
 		garden_id = data.get("garden", "orchard")
 		if not Tune.GARDENS.has(garden_id):
 			garden_id = "orchard"
@@ -462,7 +475,8 @@ func load_game() -> void:
 	muted = bool(data.get("muted", false))
 	music_on = bool(data.get("music", true))
 	fast_grow = bool(data.get("fastGrow", false))
-	if all_dino_count() == 0:
+	passing_on = bool(data.get("passingOn", false))
+	if all_dino_count() == 0 and not gardens.values().any(func(g): return not g.eggs.is_empty()):   # (the last one may be an egg just now)
 		new_game()
 	saved_at = float(data.get("savedAt", Time.get_unix_time_from_system()))
 	loaded_away = maxf(0.0, Time.get_unix_time_from_system() - saved_at)
@@ -484,18 +498,103 @@ func _catch_up(seconds: float) -> void:
 
 
 func _backup(text: String, why: String) -> void:
-	if save_path != "user://save.json":
+	if save_path.is_empty():
 		return
 	DirAccess.make_dir_recursive_absolute(BACKUP_DIR)
 	var name := "%s/save_%d_%s.json" % [BACKUP_DIR, Time.get_unix_time_from_system(), why]
 	var f := FileAccess.open(name, FileAccess.WRITE)
 	if f:
 		f.store_string(text)
-	# Keep the newest few (an unreadable save is never dropped).
+	# Keep the newest few and one a day before that (an unreadable save is never dropped).
 	var files := Array(DirAccess.get_files_at(BACKUP_DIR)).filter(func(n): return not n.contains("unreadable"))
 	files.sort()
-	while files.size() > Tune.SAVE.BACKUPS:
-		DirAccess.remove_absolute(BACKUP_DIR + "/" + files.pop_front())
+	files.reverse()
+	var days := []   # (the newest few, and the last one of each of the days before)
+	for i in files.size():
+		var day := int(float(files[i].split("_")[1]) / 86400.0)
+		if i < Tune.SAVE.BACKUPS or not day in days and days.size() < Tune.SAVE.BACKUP_DAYS:
+			if not day in days:
+				days.append(day)
+			continue
+		DirAccess.remove_absolute(BACKUP_DIR + "/" + files[i])
+
+
+# ---- Save files ----
+
+## Is this text a game we can play? {"ok"} and, if so, who's in it ("names"),
+## "coins" and when it was saved ("when", unix time); if not, "why".
+func check_save(text: String) -> Dictionary:
+	var no := func(why: String) -> Dictionary: return {"ok": false, "why": why}
+	if text.strip_edges() == "" or text.length() > 8000000:
+		return no.call("That file can't be read.")
+	var json := JSON.new()
+	if json.parse(text) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return no.call("That's not a Funky Dino World save.")
+	var data: Dictionary = json.data
+	if not (data.has("dinos") or data.has("gardens")):
+		return no.call("That's not a Funky Dino World save.")
+	if typeof(data.get("version", 1)) == TYPE_FLOAT and float(data.get("version", 1)) > 3.0:
+		return no.call("That save is from a newer version of the game.")
+	var kinds := {"coins": TYPE_FLOAT, "basket": TYPE_DICTIONARY, "storage": TYPE_ARRAY, "wardrobe": TYPE_ARRAY, "unlocks": TYPE_ARRAY,
+		"minigames": TYPE_DICTIONARY, "records": TYPE_DICTIONARY, "shop": TYPE_DICTIONARY, "box": TYPE_ARRAY, "gardens": TYPE_DICTIONARY,
+		"dinos": TYPE_ARRAY, "decor": TYPE_ARRAY, "eggs": TYPE_ARRAY, "savedAt": TYPE_FLOAT, "garden": TYPE_STRING}
+	for k in kinds:
+		if data.has(k) and typeof(data[k]) != kinds[k]:
+			return no.call("That save is damaged (%s)." % k)
+	var places: Array = [data] + data.get("gardens", {}).values()
+	var found: Array = data.get("box", []).duplicate()
+	for g in places:
+		if typeof(g) != TYPE_DICTIONARY:
+			return no.call("That save is damaged (gardens).")
+		for k in ["dinos", "decor", "eggs"]:
+			if typeof(g.get(k, [])) != TYPE_ARRAY or g.get(k, []).any(func(x): return typeof(x) != TYPE_DICTIONARY):
+				return no.call("That save is damaged (%s)." % k)
+		for e in g.get("decor", []):
+			if typeof(e.get("id")) != TYPE_STRING:
+				return no.call("That save is damaged (decor).")
+		found.append_array(g.get("dinos", []))
+		for e in g.get("eggs", []):   # (a dino waiting to be born again)
+			if typeof(e.get("reborn")) == TYPE_DICTIONARY:
+				found.append(e.reborn)
+	if found.is_empty() or found.size() > 400:
+		return no.call("There are no dinos in that save.")
+	var like: Dictionary = JSON.parse_string(JSON.stringify(DinoData.hatch("blob", "#80a8a0", "Dino").to_dict()))
+	for d in found:
+		if typeof(d) != TYPE_DICTIONARY or not Tune.SPECIES.has(d.get("species", "blob")) or not Color.html_is_valid(str(d.get("color", "#80a8a0"))):
+			return no.call("That save has a dino this game doesn't know.")
+		for k in like:
+			if d.has(k) and like[k] != null and d[k] != null and typeof(d[k]) != typeof(like[k]):
+				return no.call("That save is damaged (a dino's %s)." % k)
+	return {"ok": true, "text": text, "names": found.map(func(d): return DinoData.clean_name(str(d.get("name", "Dino")))),
+		"coins": int(data.get("coins", 0)), "when": float(data.get("savedAt", 0.0))}
+
+
+## Plays another game instead of this one (which is kept as a backup).
+func switch_to(text: String) -> bool:
+	if not check_save(text).ok:
+		return false
+	save_game()
+	_backup(FileAccess.get_file_as_string(save_path), "before_load")
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
+	if not f:
+		return false
+	f.store_string(text)
+	f.close()
+	load_game()
+	save_game()
+	get_tree().reload_current_scene()
+	return true
+
+
+## The backups there are, newest first: [{"path", "when", "why"}].
+func backups() -> Array:
+	var out := []
+	for n in DirAccess.get_files_at(BACKUP_DIR) if DirAccess.dir_exists_absolute(BACKUP_DIR) else PackedStringArray():
+		var bits := n.trim_suffix(".json").split("_", true, 2)
+		if bits.size() == 3 and n.ends_with(".json"):
+			out.append({"path": BACKUP_DIR + "/" + n, "when": float(bits[1]), "why": bits[2]})
+	out.sort_custom(func(a, b): return a.when > b.when)
+	return out
 
 
 func start_over() -> void:
