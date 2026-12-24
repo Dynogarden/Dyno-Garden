@@ -28,6 +28,10 @@ static func hand_font() -> FontFile:
 
 
 ## How bright lights are set: dimmer in the web's renderer (Tune.WEB).
+static func on_web_renderer() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+
 static func light(energy: float) -> float:
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		return energy * Tune.WEB.LIGHT
@@ -185,11 +189,27 @@ static func fuse(parent: Node3D) -> void:
 	for k in piles:
 		if piles[k].size() < 2:
 			continue
-		var st := SurfaceTool.new()
-		for mi in piles[k]:
-			st.append_from(mi.mesh, 0, mi.transform)
+		var v := PackedVector3Array()
+		var n := PackedVector3Array()
+		var u := PackedVector2Array()
+		var ix := PackedInt32Array()
+		for mi in piles[k]:   # (get_mesh_arrays: worked out here, not read back from the graphics chip, which phones take ages over)
+			var a: Array = mi.mesh.get_mesh_arrays()
+			var from := v.size()
+			v.append_array(mi.transform * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+			n.append_array(Transform3D(mi.transform.basis.inverse().transposed(), Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			u.append_array(a[Mesh.ARRAY_TEX_UV])
+			for i in a[Mesh.ARRAY_INDEX]:
+				ix.append(from + i)
+		var all := []
+		all.resize(Mesh.ARRAY_MAX)
+		all[Mesh.ARRAY_VERTEX] = v
+		all[Mesh.ARRAY_NORMAL] = n
+		all[Mesh.ARRAY_TEX_UV] = u
+		all[Mesh.ARRAY_INDEX] = ix
 		var one := MeshInstance3D.new()
-		one.mesh = st.commit()
+		one.mesh = ArrayMesh.new()
+		one.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, all)
 		one.material_override = piles[k][0].material_override
 		parent.add_child(one)
 		for mi in piles[k]:

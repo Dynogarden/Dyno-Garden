@@ -12,6 +12,7 @@ uniform float inside = 0.3;           // m
 uniform float sway = 0.05;            // m at the tips
 uniform float shadow_strength = 0.3;
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);
+uniform vec3 hole = vec3(0.0);        // none grow here: x, z, radius (hole.gd)
 varying vec3 foot;
 varying float up;
 
@@ -23,6 +24,10 @@ void vertex() {
 	vec3 right = vec3(to_cam.y, 0.0, -to_cam.x);
 	float tall = MODEL_MATRIX[1].y;
 	float wide = MODEL_MATRIX[0].x;   // (minus: a mirrored clump; both 0: mown)
+	if (distance(foot.xz, hole.xy) < hole.z) {
+		tall = 0.0;
+		wide = 0.0;
+	}
 	float x = VERTEX.x * wide + tall * up * up * sway * sin(TIME * 1.6 + foot.x * 0.6 + foot.z * 0.4);
 	vec3 w = foot + right * x + vec3(0.0, VERTEX.y * tall, 0.0) + vec3(to_cam.x, 0.0, to_cam.y) * VERTEX.z * tall;
 	VERTEX = (VIEW_MATRIX * vec4(w, 1.0)).xyz;

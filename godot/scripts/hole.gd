@@ -25,6 +25,9 @@ var _grow: Node3D             # the pit and its rim, which stretch
 var _k := 1.0                 # how big it is now…
 var _groan := 0.0             # …and the seconds left of it groaning bigger
 var _tap_shape: CylinderShape3D
+var wide := 0.0               # held open this wide (times R) while the bronto's up (lift.gd), or 0
+var _clear_r := -1.0          # how far out it was last cleared
+var _aside := {}              # things out of its way: node -> [where it belongs, how far it's been moved]
 
 
 ## Somewhere free near this garden's spot, the same every time (saved).
@@ -139,6 +142,87 @@ func _disc() -> ArrayMesh:
 	return st.commit()
 
 
+## The middle of the dark disc.
+func opening() -> Vector3:
+	return global_position + Vector3(0, 0.045 * _grow.scale.y, 0)
+
+
+## Nothing grows over it, at any size: the grass stops at its rim, little
+## flowers and stones on it tuck away, and while it's held wide open bigger
+## things are nudged back (and go back after).
+func _clear() -> void:
+	var r := (R + 0.26) * _k   # (out to the rim's far side)
+	if absf(r - _clear_r) < 0.004 and Engine.get_process_frames() % 30 != 0:
+		return
+	_clear_r = r
+	if garden.lawn:
+		garden.lawn.open_ground(position, r + 0.34)
+	for it: Node3D in garden.items() + garden.eggs:
+		if it.has_meta("held"):
+			continue
+		var out := Vector2(it.position.x - position.x, it.position.z - position.z)
+		if out.length() > 6.0 and not _aside.has(it):
+			continue
+		if it is Decor and it.info.get("tiny", false):
+			var gap: float = out.length() - r - it.radius() * 0.55
+			it.scale = Vector3.ONE * clampf(1.0 + gap * 4.0, 0.001, 1.0)
+			continue
+		var was: Array = _aside.get(it, [it.position, Vector3.ZERO])
+		if not it.position.is_equal_approx(was[0] + was[1]):   # (somebody's moved it since)
+			was = [it.position, Vector3.ZERO]
+		var home: Vector3 = was[0]
+		var from := Vector3(home.x - position.x, 0, home.z - position.z)
+		var most: float = it.radius() if it.has_method("radius") else 0.5
+		var push := maxf(0.0, r + most * 0.8 - from.length()) if wide > 0.0 else 0.0
+		var by := from.normalized() * push
+		it.position = home + by
+		if push > 0.0:
+			_aside[it] = [home, by]
+		else:
+			_aside.erase(it)
+
+
+## Before the bronto comes up: dinos standing there step back (a sleeping one
+## too), off where the passenger's going to land, and out of the way of a
+## camera looking from `yaw`.
+func make_way(land: Vector3, yaw: float) -> void:
+	var L: Dictionary = Tune.LIFT
+	var to := Vector3(sin(yaw), 0, cos(yaw))
+	var in_view := func(p: Vector3) -> bool: return (p - position).dot(to) > 0.5 and absf((p - position).cross(to).y) < 3.0
+	for d: Dino in garden.dinos:
+		var gap := Vector2(d.position.x - position.x, d.position.z - position.z).length()
+		if gap > L.ROOM and d.position.distance_to(land) > 1.6 and not in_view.call(d.position):
+			continue
+		if not d.is_asleep() and d.action != "cocoon":
+			d.cancel()
+		for i in 24:
+			var a := atan2(d.position.x - position.x, d.position.z - position.z) + (i + 1) / 2 * 0.4 * (1 if i % 2 else -1)
+			var p := position + Vector3(sin(a), 0, cos(a)) * (float(L.ROOM) + 0.4 + 0.2 * (i % 3))
+			if p.distance_to(land) > 1.7 and not in_view.call(p) and GardenMap.on_lawn(p) and not GardenMap.in_water(p, 0.4) and not garden.blocked(p, 0.4) \
+					and not garden.dinos.any(func(o): return o != d and o.position.distance_to(p) < 1.2):
+				d.position = Vector3(p.x, d.position.y, p.z)
+				break
+
+
+## Everyone about turns to look.
+func stare() -> void:
+	for d: Dino in garden.dinos:
+		if d.is_free() and not d.is_asleep():
+			d.cancel()
+			d._face_toward(position)
+			d.hop(1.4)
+			d._next_think = d._t + randf_range(5.0, 7.0)
+
+
+## Its usual self again.
+func close_up() -> void:
+	wide = 0.0
+	_k = _size()
+	_grow.scale = Vector3.ONE * _k
+	_clear_r = -1.0
+	_clear()
+
+
 func radius() -> float:
 	return R * _k + 0.15
 
@@ -169,6 +253,9 @@ func calling() -> bool:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if Game.storage_open():
+		Sunk.warm(garden)
+		WarmUp.start(garden)
 	var cam: Camera3D = garden.camera
 	if _groan > 0.0:   # in slow heaves, not all at once
 		_groan = maxf(0.0, _groan - delta)
@@ -183,9 +270,12 @@ func _process(delta: float) -> void:
 			_k = to
 			cam.h_offset = 0.0
 			cam.v_offset = 0.0
+	elif wide > 0.0:
+		_k = wide * (1.0 + 0.008 * sin(_t * 47.0) * float(wide < Tune.LIFT.OPEN))
 	elif not _falling:
 		_k = lerpf(_k, _size(), minf(1.0, delta * 3.0))
-	_grow.scale = Vector3.ONE * _k
+	_grow.scale = Vector3(_k, lerpf(1.0, _k, 0.4) if wide > 0.0 else _k, _k)   # (its rim stays low)
+	_clear()
 	_tap_shape.radius = R * _k + 0.2
 	_call.visible = calling() and not _falling
 	_call.position.y = 1.15 + absf(sin(_t * 3.4)) * 0.28
@@ -249,7 +339,6 @@ func swallow(d: Dino) -> void:
 
 func peek() -> void:
 	if Game.hole.get("open", false):
-		Sfx.play("open")
-		garden.hud.toggle_tray("box")
+		garden.open_storage()
 	elif not _falling:
 		HolePeek.open(garden.hud)

@@ -144,9 +144,11 @@ func _recall() -> void:
 ## that doesn't help (a phone saving its battery, say), it goes back.
 ## The switch itself freezes a browser for up to a second, so it never happens
 ## during a race or a bout: it waits for a calm moment, or the next place.
+var hold := false   # leave it as it is for now (a ride out of Dino Storage: changing it makes a hitch)
+
 func _keep_smooth(delta: float) -> void:
 	_calm_s = 0.0 if Game.hold_saves or not fingers.is_empty() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) else _calm_s + delta
-	if density() < 1.5 or delta > 0.25:
+	if density() < 1.5 or delta > 0.25 or hold:
 		return
 	if _want.has(_place):
 		var here := get_tree().current_scene

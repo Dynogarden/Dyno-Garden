@@ -49,6 +49,14 @@ const RECIPES := {
 	"click": [[0, 0, 0.02, "noise", 0.5], [1700, 1100, 0.025, "square", 0.16]],
 	"groan": [[88, 52, 1.5, "tri", 0.6], [52, 79, 0.9, "tri", 0.55], [79, 36, 1.7, "tri", 0.6]],   # (it stretches)
 	"rumble": [[41, 33, 2.8, "square", 0.12]],
+	# The bronto who lifts dinos out of Dino Storage.
+	"untape": [[0, 0, 0.05, "noise", 0.12], [0, 0, 0.05, "noise", 0.3], [0, 0, 0.16, "noise", 0.4]],
+	"bronto": [[92, 138, 0.3, "tri", 0.5], [138, 104, 0.55, "tri", 0.5]],   # (a big soft "hooo?")
+	"up_we_go": [[210, 1150, 1.25, "sine", 0.2]],
+	"down_we_go": [[950, 180, 0.95, "sine", 0.2]],
+	"gulp": [[430, 210, 0.09, "sine", 0.3], [190, 290, 0.07, "sine", 0.26]],
+	"eek": [[720, 1550, 0.09, "tri", 0.26], [1550, 1250, 0.2, "tri", 0.24]],
+	"wee": [[620, 1050, 0.2, "sine", 0.22], [1050, 520, 0.4, "sine", 0.22]],
 	"bell": [[523, 523, 2.2, "bell", 0.4]],   # the temple garden's bell (a big bong with ringing overtones)
 }
 

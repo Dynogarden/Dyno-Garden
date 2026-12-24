@@ -112,7 +112,7 @@ Built from the owner's reference and draft (`concepts/ui/`).
   game taps by itself (`_hear`) unless what it does makes its own sound; give a
   button the meta "quiet" to keep it silent.
 - Test: `--wheel=main|dinos|food|gardens|settings[,SLICE]`,
-  `--plaza=stadium|colosseum[,LEVEL_EVENT]`, `--tray=decorate|games|box|help|extras`, `--shop[=eggs|treats|wear|use|decor]`.
+  `--plaza=stadium|colosseum[,LEVEL_EVENT]`, `--tray=decorate|games|help|extras`, `--garage[=N]`, `--shop[=eggs|treats|wear|use|decor]`.
 
 Friendship on the card's About page: five hearts, empty for strangers, filling
 an eighth of a heart at a time up to 100 (`card._hearts`; pictures from
@@ -697,12 +697,58 @@ from its middle; `Music.ambience`), cut dead when the lights click on. The dinos
 hole groan, shake the ground and stretch wider (`_stretch`, `GROWS`) while
 everyone stops to stare; it shrinks back once the lights are on.
 After the third the hole goes "Psst!", and a peek finds the lights
-on: they're fine, in a cardboard box so big its bottom fills the screen, seen
-from above (`HolePeek.BoxView`; it says TOTALLY EMPTY). That opens Dino Storage
+coming on: a click, and there's one of them asleep in a parking bay; click,
+click; the garage's music drops in with the last one and they all wake up.
+Then the camera pulls back while row after row of empty bays lights up, until
+you can see they're in a cardboard box so big its bottom fills the screen
+(`HolePeek.BoxView`, in the garage's colors; it says TOTALLY EMPTY). That opens Dino Storage
 (`Game.light_the_hole`, `Game.box`, `Game.storage_open`): in the menu under
 Gardens, on the card's Home page, by tapping any hole, or by dropping a dino
-in. Saves from before the hole that already had dinos stored keep Storage
+in. It's a parking garage in there (the owner's
+idea; `scripts/garage.gd`, `Tune.GARAGE`, `garden.open_storage`), a place of
+its own like the plaza: dark cardboard walls, posts striped like a car park's,
+a numbered bay per dino. Everyone dozes until a spotlight clicks on over the
+one you've picked (❮ ❯, ← → or tap a dino; drag to turn it round), with its
+stats beside it and Bring out (Enter). Only dinos near the picked one are
+there (`SEE`). Its music is written out by hand in `tools/make_music.py`
+(`render_garage`): a smooth, funky loop echoing off concrete. Test:
+`--garage=7`. Saves from before the hole that already had dinos stored keep Storage
 open (`Game.hole.kept`). Your last dino won't go down. Test: `--hole=3`.
+
+How they get back up (the owner's idea; `scripts/lift.gd`, `scripts/bronto.gd`,
+`Tune.LIFT`): an enormous bronto lives under the garage with a square of its
+floor taped to his head, so the bay under the spotlight is always his lid (the
+tape is all on the underside, so the bay looks like any other). Bring out: the bay rattles and lifts, there he is, up
+goes the neck; the hole in the garden groans open, out they pop, he dips his head, your
+dino slides to the edge and leaps off, and he sinks and shuts the lid. You see all of that the first
+time (`Game.hole.lifted`) and whenever the last one leaves; otherwise a
+3-second version that stays in the garage. A tap, Enter, Space or Esc skips
+it. Before he comes up the ground shakes, and your dino looks down at it uneasily,
+sweating; then the bay bursts up and it jumps out of its skin (`_fright`;
+`Racer.peer`, `startled`). Never show his body: only ever a head and a very long neck. Model:
+`tools/make_bronto.py` (straight neck in the very middle; "bow1" / "bow2" shape
+keys bend it, and `Bronto.pose` moves the eyes, tape and lid the same way, so
+the numbers must match). The ground would hide whatever's down a hole
+(it's only drawn on the grass), so he and his passenger wear copies of their
+shaders that show through the opening and darken with depth (`scripts/sunk.gd`,
+`shaders/sunk.gdshaderinc`): one unbroken neck from any angle. The camera
+keeps the side you were looking from unless something big is in the way
+(`_clear_view`). While it's wide open, things too close are nudged aside and
+dinos step back (`hole._clear`, `make_way`), then go back. Test:
+`--garage=5 --lift`, `--lift=short`; `--garage=1 --lift` is the last one leaving.
+
+Keeping it smooth: a phone stops for a moment the first time anything is drawn,
+and again for every new mix of lights on it. So what the ride needs is drawn
+once, tiny, as the garden loads (`Sunk.warm`); the garage's looks are drawn one
+at a time in a hidden picture while you play (`scripts/warm_up.gd`, lit like
+the garage: add new kinds of material there); the garage's lights and the hole
+under the lid are always there, turned down, never switched on; nothing is
+rebuilt when a dino leaves (`garage._close_ranks`); and the picture's sharpness
+and autosave wait (`Screen.hold`). To check, time the frames in the browser and
+count `linkProgram` calls: there should be none after Bring out.
+
+Nothing grows over the hole at any size: the grass leaves it out in its shader
+(`Lawn.open_ground`), and little flowers and stones under it tuck away.
 
 ## Race tracks, one garden at a time
 

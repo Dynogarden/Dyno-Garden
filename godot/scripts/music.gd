@@ -8,7 +8,7 @@ const AIR_DB := -2.0         # …and how loud a place's own sound is
 const FADE := 1.2            # seconds to crossfade between tracks
 
 ## Each track's tempo (tools/make_music.py TRACKS bpm), for the beat clock.
-const BPM := {"orchard": 102.0, "beach": 110.0, "frost": 132.0, "hero": 124.0, "fortune": 96.0, "neon": 72.0, "race": 200.0, "colosseum": 126.0}
+const BPM := {"orchard": 102.0, "beach": 110.0, "frost": 132.0, "hero": 124.0, "fortune": 96.0, "neon": 72.0, "race": 200.0, "colosseum": 126.0, "garage": 112.0}
 
 var current := ""
 ## Beats since the playing track began (counting up through each loop):
@@ -107,7 +107,7 @@ func _heard(long: float) -> float:
 	return fmod(_asked + (now - _asked_at) / 1000000.0, long) if _asked >= 0.0 else -1.0
 
 
-func play(id: String) -> void:
+func play(id: String, fade := FADE) -> void:   # (fade: seconds till it's there)
 	if id == current:
 		return
 	current = id
@@ -126,7 +126,7 @@ func play(id: String) -> void:
 	p.volume_db = -60.0
 	p.play()
 	var tw := create_tween().set_parallel()
-	tw.tween_property(p, "volume_db", _target_db(), FADE)
+	tw.tween_property(p, "volume_db", _target_db(), fade)
 	tw.tween_property(old, "volume_db", -60.0, FADE)
 	tw.chain().tween_callback(old.stop)
 

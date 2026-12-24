@@ -725,6 +725,38 @@ const HOLE := {
 	"SPOTS": {"orchard": Vector2(-4.4, 5.6), "beach": Vector2(2.4, 3.4), "frost": Vector2(-3.6, 6.4), "hero": Vector2(4.4, 6.2), "neon": Vector2(3.6, 6.8)},   # about where (x, z); the nearest free ground
 }
 
+# Dino Storage, done up as a parking garage (scripts/garage.gd): how dark it
+# is, and the spotlight over the dino you've picked.
+const GARAGE := {
+	"BAY": 2.7,          # how wide a bay is (m)
+	"SPARE": 4,          # empty bays past each end
+	"SEE": 4,            # dinos this many bays either side of the picked one are there
+	"BLACK": Color("#07060d"), "DARK_LIGHT": Color("#7f8fe0"),
+	"DARK": 0.30, "AMBIENT": 0.22,   # the light from behind, and everywhere
+	"FLOOR": Color("#6f6a7c"), "LINE": Color("#f4efe2"), "BAND": Color("#c2478f"), "NEON": Color("#ff6fc4"),
+	"SPOT_COLOR": Color("#ffe3b0"), "SPOT": 5.0, "WEB": 0.5,   # WEB: times this in the browser's renderer
+	"SPILL": 0.95,        # …and what lands on the wall behind
+	"BEAM": 0.34, "POOL_LIGHT": 0.30, "POOL": 1.35,            # the beam you see, the round light on the floor, and how big that is (m)
+	"LAMP_Y": 3.75, "LAMP_Z": 0.55,
+	"WAIT": 0.38,        # seconds in the dark before it clicks on
+	"VIEW": Vector2(3.2, 4.2),   # metres of garage the open part of the screen shows at least (across, up)
+	"PANEL_W": 340.0,
+}
+
+# How dinos get back up from Dino Storage: the enormous bronto (scripts/bronto.gd,
+# lift.gd), a square of the garage's floor taped to his head.
+const LIFT_Y := 0.03   # how much the lid sticks up from the garage's floor (m)
+const LIFT := {
+	"SKIN": Color("#b4dbe6"), "PALE": Color("#e8f8fd"), "BUMPS": Color("#8fb9d6"), "CARD": Color("#d3a068"), "TAPE": Color("#f3e2b4"),
+	"LID": 2.9, "LID_Z": 0.25,   # the square of floor (m), and how far towards you it lies in a bay
+	"HEAD_Y": -2.5, "BEND_Y": -4.7, "BOW": 0.9,   # as in tools/make_bronto.py: change them there too
+	"UP": 4.9,           # how high out of the garden's hole his lid comes (m)
+	"OPEN": 3.0,         # how many times its size the hole opens for him
+	"LAND": 4.9,         # how far from the hole your dino lands (m)
+	"ROOM": 3.6,         # dinos and eggs this close to the hole get out of the way first (m)
+	"FILL": 0.4,         # the light on his face down there
+}
+
 # The race track on the gardens' front lawns (scripts/practice.gd). Each
 # garden's is bought on its own in the shop: something to save up for.
 const PRACTICE := {
@@ -1028,6 +1060,7 @@ const CAMERA := {
 	"FOCUS_VIEW_W": 3.2,              # ...and this many across
 	"FOCUS_PITCH": 20.0,              # ...this many degrees from above (and shifted so the dino sits in the open space beside or above its card)
 	"SMOOTH": 4.0,                    # how quickly the camera eases (higher = snappier)
+	"SMOOTH_FLYING": 7.0, "FLYING_BACK": 1.3,   # following a dino that's flying: quicker than that, and from this many times as far
 	"GLIDE": 0.92,                    # drag-panning glides on, slowing by this each frame
 }
 

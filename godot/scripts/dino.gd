@@ -1320,6 +1320,11 @@ func butt() -> void:
 	get_tree().create_timer(0.2).timeout.connect(func(): _lunge = 0.8)
 
 
+## How far up in the air it's flying (or about to): the camera goes up with it.
+func altitude() -> float:
+	return _lift_goal + (_hop_y * 0.6 if action == "fly" else 0.0)
+
+
 func hop(height := 3.2) -> void:
 	if _hop_y <= 0.0:
 		_hop_v = height

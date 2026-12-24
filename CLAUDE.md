@@ -1226,6 +1226,20 @@ addresses, keys, or other people's material, in files or in messages.
 - The hole gag (README "The hole, and Dino Storage"): a hole in every garden you
   can drop dinos into; after three, a peek finds them fine in an enormous
   cardboard box, which opens Dino Storage (it used to be called the Dino Box).
+  It's a dark parking garage inside that box, in the reveal too (`scripts/garage.gd`,
+  `Tune.GARAGE`; README "The hole, and Dino Storage"; test `--garage=7`).
+- The bronto who lifts dinos out of Dino Storage (the owner's idea; README "The
+  hole, and Dino Storage", `scripts/lift.gd`, `bronto.gd`, `Tune.LIFT`,
+  `tools/make_bronto.py`; test `--garage=5 --lift[=short]`). Only ever a big head
+  and a ridiculously long neck: never show his body. He always comes up the
+  very middle of the hole, and no grass grows over it. First drafts:
+  `concepts/bronto_lift/`.
+- Second evolutions, saved for later (`concepts/trike_evolutions/`; the owner
+  may change the designs first, so don't build them until they say so): the
+  triceratops leans toward Swim, Fly, Run or Power, or a mix, by what it trains
+  after its main evolution. The owner's rule: always keep its frill, horns and
+  tail. One model with four shape keys on every part (`make_concept.py`); in the
+  game its accessories, sleepy curl and dragon parts would have to follow them.
 - Ink lines are only for what dinos use (`Decor.used`); scenery gets none. The
   owner asked for this: keep it for anything new.
 

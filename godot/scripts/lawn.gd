@@ -8,6 +8,7 @@ extends Node3D
 
 const DIR := "res://models/lawn/"
 var garden: Node
+var _blades: ShaderMaterial
 var _lots: Array[MultiMesh] = []
 var _grown: Array[PackedFloat32Array] = []   # each lot's clumps as baked (16 numbers each), for growing back
 var _mown := ""                 # what they're keeping clear of, last time
@@ -61,6 +62,13 @@ func setup(g: Node, land: Node3D) -> void:
 		_lots.append(mm)
 		_grown.append(nums)
 	planted.free()
+	_blades = blades
+
+
+## No blades over the hole, however wide it is just now (hole.gd says, as it
+## grows; the shader leaves them out).
+func open_ground(at: Vector3, r: float) -> void:
+	_blades.set_shader_parameter("hole", Vector3(at.x, at.z, r))
 
 
 func _process(delta: float) -> void:
@@ -78,8 +86,6 @@ func _mow() -> void:
 		if not d.info.get("tiny", false):
 			var r: float = d.radius() * Tune.LAWN.CLEAR
 			spots.append(Vector3(snappedf(d.position.x, 0.05), snappedf(d.position.z, 0.05), r * r))
-	if garden.hole:
-		spots.append(Vector3(garden.hole.position.x, garden.hole.position.z, snappedf(pow(garden.hole.radius() + 0.05, 2.0), 0.1)))
 	var now := str(spots)
 	if now == _mown:
 		return

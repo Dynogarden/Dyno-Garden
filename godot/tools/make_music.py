@@ -752,6 +752,110 @@ TRACKS = {
 }
 
 
+# ---- Dino Storage: the parking garage ----
+# Smooth, funky waiting-for-you-to-pick music: a chopped-up drum break, a
+# popping bass, electric piano and a glassy lead with echoes, all ringing off
+# concrete. Written out by hand on a grid of 16ths (the garden tracks
+# above are made up by the Composer), and just as seamless a loop.
+GARAGE_BPM = 112
+GARAGE_CHORDS = [(41, [56, 60, 63, 67]), (37, [56, 60, 63, 65]), (34, [56, 60, 61, 65]), (36, [55, 58, 61, 64])]   # Fm9, Dbmaj9, Bbm9, C7b9: bass, then what the piano plays
+# The tune: four bars of [16th, how long, note], and an answer to it.
+GARAGE_TUNE = [[(2, 2, 72), (4, 3, 75), (8, 5, 77), (14, 2, 75)], [(0, 4, 72), (6, 2, 70), (8, 6, 68)],
+               [(2, 2, 70), (4, 3, 73), (8, 3, 75), (11, 2, 77), (14, 2, 80)], [(0, 6, 79), (8, 3, 76), (12, 4, 73)]]
+GARAGE_ANSWER = [[(0, 6, 72), (10, 2, 75), (12, 4, 79)], [(0, 3, 77), (3, 3, 75), (6, 6, 72)],
+                 [(2, 2, 73), (4, 2, 72), (6, 5, 68), (12, 4, 70)], [(0, 4, 67), (6, 2, 70), (8, 7, 72)]]
+
+
+def pop_bass(f, dur):
+    """A slapped bass: a bright pluck that closes down to a round note."""
+    n = int((dur + 0.06) * RATE)
+    t = np.arange(n) / RATE
+    s = sum(np.sin(2 * np.pi * f * k * t) / k * np.exp(-t * (1.5 + 3.2 * (k - 1))) for k in range(1, 11))
+    s = np.tanh(s * 1.3) * attack(n, 0.003)
+    s[: int(0.006 * RATE)] += noise(int(0.006 * RATE), 7) * 0.12
+    return release(s, 0.05) * 0.6
+
+
+def chick(f, dur):
+    """A muted clavinet scratch, quacking a little."""
+    n = int((dur + 0.02) * RATE)
+    t = np.arange(n) / RATE
+    q = 900 + 1500 * np.exp(-t * 22)
+    s = sum(np.sin(2 * np.pi * f * k * t) * np.exp(-((f * k - q) / 700) ** 2) for k in range(1, 14))
+    return release(s * np.exp(-t * 26) * attack(n, 0.002), 0.01) * 0.5
+
+
+def render_garage():
+    s16 = 60.0 / GARAGE_BPM / 4
+    bars = 32
+    total = int(bars * 16 * s16 * RATE)
+    dry, wet = np.zeros(total), np.zeros(total)   # (wet: how much of each goes to the echoing concrete)
+    rng = np.random.default_rng(8)
+
+    def add(sig, bar, step, gain, ring=0.2):
+        late = 0.055 * s16 * 4 if step % 2 else 0.0   # (a touch of swing on the off 16ths)
+        i = (int((bar * 16 + step) * s16 * RATE + late * RATE)) % total
+        idx = (i + np.arange(len(sig))) % total       # (rings on past the end into the start)
+        np.add.at(dry, idx, sig * gain)
+        np.add.at(wet, idx, sig * gain * ring)
+
+    for bar in range(bars):
+        root, voicing = GARAGE_CHORDS[bar % 4]
+        part = bar // 8             # 0: just the groove, 1: the tune, 2: the answer, 3: both
+        turn = bar % 8 == 7         # the drums turn round at the end of each eight
+        # Drums: a chopped break. The first two bars start with only the hats and kick.
+        for st in ([0, 7, 10] if bar % 2 == 0 else [0, 3, 10, 13]):
+            add(kick(1.0), bar, st, 0.62, 0.05)
+        for st in (4, 12):
+            add(snare(0.85), bar, st, 0.42 if bar >= 2 else 0.2, 0.55)
+        for st in ((7, 9, 15) if bar % 2 else (9, 14)):   # quiet little ghost notes
+            add(snare(0.4, seed=5), bar, st, 0.13, 0.4)
+        if turn:
+            for k, st in enumerate((10, 11, 13, 14, 15)):
+                add(snare(0.6, seed=6), bar, st, 0.16 + 0.05 * k, 0.5)
+        for st in range(16):
+            if st % 2 == 0 or part in (1, 3):
+                add(hat(0.8), bar, st, (0.16 if st % 4 == 2 else 0.1) * (1.0 if st % 2 == 0 else 0.5) * rng.uniform(0.8, 1.1), 0.15)
+        add(hat(0.7, open_=True), bar, 14, 0.12, 0.3)
+        # Bass: busy, with pops up the octave.
+        low = root if root >= 36 else root + 12 * (root < 33)
+        line = [(0, 3, low), (3, 1, low + 12), (6, 2, low + 10), (8, 2, low), (11, 1, low + 12), (12, 2, low + 7), (14, 2, GARAGE_CHORDS[(bar + 1) % 4][0] + (1 if bar % 2 else -1))] \
+            if bar % 2 == 0 else [(0, 3, low), (3, 2, low + 7), (6, 1, low + 12), (7, 1, low + 10), (10, 2, low), (13, 1, low + 12), (14, 2, GARAGE_CHORDS[(bar + 1) % 4][0] - 1)]
+        for st, L, m in line:
+            add(pop_bass(mfreq(m), L * s16 * 0.9), bar, st, 0.5, 0.06)
+        # Electric piano: a held chord, then a stab off the beat.
+        for st, L, g in ([(0, 6, 1.0), (7, 2, 0.6), (10, 5, 0.8)] if bar % 2 == 0 else [(0, 3, 0.9), (3, 8, 0.85), (14, 2, 0.5)]):
+            for k, m in enumerate(voicing):
+                add(epiano(mfreq(m), L * s16), bar, st + k * 0.05, 0.115 * g, 0.4)
+        for m in voicing[1:]:   # a warm haze behind it all
+            add(pad(mfreq(m), 16 * s16), bar, 0, 0.035, 0.6)
+        if part >= 1:   # scratches
+            for st in (2, 5, 6, 9, 13, 15):
+                add(chick(mfreq(voicing[2]), s16 * 0.6), bar, st, 0.10 if st % 2 else 0.14, 0.3)
+        tune = {1: GARAGE_TUNE, 2: GARAGE_ANSWER, 3: GARAGE_TUNE}.get(part)
+        if tune:
+            for st, L, m in tune[bar % 4]:
+                sig = dream_lead(mfreq(m), L * s16)
+                add(sig, bar, st, 0.30, 0.5)
+                add(sig, bar, st + 3, 0.10, 0.8)   # (echoes, three 16ths apart)
+                add(sig, bar, st + 6, 0.045, 1.0)
+        if part == 3:
+            for st, L, m in GARAGE_ANSWER[bar % 4]:
+                add(celesta(mfreq(m + 12), L * s16), bar, st, 0.07, 0.9)
+
+    # The concrete: two seconds of soft, darkening echo, wrapped round the loop.
+    n = int(2.2 * RATE)
+    t = np.arange(n) / RATE
+    room = np.random.default_rng(3).standard_normal(n) * np.exp(-t * 2.9)
+    room = np.convolve(room, np.ones(5) / 5, "same")
+    room = np.concatenate([np.zeros(int(0.03 * RATE)), room])
+    room /= np.sqrt((room ** 2).sum())
+    ring = np.fft.irfft(np.fft.rfft(wet) * np.fft.rfft(room, total), total)
+    mix = dry + ring * 0.85
+    mix /= max(1e-6, np.percentile(np.abs(mix), 99.7)) * 1.25
+    return np.tanh(mix * 1.1) * 0.82
+
+
 def write_wav(path, samples, loop=True):
     """16-bit mono WAV with a 'smpl' loop chunk (Godot loops it on import)."""
     data = (np.clip(samples, -1, 1) * 32000).astype("<i2").tobytes()
@@ -798,13 +902,13 @@ def sting(tid):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    only = sys.argv[1:] or list(TRACKS) + list(STINGS)
+    only = sys.argv[1:] or list(TRACKS) + list(STINGS) + ["garage"]
     for tid in [t for t in only if t in STINGS]:
         write_wav(os.path.join(OUT, "sting_%s.wav" % tid), sting(tid), loop=False)
         print("wrote sting", tid)
-    only = [t for t in only if t in TRACKS]
+    only = [t for t in only if t in TRACKS or t == "garage"]
     for tid in only:
-        s = render(TRACKS[tid])
+        s = render_garage() if tid == "garage" else render(TRACKS[tid])
         path = os.path.join(OUT, "music_%s.wav" % tid)
         write_wav(path, s)
         print("wrote %s (%.0f s)" % (path, len(s) / RATE))

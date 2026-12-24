@@ -34,6 +34,8 @@ var _sweat: Label3D
 var _zzz: Label3D
 var _puff: Label3D
 var _heart := 0.0
+var peer := 0.0          # looking down (radians) at something by its feet
+var startled := 0.0      # 0 to 1: legs and wings flung out, eyes wide, shaking
 var dazed := 0.0          # seconds of the >~< face (just got bonked)
 
 # The bonk (Tune.BONK): what it's doing ("wind", "bonk", "knock" or ""), as
@@ -316,7 +318,7 @@ func _play(what: String, keys: Array) -> void:
 func _act_tick(delta: float) -> void:
 	dazed = maxf(0.0, dazed - delta)
 	if _act == "":   # (napping, its head droops; charging, its horns go first)
-		var to: float = Tune.BONK.NAP_DROOP if mode == "nap" else (0.5 if _move == "Horn Charge" and _move_left > 0.0 else 0.0)
+		var to: float = Tune.BONK.NAP_DROOP if mode == "nap" else (0.5 if _move == "Horn Charge" and _move_left > 0.0 else peer)
 		_head = move_toward(_head, to, delta * (1.5 if mode == "nap" else 4.0))
 		return
 	_act_t += delta
@@ -544,6 +546,9 @@ func _process(delta: float) -> void:
 	if teeter:   # arms-out wobble on the edge
 		roll += sin(_t * 9.0) * 0.18
 		pitch -= 0.15 + sin(_t * 4.5) * 0.08
+	if startled > 0.0:
+		pitch -= 0.14 * startled
+		roll += sin(_t * 41.0) * 0.05 * startled
 	var splay := 0.0
 	var squash := 0.0
 	_act_tick(delta)
@@ -605,6 +610,8 @@ func _process(delta: float) -> void:
 			a = lerpf(a, -1.2 if front else 1.2, sliding)
 		if _roll_turn > 0.0:   # (tucked in)
 			a = 1.1 if front else -1.1
+		if startled > 0.0:
+			a = lerpf(a, -0.75 if front else 0.65, startled)
 		if splay > 0.0:   # knocked off its feet: legs flung forward
 			a = -splay if front else -splay * 0.6
 		_set_part(leg, Basis(Vector3.RIGHT, a))
@@ -623,6 +630,7 @@ func _process(delta: float) -> void:
 	if gliding > 0.0:   # Sky Glide: three big, easy beats, then it rides them, wings wide
 		flap = lerpf(flap, _beat.x, gliding)
 		feather = _beat.y * gliding
+	flap = lerpf(flap, 0.6 + sin(_t * 36.0) * 0.25, startled)
 	for w in _wings:
 		var side := 1.0 if w.begins_with("WingR") else -1.0
 		# (flying fast: swept back and held there, just trembling)
@@ -649,7 +657,7 @@ func _process(delta: float) -> void:
 		_show_shades(delta)
 	var ouch := dazed > 0.0 and _parts.has("SquintL") and not hidden
 	for e in ["EyeL", "EyeR"]:
-		_set_part(e, Basis.from_scale(Vector3(1, 0.15 if closed else 1.0, 1)))
+		_set_part(e, Basis.from_scale(Vector3(1.0 + 0.3 * startled, 0.15 if closed and startled < 0.3 else 1.0 + 0.35 * startled, 1)))
 		if _parts.has(e):
 			_parts[e].visible = not ouch and not hidden
 	for e in ["SquintL", "SquintR", "Wobble"]:

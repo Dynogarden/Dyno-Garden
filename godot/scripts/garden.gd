@@ -26,6 +26,7 @@ var eggs: Array[Egg] = []
 var race: Race                       # the race being run (the garden waits meanwhile)
 var minigame: Minigame               # a garden minigame being played (it has the pointer meanwhile)
 var chosen: Dino                     # the picked dino (gold ring)
+var _soar := 0.0                     # 0 to 1: the dino the camera is on is up flying
 var focus: Dino                      # the dino the camera is zoomed in on
 var cam_keys := {}                   # camera buttons held on screen: "left", "right", "in", "out", "up", "down"
 
@@ -60,11 +61,13 @@ var _world_env: WorldEnvironment   # space round the garden (set aside during ra
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
 var life: Life                       # birthdays, and the ends of lives
+var lawn: Lawn = null                 # the painted lawn, in the grassy gardens
 var hole: Hole = null                 # the mysterious hole
 var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
 var shop: Shop = null                 # the shop, while you're in it
 var wardrobe: Wardrobe = null         # a dino's wardrobe, while it's open
+var garage: Garage = null             # Dino Storage, while you're down there
 var _came_from := ""                 # races started from the plaza go back to it
 var _land: Node3D                    # the garden's ground, cliffs and water
 var _bell: Node3D                    # the temple garden's bell (it swings when rung)
@@ -93,7 +96,7 @@ func _ready() -> void:
 		_add_item(e)
 	_add_scenery()
 	if Lawn.here():
-		var lawn := Lawn.new()
+		lawn = Lawn.new()
 		add_child(lawn)
 		lawn.setup(self, _land)
 	hole = Hole.new()
@@ -728,6 +731,9 @@ func _cam_forward() -> Vector3:
 
 
 func _update_camera(delta: float) -> void:
+	if garage:   # (coming up from Dino Storage has a camera of its own: lift.gd)
+		Look.set_cliff_target(hole.position)
+		return
 	var c := Tune.CAMERA
 	_steer(delta)
 	Look.set_cliff_target(focus.global_position if focus and is_instance_valid(focus) else _target)
@@ -735,10 +741,13 @@ func _update_camera(delta: float) -> void:
 	var pos: Vector3
 	var look: Vector3
 	if focus and is_instance_valid(focus):
-		var target := focus.global_position + Vector3(0, 0.6, 0)
+		var high := focus.altitude()   # (flying: up with it, a little further back and quicker to keep up)
+		_soar = lerpf(_soar, clampf(high / 1.5, 0.0, 1.0), 1.0 - exp(-8.0 * delta))
+		var target := focus.global_position + Vector3(0, 0.6 + high, 0)
 		look = target + _focus_shift()
 		pos = look + _orbit(_yaw, deg_to_rad(c.FOCUS_PITCH), _focus_dist())
 	else:
+		_soar = 0.0
 		if _touch.get("mode") != "pan":
 			_target.x += _target_v.x * delta
 			_target.z += _target_v.y * delta
@@ -748,7 +757,7 @@ func _update_camera(delta: float) -> void:
 		_clamp_target()
 		look = _target
 		pos = _target + _orbit(_yaw, _pitch, _dist)
-	var k := 1.0 - exp(-c.SMOOTH * delta)
+	var k := 1.0 - exp(-lerpf(c.SMOOTH, c.SMOOTH_FLYING, _soar) * delta)
 	_cam_pos = _cam_pos.lerp(pos, k)
 	_cam_look = _cam_look.lerp(look, k)
 	camera.look_at_from_position(_cam_pos, _cam_look)
@@ -773,7 +782,7 @@ func _focus_dist() -> float:
 	var t := 2.0 * tan(deg_to_rad(camera.fov) * 0.5)   # screen heights of garden per m away
 	var tall := clampf(open.size.y / maxf(sz.y, 1.0), 0.15, 1.0)
 	var wide := clampf(open.size.x / maxf(sz.y, 1.0), 0.15, 4.0)
-	return maxf(Tune.CAMERA.FOCUS_VIEW / (tall * t), Tune.CAMERA.FOCUS_VIEW_W / (wide * t))
+	return maxf(Tune.CAMERA.FOCUS_VIEW / (tall * t), Tune.CAMERA.FOCUS_VIEW_W / (wide * t)) * lerpf(1.0, Tune.CAMERA.FLYING_BACK, _soar)
 
 
 func _clamp_target() -> void:
@@ -2177,11 +2186,13 @@ func _take_leave(d: Dino) -> void:
 			d.queue_free())
 
 
-## A dino brought out of the Dino Box.
-func bring_out(data: DinoData) -> void:
-	var p := random_lawn_point(Vector3(data.pos.x, 0, data.pos.y))
+## A dino brought out of Dino Storage, to where the bronto let it off (lift.gd).
+func bring_out(data: DinoData, p: Vector3, turn: float) -> void:
 	data.pos = Vector2(p.x, p.z)
 	var dino := _spawn(data)
+	dino._face = turn
+	dino._face_goal = turn
+	dino.hop(1.2)
 	Sfx.play("pop")
 	float_text(dino, "✨", Color.WHITE)
 	if not chosen:
@@ -2253,7 +2264,7 @@ func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> bool:
 ## 🏟️ The plaza (scripts/plaza.gd): where races and Colosseum bouts are
 ## picked, on a screen of its own. The garden waits meanwhile.
 func open_plaza(which := "stadium", event := "") -> void:
-	if race or colosseum or plaza:
+	if race or colosseum or plaza or garage:
 		return
 	if dinos.is_empty():
 		Game.say("No dinos here to take along yet.")
@@ -2282,7 +2293,7 @@ func open_plaza(which := "stadium", event := "") -> void:
 ## 🛒 Into the shop (scripts/shop.gd): a screen of its own. The garden waits
 ## outside, and isn't drawn meanwhile.
 func open_shop(tab := "") -> void:
-	if race or colosseum or plaza or shop or wardrobe or minigame:
+	if race or colosseum or plaza or shop or wardrobe or garage or minigame:
 		return
 	hud.close_all()
 	if focus:
@@ -2305,7 +2316,7 @@ func _leave_shop() -> void:
 ## 🧣 The chosen dino's wardrobe (scripts/wardrobe.gd), from its card's Wear
 ## page: a screen of its own, like the shop, and back to the card after.
 func open_wardrobe(tab := "") -> void:
-	if race or colosseum or plaza or shop or wardrobe or minigame or not is_instance_valid(chosen):
+	if race or colosseum or plaza or shop or wardrobe or garage or minigame or not is_instance_valid(chosen):
 		return
 	hud.close_tray()
 	wardrobe = Wardrobe.new()
@@ -2326,6 +2337,52 @@ func _leave_wardrobe() -> void:
 	_step_out()
 	if focus:
 		hud.card._show_page("wear")
+
+
+## 📦 Down into Dino Storage (scripts/garage.gd): a parking garage of its own,
+## with its own light and music.
+func open_storage() -> void:
+	if race or colosseum or plaza or shop or wardrobe or garage or minigame:
+		return
+	hud.close_all()
+	if focus:
+		zoom_out()
+	Sfx.play("open")
+	garage = Garage.new()
+	get_tree().root.add_child(garage)
+	garage.setup(self)
+	garage.leave.connect(_leave_storage)
+	_garden_env = _world_env.environment
+	_world_env.environment = garage.environment()
+	Music.play("garage")
+	Screen.place("garage")
+	visible = false
+	hud.visible = false
+	if _shot.is_empty():
+		process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## While the bronto brings somebody up (lift.gd): the garden instead of the
+## garage for a moment, with the garage's music going on.
+func show_from_below(on: bool) -> void:
+	garage.visible = not on
+	visible = on
+	_world_env.environment = _garden_env if on else garage.environment()
+	process_mode = Node.PROCESS_MODE_INHERIT if on or not _shot.is_empty() else Node.PROCESS_MODE_DISABLED
+
+
+func _leave_storage() -> void:
+	if not garage:
+		return
+	garage.queue_free()
+	garage = null
+	_world_env.environment = _garden_env
+	Music.play(Game.garden_id)
+	Screen.place(Game.garden_id)
+	visible = true
+	hud.visible = true
+	process_mode = Node.PROCESS_MODE_INHERIT
+	camera.make_current()
 
 
 ## The garden waits outside, and isn't drawn, while you're in there.
@@ -2573,7 +2630,7 @@ func ground_point(screen: Vector2) -> Vector3:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if minigame or shop or wardrobe:
+	if minigame or shop or wardrobe or garage:
 		return
 	# Scrolling over the card or a menu: not a zoom. (Buttons and lists pass on
 	# scrolls they don't need, like at the end of a page.)
@@ -2639,7 +2696,7 @@ func _unhandled_input(e: InputEvent) -> void:
 ## Moving and letting go are heard everywhere (even over the menus), so a
 ## carry or drag always ends.
 func _input(e: InputEvent) -> void:
-	if shop or wardrobe:
+	if shop or wardrobe or garage:
 		return
 	if _shot.has("hold"):
 		return   # testing: the real mouse over the window mustn't interfere
@@ -3264,6 +3321,21 @@ func _run_test(delta: float) -> void:
 		dinos[0].feed("dye_blue")
 	if _shot.has("quirked") and fmod(_shot.t, 2.0) < get_process_delta_time():
 		print("t=%.0f action=%s rest=%.0f" % [_shot.t, dinos[0].action, dinos[0].data.rest])
+	# --garage[=N]: Dino Storage (with N dinos of all kinds parked in it).
+	if _shot.has("garage") and not _shot.has("garaged") and _shot.t > 0.5:
+		_shot["garaged"] = true
+		for i in int(_shot.garage) if _shot.garage is String else 0:
+			var kinds := ["triceratops", "flyno", "run_dino", "swim_dino", "blob"]
+			var pd := DinoData.hatch(kinds[i % 5], Eggs.tint(Tune.COLORS.values()[(i * 3 + 1) % Tune.COLORS.size()].hex), ["Bean", "Sprout", "Pebble", "Mochi", "Bloop", "Tater", "Nibs", "Pudding"][i % 8])
+			for st in Tune.STATS:
+				pd.stats[st] = 40 + (i * 397 + st.length() * 211) % 1500
+			Game.box.append(pd)
+		open_storage()
+	# …--lift[=short]: and the picked one's brought out.
+	if _shot.has("lift") and garage and not garage.lift and not _shot.has("lifted") and _shot.t > 2.0:
+		_shot["lifted"] = true
+		Game.hole["lifted"] = str(_shot.lift) == "short"
+		garage.bring_out()
 	# --wardrobe[=head|face|neck|body|back|dragon]: dino 0's wardrobe (--wear=… gives it things).
 	if _shot.has("wardrobe") and not _shot.has("robed") and _shot.t > 0.5:
 		_shot["robed"] = true
@@ -3416,7 +3488,7 @@ func _run_test(delta: float) -> void:
 		send_away(a, "📦")
 		print("stored: box=%d here=%d" % [Game.box.size(), Game.dinos.size()])
 		Game.take_out(Game.box[0])
-		bring_out(Game.dinos[-1])
+		bring_out(Game.dinos[-1], random_lawn_point(Vector3.ZERO), 0.0)
 		print("brought out: box=%d here=%d scene=%d" % [Game.box.size(), Game.dinos.size(), dinos.size()])
 		Game.move_dino(b.data, "beach")
 		send_away(b, "👋")

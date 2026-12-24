@@ -460,7 +460,7 @@ func _on_wheel(level: String, id: String) -> void:
 				garden.chosen.offer(id)
 		"gardens":
 			if id == "box":
-				toggle_tray("box")
+				garden.open_storage()
 			elif id == Game.garden_id:
 				close_wheel()
 			elif garden.cocoon_busy():
@@ -651,38 +651,9 @@ func _shelf(title: String, about := "") -> HFlowContainer:
 	return f
 
 
-## 📦 Dino Storage: dinos stored away; bring one out into this garden.
-func _fill_box() -> void:
-	_tray_box.add_child(_title("Dino Storage"))
-	var view := HolePeek.BoxView.new()   # the box itself, and who's in it
-	view.custom_minimum_size = Vector2(0, 200)
-	view.close_up = true
-	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	view.fill(Game.box)
-	_tray_box.add_child(view)
-	if Game.box.is_empty():
-		_tray_box.add_child(Ui.note("Nobody's in here. Dinos you store (drop one down the hole, or use Home on its card) wait here, not getting hungry or older, until you bring them out.", 16))
-		return
-	_tray_box.add_child(Ui.note("Tap a dino to bring it out into this garden."))
-	var row := _flow()
-	_tray_box.add_child(row)
-	for d in Game.box:
-		var b := Ui.tile(portraits.of(d), d.name, {"tag": "Bring out", "color": Ui.pale(Color(d.color)), "w": 124.0})
-		b.pressed.connect(func():
-			if Game.take_out(d):
-				garden.bring_out(d)
-				_say("%s is back in the garden! 🦕" % d.name)
-				_fill_tray("box")
-			else:
-				_say("This garden is full (%d dinos and eggs at most)." % Tune.GARDEN_MAX))
-		row.add_child(b)
-
-
 func _fill_tray(id: String) -> void:
 	_clear_tray()
 	match id:
-		"box":
-			_fill_box()
 		"decorate":
 			_fill_decorate()
 		"games":
@@ -1357,7 +1328,7 @@ func _layout() -> void:
 		g.position = Vector2(open.position.x + m, gy)
 	# The strip's color: whatever's open (the wheel sets its own, `_describe`).
 	if _tray_open != "":
-		frame.accent = Ui.hot({"decorate": Ui.MINT, "games": Ui.LEMON, "box": Ui.PINK, "extras": Ui.PINK, "saves": Ui.MINT}.get(_tray_open, Ui.PEACH))
+		frame.accent = Ui.hot({"decorate": Ui.MINT, "games": Ui.LEMON, "extras": Ui.PINK, "saves": Ui.MINT}.get(_tray_open, Ui.PEACH))
 	elif not busy:
 		frame.accent = _strip_tint(Color(card.dino.data.color)) if carded else Ui.hot(Ui.BLUE)
 
