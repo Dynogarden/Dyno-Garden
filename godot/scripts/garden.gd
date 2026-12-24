@@ -62,6 +62,7 @@ var _bonked := {}        # "idA|idB" -> time they last bonked
 var _world_env: WorldEnvironment   # space round the garden (set aside during races: they have their own sky)
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
+var nature: Nature                   # what their personalities make them do
 var life: Life                       # birthdays, and the ends of lives
 var _sprays: Array[Node3D] = []       # the mist where each waterfall lands
 var lawn: Lawn = null                 # the painted lawn, in the grassy gardens
@@ -117,6 +118,9 @@ func _ready() -> void:
 			e.left = maxf(1.0, float(e.left) - minf(Game.loaded_away, 3600.0))   # eggs keep warming while you're away
 		_spawn_egg(e)
 	_stagger()
+	nature = Nature.new()
+	add_child(nature)
+	nature.setup(self)
 	life = Life.new()
 	add_child(life)
 	life.setup(self)
@@ -149,6 +153,8 @@ func _ready() -> void:
 		Game.say("%s %s: no dinos here yet. Move one here from its card (🏡 Home), or buy an egg in the Shop." % [gi.icon, gi.label])
 	else:
 		Game.say("%s Welcome to %s%s! Tap a dino to pet it, double-tap to see its card." % [gi.icon, "the " if gi.get("the", false) else "", gi.label])
+		if _shot.is_empty():
+			nature.welcome()
 
 
 func _exit_tree() -> void:
@@ -574,6 +580,7 @@ func ring_bell() -> void:
 			d._face_toward(_bell.global_position)
 			if d.data.traits.get("playful", 0.4) > 0.45:
 				d.hop(2.4)
+	nature.startle(_bell.global_position, 9.0)
 	Game.say("Ding dong! 🔔")
 
 
@@ -1540,6 +1547,7 @@ func _place_here(screen: Vector2) -> void:
 			var it: String = Tune.DECOR[node.entry.id].label.to_lower()
 			Game.say(("Placed the %s! To move or turn it later, open Decorate. 🏡" if _just_to_look_at(node) else "Placed the %s! Tap it to turn it or put it away, hold it to move it. 🏡") % it)
 	hud.done_placing()
+	nature.placed(node)
 
 
 ## Takes an item out of the garden and keeps it in "Your things".
@@ -1552,7 +1560,10 @@ func put_away(node: Node3D) -> void:
 		plants.erase(node)
 	else:
 		if node.user and is_instance_valid(node.user):
-			node.user.wake(true)
+			if node.user.is_asleep():
+				node.user.wake(true)
+			else:   # (off it, whatever it was doing there)
+				node.user.cancel()
 		decor.erase(node)
 	node.entry.erase("x")
 	node.entry.erase("z")
@@ -1580,6 +1591,7 @@ func toy_for(d: Dino) -> Decor:
 
 ## The ball was kicked or thrown: a free dino nearby may chase it.
 func ball_noticed(ball: Decor) -> void:
+	nature.startle(ball.position, 4.0)
 	var B: Dictionary = Tune.TOYS.BALL
 	if randf() > B.CHASE_CHANCE:
 		return
@@ -1673,7 +1685,7 @@ func react_to_trip(d: Dino) -> void:
 			d.data.befriend(o.data, M.TEASE)
 			d.sulk(4.0)
 			said = "%s snickered. 💢" % o.data.name
-		elif f >= 30.0 or o.data.traits.get("social", 0.4) > 0.6:
+		elif f >= 30.0 or o.data.lean("social") > 0.5:
 			o.hop(2.0)
 			o._happy = 1.0
 			float_text(o, "👏", Color("#ffd166"))
@@ -1686,7 +1698,7 @@ func react_to_trip(d: Dino) -> void:
 				d._happy = 1.5
 				d.data.befriend(o.data, 1.5)
 				said = "%s giggled, and %s laughed along. 😆" % [o.data.name, d.data.name]
-			elif d.data.traits.get("shy", 0.4) > 0.55:
+			elif d.data.lean("shy") > 0.5:
 				d.data.change("affection", -2.0)
 				d.sulk(3.0)
 				get_tree().create_timer(0.6).timeout.connect(func(): if is_instance_valid(d): float_text(d, "😳", Color.WHITE))
@@ -1954,7 +1966,7 @@ func _look_for_sharing() -> void:
 		for g in dinos:
 			if g == h or g.is_asleep() or not g.is_free() or g.data.fullness < T.SHARE_GIVER_FULL:
 				continue
-			var need: float = T.SHARE_SHY_AT if g.data.traits.get("shy", 0.4) > 0.6 else T.SHARE_FRIENDS_AT
+			var need: float = T.SHARE_SHY_AT if g.data.lean("shy") > 0.5 else T.SHARE_FRIENDS_AT
 			if g.data.friendship(h.data) < need:
 				continue
 			var fruit: Node3D = nearest_ground_fruit(g.position)
@@ -2086,6 +2098,7 @@ func huddle(caller: Dino, pals: Array[Dino]) -> void:
 		var closer := []
 		for i in together.size():
 			together[i].data.change("affection", T.HUDDLE_AFFECTION)
+			Game.live(together[i].data, "huddle")
 			together[i].hop(3.0)
 			for j in range(i + 1, together.size()):
 				var level: String = together[i].data.befriend(together[j].data, T.HUDDLE_FRIENDS)
@@ -2275,6 +2288,17 @@ func _hatch(egg: Egg) -> void:
 	for s in g:
 		d.grades[s] = g[s]
 	d.parents = e.get("parents", [])
+	var takes_after := ""   # a laid egg: some of its nature too, and a face to go with it
+	if not (e.get("traits", {}) as Dictionary).is_empty():
+		for t in e.traits:
+			d.traits[t] = float(e.traits[t])
+		d.born = d.traits.duplicate()
+		d.face = DinoFace.roll(d.traits)
+		var most := d.manner()
+		for pa in d.parents:
+			for o in Game.dinos:
+				if most != "" and o.id == pa.get("id", "") and o.lean(most) >= 0.4:
+					takes_after = "%s, just like %s! 🐣" % [String({"social": "So friendly", "playful": "So playful", "curious": "Curious already", "shy": "A shy little one", "brave": "What a brave baby", "bossy": "Bossy already"}[most]), o.name]
 	if String(e.get("dragon", "")) != "":   # a dragon's baby: horn buds already
 		d.dragon = {"n": 1, "horns": String(e.dragon)}
 	for pa in d.parents:   # babies start out fond of their parents
@@ -2300,7 +2324,7 @@ func _hatch(egg: Egg) -> void:
 		Game.say("%s 🐣 %s" % [who, "Tap it to pet it." if not eggs.is_empty() else "Double-tap a dino to see its card."])
 		Game.save_game()
 		return
-	Game.say("%s %s" % [who, "It has tiny dragon horns, just like its parent! 🐉" if not d.dragon.is_empty() else ("What a sparkly baby! ✨" if d.finish != "plain" else "Say hello! 🐣")])
+	Game.say("%s %s" % [who, "It has tiny dragon horns, just like its parent! 🐉" if not d.dragon.is_empty() else ("What a sparkly baby! ✨" if d.finish != "plain" else takes_after if takes_after != "" else "Say hello! 🐣")])
 	Game.save_game()
 
 
@@ -2859,7 +2883,7 @@ func _unhandled_input(e: InputEvent) -> void:
 ## Moving and letting go are heard everywhere (even over the menus), so a
 ## carry or drag always ends.
 func _input(e: InputEvent) -> void:
-	if shop or wardrobe or garage:
+	if shop or wardrobe or garage or plaza:
 		return
 	if _shot.has("hold"):
 		return   # testing: the real mouse over the window mustn't interfere
@@ -3732,6 +3756,10 @@ func _run_test(delta: float) -> void:
 	if _shot.has("trip") and not _shot.has("tripped") and _shot.t > 1.5 and not dinos.is_empty():
 		_shot["tripped"] = true
 		dinos[0].trip()
+	# --nature=inspect|hide|close|lead|coax|prank|hog|welcome|peek: dino 0 (with 1 and 2) made that way, and doing it.
+	if _shot.has("nature") and not _shot.has("natured") and _shot.t > 1.0:
+		_shot["natured"] = true
+		_nature_test(String(_shot.nature))
 	# --bully: dino 0 (made bossy, and not getting along with dino 1) pushes dino 1 around.
 	if _shot.has("bully") and not _shot.has("bullied") and _shot.t > 1.0 and dinos.size() > 1:
 		_shot["bullied"] = true
@@ -3852,3 +3880,55 @@ func _run_test(delta: float) -> void:
 		get_viewport().get_texture().get_image().save_png(_shot.shot)
 		print("screenshot saved: ", _shot.shot)
 		get_tree().quit()
+
+
+## (Testing, --nature.)
+func _nature_test(what: String) -> void:
+	var be := func(i: int, t: String, v := 0.85) -> void:
+		for k in dinos[i].data.traits:
+			dinos[i].data.traits[k] = 0.25
+		dinos[i].data.traits[t] = v
+	for a in dinos:
+		a.data.rest = 90.0
+		a.data.fullness = 80.0
+		for b in dinos:
+			if a != b:
+				a.data.friends[b.data.id] = 40.0
+	match what:
+		"inspect":
+			be.call(0, "curious")
+			nature.inspect(dinos[0], nature._something(dinos[0].position, 14.0))
+		"hide":
+			be.call(0, "shy")
+			be.call(1, "brave")
+			nature.hide(dinos[0], dinos[0].position + Vector3(1.5, 0, 1.0))
+		"close":
+			be.call(0, "shy")
+			nature.keep_close(dinos[0], dinos[1])
+		"lead":
+			be.call(0, "brave")
+			nature.lead(dinos[0], dinos.slice(1, 3))
+		"coax":
+			be.call(0, "brave")
+			be.call(1, "shy")
+			nature.coax(dinos[0], dinos[1], nature._something(dinos[1].position, 12.0, 3.0))
+		"prank":
+			be.call(0, "playful")
+			be.call(1, "playful")
+			dinos[2].cancel()
+			nature.prank(dinos[0], dinos[1], dinos[2])
+		"hog":
+			be.call(0, "bossy")
+			be.call(1, "brave")
+			dinos[0].data.befriend(dinos[1].data, -35.0)
+			var nests := decor.filter(func(dc): return dc.info.get("use", "") == "nap")
+			nature.hog(dinos[0], nests[0] if not nests.is_empty() else plants[0])
+		"welcome":
+			be.call(0, "social")
+			be.call(1, "shy")
+			dinos[1].data.bond = 90.0
+			nature.welcome(true)
+		"peek":
+			be.call(0, "shy")
+			dinos[0].data.bond = 20.0
+			nature.welcome(true)

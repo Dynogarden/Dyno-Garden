@@ -6253,6 +6253,23 @@ def deco_ball():
     return [o]
 
 
+def deco_trampoline_plain():
+    """The classic round trampoline: a blue padded ring on six legs round a
+    dark mat ("Mat", which dips)."""
+    Z = TOY_MAT_Z
+    def frame(bm, col):
+        _colored(bm, col, (0.30, 0.62, 0.98), lambda: add_torus(bm, Vector((0, 0, Z)), Vector((0, 0, 1)), 0.92, 0.085, 40, 8))
+        for i in range(6):
+            a = i / 6 * math.tau + 0.3
+            top = Vector((math.cos(a) * 0.9, math.sin(a) * 0.9, Z - 0.04))
+            foot = Vector((math.cos(a) * 1.0, math.sin(a) * 1.0, 0.0))
+            _dtube(bm, col, [foot, top], 0.035, (0.62, 0.64, 0.70), 8)
+    def mat(bm, col):
+        _lathe(bm, col, (0, 0, Z - 0.02), [(0.0, 0.84), (0.03, 0.84)],
+               (0.16, 0.16, 0.22), 40)
+    return [_bm_part("Frame", frame), _bm_part("Mat", mat, False)]
+
+
 def deco_trampoline():
     """A cloud to bounce on: a ring of puffs, white on top and pink and
     lilac underneath, round a soft mat like a dawn sky with a crescent moon
@@ -6418,6 +6435,7 @@ DECO_PROPS = {
     "ball": deco_dream_ball,
     "ball_beach": deco_ball,
     "trampoline": deco_trampoline,
+    "trampoline_plain": deco_trampoline_plain,
     "treadmill": deco_treadmill,
     "neon_palm": lambda: prop_neon_palm(0.0, 0.3, 1.0)[0],
 }

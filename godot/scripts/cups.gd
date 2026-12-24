@@ -127,9 +127,21 @@ static func pick_pals(ids: Array) -> void:
 	Game.minigames["raceway"] = c
 
 
+## How a racer carries itself (Racer.strike): your dinos by their strongest
+## trait, the cast in ways that suit them, and the others in one of their own.
+const MANNERS := {"bramble": "shy", "thistle": "bossy", "burr": "", "nettle": "brave", "teasel": "playful", "sundew": "",
+	"Pebble": "shy", "Juniper": "curious", "Dash": "playful", "Clementine": "social", "Marina": "brave", "Puddles": "playful", "Tadpole": "curious", "Bubbles": "social",
+	"Wren": "curious", "Puffin": "shy", "Zephyr": "brave", "Gust": "bossy", "Moss": "social", "Brick": "brave", "Cobble": "playful"}
+
+static func manner(d: DinoData) -> String:
+	if not d.traits.is_empty():
+		return d.manner()
+	return MANNERS.get(d.look if d.look != "" else ("bramble" if d.name == "Bramble" else d.name), "")
+
+
 ## How one of your dinos likes to boost, by its nature.
 static func style_of(d: DinoData) -> String:
-	if d.traits.get("playful", 0.4) + d.traits.get("brave", 0.4) > 1.1:
+	if d.traits.get("playful", 0.4) + d.traits.get("brave", 0.4) > 1.0:
 		return "sprinter"
 	return "steady" if d.traits.get("shy", 0.4) > 0.5 or d.elder() else "all-rounder"
 

@@ -1238,6 +1238,11 @@ addresses, keys, or other people's material, in files or in messages.
   `scripts/dino_face.gd`, `Tune.FACES`, `tools/make_faces.py`: rerun after
   changing a dino's head). The owner's rules: short mouths, never wide ones, and
   a dino with no strong leaning keeps the plain round-eyed, mouthless face.
+- Personality (README "Personality", `scripts/nature.gd`, `Tune.NATURE`): raising
+  shapes it, babies take after their parents, and each trait has habits, moments
+  with others, a way of greeting you and race poses. Use `lean` / `manner` for new
+  things; add what new activities do to `NATURE.FROM` and call `Game.live`. Nothing
+  in it mentions the hole.
 - Speed (README "A small download, a quick start and light menus"): new scripts that
   use Tune a lot start with `const Tune := preload("res://scripts/tune.gd")`;
   anything a menu sets every frame goes through `Ui.px` / `Ui.ink`; models import
@@ -1251,6 +1256,9 @@ addresses, keys, or other people's material, in files or in messages.
   after its main evolution. The owner's rule: always keep its frill, horns and
   tail. One model with four shape keys on every part (`make_concept.py`); in the
   game its accessories, sleepy curl and dragon parts would have to follow them.
+- The regular trampoline (`trampoline_plain`) is back beside the cloud one. The
+  owner's 2D drawing of a trampoline (`2dproto/assets/toys/`) has a rainbow rim and
+  a yellow star, if they'd like the 3D one to match.
 - Ink lines are only for what dinos use (`Decor.used`); scenery gets none. The
   owner asked for this: keep it for anything new.
 

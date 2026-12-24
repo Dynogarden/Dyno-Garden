@@ -407,6 +407,7 @@ func _go(d: Dino, what: String, asked: bool) -> void:
 	else:
 		for stat in worth:
 			Game.train(d.data, stat, worth[stat])
+	Game.live(d.data, "track")
 	d._happy = 2.0
 	d.hop(3.0)
 	d._done(job, 1.5)

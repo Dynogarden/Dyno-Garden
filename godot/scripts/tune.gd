@@ -301,7 +301,9 @@ const DECOR := {
 	# Toys ("toy": what dinos do with it; Tune.TOYS).
 	"ball": {"label": "Starry ball", "price": 60, "icon": "🔮", "radius": 0.35, "toy": "ball", "walk_over": true, "low": true,
 		"about": "A pastel ball full of stars (a beach ball at the Beach). Tap it to kick it, or hold it and fling it. Dinos love to chase it (Run)."},
-	"trampoline": {"label": "Cloud trampoline", "price": 250, "icon": "🤸", "radius": 1.05, "toy": "bounce", "low": true,
+	"trampoline_plain": {"label": "Trampoline", "price": 250, "icon": "🤸", "radius": 1.05, "toy": "bounce", "low": true, "no_snow": true,   # (snow would hide its dark mat)
+		"about": "The classic: a springy mat with a blue rim. Dinos bounce on it (Stamina and Fly). Tap it to send your dino."},
+	"trampoline": {"label": "Cloud trampoline", "price": 250, "icon": "🤸", "radius": 1.05, "toy": "bounce", "low": true, "cloud": true,   # cloud: it puffs at every bounce
 		"about": "A bouncy cloud with stars drifting round it. Dinos bounce on it (Stamina and Fly). Tap it to send your dino."},
 	"treadmill": {"label": "Neon treadmill", "price": 300, "icon": "🏃", "radius": 1.3, "toy": "run", "low": true, "garden": "neon",
 		"about": "A wide glowing treadmill: dinos run on it to train Run. Tap it to send your dino."},
@@ -1166,6 +1168,45 @@ const GRADE_ORDER := ["E", "D", "C", "B", "A", "S"]
 const TRAITS := ["social", "curious", "playful", "shy", "brave", "bossy"]
 # Bossy is rare: most dinos hatch with little of it (rolled as randf()^POW * MAX).
 const BOSSY_ROLL := {"POW": 2.2, "MAX": 0.95}
+# How personality grows, shows and passes on (dino_data.gd "Personality",
+# scripts/nature.gd). A trait starts to show at LEAN[0] and shows fully at LEAN[1].
+const NATURE := {
+	"LEAN": [0.25, 0.75],
+	# Raising: what each thing nudges, before it slows down near the top. The
+	# others drift back toward how the dino was born meanwhile (DRIFT), so what
+	# you do most is what it becomes.
+	"FROM": {
+		"pet": {"social": 0.004, "shy": -0.002}, "hand_fed": {"social": 0.005}, "hello": {"social": 0.002}, "huddle": {"social": 0.006},
+		"play": {"playful": 0.012}, "tag": {"playful": 0.006, "social": 0.003}, "bounce": {"playful": 0.004}, "ball": {"playful": 0.004}, "minigame": {"playful": 0.012}, "prank": {"playful": 0.005},
+		"fly": {"brave": 0.012}, "race": {"brave": 0.012}, "won": {"brave": 0.010}, "bout": {"brave": 0.015}, "comfort": {"brave": 0.008}, "bash": {"brave": 0.003},
+		"inspect": {"curious": 0.003}, "explore": {"curious": 0.012}, "paddle": {"curious": 0.006}, "track": {"curious": 0.008}, "new_garden": {"curious": 0.03}, "strange_food": {"curious": 0.010},
+		"coaxed": {"shy": -0.012, "curious": 0.004}, "soothed": {"shy": -0.008}, "scared": {"shy": 0.004}, "lonely": {"shy": 0.004},
+	},
+	"BABY": 2.5,                 # childhood counts this much more
+	"PER_HOUR": [0.08, 0.30],    # at most this much for each trait in an hour of play: grown, a baby
+	"DRIFT": 0.6,
+	"MARKS": [0.5, 0.7, 0.9],    # passing one of these up, you're told
+	"WORDS": {"social": "friendlier 💛", "curious": "more curious 🔍", "playful": "more playful 🎈", "shy": "shyer 🌱", "brave": "braver 🦁", "bossy": "bossier 😤"},
+	# Babies: this much from a parent (one or the other for each trait), the rest their own…
+	"INHERIT": 0.6, "INHERIT_WOBBLE": 0.08,
+	"SURPRISE": 0.125, "SURPRISE_UP": 0.3,   # …and now and then a trait neither of them has much of
+	"MANNER": [0.35, 0.04],      # its strongest trait shows this much, and stands out this much: that's its manner (races)
+	# What it gets up to (nature.gd): chances each idle moment, times how much the trait shows.
+	"TIRED": 30.0, "HUNGRY": 25.0,   # Rest or Fullness under this: not in the mood
+	"TELL_GAP": 40.0,            # s between saying what dinos you haven't chosen are up to
+	"INSPECT": [0.015, 0.22], "INSPECT_REACH": 12.0,      # sniffing at things: anyone, plus this much for curious ones
+	"NEWS_S": 600.0, "NEWS_CHANCE": 0.7, "NEWS_REACH": 20.0,   # something you placed is news for this long
+	"CLING": 0.30,               # shy: goes to stay beside its favorite
+	"STARTLE": 1.0, "STARTLE_GAP": 45.0,                  # shy: hides at a sudden noise
+	"LEAD": 0.07, "LEAD_GAP": 100.0, "LEAD_REACH": 13.0,  # brave: leads friends somewhere far
+	"COAX": 0.12, "COAX_GAP": 80.0,                       # brave: talks a shy one into something
+	"PRANK": 0.06, "PRANK_FROM": 0.35, "PRANK_GAP": 120.0,   # two playful ones: BOO!
+	"HOG": 0.06, "HOG_FROM": 0.45, "HOG_GAP": 180.0, "HOG_S": 26.0,   # bossy: claims a nest
+	"OBJECT": 0.35, "GIVE_IN": 0.55,                      # ...someone near objects (every 2 s); it gives in
+	"GREET_AFTER": 2.2, "GREET_GAP_S": 300.0, "GREET_FROM": 0.4,   # s after you arrive; not again for a while; how friendly to come running
+	# Trust: a shy dino's comes with its Bond (0: wary, 1: adores you).
+	"TRUST": [35.0, 65.0], "WARY_BELOW": 0.25, "SHY_FROM": 0.5,
+}
 
 # ---- Faces (scripts/dino_face.gd; models from tools/make_faces.py) ----
 # Most dinos look the way they always have: round eyes and no mouth. The more
@@ -1214,7 +1255,7 @@ const MEAN := {
 	"SULK_S": 10.0,             # how long the target sulks (droopy, slow) afterwards
 	"DEFEND_REACH": 10.0,       # m: who might step in...
 	"DEFEND_FRIENDS_AT": 30.0,  # ...the target's Friends...
-	"DEFEND_BRAVE": 0.6,        # ...or a brave dino...
+	"DEFEND_BRAVE": 0.5,        # ...or a brave dino...
 	"DEFEND_CHANCE": 0.55,      # ...this likely (more the braver)
 	"BACK_DOWN": 0.6,           # the bully backs down this likely (more for brave defenders; else a huffy stand-off)
 	"DEFEND_FRIENDS": 8.0,      # friendship between target and defender

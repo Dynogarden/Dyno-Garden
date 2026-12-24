@@ -120,6 +120,17 @@ func train(d: DinoData, stat: String, sections: int) -> void:
 	trained.emit(d, stat, leveled)
 
 
+## Something that shapes who a dino is (Tune.NATURE.FROM); you're told when a
+## trait comes to show more. Returns what's said, "" for nothing.
+func live(d: DinoData, what: String) -> String:
+	var t := d.live(what)
+	if t == "":
+		return ""
+	var text := "%s is growing %s" % [d.name, Tune.NATURE.WORDS[t]]
+	say(text)
+	return text
+
+
 func add_fruit(id: String, n := 1) -> void:
 	basket[id] = basket.get(id, 0) + n
 	if basket[id] <= 0:

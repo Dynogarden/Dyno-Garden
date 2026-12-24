@@ -20,6 +20,13 @@ var trip := 0.0           # tripped over a log (1, fading)
 var fond := false         # Thistle: he likes you, so his shades are up on his forehead
 var teeter := false       # the Colosseum: wobbling on the very edge
 
+# Its manner (its strongest trait: Cups.manner), which shows on the starting
+# line and after the finish: `strike` "ready", "won", "placed" or "lost".
+var manner := ""
+var _pose := ""
+var _pose_t := 0.0
+var _pose_head := 0.0
+
 var _pivot: Node3D
 var _model: Node3D
 var _parts := {}
@@ -264,6 +271,69 @@ func hop() -> void:
 		_hop = 1.0
 
 
+## Strikes a pose in its own manner (shown while it stands or cheers).
+func strike(what: String) -> void:
+	_pose = what
+	_pose_t = 0.0
+
+
+## This moment of its pose: how much to add to its lift, pitch, roll and turn,
+## its head's angle, how fast its tail wags, and its wings (0 to 1, held out).
+func _strike_now(delta: float) -> Dictionary:
+	var p := {"lift": 0.0, "pitch": 0.0, "roll": 0.0, "yaw": 0.0, "head": 0.0, "wag": 0.0, "wings": 0.0, "bounce": 1.0}
+	if _pose == "" or mode != ("cheer" if _pose == "won" else "stand"):
+		return p
+	_pose_t += delta
+	var t := _pose_t
+	var hops := absf(sin(t * 6.0))
+	match _pose + " " + manner:
+		"ready brave":      # chest out, wings wide, a stamp now and then
+			p.merge({"pitch": -0.15 + 0.05 * absf(sin(t * 3.5)), "head": -0.12, "wings": 0.7}, true)
+		"ready playful":    # can't keep still
+			p.merge({"lift": hops * 0.17, "roll": sin(t * 6.0) * 0.09, "wag": 1.0}, true)
+		"ready shy":        # small, trembling, a look to either side
+			p.merge({"lift": -0.05, "head": 0.34, "roll": sin(t * 34.0) * 0.012, "yaw": sin(t * 1.6) * 0.3}, true)
+		"ready social":     # hello! hello! to everyone in line
+			p.merge({"yaw": sin(t * 2.0) * 0.85, "wag": 1.0, "lift": hops * 0.05, "head": 0.12 * sin(t * 4.0)}, true)
+		"ready curious":    # what's this line made of?
+			p.merge({"head": 0.46 + sin(t * 8.0) * 0.05, "yaw": sin(t * 1.2) * 0.45, "pitch": 0.05}, true)
+		"ready bossy":      # glaring at the lanes beside it, pawing the ground
+			p.merge({"yaw": 0.6 * clampf(sin(t * 2.0) * 3.0, -1.0, 1.0), "pitch": 0.06 + 0.06 * maxf(0.0, sin(t * 9.0)), "head": 0.14}, true)
+		"won brave":        # up on its hind legs with a roar
+			p.merge({"pitch": -0.5 * (0.7 + 0.3 * sin(t * 2.4)), "head": -0.3, "wings": 1.0, "bounce": 0.2}, true)
+		"won playful":      # spinning hops
+			p.merge({"yaw": t * 6.5, "bounce": 1.2}, true)
+		"won shy":          # tiny hops, looking at its feet
+			p.merge({"head": 0.4, "yaw": 0.35 + sin(t * 1.2) * 0.15, "roll": sin(t * 3.0) * 0.05, "bounce": 0.3}, true)
+		"won social":       # round and round, a wave for every side of the crowd
+			p.merge({"yaw": t * 1.7, "bounce": 0.7, "head": -0.1}, true)
+		"won curious":      # who, me?
+			p.merge({"roll": sin(t * 2.2) * 0.17, "yaw": sin(t * 1.5) * 0.9, "bounce": 0.35}, true)
+		"won bossy":        # of course it did
+			p.merge({"head": -0.24, "pitch": -0.1, "yaw": sin(t * 1.3) * 0.5, "bounce": 0.15}, true)
+		"placed", "placed ", "placed brave", "placed playful", "placed shy", "placed social", "placed curious", "placed bossy":   # well run
+			p.merge({"lift": hops * 0.13 * exp(-t * 0.35), "wag": 1.0 if manner != "shy" else 0.4, "head": 0.2 if manner == "shy" else 0.0}, true)
+		"lost brave":       # head down… no: next time!
+			var up := smoothstep(1.4, 2.0, t)
+			p.merge({"head": lerpf(0.42, -0.1, up), "pitch": -0.08 * up, "lift": up * maxf(0.0, sin(t * 7.0)) * 0.1, "wings": 0.5 * up}, true)
+		"lost playful":     # that was fun anyway
+			p.merge({"lift": hops * 0.15, "roll": sin(t * 8.0) * 0.13, "wag": 1.0}, true)
+		"lost shy":         # oh
+			p.merge({"lift": -0.07, "head": 0.5, "yaw": 0.7}, true)
+		"lost social":      # hooray for the others
+			p.merge({"lift": hops * 0.12, "yaw": sin(t * 1.8) * 0.8, "wag": 0.8}, true)
+		"lost curious":     # hm. How did that happen?
+			p.merge({"roll": 0.16 * sin(t * 1.4), "yaw": sin(t * 0.9) * 0.6, "head": 0.2}, true)
+		"lost bossy":       # turns its back on the lot of them, and stamps
+			p.merge({"yaw": 2.5, "lift": maxf(0.0, sin(t * 8.0)) * 0.07, "head": 0.16}, true)
+		"lost ":
+			p.merge({"head": 0.3}, true)
+	var k := smoothstep(0.0, 0.45, t)
+	for n in p:
+		p[n] = lerpf(1.0, p[n], k) if n == "bounce" else p[n] * k
+	return p
+
+
 ## The tail ball pops into a heart (winning).
 func show_heart(on: bool) -> void:
 	_heart = 1.0 if on else 0.0
@@ -322,7 +392,7 @@ func _play(what: String, keys: Array) -> void:
 func _act_tick(delta: float) -> void:
 	dazed = maxf(0.0, dazed - delta)
 	if _act == "":   # (napping, its head droops; charging, its horns go first)
-		var to: float = Tune.BONK.NAP_DROOP if mode == "nap" else (0.5 if _move == "Horn Charge" and _move_left > 0.0 else peer)
+		var to: float = Tune.BONK.NAP_DROOP if mode == "nap" else (0.5 if _move == "Horn Charge" and _move_left > 0.0 else peer + _pose_head)
 		_head = move_toward(_head, to, delta * (1.5 if mode == "nap" else 4.0))
 		return
 	_act_t += delta
@@ -485,6 +555,7 @@ func _process(delta: float) -> void:
 		_stride += delta * 9.0 * _move_k
 	var swing := sin(_stride) * (0.75 if moving else 0.0)
 
+	var ps := _strike_now(delta)
 	var lift := 0.0
 	var pitch := 0.0
 	var roll := 0.0
@@ -508,7 +579,7 @@ func _process(delta: float) -> void:
 		"climb":
 			pitch = -1.35   # nose up the wall
 		"cheer":
-			lift = absf(sin(_t * 5.0)) * 0.35
+			lift = absf(sin(_t * 5.0)) * 0.35 * ps.bounce
 		"nap":   # curled low, breathing slowly
 			lift = -0.18 + sin(_t * 1.6) * 0.02
 			pitch = 0.22
@@ -546,13 +617,16 @@ func _process(delta: float) -> void:
 					roll += sin(_t * 9.0) * 0.07 * _move_k
 				else:
 					roll += sin(_t * 5.0) * 0.25 * _move_k
-	lift += sin(_hop * PI) * 0.7
+	lift += sin(_hop * PI) * 0.7 + ps.lift + absf(sin(ps.pitch)) * 0.42 * _model.scale.x   # (rearing up, its back feet stay on the ground)
+	pitch += ps.pitch
+	roll += ps.roll
 	if teeter:   # arms-out wobble on the edge
 		roll += sin(_t * 9.0) * 0.18
 		pitch -= 0.15 + sin(_t * 4.5) * 0.08
 	if startled > 0.0:
 		pitch -= 0.14 * startled
 		roll += sin(_t * 41.0) * 0.05 * startled
+	_pose_head = ps.head
 	var splay := 0.0
 	var squash := 0.0
 	_act_tick(delta)
@@ -571,7 +645,7 @@ func _process(delta: float) -> void:
 		pitch += sin(trip * PI) * 0.45
 		roll += sin(trip * 18.0) * 0.12 * trip
 	_pivot.position = Vector3(0, lift + bob, lunge * 0.3)
-	_pivot.rotation = Vector3(pitch, 0, roll)
+	_pivot.rotation = Vector3(pitch, ps.yaw, roll)
 	_pivot.scale = Vector3(1.0 + squash * 0.5, 1.0 - squash, 1.0 + squash * 0.5)
 	if _rush_k > 0.0:   # stretched out, slim and fast
 		var st: float = Tune.RACE_SKILL.RUSH.STRETCH * _rush_k
@@ -635,6 +709,7 @@ func _process(delta: float) -> void:
 		flap = lerpf(flap, _beat.x, gliding)
 		feather = _beat.y * gliding
 	flap = lerpf(flap, 0.6 + sin(_t * 36.0) * 0.25, startled)
+	flap = lerpf(flap, 0.55 + sin(_t * 3.0) * 0.08, ps.wings)
 	for w in _wings:
 		var side := 1.0 if w.begins_with("WingR") else -1.0
 		# (flying fast: swept back and held there, just trembling)
@@ -642,6 +717,8 @@ func _process(delta: float) -> void:
 	# Tail wags; the ball turns into a heart for a winner.
 	if _parts.has("Tail"):
 		var wag := sin(_t * (14.0 if mode == "cheer" else 5.0)) * (0.5 if mode == "cheer" else (float(gr.tail) if mode == "run" else (float(gs.tail) if mode == "swim" else 0.15)))
+		if ps.wag > 0.0:
+			wag = lerpf(wag, sin(_t * 13.0) * 0.5, ps.wag)
 		_set_part("Tail", Basis(Vector3.UP, wag))
 	if _parts.has("TailHeart") and _parts.has("TailBall"):
 		_parts.TailHeart.visible = _heart > 0.0
@@ -649,7 +726,7 @@ func _process(delta: float) -> void:
 		if _heart > 0.0:
 			var k := 1.0 + 0.1 * maxf(0.0, sin(_t * TAU * 2.4))
 			_parts.TailHeart.transform = Transform3D(_rest.TailHeart.basis.scaled(Vector3.ONE * k), _rest.TailHeart.origin)
-	var closed := mode == "nap" or ((_blink > 0.0 or mode == "cheer" or (boosting and mode != "fly")) and not _mouth.beaming)
+	var closed := mode == "nap" or ((_blink > 0.0 or mode == "cheer" and not manner in ["brave", "curious", "bossy"] or (boosting and mode != "fly")) and not _mouth.beaming)
 	var hidden := _shades != null and _shades_up < 0.35   # (his eyes are behind his shades)
 	if not _look_cfg.is_empty():
 		_show_mood()

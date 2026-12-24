@@ -177,6 +177,7 @@ func _build_racers() -> void:
 		var node := Racer.new()
 		add_child(node)
 		node.setup(d)
+		node.manner = Cups.manner(d)
 		if d.look != "":
 			node.take_turn(tier)
 			if Cups.likes(d.look, player):
@@ -191,7 +192,7 @@ func _build_racers() -> void:
 			"air": 0.0, "jump_mid": -99.0, "trip": 0.0, "burst": 0.0, "pause": 0.0,
 			"ring_press": -99.0, "ring_at": -99.0, "ring_hit": -1.0, "oomph": false, "spent": false,
 			"move": Tune.SPECIALS[d.species], "charge": 0.0, "special": 0.0, "special_s": 0.0, "gone": 0.0, "uses": 0, "moves": f.player or level_id != "beginner",
-			"time": -1.0, "beat0": -1.0, "last_beat": -1, "streak": 0, "glide": 0.0, "glide_t": 0.0,
+			"time": -1.0, "beat0": -1.0, "last_beat": -1, "streak": 0, "glide": 0.0, "glide_t": 0.0, "turn": 0.0,
 		}
 		_racers.append(r)
 	for leg in _legs:
@@ -248,6 +249,7 @@ func _process(delta: float) -> void:
 				_boost.visible = true
 				for r in _racers:
 					r.node.mode = _mode_for(r)
+					r.node.strike("")
 			if _count <= -0.6:
 				_big.text = ""
 		"racing":
@@ -266,6 +268,13 @@ func _process(delta: float) -> void:
 			_step(delta)
 			_act_queued = false
 			_special_queued = false
+		"done":
+			_count -= delta
+			if _count <= -0.8:
+				_big.text = ""
+			for r in _racers:   # (whoever's just come in still gets clear of the line)
+				if r.pos >= _len - 0.01:
+					r.pos = move_toward(r.pos, _len + (0.0 if r.ball else 3.0), delta * 2.0)
 	_cue_t -= delta
 	if _cue and _cue_t <= 0.0:
 		_cue.text = ""
@@ -387,6 +396,7 @@ func _step(delta: float) -> void:
 			r.node.winded = false
 			r.node.end_rush()
 			r.node.mode = "cheer" if r.place == 0 else "stand"
+			r.node.strike("won" if r.place == 0 else ("placed" if r.place < 3 and _racers.size() > 2 else "lost"))
 			if r.has("cue") and is_instance_valid(r.cue):
 				r.cue.visible = false
 			if r.ball:   # into the net!
@@ -883,6 +893,10 @@ func _place_all(delta: float) -> void:
 		n.position = way.spot(r.pos, _side(r.lane))
 		var a := way.ahead(clampf(r.pos, 0.0, _len))
 		n.rotation.y = atan2(a.x, a.z)
+		if r.place >= 0 and r.pos >= _len + (0.0 if r.ball else 2.9):   # (past the line: round to face you)
+			r.turn = move_toward(r.turn, 1.0, delta * 1.4)
+			var you := _cam.global_position - n.position
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(you.x, you.z), smoothstep(0.0, 1.0, r.turn))
 		var tip := 0.0   # (nose up or down the slope it's on)
 		if r.pos < _len and n.mode != "climb":
 			tip = -clampf(way.slope(r.pos), -1.1, 0.9) * 0.85
@@ -949,6 +963,10 @@ func _finish() -> void:
 		Game.train(player, leg, n)
 		tags.append(HudParts.exp_tag(leg, n))
 	Game.train(player, "stamina", rc.STAMINA_EXP)
+	for what in ["race", "won"] if place == 0 else ["race"]:
+		var grew := Game.live(player, what)
+		if grew != "":
+			lines.append({"news": grew})
 	tags.append(HudParts.exp_tag("stamina", rc.STAMINA_EXP))
 	lines.append({"tags": tags})
 	# Winning: the next race opens; the last race of a cup wins its prize.
@@ -1048,6 +1066,7 @@ func _family_results() -> Array:
 		d.change("fullness", -Tune.RACE.FULLNESS_COST)
 		d.train(_main_skill(), Tune.RACE.STAT_EXP)
 		d.train("stamina", 1)
+		d.live("race")
 		player.befriend(d, Tune.RACEWAY.FAMILY_FRIENDS)
 	out.append("Everyone trained a little, and they're better friends for it. 💛")
 	return out
@@ -1120,6 +1139,16 @@ func _cam_goal() -> Array:
 	if me.doing == "climb":
 		look = p + _heading * 1.5 + Vector3.UP * 0.8
 		pos = p - _heading * C.BACK * 0.95 + side * C.SIDE * 1.6 + Vector3.UP * C.UP * 0.45
+	if _state == "done":   # up in the room over the results, where you can see how it took it
+		var sz := Screen.size()
+		var room := clampf(_result_panel.position.y / sz.y, 0.2, 1.0)   # (how much of the screen is above the panel)
+		var from := (-_heading * 0.94 + side * 0.34) * lerpf(9.5, 6.4, smoothstep(0.35, 0.7, room))
+		pos = p + from + Vector3.UP * 2.5
+		var dist := pos.distance_to(p)
+		var down := (0.5 - room * 0.62) * 2.0 * tan(deg_to_rad(_cam.fov) * 0.5) * dist   # (its middle this far down the screen)
+		look = p + Vector3.UP * (0.75 - down)
+		pos.y = maxf(pos.y, Raceway.ground(pos) + 1.2)
+		return [pos, look]
 	var drop := 0.0
 	if me.place < 0:   # (a little before it starts, till a little after)
 		for o in [-9.0, -7.0, -5.0, -3.0, -1.5, 0.0, 1.5, 3.0]:   # (the cliff's behind it for a while)
@@ -1748,6 +1777,7 @@ func _start() -> void:
 	_count = 3.0
 	for r in _racers:
 		r.node.mode = "stand"
+		r.node.strike("ready")
 
 
 func start_now() -> void:   # testing

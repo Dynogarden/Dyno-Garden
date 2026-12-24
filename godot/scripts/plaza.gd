@@ -4,7 +4,9 @@ extends Node3D
 ## the Stadium's checkered gate on one side and the Colosseum's columns on
 ## the other, a golden egg in between, and your dinos hanging about. Pick a
 ## gate, then a cup (or a tier), and Enter. Your chosen dino stands in front;
-## ❮ ❯ swaps it for another. Opened from the round menu or a dino's card
+## the round buttons beside its name (or ↑ ↓, W S) swap it for another;
+## ← → (A D) go along the cups, one level after the next, and 1 to 5 pick one
+## of a cup's races. Opened from the round menu or a dino's card
 ## (garden.open_plaza); races and bouts come back here when they're done.
 
 const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
@@ -29,6 +31,7 @@ var _set: Node3D                  # the square itself (built again if a phone is
 var _crowd: Array[Racer] = []
 var _me: Racer
 var _over := ""                   # the ticket the mouse is over (its event)
+var _keyed := false               # the arrow keys picked last: the mouse resting on a ticket doesn't count till it moves
 var _met := {}                    # rivals who've been out: name -> the Racer
 var _rival := ""                  # who's out in front of the gate now ("" nobody)
 var _rival_hop := 0.0
@@ -50,6 +53,8 @@ var _right: HudParts.StripButton
 var _sheet: VBoxContainer
 var _scroll: ScrollContainer
 var _faces: Portraits
+var _picked: Button               # the picked ticket
+var _swap: Array[Button] = []     # the two buttons beside its name
 
 
 func setup(g: Node, gate: String, cup := "") -> void:
@@ -295,7 +300,7 @@ func _put_me() -> void:
 ## can't race yet are only a shadow (who they are is a surprise). Thistle's
 ## shades stay on till he's fond of you, as in the races.
 func _show_rival() -> void:
-	var ev := _over if _over != "" else event_id
+	var ev := _over if _over != "" and not _keyed else event_id
 	var id := Cups.rival_id(level_id, ev) if which == "stadium" else ""
 	var known := id != "" and Cups.cup_open(_dino(), level_id, ev)
 	var now := id if known or id == "" else id + "?"
@@ -410,6 +415,7 @@ func _build_ui() -> void:
 		b.tooltip_text = "Take somebody else"
 		b.visible = garden.dinos.size() > 1
 		b.pressed.connect(_step.bind(by))
+		_swap.append(b)
 		_who.add_child(b)
 		if by < 0:
 			_who_name = Ui.heading("", 26)
@@ -429,6 +435,11 @@ func _layout() -> void:
 	var sz := Screen.size()
 	_frame.fit(sz)
 	var u := _frame.u
+	for i in 2:   # (they point the way the keys do, or sideways for a finger)
+		var sign: String = "❮❯"[i] if Screen.touch else "▲▼"[i]
+		if _swap[i].text != sign:
+			_swap[i].text = sign
+			_swap[i].tooltip_text = "Take somebody else" + Screen.key_hint(["↑ or W", "↓ or S"][i])
 	var room := _frame.inside()
 	var mid := _frame.strip_mid()
 	_left.set_to("back", "Garden", u)
@@ -492,6 +503,29 @@ func _crowd_again() -> void:
 	_gather(4.6 if _wide else 3.0)
 
 
+## ← → (A D): the next race along, on into the next level after a level's last
+## (or the next of the Colosseum's tiers), round and round.
+func _step_course(by: int) -> void:
+	if which == "colosseum":
+		tier = posmod(tier + by, Tune.COLOSSEUM.TIERS.size())
+	else:
+		var all := []
+		for lv in Tune.CUPS.LEVELS:
+			for ev in lv.events:
+				if ev != "family" or not Cups.family(_dino()).is_empty():
+					all.append([lv.id, ev])
+		var to: Array = all[posmod(all.find([level_id, event_id]) + by, all.size())]
+		level_id = to[0]
+		event_id = to[1]
+		race_n = _next_race()
+	_keyed = true
+	Sfx.play("tap")
+	_fill()
+	await get_tree().process_frame   # (small windows scroll: keep the picked ticket in sight)
+	if is_instance_valid(_picked) and _picked.is_inside_tree():
+		_scroll.ensure_control_visible(_picked)
+
+
 func enter() -> void:
 	var d: Dino = garden.chosen
 	if which == "stadium":
@@ -512,12 +546,28 @@ func enter() -> void:
 		garden.start_colosseum(d, tier)
 
 
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and e.relative.length() > 0.5:
+		_keyed = false
+
+
 func _unhandled_input(e: InputEvent) -> void:
+	var key: int = e.keycode if e is InputEventKey and e.pressed and not e.echo and not e.is_command_or_control_pressed() else KEY_NONE
 	if e.is_action_pressed("ui_cancel"):
 		leave.emit()
-	elif e.is_action_pressed("next_dino") or e.is_action_pressed("prev_dino"):
-		_step(1 if e.is_action_pressed("next_dino") else -1)
-	elif e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+	elif key in [KEY_UP, KEY_W, KEY_DOWN, KEY_S]:   # your dinos…
+		if garden.dinos.size() > 1:
+			_step(1 if key in [KEY_DOWN, KEY_S] else -1)
+	elif key in [KEY_LEFT, KEY_A, KEY_RIGHT, KEY_D]:   # …and the races
+		_step_course(1 if key in [KEY_RIGHT, KEY_D] else -1)
+	elif which == "stadium" and level_id != "custom" and key >= KEY_1 and key <= KEY_5:
+		if key - KEY_1 > _next_race():   # (not opened yet)
+			Sfx.play("no")
+		else:
+			race_n = key - KEY_1
+			Sfx.play("tap")
+			_fill()
+	elif key in [KEY_ENTER, KEY_KP_ENTER]:
 		enter()
 	else:
 		return
@@ -716,9 +766,11 @@ func _ticket(title: String, note: String, open: bool, picked: bool, won: int, at
 	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var pale: Color = GATES[which].color
 	for st in ["normal", "hover", "pressed"]:
-		var bg := Ui.hot(pale) if picked and open else (Color("#e4e0e8") if not open else (Color.WHITE if st == "normal" else pale.lightened(0.5)))
+		var bg := Ui.hot(pale) if picked and open else (Color("#e4e0e8").lerp(Ui.hot(pale), 0.45 if picked else 0.0) if not open else (Color.WHITE if st == "normal" else pale.lightened(0.5)))
 		b.add_theme_stylebox_override(st, Ui.box(bg, 24, 11, 5))
 	b.pressed.connect(func(): tapped.call(-1))
+	if picked:
+		_picked = b
 	var pad := MarginContainer.new()
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE

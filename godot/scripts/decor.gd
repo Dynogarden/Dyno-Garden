@@ -65,7 +65,7 @@ func setup(e: Dictionary) -> void:
 		rotation.y = 0.0   # (its "rot" only says which way a lone piece runs)
 		_make_rails()
 	Look.dress(_model, float(info.get("line", 2.5)) if used(info) else 0.0, info.get("smooth_line", false))
-	if not info.has("garden") and not _themed:   # (a garden's own things are made for it already)
+	if not info.has("garden") and not _themed and not info.get("no_snow", false):   # (a garden's own things are made for it already)
 		Look.garden_dress(_model)
 	if info.has("snow"):   # (powdered with snow in any garden)
 		Look.snow(_model, info.snow)
@@ -93,7 +93,7 @@ func setup(e: Dictionary) -> void:
 	_spin = _model.find_child("Ball", true, false)
 	_belt = _model.find_child("Neon_Belt", true, false)
 	_mat = _model.find_child("Mat", true, false)
-	_cloud = _model.find_child("Frame", true, false) if _mat else null
+	_cloud = _model.find_child("Frame", true, false) if _mat and info.get("cloud", false) else null
 	_orbit = _model.find_child("Glow_Orbit", true, false)
 
 

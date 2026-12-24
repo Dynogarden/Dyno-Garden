@@ -29,7 +29,10 @@ var grades := {}
 var exp := {}
 var levels := {}
 
-var traits := {}              # personality: social, curious, playful, shy, brave (0 to 1)
+var traits := {}              # personality: social, curious, playful, shy, brave, bossy (0 to 1)
+var born := {}                # …and what it hatched with: the traits you don't bring out drift back to these
+var trusts := false           # shy ones: it's told you it trusts you completely
+var _lived_hour := [0.0, {}]  # [age (min) this hour began, how much each trait was nudged in it]
 var bond := 30.0              # hidden: how cared for it feels (0 to 100)
 var age_min := 0.0            # minutes of play lived
 var pos := Vector2.ZERO       # where it stands in the garden (x, z)
@@ -96,6 +99,7 @@ static func hatch(species_id: String, color_hex: String, dino_name: String) -> D
 	for t in Tune.TRAITS:
 		d.traits[t] = randf_range(0.2, 0.6)
 	d.traits["bossy"] = pow(randf(), Tune.BOSSY_ROLL.POW) * Tune.BOSSY_ROLL.MAX   # (rare)
+	d.born = d.traits.duplicate()
 	d.face = DinoFace.roll(d.traits)
 	return d
 
@@ -136,6 +140,87 @@ func add_bond(amount: float) -> void:
 		amount = minf(amount, Tune.LIFE.PER_HOUR - _bond_hour[1])
 		_bond_hour[1] += amount
 	bond = clampf(bond + amount, 0.0, 100.0)
+
+
+# ---- Personality ----
+
+## How much a trait shows in what it does: 0 (not at all) to 1 (Tune.NATURE.LEAN).
+func lean(t: String) -> float:
+	var L: Array = Tune.NATURE.LEAN
+	return clampf((float(traits.get(t, 0.0)) - L[0]) / (L[1] - L[0]), 0.0, 1.0)
+
+
+## Something happened that shapes who it is (`what`: Tune.NATURE.FROM). Returns
+## the trait if it's just come to show more (past one of MARKS), else "".
+func live(what: String) -> String:
+	var N: Dictionary = Tune.NATURE
+	if age_min - float(_lived_hour[0]) > 60.0 or age_min < float(_lived_hour[0]):
+		_lived_hour = [age_min, {}]
+	var up := ""
+	var from: Dictionary = N.FROM[what]
+	for t in from:
+		var by: float = from[t] * (N.BABY if baby else 1.0)
+		var had: float = _lived_hour[1].get(t, 0.0)
+		by = clampf(by, -N.PER_HOUR[int(baby)] - had, N.PER_HOUR[int(baby)] - had)
+		if by == 0.0:
+			continue
+		_lived_hour[1][t] = had + by
+		var v: float = traits.get(t, 0.3)
+		traits[t] = clampf(v + by * ((1.0 - v) if by > 0.0 else v), 0.0, 1.0)
+		for m in N.MARKS:
+			if v < m and traits[t] >= m:
+				up = t
+		if by > 0.0:
+			for o in traits:
+				if not from.has(o):
+					traits[o] += (float(born.get(o, traits[o])) - traits[o]) * minf(1.0, by * N.DRIFT)
+	return up
+
+
+## What stands out most about it ("" if nothing really does).
+func manner() -> String:
+	var best := ""
+	var top := 0.0
+	var next := 0.0
+	for t in traits:
+		var v := lean(t)
+		if v > top:
+			next = top
+			top = v
+			best = t
+		else:
+			next = maxf(next, v)
+	return best if top >= Tune.NATURE.MANNER[0] and top - next >= Tune.NATURE.MANNER[1] else ""
+
+
+## How far a dino trusts you: 0 wary, 1 completely (it comes with its Bond).
+func trust() -> float:
+	return smoothstep(Tune.NATURE.TRUST[0], Tune.NATURE.TRUST[1], bond)
+
+
+## A shy one: it shows, and more than its friendly side does.
+func is_shy() -> bool:
+	return lean("shy") >= Tune.NATURE.SHY_FROM and lean("shy") > lean("social")
+
+
+## How quickly it warms to someone: shy dinos slowly to strangers, but they
+## love their friends all the more.
+func warmth(other: DinoData) -> float:
+	var f := friendship(other)
+	return (1.0 - 0.5 * lean("shy")) if f < 12.0 else ((1.0 + 0.5 * lean("shy")) if f >= 30.0 else 1.0)
+
+
+## A baby's personality: each trait partly from one parent or the other, partly its own.
+static func nature_from(a: DinoData, b: DinoData) -> Dictionary:
+	var N: Dictionary = Tune.NATURE
+	var out := {}
+	for t in Tune.TRAITS:
+		var own: float = pow(randf(), Tune.BOSSY_ROLL.POW) * Tune.BOSSY_ROLL.MAX if t == "bossy" else randf_range(0.2, 0.6)
+		out[t] = clampf(lerpf(own, float([a, b].pick_random().traits.get(t, 0.3)), N.INHERIT) + randf_range(-1.0, 1.0) * N.INHERIT_WOBBLE, 0.05, 0.85)
+	if randf() < N.SURPRISE:
+		var t: String = ["social", "curious", "playful", "shy", "brave"].pick_random()
+		out[t] = minf(0.85, out[t] + N.SURPRISE_UP)
+	return out
 
 
 ## The same dino, born again: a baby blob in its own colors, with its name,
@@ -459,6 +544,7 @@ func receive_fortune(card: String, reversed: bool) -> void:
 	var tr: Dictionary = f.get("traits", {})
 	for k in tr:
 		traits[k] = clampf(float(traits.get(k, 0.3)) + float(tr[k]), 0.0, 1.0)
+		born[k] = clampf(float(born.get(k, 0.3)) + float(tr[k]), 0.0, 1.0)   # (for good: it won't drift away)
 
 
 const NAME_MAX := 14            # letters in a name
@@ -484,7 +570,7 @@ func to_dict() -> Dictionary:
 	return {
 		"id": id, "name": name, "species": species, "color": color, "tummy": tummy, "finish": finish, "cups": cups, "times": times, "accessories": accessories,
 		"favorite": favorite, "affection": affection, "rest": rest, "fullness": fullness,
-		"stats": stats, "grades": grades, "exp": exp, "levels": levels, "traits": traits,
+		"stats": stats, "grades": grades, "exp": exp, "levels": levels, "traits": traits, "born": born, "trusts": trusts,
 		"bond": bond, "ageMin": age_min, "x": pos.x, "z": pos.y, "asleep": asleep,
 		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left, "cocoonKind": cocoon_kind, "birthdays": birthdays, "toldOld": told_old,
 		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
@@ -518,6 +604,11 @@ static func from_dict(src: Dictionary) -> DinoData:
 		var mine: Dictionary = d.get(key)
 		for k in saved:
 			mine[k] = saved[k] if key == "grades" or key == "traits" else int(saved[k])
+	d.born = d.traits.duplicate()   # (from before this was kept: who it is now)
+	var bt: Dictionary = src.get("born", {})
+	for k in bt:
+		d.born[k] = float(bt[k])
+	d.trusts = bool(src.get("trusts", false))
 	d.face = DinoFace.checked(src.get("face", {}))
 	if d.face.is_empty():   # (from before there were faces: one to suit who it is now)
 		d.face = DinoFace.roll(d.traits, d.id)
@@ -633,6 +724,7 @@ static func breed_egg(a: DinoData, b: DinoData) -> Dictionary:
 		else:
 			g[s] = [a.grades[s], b.grades[s]].pick_random()
 	e.grades = g
+	e.traits = nature_from(a, b)
 	for p in [a, b]:   # a dragon parent may pass its horns on, as little buds
 		if p.dragon_count() >= Tune.DRAGON.INHERIT_FROM and randf() < Tune.DRAGON.INHERIT:
 			e.dragon = String(p.dragon.get("horns", ""))

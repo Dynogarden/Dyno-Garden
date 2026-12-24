@@ -108,6 +108,8 @@ Built from the owner's reference and draft (`concepts/ui/`).
 - `scripts/plaza.gd` (`Plaza`): the race plaza, a 3D square with the Stadium
   and Colosseum gates and your dinos. `garden.open_plaza`; races and bouts
   started there return there (`_came_from`).
+  Keys: ↑ ↓ / W S swap your dino, ← → / A D go along the cups and on into the
+  next level (`_step_course`; the Colosseum's tiers), 1 to 5 pick a cup's race.
 - Sounds (`sfx.gd`): tap, tick, pick, open, close, turn. Every button in the
   game taps by itself (`_hear`) unless what it does makes its own sound; give a
   button the meta "quiet" to keep it silent.
@@ -928,6 +930,38 @@ cups. Models: `tools/make_rivals.py` (rerun after changing the run or swim dino'
 body). Burr wears no burrs or tufts on his chest and a calm polka dot sock (the
 owner's wishes). Test: `--race=toprival,swim,4 --go --auto --stats=3000`.
 
+## Personality
+
+Six traits, 0 to 1 (`DinoData.traits`, `Tune.TRAITS`); how it works is
+`Tune.NATURE`. `lean(trait)` is how much one shows (nothing below 0.25, fully
+from 0.75: dinos hatch with 0.2 to 0.6, so ask `lean`, never for a value only a
+fortune card reaches). `manner()` is the one that stands out, "" if none does.
+
+- **Raising** (`DinoData.live`, `Game.live`, `NATURE.FROM`): petting, playing,
+  flying, racing, exploring and so on each nudge a trait, a little an hour at
+  most and faster as a baby. The others drift back toward what it hatched with
+  (`born`), so it becomes what you do most. You're told when a trait passes 0.5,
+  0.7 or 0.9. Its face stays the one it hatched with.
+- **Babies** (`nature_from`, in `breed_egg`) take each trait partly from one
+  parent or the other, now and then with a surprise, and a face to match.
+- **Habits** (`scripts/nature.gd`, asked by `Dino._think`): curious dinos sniff
+  at things, look at what you've just placed (`placed`) and wander farther; shy
+  ones hide when startled (`startle`: the ball, a bashed tree, the bell) and keep
+  close to their favorite; brave ones go first, lead walks and check on whoever's
+  hiding. Not when tired, hungry or sulking.
+- **Pairs**: a brave one coaxes a shy one along, two playful ones sneak up on
+  somebody (never a shy dino or a baby), a bossy one hogs a nest until someone
+  objects.
+- **You** (`welcome`, a moment after a garden opens, every 5 minutes at most):
+  friendly dinos come running; a shy one peeks at first and, once it trusts you
+  (`trust`, from its Bond), is the first to come. `Dino._shy_pet`.
+- **Races** (`Racer.strike`, `Cups.manner`): each manner has its own pose on the
+  starting line and way of winning or losing. Past the line racers turn to face
+  you, and the camera keeps yours above the results. Named opponents have a
+  manner that suits them (`Cups.MANNERS`: Bramble is meek, so shy).
+
+Test: `--nature=inspect|hide|close|lead|coax|prank|hog|welcome|peek`.
+
 ## The toys
 
 Dreamy pastels (`DREAM_…`, `soft_star` in make_models.py). The trampoline is
@@ -938,6 +972,10 @@ the cloud puffs out as the mat dips and every bounce gives a puff of color
 Beach keeps the classic beach ball (`ball_beach.glb`). Neon Night's treadmill
 has a glowing crescent and star on its handlebar. What the zoomed-in dino is
 using never fades (`_fade_around_focus`).
+
+The classic trampoline (`trampoline_plain`: a blue rim round a dark mat) is sold
+beside the cloud one and trains the same. Only the cloud (`"cloud"` in
+`Tune.DECOR`) puffs, and `"no_snow"` keeps Frosty Field's snow off a mat.
 
 ## Time of day and clouds
 

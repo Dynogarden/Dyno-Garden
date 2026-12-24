@@ -673,6 +673,7 @@ func _fill_home() -> void:
 			var who := dino
 			if Game.move_dino(who.data, id):
 				Game.say("%s went off to %s%s %s! 👋" % [who.data.name, "the " if info.get("the", false) else "", info.icon, info.label])
+				Game.live(who.data, "new_garden")
 				g.send_away(who, "👋 " + info.icon))
 	var store := _home_button("Storage", null, Ui.PINK)
 	store.visible = Game.storage_open()
@@ -904,6 +905,9 @@ func _about(d: DinoData) -> String:
 		var v: float = d.traits.get(trait_name, 0.0)
 		var n := roundi(v * 5)
 		t += "%s  [color=#ff9f1c]%s[/color][color=#d6cfde]%s[/color]\n" % [trait_name.capitalize(), "●".repeat(n), "●".repeat(5 - n)]
+	if d.is_shy():   # (a shy one's trust takes time)
+		t += "[color=#6f6679]%s[/color]\n" % ("🌱 Still a little shy of you" if d.trust() < Tune.NATURE.WARY_BELOW else ("💞 Trusts you completely" if d.trust() >= 0.98 else "💛 Warming up to you"))
+	t += "[color=#6f6679]How you raise it shapes this: petting makes it friendlier, playing more playful, flying and racing braver, exploring more curious.[/color]\n"
 	var special := DinoFace.words(d.face)
 	if special != "":
 		t += "[color=#6f6679]Has %s[/color]\n" % special

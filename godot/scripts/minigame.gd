@@ -708,6 +708,7 @@ func _finish() -> void:
 			lines.append({"news": "🏆 Best ever!"})
 		rec["best"] = score
 	Game.minigames[game] = rec
+	Game.live(dino.data, "minigame")
 	if sections > 0:
 		Game.train(dino.data, stat, sections)
 	if stamina > 0:

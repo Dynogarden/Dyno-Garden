@@ -373,6 +373,8 @@ func _finish(winner: Dictionary, how: String) -> void:
 		f.node.teeter = false
 		f.node.winded = false
 	winner.node.mode = "cheer"
+	winner.node.manner = Cups.manner(winner.data)
+	winner.node.strike("won")
 	winner.node.show_heart(true)
 	var lines := []
 	if how == "out":
@@ -389,6 +391,7 @@ func _finish(winner: Dictionary, how: String) -> void:
 	var pe: int = C.POWER_EXP + (C.WIN_POWER_EXP if won else 0)
 	Game.train(player, "power", pe)
 	Game.train(player, "stamina", C.STAMINA_EXP)
+	Game.live(player, "bout")
 	var coins := roundi(float(C.TIERS[tier].coins[bout]) * (1.0 if won else C.LOSS_COINS) * player.coins_mult())
 	Game.add_coins(coins)
 	lines.append({"tags": [["coins", "+%d" % coins, Ui.hot(Ui.LEMON)], HudParts.exp_tag("power", pe), HudParts.exp_tag("stamina", C.STAMINA_EXP)]})
