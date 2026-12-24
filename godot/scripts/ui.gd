@@ -230,6 +230,7 @@ static func tile(pic: Variant, name: String, opts := {}) -> Button:
 	col.add_child(back)
 	if pic is Texture2D:
 		var t := TextureRect.new()
+		t.name = "Pic"
 		t.texture = pic
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -296,6 +297,15 @@ static func thing_pic(id: String, garden := "") -> Texture2D:
 
 
 ## A note in the hand font that wraps.
+## A clear picture, for where one's still to come.
+static var _clear: ImageTexture
+
+static func blank() -> Texture2D:
+	if not _clear:
+		_clear = ImageTexture.create_from_image(Image.create_empty(4, 4, false, Image.FORMAT_RGBA8))
+	return _clear
+
+
 static func note(text: String, px := 15, color := SOFT) -> Label:
 	var l := Label.new()
 	l.text = text

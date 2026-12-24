@@ -148,16 +148,38 @@ static func trim(kind: String, color_id: String) -> Color:
 	return tc
 
 
-## Its fixed part (lenses, a pompom…). With "part_shift" (the slick shades'
-## gleam) that's hue shifted to match the item's color: just as bright and
-## colorful, but softer on a pale or dark one.
+## Its fixed part (lenses, a pompom…). With "part_pale" (the slick shades'
+## gleam) it's a much lighter, less colorful version of the item's own color
+## (so it always shows against the frames), except on the colors listed there.
 static func part(kind: String, color_id: String) -> Color:
 	var info: Dictionary = Tune.ACCESSORIES[kind]
 	var c := Color(info.get("part", "#ffffff"))
-	if not info.has("part_shift") or color_id in info.part_shift:
+	if not info.has("part_pale") or color_id in info.part_pale:
 		return c
 	var main := color(color_id)
-	return Color.from_hsv(main.h, c.s * clampf(main.s / 0.3, 0.15, 1.0), c.v * lerpf(0.72, 1.0, clampf(main.v / 0.8, 0.0, 1.0)))
+	return Color.from_hsv(main.h, main.s * Tune.GEAR.PALE[0], lerpf(main.v, 1.0, Tune.GEAR.PALE[1]))
+
+
+## The color a kind is shown in when it stands for all its colors.
+static func default_color(kind: String) -> String:
+	var info: Dictionary = Tune.ACCESSORIES[kind]
+	return info.get("default", info.get("first", colors(kind)[0]))
+
+
+## The kinds you own for a slot, in at least one color each.
+static func owned_kinds(slot: String) -> Array:
+	return Tune.ACCESSORIES.keys().filter(func(k): return Tune.ACCESSORIES[k].slot == slot and not owned_colors(k).is_empty())
+
+
+## The colors of a kind you own.
+static func owned_colors(kind: String) -> Array:
+	return colors(kind).filter(func(c): return Game.wardrobe.has(item(kind, c)))
+
+
+## All of a kind's colors, the ones you own first.
+static func mine_first(kind: String) -> Array:
+	var own := owned_colors(kind)
+	return own + colors(kind).filter(func(c): return not c in own)
 
 
 ## Everything you own for a slot, kind by kind.

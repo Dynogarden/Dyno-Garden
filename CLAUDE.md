@@ -430,7 +430,7 @@ logs "already in use" and exits.
   fruit tree tall (`Tune.DECOR` "scale"). Nests are straw beds (`NEST`
   in make_models.py). Heart fruit says why no egg is coming (too young,
   no partner, not Friends, garden full). Five gardens (Orchard, Sunny Shores (the Beach),
-  Frosty Fields (the Frostlands), Temple Terrace (the Temple Garden) with Greek pillars, a bell to ring and stone
+  Frosty Field (the Frostlands; its pines are the owner's own models under powdery snow), Temple Terrace (the Temple Garden) with Greek pillars, a bell to ring and stone
   overpasses over a long pond, and 🌴 Neon Night, a synthwave night
   garden: README "Neon Night"; `Tune.GARDENS`, make_models.py `LAYOUTS` /
   `THEMES` / `PROPS`, one terrain + layout file each), switched from the
@@ -451,11 +451,14 @@ logs "already in use" and exits.
   (`Tune.CUPS.BRAMBLE`), a baby in the Beginner Power cup, then ⚔️ Rival
   races (level "rival"). Bandanas are solid; dots / stripes / gingham are
   drawn by the gear shader (`pattern`) and unlocked by beating Bramble
-  (`RIVAL_UNLOCKS`, `Game.unlocks`). Thistle, the Fly rival (the
+  (`Tune.CUPS.CAST` "opens", `Game.unlocks`). Thistle, the Fly rival (the
   owner's drawing; name suggested by Claude): an edgy flyno in black-rimmed
   sunglasses, a top fang, always a smug smirk, who shows his face only when
   you beat him in his 5th rival race (the owner wants the suspense; `race._unmask`,
-  `tools/make_thistle.py`, `Tune.LOOKS`, `Tune.CUPS.THISTLE`).
+  `tools/make_thistle.py`, `Tune.LOOKS`, `Tune.CUPS.CAST`).
+  Burr (Run) and Nettle (Swim) are rivals too, and beating them in all five races
+  opens the Top rivals, Teasel (Run) and Sundew (Swim): README "The Run and Swim
+  rivals", `Tune.CUPS.CAST`, `tools/make_rivals.py`.
   Balance: skills reach ~4000, rivals top out at 1700 (`OPPONENT_BEST`, the
   owner's number); race speed is a gentle curve (README "Balance"; simulate
   before changing it). The
@@ -599,7 +602,8 @@ logs "already in use" and exits.
   sell go in its `_stock`. Test `--shop[=eggs|treats|wear|use|decor]`. Buying
   an accessory never puts it on a dino (the owner's wish): that's done on the
   card's Wear page or in the wardrobe (`scripts/wardrobe.gd`), a screen like the
-  shop with the dino on a stand. Test `--wardrobe=head --wear=party_hat:red`.
+  shop with the dino on a stand. Both list each accessory once, in its default
+  color, with its colors behind a tap (the owner's wish). Test `--wardrobe=head --wear=party_hat:red`.
   Dino portraits in round frames (`HudParts.face`) stay inside the circle with
   the frame's line over them; only heads, hats and horns poke out on top.
   Neon glow lights its surroundings (`scripts/glow.gd`,

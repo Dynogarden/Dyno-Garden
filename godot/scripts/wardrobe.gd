@@ -2,8 +2,9 @@ class_name Wardrobe
 extends CanvasLayer
 ## A dino's wardrobe: a screen of its own (garden.open_wardrobe, from the Wear
 ## page on its card). The dino turns on a little stand (drag it round) while
-## you tap through everything you own: a tap puts something on, another takes
-## it off. Tabs for where things go, and one for its dragon parts once it has
+## you go through what you own. Each accessory is there once, in its default
+## color; tapping it opens all its colors (the ones you don't own locked),
+## and a tap on one puts it on, another takes it off. Tabs for where things go, and one for its dragon parts once it has
 ## any. ❮ ❯ (or up / down) dress the next dino; left / right go through the
 ## tabs, and Enter or Esc is done. Test: --wardrobe[=head|face|neck|body|back|dragon].
 
@@ -15,6 +16,7 @@ static var last_tab := "head"        # it opens where you left it
 
 var garden: Node
 var tab := "head"
+var kind := ""                       # the accessory whose colors are open ("": all of them)
 var _root: Control
 var _back: Control
 var _frame: HudParts.Frame
@@ -208,6 +210,8 @@ func _shown_tabs() -> Array:
 
 
 func _open_tab(id: String) -> void:
+	if id != tab:
+		kind = ""
 	tab = id
 	last_tab = id
 	_frame.accent = Ui.hot(TABS[id])
@@ -242,13 +246,24 @@ func _fill() -> void:
 			var look: Dictionary = Tune.DRAGON.LOOKS[d.dragon[part]]
 			_flow.add_child(_tile(load("res://art/fruit/dragon_%s.png" % d.dragon[part]), "%s %s" % [look.label, String(Tune.DRAGON.PART_LABELS[part]).to_lower()], look.puff, on, _tap_part.bind(part), "Part_" + part))
 	else:
-		var owned := Gear.owned(tab)
-		for it in owned:
-			var called := Gear.label(it)
-			_flow.add_child(_tile(garden.hud.portraits.gear(it), called.left(1).to_upper() + called.substr(1), Ui.pale(Gear.color_of(it).lightened(0.2)),
-				d.accessories.get(tab, "") == it, _tap.bind(it), "It_" + it.validate_node_name()))
-		if owned.is_empty():
-			_flow.add_child(_nothing())
+		var on: String = d.accessories.get(tab, "")
+		if kind != "":
+			_flow.add_child(_kind_head())
+			for cid in Gear.mine_first(kind):
+				var it := Gear.item(kind, cid)
+				var called := Gear.color_label(it)
+				var b := _gear_tile(it, called.left(1).to_upper() + called.substr(1), on == it, _tap.bind(it), "" if Game.wardrobe.has(it) else "🔒")
+				b.name = "It_" + it.validate_node_name()
+				_flow.add_child(b)
+		else:
+			var kinds := Gear.owned_kinds(tab)
+			for k in kinds:
+				var n := Gear.owned_colors(k).size()
+				var b := _gear_tile(Gear.item(k, Gear.default_color(k)), Tune.ACCESSORIES[k].label, on != "" and Gear.kind_of(on) == k, _open_kind.bind(k), "%d color%s" % [n, "" if n == 1 else "s"])
+				b.name = "Kind_" + k
+				_flow.add_child(b)
+			if kinds.is_empty():
+				_flow.add_child(_nothing())
 	# What it has on, tab by tab.
 	var on_now: Array = Tune.GEAR.SLOTS.keys().filter(func(s): return d.accessories.get(s, "") != "")
 	for slot in on_now:
@@ -279,6 +294,54 @@ func _fill() -> void:
 		b.set_meta("quiet", true)
 		b.pressed.connect(_take_all_off)
 		_worn.add_child(b)
+
+
+## Opens an accessory's colors ("": back to all the accessories).
+func _open_kind(k: String) -> void:
+	kind = k
+	Sfx.play("open" if k != "" else "close")
+	_scroll.scroll_vertical = 0
+	_fill()
+
+
+## Above an accessory's colors: the way back, and what it is.
+func _kind_head() -> Control:
+	var line := HBoxContainer.new()
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.custom_minimum_size.x = maxf(200.0, _box.size.x - 44.0)   # (a row of its own)
+	line.add_theme_constant_override("separation", 10)
+	var b := Ui.dot("❮", 44)
+	b.name = "AllKinds"
+	b.set_meta("quiet", true)
+	b.pressed.connect(_open_kind.bind(""))
+	line.add_child(b)
+	var l := Ui.heading(Tune.ACCESSORIES[kind].label, 20)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(l)
+	return line
+
+
+## A tile for an accessory in one color. tag: under its name ("🔒": you don't own that color yet).
+func _gear_tile(it: String, called: String, on: bool, tapped: Callable, tag: String) -> Button:
+	var locked := tag == "🔒"
+	var opts := {"color": Ui.pale(Gear.color_of(it).lightened(0.2)), "w": 104.0, "off": locked}
+	if on or tag != "":
+		opts["tag"] = "On" if on else tag
+	var b := Ui.tile(Ui.blank(), called, opts)
+	b.mouse_filter = Control.MOUSE_FILTER_PASS   # (so a finger can drag the list)
+	b.custom_minimum_size = Vector2(104, 148)
+	b.set_meta("quiet", true)
+	if on:
+		for st in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(st, Ui.box(Ui.hot(TABS[tab]), 22, 10, 4))
+	garden.hud.portraits.gear_soon(it, b.find_child("Pic", true, false), "texture")
+	b.pressed.connect(_not_yet.bind(it) if locked else tapped)
+	return b
+
+
+func _not_yet(it: String) -> void:
+	Sfx.play("no")
+	_frame.say("No %s yet. New colors turn up in the Shop." % Gear.label(it))
 
 
 func _tile(pic: Texture2D, called: String, c: Color, on: bool, tapped: Callable, id: String) -> Button:
@@ -393,8 +456,11 @@ func _draw_back() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):
-		Sfx.play("close")
-		leave.emit()
+		if kind != "":   # (first back to all the accessories)
+			_open_kind("")
+		else:
+			Sfx.play("close")
+			leave.emit()
 	elif e.is_action_pressed("ui_down"):
 		_step(1)
 	elif e.is_action_pressed("ui_up"):

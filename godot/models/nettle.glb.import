@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b1ud83v41ctse"
-path="res://.godot/imported/snowy_pine.glb-06adda2f418e60cbe0a68251e2556b12.scn"
+uid="uid://c3kyb6vyjguj3"
+path="res://.godot/imported/nettle.glb-35249fa8a445e61b4cdca17f3cc0dac4.scn"
 
 [deps]
 
-source_file="res://models/snowy_pine.glb"
-dest_files=["res://.godot/imported/snowy_pine.glb-06adda2f418e60cbe0a68251e2556b12.scn"]
+source_file="res://models/nettle.glb"
+dest_files=["res://.godot/imported/nettle.glb-35249fa8a445e61b4cdca17f3cc0dac4.scn"]
 
 [params]
 

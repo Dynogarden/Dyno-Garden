@@ -407,6 +407,14 @@ static func garden_dress(root: Node) -> void:
 			param(mi, "snow", float(g.snow))
 
 
+## Powdery snow on everything facing up (0 none … 1).
+static func snow(root: Node, amount: float) -> void:
+	for mi in meshes(root):
+		var m := mi.material_override as ShaderMaterial
+		if mi.name != "InkLine" and m and m.shader == load("res://shaders/toon.gdshader"):
+			param(mi, "snow", amount)
+
+
 ## Adds an ink line to a mesh drawn from a copy of it whose normals are
 ## averaged where its corners meet: an inverted hull pushed out along
 ## split (flat) normals breaks apart at every hard edge.

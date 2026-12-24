@@ -317,7 +317,7 @@ const DECOR := {
 	"starfish": {"label": "Starfish", "price": 30, "icon": "⭐", "radius": 0.45, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A pink starfish on the sand."},
 	"seashell": {"label": "Seashell", "price": 30, "icon": "🐚", "radius": 0.4, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A scallop shell."},
 	"snowman": {"label": "Snowman", "price": 120, "icon": "⛄", "radius": 0.55, "garden": "frost", "about": "Three snowballs and a carrot nose."},
-	"snowy_pine": {"label": "Snowy pine", "price": 150, "icon": "🌲", "radius": 0.7, "garden": "frost", "about": "A pine dusted with snow."},
+	"snowy_pine": {"label": "Snowy pine", "price": 150, "icon": "🌲", "radius": 1.5, "garden": "frost", "model": "pine_tree", "snow": 1.0, "smooth_line": true, "about": "A big pine under powdery snow, wherever you plant it."},
 	"ice_crystals": {"label": "Ice crystals", "price": 90, "icon": "🧊", "radius": 0.55, "low": true, "garden": "frost", "about": "Sparkly icicles poking out of the snow."},
 	"sled": {"label": "Sled", "price": 110, "icon": "🛷", "radius": 0.6, "low": true, "garden": "frost", "about": "A red wooden sled."},
 	"igloo": {"label": "Igloo", "price": 300, "icon": "🧱", "radius": 1.45, "garden": "frost", "about": "A snow-block dome with a little tunnel."},
@@ -348,7 +348,8 @@ const DECOR := {
 	"scn_castle": {"label": "Sandcastle", "icon": "🏰", "radius": 0.85, "scenery": true, "garden": "scenery", "low": true},
 	"scn_starfish": {"label": "Starfish", "icon": "⭐", "radius": 0.45, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
 	"scn_shell": {"label": "Seashell", "icon": "🐚", "radius": 0.4, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
-	"scn_snow_pine": {"label": "Snowy pine", "icon": "🌲", "radius": 0.8, "scenery": true, "garden": "scenery"},
+	"scn_snow_pine": {"label": "Snowy pine", "icon": "🌲", "radius": 1.5, "scenery": true, "garden": "scenery",   # (the owner's two pines, powdered with snow like the other trees there; little: which pieces are the small one)
+		"model": "pine_tree", "snow": 1.0, "smooth_line": true, "little": {"model": "little_pine", "radius": 0.9, "pieces": ["S1_snow_pine", "S3_snow_pine"]}},
 	"scn_snowman": {"label": "Snowman", "icon": "⛄", "radius": 0.6, "scenery": true, "garden": "scenery"},
 	"scn_ice": {"label": "Ice crystals", "icon": "🧊", "radius": 0.6, "scenery": true, "garden": "scenery", "low": true},
 	"scn_pillar": {"label": "Greek pillar", "icon": "🏛️", "radius": 0.6, "scenery": true, "garden": "scenery"},
@@ -397,18 +398,18 @@ const GARDENS := {
 	"orchard": {"label": "Orchard", "the": true,   # (said "the Orchard"; the others are names on their own)
 		"icon": "🍎", "decor": STARTING_DECOR, "water": null, "spawn": Vector2(-2.0, 2.0),
 		"about": "Fruit trees, a river round an island, two waterfalls."},
-	"beach": {"label": "Sunny Shores", "icon": "🏖️", "spawn": Vector2(-2.0, 4.0),
+	"beach": {"label": "Sunny Shores", "icon": "🏖️", "view": [5.0, -17.0, 5.0], "spawn": Vector2(-2.0, 4.0),
 		"about": "Warm sand, palm trees and the open sea to swim in, spilling off the edge of the world.",
 		"water": {"shallow": Color("#8ff2e4"), "deep": Color("#18b0c8"), "ripple": Color("#f2fffd")},
 		"decor": [{"id": "peach_tree", "x": -5.5, "z": -3.0}, {"id": "raspberry_bush", "x": 10.5, "z": -5.0},
 			{"id": "rock", "x": -12.0, "z": 3.0}, {"id": "flowers", "x": -1.5, "z": 8.0}]},
-	"frost": {"label": "Frosty Fields", "icon": "❄️", "spawn": Vector2(2.0, 2.0),
+	"frost": {"label": "Frosty Field", "icon": "❄️", "view": [5.0, -9.5, 2.5], "spawn": Vector2(2.0, 2.0),
 		"plants": {"snow": 1.0},   # trees, bushes and decor wear powdery snow here
 		"about": "Snow, icy cliffs, a chilly river and a snowman.",
 		"water": {"shallow": Color("#c6e9f6"), "deep": Color("#6aa2d4"), "ripple": Color("#f1fbff")},
 		"decor": [{"id": "apple_tree", "x": 10.0, "z": -5.0}, {"id": "blueberry_bush", "x": 10.6, "z": -1.2},
 			{"id": "little_pine", "x": 13.0, "z": -5.5}, {"id": "rock", "x": 12.6, "z": 4.0}]},
-	"hero": {"label": "Temple Terrace", "icon": "🏛️", "spawn": Vector2(0.0, 2.5),
+	"hero": {"label": "Temple Terrace", "icon": "🏛️", "view": [-1.5, 9.5, -0.8], "spawn": Vector2(0.0, 2.5),
 		"about": "A long pond with stone overpasses, Greek pillars and a bell to ring.",
 		"water": {"shallow": Color("#86e6ec"), "deep": Color("#2a9bd8"), "ripple": Color("#f0fdff")},
 		"decor": [{"id": "apple_tree", "x": -10.5, "z": -0.8}, {"id": "peach_tree", "x": 10.0, "z": -0.5},
@@ -910,38 +911,49 @@ const BREED := {
 # Things dinos wear, sold in the shop's 🧣 Accessories tab in every dino
 # color. slot: one per slot is worn at a time. trim: the stripes/dots/rims
 # ("same" = a darker shade of the item's color). part: lenses or the
-# pompom. glass: the part gets a glint.
+# pompom. glass: the part gets a glint. default: the color it's shown in
+# wherever a kind is listed once for all its colors (or its "first").
 const ACCESSORIES := {
-	"bandana": {"label": "Bandana", "icon": "🔻", "slot": "neck", "price": 150, "pattern": 1,
+	"bandana": {"default": "yellow", "label": "Bandana", "icon": "🔻", "slot": "neck", "price": 150, "pattern": 1,
 		"about": "A plain kerchief round the neck, like Bramble's."},
 	# Patterned bandanas: the same kerchief, opened by beating Bramble in his
-	# rival races (Tune.CUPS.RIVAL_UNLOCKS).
-	"bandana_dots": {"label": "Polka dot bandana", "icon": "🔴", "slot": "neck", "price": 180, "mesh": "bandana",
+	# rival races (Tune.CUPS.CAST "opens").
+	"bandana_dots": {"default": "red", "label": "Polka dot bandana", "icon": "🔴", "slot": "neck", "price": 180, "mesh": "bandana",
 		"pattern": 2, "trim": "#fffaf0", "locked": true, "about": "A kerchief with little white dots."},
-	"bandana_stripes": {"label": "Striped bandana", "icon": "🟥", "slot": "neck", "price": 180, "mesh": "bandana",
+	"bandana_stripes": {"default": "blue", "label": "Striped bandana", "icon": "🟥", "slot": "neck", "price": 180, "mesh": "bandana",
 		"pattern": 3, "trim": "#fffaf0", "locked": true, "about": "A kerchief with jaunty white stripes."},
-	"bandana_checks": {"label": "Gingham bandana", "icon": "🏁", "slot": "neck", "price": 200, "mesh": "bandana",
+	"bandana_checks": {"default": "red", "label": "Gingham bandana", "icon": "🏁", "slot": "neck", "price": 200, "mesh": "bandana",
 		"pattern": 4, "trim": "#fffaf0", "locked": true, "about": "A picnic-blanket check kerchief."},
-	"scarf": {"label": "Winter scarf", "icon": "🧣", "slot": "neck", "price": 175, "trim": "#fffaf0",
+	"scarf": {"default": "forestGreen", "label": "Winter scarf", "icon": "🧣", "slot": "neck", "price": 175, "trim": "#fffaf0",
 		"about": "A chunky striped scarf, one end hanging down."},
-	"party_hat": {"label": "Party hat", "icon": "🥳", "slot": "head", "price": 150, "trim": "#fffaf0", "part": "#fff3c4",
+	"party_hat": {"default": "red", "label": "Party hat", "icon": "🥳", "slot": "head", "price": 150, "trim": "#fffaf0", "part": "#fff3c4",
 		"about": "A striped cone hat with a pompom."},
-	"earmuffs": {"label": "Earmuffs", "icon": "🎧", "slot": "head", "price": 175, "trim": "#d6dae2",
+	"earmuffs": {"default": "forestGreen", "label": "Earmuffs", "icon": "🎧", "slot": "head", "price": 175, "trim": "#d6dae2",
 		"about": "Two fluffy muffs on a silver band."},
 	# (Its name in saves is "pilot_goggles": "aviator_goggles" was the swimming goggles' old one, Gear.RENAMED.)
-	"pilot_goggles": {"label": "Aviator goggles", "icon": "🥽", "slot": "face", "price": 220, "trim": "#d9a441", "part": "#ffffff",
+	"pilot_goggles": {"default": "brown", "label": "Aviator goggles", "icon": "🥽", "slot": "face", "price": 220, "trim": "#d9a441", "part": "#ffffff",
 		"about": "Round brass-rimmed lenses in soft leather. Ready for take-off."},
-	"swim_goggles": {"label": "Swimming goggles", "icon": "🥽", "slot": "face", "price": 200, "trim": "#f2b92f", "part": "#ffffff",
+	"swim_goggles": {"default": "blue", "label": "Swimming goggles", "icon": "🥽", "slot": "face", "price": 200, "trim": "#f2b92f", "part": "#ffffff",
 		"about": "A chunky gold frame on a strap. Ready for a dip."},
-	"sunglasses": {"label": "Sunglasses", "icon": "🕶️", "slot": "face", "price": 200, "trim": "#c3c9d8", "part": "#20242f",   # (trim: the shine on the lenses)
+	"sunglasses": {"default": "black", "label": "Sunglasses", "icon": "🕶️", "slot": "face", "price": 200, "trim": "#c3c9d8", "part": "#20242f",   # (trim: the shine on the lenses)
 		"about": "Sharp, dark and very cool."},
-	# Opened by Thistle's rival races (RIVAL_UNLOCKS).
-	"slick_shades": {"label": "Slick shades", "icon": "🕶️", "slot": "face", "price": 240, "trim": "#150f28", "part": "#b38aff", "locked": true,
-		"part_shift": ["black", "purple"],   # (the gleam takes on the frames' hue, except on these: they keep Thistle's violet)
+	# Opened by Thistle's rival races.
+	"slick_shades": {"default": "black", "label": "Slick shades", "icon": "🕶️", "slot": "face", "price": 240, "trim": "#150f28", "part": "#b38aff", "locked": true,
+		"part_pale": ["black"],   # (the gleam is a paler version of the frames' color, except on black: it keeps Thistle's light purple)
 		"about": "Slanted lenses with a bright gleam. Thistle had them first."},
-	"sweater": {"label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
+	# Opened by the Run and Swim rivals' races (CAST "opens").
+	"nose_bandage": {"label": "Nose bandage", "icon": "🩹", "slot": "face", "price": 120, "part": "#fff3e0", "locked": true, "first": "classic",
+		"looks": {"classic": {"label": "classic", "main": "#f0b58a", "trim": "#d99a6c"}},
+		"about": "Stuck across the bridge of the nose. Burr swears it makes him faster."},
+	"eyepatch": {"label": "Eyepatch", "icon": "⚓", "slot": "face", "price": 200, "locked": true, "first": "black",
+		"about": "A soft patch on a cord, for captains and anyone who feels like one."},
+	"sweatband": {"label": "Sweatband", "icon": "🏃", "slot": "head", "price": 160, "trim": "#fffaf0", "locked": true, "first": "teal",
+		"about": "Stretchy, stripy and very serious. Teasel approved."},
+	"lily_pad": {"label": "Lily pad hat", "icon": "🪷", "slot": "head", "price": 230, "trim": "self", "part": "#f48fb4", "locked": true, "first": "forestGreen",
+		"about": "A leaf for shade, a lotus for looks. Perfect for napping under."},
+	"sweater": {"default": "red", "label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
-	"winter_hat": {"label": "Winter hat", "icon": "🧶", "slot": "head", "price": 175, "trim": "#f6efdf",
+	"winter_hat": {"default": "red", "label": "Winter hat", "icon": "🧶", "slot": "head", "price": 175, "trim": "#f6efdf",
 		"about": "A knitted hat with a fluffy pompom. Goes with a sweater of the same color."},
 	# From the owner's sketchover. looks: colors of its own ([shell, band]),
 	# besides the usual ones; the shop has "first" till you own it.
@@ -951,16 +963,17 @@ const ACCESSORIES := {
 	# 🌴 Neon Night things (garden: turn up more often in the shop while
 	# you're there). glow_*: how much that part shines, pulsing to the music.
 	# base: a fixed cloth color, the item's color going to its trim instead.
-	"neon_bandana": {"label": "Equalizer bandana", "icon": "🎚️", "slot": "neck", "price": 220, "mesh": "bandana",
+	"neon_bandana": {"default": "pink", "label": "Equalizer bandana", "icon": "🎚️", "slot": "neck", "price": 220, "mesh": "bandana",
 		"pattern": 5, "base": "#231c45", "trim": "self", "glow_trim": 1.1, "garden": "neon",
 		"about": "A midnight kerchief with glowing equalizer bars that bounce to the music."},
-	"shutter_shades": {"label": "Shutter shades", "icon": "🕶️", "slot": "face", "price": 200, "glow_main": 0.6, "garden": "neon",
+	"shutter_shades": {"default": "pink", "label": "Shutter shades", "icon": "🕶️", "slot": "face", "price": 200, "glow_main": 0.6, "garden": "neon",
 		"about": "Slatted party glasses with a soft neon glow."},
-	"headphones": {"label": "Neon headphones", "icon": "🎵", "slot": "head", "price": 240, "trim": "#2c2748",
+	"headphones": {"default": "blue", "label": "Neon headphones", "icon": "🎵", "slot": "head", "price": 240, "trim": "#2c2748",
 		"part": "#3a3260", "glow_main": 0.85, "garden": "neon",   # (the cups' shells glow in the headphones' color; the speaker faces dark)
 		"about": "Big comfy headphones, glowing in their color to the beat."},
 }
 const GEAR := {
+	"PALE": [0.42, 0.92],             # a paler version of a color (the slick shades' gleam): this × as colorful, and this far toward full brightness
 	"RICHER": 1.35,                   # accessory colors: the dino palette, this much more colorful
 	"SLOTS": {"head": "Head", "face": "Face", "neck": "Neck", "body": "Body", "back": "Back"},
 }
@@ -995,9 +1008,11 @@ const SHADOW := {
 
 const CAMERA := {
 	"FOV": 38.0,
-	"TARGET": Vector3(0, 2.0, -3.0),  # the whole-garden view looks here...
+	"TARGET": Vector3(-5.0, 2.0, -3.0),  # the whole-garden view (the owner's favorite angle) looks here...
 	"DISTANCE": 20.0,                 # ...from this far away...
-	"PITCH": 10.0,                    # ...this many degrees from above
+	"PITCH": 26.0,                    # ...this many degrees from above...
+	"YAW": 9.5,                       # ...turned this many degrees...
+	"NARROW_X": -2.5,                 # ...and nearer the middle (x) on phones held upright, so the dinos stay in view. (A garden can have its own: "view" in GARDENS, [x, yaw, x upright])
 	"MIN_DISTANCE": 6.0, "MAX_DISTANCE": 32.0,   # mouse wheel / + and - zoom
 	"MIN_PITCH": 4.0, "MAX_PITCH": 70.0,         # right-drag / R and F tilt
 	"YAW_LIMIT": 70.0,                # right-drag / Q and E turn (degrees each way; the garden is open at the front)
@@ -1339,8 +1354,18 @@ const BONK := {
 # model: the .glb; accent: the pale parts; dark: the lower legs. SHADES: how
 # far they go up on the forehead (height, back, tip in radians) and how fast.
 # FACES: which way it looks in its portrait (the smirk's side).
+# The Run and Swim rivals (tools/make_rivals.py): before / after: parts that
+# show until it's fond of you / from then on (names starting like this);
+# swap: parts that take turns, race by race (Nettle's eyepatch); sleeps: its
+# eyes are shut till then; hops: a part that hops when it's excited. REVEAL:
+# how it shows its other side after its fifth race ("drum": a drum roll
+# first, "soft": it just happens, "nap": it drops off to sleep).
 const LOOKS := {
-	"thistle": {"model": "thistle", "accent": "#c4b9f3", "dark": "#5049ab", "SHADES": [0.235, 0.10, -0.42], "SHADES_S": 1.1, "FACES": -0.55},
+	"thistle": {"model": "thistle", "accent": "#c4b9f3", "dark": "#5049ab", "SHADES": [0.235, 0.10, -0.42], "SHADES_S": 1.1, "FACES": -0.55, "BIG_WINGS": true, "REVEAL": "drum"},
+	"burr": {"model": "burr", "accent": "#dfd9a0", "FACES": 0.5, "REVEAL": "nap"},
+	"nettle": {"model": "nettle", "accent": "#f3b598", "FACES": 0.5, "REVEAL": "drum", "swap": ["Paint_PatchR", "Paint_PatchL"]},
+	"teasel": {"model": "teasel", "accent": "#fbd9a6", "FACES": 0.5, "REVEAL": "soft", "before": ["Ink_BrowStern", "Ink_MouthStern"], "after": ["Ink_BrowHappy", "Ink_MouthHappy"]},
+	"sundew": {"model": "sundew", "accent": "#f2aabf", "FACES": 0.5, "REVEAL": "drum", "before": ["Ink_Sleep"], "sleeps": true, "hops": "Paint_Frog"},
 }
 const HEAD_SWING := {"PIVOT": [-0.12, 0.74], "PLANE": [-0.10, 0.82, -0.406, 0.914, -0.12, 0.12], "A": 0.4, "B": 0.4}
 
@@ -1432,6 +1457,10 @@ const RACEWAY := {
 		"beginner_run": [["meadow", []]], "beginner_power": [["quarry", []]], "beginner_fly": [["cliffs", []]], "beginner_swim": [["lagoon", []]],
 		"rival_power": [["quarry", []], ["quarry", []], ["meadow", ["wall"]], ["quarry", []], ["meadow", ["wall"]]],
 		"rival_fly": [["cliffs", []], ["cliffs", []], ["quarry", ["clouds"]], ["cliffs", []], ["quarry", ["clouds", "canyon"]]],
+		"rival_run": [["meadow", []], ["meadow", []], ["lagoon", ["shore"]], ["meadow", []], ["lagoon", ["shore", "cave"]]],
+		"rival_swim": [["lagoon", []], ["lagoon", []], ["cliffs", ["falls"]], ["lagoon", []], ["cliffs", ["falls", "sea"]]],
+		"toprival_run": [["lagoon", ["shore"]], ["meadow", ["cave"]], ["cliffs", ["canyon", "shore"]], ["lagoon", ["shore", "cave"]], ["meadow", ["cave", "bridge"]]],
+		"toprival_swim": [["cliffs", ["falls"]], ["cliffs", ["canyon"]], ["quarry", ["bridge", "falls"]], ["cliffs", ["falls", "sea"]], ["quarry", ["clouds", "falls"]]],
 		"intermediate_run": [["lagoon", ["shore"]], ["meadow", ["cave"]]],
 		"intermediate_power": [["meadow", ["wall"]], ["meadow", ["cave"]]],
 		"intermediate_fly": [["quarry", ["clouds"]], ["quarry", ["bridge"]]],
@@ -1471,15 +1500,17 @@ const CUPS := {
 	"LEVELS": [
 		{"id": "beginner", "label": "Beginner", "icon": "🌱", "events": ["run", "swim", "fly", "power"],
 			"scales": [8, 22, 42, 70, 105], "coins": [30, 45, 60, 80, 110], "pace": 3.4},   # (pace: about how fast races run, meters a second)
-		# One-on-one with a rival, one for each event here: Bramble (Power,
-		# grown up and wearing his bandana) and Thistle (Fly). Each opens once
-		# that event's Beginner cup is won. Wins open things in the shop
-		# (RIVAL_UNLOCKS).
-		{"id": "rival", "label": "Rivals", "icon": "⚔️", "events": ["power", "fly"], "rival": {"power": "Bramble", "fly": "Thistle"},
+		# One-on-one with a rival (who: CAST), one for each event here. Each
+		# opens once that event's Beginner cup is won. Wins open things in
+		# the shop (CAST "opens"). Beat one in all five and that event's Top
+		# rival turns up, tougher.
+		{"id": "rival", "label": "Rivals", "icon": "⚔️", "events": ["run", "swim", "fly", "power"], "rival": {"run": "burr", "swim": "nettle", "fly": "thistle", "power": "bramble"},
 			"scales": [150, 220, 320, 450, 600], "coins": [90, 120, 160, 210, 280], "pace": 3.6},
 		{"id": "intermediate", "label": "Intermediate", "icon": "⭐", "events": ["run", "swim", "fly", "power", "mixed"],
 			"scales": [150, 210, 290, 390, 510], "coins": [140, 180, 230, 290, 360], "pace": 4.0},
 		# "needs": the level whose cup of the same kind (or the cup named) opens it.
+		{"id": "toprival", "label": "Top rivals", "icon": "👑", "events": ["run", "swim"], "rival": {"run": "teasel", "swim": "sundew"}, "needs": ["rival"],
+			"scales": [520, 640, 780, 930, 1100], "coins": [250, 300, 360, 430, 540], "pace": 4.2},
 		{"id": "expert", "label": "Expert", "icon": "🔥", "events": ["run", "swim", "fly", "power"], "needs": ["intermediate"],
 			"scales": [580, 700, 830, 980, 1150], "coins": [280, 340, 410, 490, 600], "pace": 4.4},
 		{"id": "grand", "label": "Grand Tour", "icon": "🏆", "events": ["mixed"], "needs": ["intermediate", "mixed"],
@@ -1506,6 +1537,10 @@ const CUPS := {
 		"beginner_power": {"egg": {"finish": "shiny"}},
 		"rival_power": {"egg": {"finish": "shiny", "two_tone": true}, "fruit": {"heart": 1}},
 		"rival_fly": {"egg": {"finish": "shiny", "mix": true}, "fruit": {"heart": 1}},
+		"rival_run": {"egg": {"finish": "shiny", "two_tone": true}, "fruit": {"heart": 1}},
+		"rival_swim": {"egg": {"finish": "shiny", "mix": true}, "fruit": {"heart": 1}},
+		"toprival_run": {"egg": {"finish": "jewel", "two_tone": true}, "fruit": {"heart": 2}},
+		"toprival_swim": {"egg": {"finish": "jewel", "mix": true}, "fruit": {"heart": 2}},
 		"intermediate_run": {"egg": {"finish": "shiny", "two_tone": true}},
 		"intermediate_swim": {"egg": {"finish": "jewel"}},
 		"intermediate_fly": {"egg": {"finish": "jewel", "two_tone": true}},
@@ -1538,23 +1573,31 @@ const CUPS := {
 	# as much of the shape as shows), smaller than the grown blobs he faces.
 	"BRAMBLE": {"color": "#948775", "tummy": "#e0e0d1", "wear": {"neck": "bandana:yellow"},
 		"BUILD": 0.95, "BABY_BUILD": 0.88, "BABY_GROW": 0.95},
-	# Thistle, the Fly rival (the owner's drawing, concepts/rival): an edgy
-	# looking flyno in black-rimmed shades with a permanent smug smirk, who's
-	# friendlier than he seems. (To rename him: NAME here, "rival" in LEVELS
-	# and the slick shades' "about".)
-	# He's in the Intermediate and Expert Fly cups too (instead of the
-	# sprinter). His looks are in LOOKS.
-	"THISTLE": {"NAME": "Thistle", "color": "#7779cc", "tummy": "#b4a8ea", "look": "thistle", "style": "sprinter"},
+	# Everyone you can race one-on-one (LEVELS' "rival"). NAME: rename them
+	# here (and in their accessory's "about"). look: Tune.LOOKS. style: how
+	# they boost in the cups they join ("joins": the Intermediate and Expert
+	# cups of their kind, instead of the sprinter). boost: their stats are
+	# this much over the race's scale. opens: race won (0-4) -> what it opens
+	# in the shop.
+	# Thistle (the owner's drawing, concepts/rival): an edgy looking flyno in
+	# black-rimmed shades with a permanent smug smirk, friendlier than he seems.
+	# The Run and Swim ones: concepts/run_swim_rivals.
+	"CAST": {
+		"bramble": {"NAME": "Bramble", "boost": 1.08, "opens": {0: "bandana_dots", 2: "bandana_stripes", 4: "bandana_checks"}},
+		"thistle": {"NAME": "Thistle", "species": "flyno", "color": "#7779cc", "tummy": "#b4a8ea", "look": "thistle", "style": "sprinter", "joins": "fly", "boost": 1.05, "opens": {2: "slick_shades"}},
+		"burr": {"NAME": "Burr", "species": "run_dino", "color": "#a9a661", "tummy": "#f7eecb", "look": "burr", "build": 0.9, "style": "sprinter", "joins": "run", "boost": 1.05, "opens": {2: "nose_bandage"}},
+		"nettle": {"NAME": "Nettle", "species": "swim_dino", "color": "#c8605a", "tummy": "#fbe3c4", "look": "nettle", "style": "sprinter", "joins": "swim", "boost": 1.05, "opens": {2: "eyepatch"}},
+		"teasel": {"NAME": "Teasel", "species": "run_dino", "color": "#e58c4f", "tummy": "#fdeccb", "look": "teasel", "style": "steady", "boost": 1.05, "opens": {2: "sweatband"}},
+		"sundew": {"NAME": "Sundew", "species": "swim_dino", "color": "#93bd9c", "tummy": "#f7f0d0", "look": "sundew", "style": "steady", "boost": 1.05, "opens": {2: "lily_pad"}},
+	},
 	"OTHERS": {"mixed": 0.72, "one": 0.55},   # rivals' other stats: in the Mixed races and Grand Tour, and in races mostly about one
-	"RIVAL_BOOST": {"power": 1.08, "fly": 1.05},   # rival races: their stats are this much over the race's scale
-	# Rival race won (0-4) -> what it opens in the shop.
-	"RIVAL_UNLOCKS": {"power": {0: "bandana_dots", 2: "bandana_stripes", 4: "bandana_checks"}, "fly": {2: "slick_shades"}},
 	# What a rival says, each as [their words, for the speech bubble; what
 	# they do or how it looks, on its own line under it ("" for nothing)]:
 	# before each race ("meet"; "fond" once you've beaten them in all five),
-	# when you win it ("again": once he's shown you his face), when they win; and the news when their races open.
+	# when you win it ("again": once they've shown you their other side), when
+	# they win; and the news when their races open.
 	"RIVAL_LINES": {
-		"power": {
+		"bramble": {
 			"meet": [["Oh. Um. Hi. I practised a lot.", ""], ["Ready! I think.", "Bramble tied his bandana twice."], ["That's… a really tall wall.", "Bramble gulps."],
 				["I ate a whole peach for this.", ""], ["This is my best one.", "Bramble takes a big breath."]],
 			"fond": [["You came back! I mean… hi.", ""]],
@@ -1562,7 +1605,7 @@ const CUPS := {
 				["Next time…", "Bramble kicks a pebble."], ["You're really good at this.", "Bramble hides behind his bandana."], ["Can we race again? Please?", "Bramble's frown isn't so frowny any more."]],
 			"lost": [["I… I won?", "Bramble checks the board twice."], ["I won! I won!", "Bramble is so happy he forgets to frown. Almost."]],
 			"opens": "⚔️ Bramble wants a rematch! His rival races are open."},
-		"fly": {
+		"thistle": {
 			"meet": [["Try to keep up.", ""], ["Back for more? Bold.", ""], ["Love the wings. Shame about the timing.", ""],
 				["I barely even warmed up.", "He's been here since sunrise."], ["Don't you dare go easy on me.", "%s straightens his shades."]],
 			"fond": [["Oh good, it's you! I mean… whatever.", ""], ["I saved you the good lane. Don't mention it.", "No, really. He'd like you not to mention it."]],
@@ -1572,5 +1615,41 @@ const CUPS := {
 			"lost": [["Don't feel bad. I do this all the time.", "He practised all week."], ["There's snacks, if you want. Whatever.", "%s saved you a spot at the snack table."],
 				["Too easy.", "%s fluffs up his chest and hopes you don't notice he's out of breath."]],
 			"opens": "🕶️ Somebody in sunglasses has been watching you fly… %s's rival races are open!"},
+		"burr": {
+			"meet": [["Are we starting? Did we start? I started!", "%s has already run three laps."], ["You're my favorite! After running. No, before running! Tied!", ""], ["I'm so fast today. Watch! Did you see? I'll do it again!", "%s has a burr stuck to each foot."],
+				["I didn't sleep AT ALL. I was too excited!", "%s is vibrating slightly."], ["Last one! Unless we do more. Can we do more?", "%s's tail is just a blur."]],
+			"fond": [["YOU'RE HERE! Again! Best day!", "%s runs a circle round you. Then another."]],
+			"won": [["That was AMAZING! You went ZOOM!", "%s isn't sure who won, and doesn't mind."], ["AGAIN AGAIN AGAIN!", ""], ["Do you want my bandage? I've got lots! You can be fast like me!", "%s sticks one on you anyway."],
+				["You're SO good! Teach me! Teach me now!", ""], ["That was the best race EVER, and tomorrow we should do it agai…", "%s finally sits still. And is fast asleep."]],
+			"again": [["I had a NAP and now I'm even FASTER!", "You still won."], ["Can I sit next to you? I'll sit still. For a bit.", "Four seconds."]],
+			"lost": [["I WON? I WON! Did you see? Let's do it again so you can see!", ""], ["You nearly had me! Your turn to win next!", "%s means it, too."]],
+			"opens": "🩹 Something small and very excited wants to race you… %s's rival races are open!"},
+		"nettle": {
+			"meet": [["Arr! That's MY lane!", "They're all her lanes."], ["Captain %s, at your service. Well. At mine.", ""], ["I once raced a whale. Nearly won, too.", "It was a rock."],
+				["No splashing the captain.", "%s splashes you."], ["This one's for all the treasure!", "%s has drawn a map. It leads to the finish line."]],
+			"fond": [["Ahoy, first mate! Yes, you. I've decided.", ""]],
+			"won": [["I LET you win. Captains do that.", "%s claps louder than anyone."], ["The wind was against me!", "There was no wind."], ["Take an eyepatch. Every crew needs a uniform.", ""],
+				["Best two out of… how many is it now?", "%s's patch is on the other eye. Nobody says anything."], ["Fine. You've earned the truth.", "%s takes off the patch. Both eyes are fine. She just likes it."]],
+			"again": [["Beaten by my own first mate! I'm so proud.", ""], ["Don't tell anyone about the eye.", "Everyone knows about the eye."]],
+			"lost": [["Victory! Swab something!", ""], ["You swim like a true pirate. A slow one.", "%s saved you half her snack."]],
+			"opens": "⚓ Somebody in a very big hat says this is her pond… %s's rival races are open!"},
+		"teasel": {
+			"meet": [["I've planned my breathing.", ""], ["You're four seconds early. Good.", "%s writes that down."], ["I timed my nap. Twelve minutes, exactly.", ""],
+				["You beat Burr. I've seen the numbers.", "%s has seen them many times."], ["Today I run a perfect race.", "%s checks the stopwatch. Then checks it again."]],
+			"fond": [["No stopwatch today. …Maybe a small one.", ""]],
+			"won": [["0.04 seconds. I'd like those back.", ""], ["Interesting. I'll need a new chart.", "%s is almost smiling. Almost."], ["Wear a sweatband. It saves 0.2 seconds.", "It does not."],
+				["Again. For science.", "%s's tail gives a very small wag."], ["My time was… oh. I forgot to press it.", "%s was having too much fun."]],
+			"again": [["No idea how fast that was. Wasn't it great?", ""], ["I've been timing how long I smile. It's going up.", ""]],
+			"lost": [["As calculated.", "%s does a tiny victory hop when she thinks you aren't looking."], ["Your start was better than mine. I noticed.", ""]],
+			"opens": "👑 Somebody has been timing you from the stands… %s, the top Run rival, wants a race!"},
+		"sundew": {
+			"meet": [["Zzz… oh. Did we start?", "The frog says no."], ["Mm. Nice splashing.", "Her eyes are shut."], ["Wake me at the finish.", ""],
+				["I had a dream about this race. You were in it.", "%s won't say who won."], ["Zzz…", "The frog looks you up and down, and nods."]],
+			"fond": [["I stayed awake for this!", "The frog is very proud."]],
+			"won": [["Mm? Oh. Well swum.", "%s hasn't noticed the race is over."], ["You made waves. Lovely ones.", ""], ["Have a lily pad. Good for naps.", "The frog stays with her."],
+				["Zzz… faster… zzz…", "The frog writes something down."], ["Oh! So that's what you look like!", "%s is wide awake, and thrilled."]],
+			"again": [["That was even better with my eyes open.", ""], ["Look at all the water! Has it always been this blue?", ""]],
+			"lost": [["Did I win? How nice.", "The frog takes a bow."], ["Zzz…", "%s swam the whole way asleep."]],
+			"opens": "👑 Something is drifting down the lane, fast asleep… %s, the top Swim rival, wants a race!"},
 	},
 }

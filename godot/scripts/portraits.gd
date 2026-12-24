@@ -10,6 +10,7 @@ const BOLD := 4.4          # the ink line, times the garden's: as bold as the me
 const FRAMES := 5           # the camera runs this long, then stops
 
 var _shots := {}            # dino id -> {"look", "vp", "left"}
+var _waiting := []          # accessories still to photograph: [item, who gets the picture, where it goes]
 
 
 ## The dino's picture (blank for the first few frames). When its looks change
@@ -36,7 +37,7 @@ func of(d: DinoData) -> Texture2D:
 
 ## Is this part of a dino on its head? (Not its wings, tail, legs, spines or shell.)
 static func _on_head(part: String) -> bool:
-	for n in ["Wing", "Tail", "Leg", "DgSpine", "DgTail", "DgWing", "Acc_snail_shell"]:
+	for n in ["Wing", "Tail", "Leg", "DgSpine", "DgTail", "DgWing", "Acc_snail_shell", "Paint_Leg", "Plain_Leg", "Paint_Tail", "Paint_Hairs", "Paint_Burrs", "Paint_Ruff", "Paint_Barnacles", "Paint_Watch"]:
 		if part.begins_with(n):
 			return false
 	return true
@@ -62,6 +63,16 @@ static func egg_model(e: Dictionary) -> Egg:
 	it.setup({"color": e.color, "tummy": e.tummy, "finish": e.finish, "left": 9999.0})
 	it.set_process(false)
 	return it
+
+
+## An accessory's picture, put in on's `what` (its "texture" or "icon") once
+## it's there: right away if it's been taken before, else one a frame, so a
+## page full of colors opens smoothly.
+func gear_soon(it: String, on: Object, what: String) -> void:
+	if _shots.has("gear " + it):
+		on.set(what, gear(it))
+	else:
+		_waiting.append([it, on, what])
 
 
 ## An accessory's picture, in its own color ("bandana:blue").
@@ -117,7 +128,7 @@ func _photograph(d: DinoData, again: SubViewport = null) -> SubViewport:
 		var own := Look.own(mi)
 		if own and own.next_pass is ShaderMaterial:
 			var n := String(mi.name)   # (small things, like horns and hats, would drown in it)
-			var small := n.begins_with("Dg") or n.begins_with("Acc_") or n.begins_with("Tail") or n.begins_with("Wing") or mi.has_meta("dragon")
+			var small := n.begins_with("Dg") or n.begins_with("Acc_") or n.begins_with("Tail") or n.begins_with("Wing") or mi.has_meta("dragon") or (n.begins_with("Paint_") and d.look != "thistle")
 			own.next_pass.set_shader_parameter("width", float(own.next_pass.get_shader_parameter("width")) * (BOLD * 0.6 if small else BOLD))
 	who.rotation.y = Tune.LOOKS[d.look].FACES if d.look != "" else 0.5
 	var k := d.size()
@@ -126,7 +137,7 @@ func _photograph(d: DinoData, again: SubViewport = null) -> SubViewport:
 	cam.fov = 25.0 if d.species == "triceratops" else 22.0
 	vp.add_child(cam)
 	var side := 0.18 * k   # (toward its nose)
-	if d.look != "":
+	if d.look != "" and Tune.LOOKS[d.look].has("BIG_WINGS"):
 		side = -0.27 * k
 		cam.fov = 23.5
 		for w in who._wings:   # (such big wings would be cut off by the frame)
@@ -163,6 +174,11 @@ func _studio(again: SubViewport = null) -> SubViewport:
 
 
 func _process(_delta: float) -> void:
+	while not _waiting.is_empty():
+		var w: Array = _waiting.pop_front()
+		if is_instance_valid(w[1]):   # (the page may have been closed since)
+			w[1].set(w[2], gear(w[0]))
+			break
 	for id in _shots:
 		var s: Dictionary = _shots[id]
 		if s.left > 0:

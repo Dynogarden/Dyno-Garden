@@ -309,7 +309,7 @@ own save on each device (saves are per address).
 
 ## Five gardens, moving and storing dinos
 
-- Orchard (the first one), Sunny Shores (id "beach"), Frosty Fields
+- Orchard (the first one), Sunny Shores (id "beach"), Frosty Field
   ("frost"), Temple Terrace ("hero") and Neon Night (below); shown names
   are `label`, and only the Orchard is said with "the" (`"the": true`)
   (`Tune.GARDENS`, `GARDEN_ORDER`). make_models.py's `LAYOUTS` / `THEMES`
@@ -320,7 +320,10 @@ own save on each device (saves are per address).
   into its land (`garden_pond`), and its fixed props too (`PROPS`: palms,
   umbrella, sand castle, starfish, shells; snowy pines, snowman, ice;
   Greek pillars and the bell). Props in `blocks` are walked round.
-  - Frostlands is the Orchard flipped left to right (`mirrored`), under snow.
+  - Frosty Field (id "frost") is the Orchard flipped left to right (`mirrored`), under
+	snow. Its pines are the owner's two pine models powdered with snow, like the
+    other trees there (`"model"` / `"snow"` / `"little"` in `Tune.DECOR`), and so is
+	the shop's Snowy pine: no other pine model.
   - Beach: low dunes, sand, a big turquoise lagoon, no river.
   - Temple Garden: a long pond from cave to cave, two marble overpasses
 	(`stone_bridge.glb`, `build_stone_bridge`) to a back terrace with
@@ -468,6 +471,10 @@ personality nudges stack on their own. (Rebirth: "A dino's life".) Test: `--echo
 - Decor (`Tune.DECOR`, `scripts/decor.gd`; fruit plants are `Plant`s): bought
   in the 🛒 Shop by the coins, placed by tapping, moved by holding, put away by
   dropping on 📦. Saved as `decor` (placed) and `storage` (kept).
+- The usual view (`garden.home_view`, on opening a garden, H and the Home button) is
+  the angle the owner always turned to: `Tune.CAMERA` TARGET / PITCH / YAW, nearer the
+  middle on upright phones (`NARROW_X`), and some gardens' own (`"view"` in
+  `Tune.GARDENS`: the Beach turns to its sea).
 - Camera: drag the grass to slide; right-drag or Q/E (turn) R/F (tilt); wheel
   or +/- (zoom); W A S D (move); H (whole garden). Buttons at the top right.
 - Dino style follows the owner's baby paintover and 3D mock-up (cream chest
@@ -806,7 +813,7 @@ his shades stay down however often he loses, in any cup. Then, with the results,
 a breath, a drum roll, and they slide up onto his forehead, with a blush and
 sparkles (`race._unmask`, `Racer.fond`, `Says.shine`); from then on he starts
 every race against that dino like that, and has his "again" lines. Race 3 opens slick shades in the shop
-(`Tune.CUPS.RIVAL_UNLOCKS`), the 5th gives an egg. He's in the Intermediate and
+(`Tune.CUPS.CAST` "opens"), the 5th gives an egg. He's in the Intermediate and
 Expert Fly cups too.
 
 Rivals talk (`HudParts.Says`): a speech bubble beside a moving portrait
@@ -814,6 +821,22 @@ Rivals talk (`HudParts.Says`): a speech bubble beside a moving portrait
 say is in `Tune.CUPS.RIVAL_LINES` ("meet", "fond", "won", "lost", "opens"),
 each [words, description]. The owner wants only words said out loud in the
 bubble: no "says Thistle", and what they're doing goes on its own line under it. Test: `--race=rival,fly,2 --go --auto --stats=400`.
+
+## The Run and Swim rivals
+
+From `concepts/run_swim_rivals`: **Burr** (Run: small, scruffy, can't stand still)
+and **Nettle** (Swim: a pirate captain whose eyepatch swaps eyes race by race) sit
+beside Bramble and Thistle under Rivals. Beat one in all five of their races and the
+**Top rivals** level (`"toprival"`) opens for that event: **Teasel** (Run: a track star
+who times everything) and **Sundew** (Swim: fast asleep, a frog on her lily pad hat).
+Everyone is in `Tune.CUPS.CAST` (name, colors, look, what they open in the shop:
+nose bandage, eyepatch, sweatband, lily pad hat, each at race 3) and says their
+`RIVAL_LINES`. After race 5 each shows another side (`Tune.LOOKS` "REVEAL",
+`race._unmask`): the patch comes off, Sundew wakes up, Teasel smiles, Burr falls
+asleep mid-sentence. Burr and Nettle also race in their Intermediate and Expert
+cups. Models: `tools/make_rivals.py` (rerun after changing the run or swim dino's
+body). Burr wears no burrs or tufts on his chest and a calm polka dot sock (the
+owner's wishes). Test: `--race=toprival,swim,4 --go --auto --stats=3000`.
 
 ## The toys
 
@@ -1199,8 +1222,13 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   from the card (the owner asked for this).
 - The Wear page on the card has a tab per slot (and for dragon parts): tap to
   open that section, again to close it, any number at once (`card._wear_tabs`).
-- The slick shades' gleam is hue shifted to match the frames (`"part_shift"`,
-  `Gear.part`); only black and purple keep Thistle's violet.
+- Each accessory is listed once, in its default color (`"default"` in
+  `Tune.ACCESSORIES`, `Gear.default_color`), on the Wear page and in the wardrobe;
+  tapping it opens all its colors, yours first, the rest locked (`card._wear_kind`,
+  `wardrobe.kind`). The owner asked for this: keep it for anything new to wear.
+- The slick shades' gleam is a much lighter, less colorful version of the frames'
+  own color (`"part_pale"`, `Tune.GEAR.PALE`, `Gear.part`); only the black pair
+  keeps Thistle's light purple.
 - 🧣 The wardrobe (`scripts/wardrobe.gd`, `garden.open_wardrobe`): a screen of its
   own like the shop, opened from the Wear page. The dino turns on the shop's
   stand (drag it round); tabs per slot plus its dragon parts, a tap puts a
@@ -1233,7 +1261,7 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   share the plain one's model (`"mesh": "bandana"`) and draw their pattern in
   the shader (`pattern`, `pattern_size` in `toon_gear.gdshaderinc`). They're
   🔒 in the shop until you beat Bramble in his rival races
-  (`Tune.CUPS.RIVAL_UNLOCKS`: race 1, 3, 5), kept in `Game.unlocks` (saved).
+  (`Tune.CUPS.CAST` "opens": race 1, 3, 5), kept in `Game.unlocks` (saved).
   `--unlock` opens them all for a test.
 - Test flags: `--wear=kind:color,...` (dino 0), `--wear2=` (dino 1),
   `--about --page=wear`, `--shop=wear`, `--hidebody`.

@@ -2693,6 +2693,259 @@ def acc_shell(body, species):
     return shell
 
 
+# ---- The rivals' accessories ----
+# What Burr, Nettle, Teasel and Sundew wear (tools/make_rivals.py builds
+# theirs with the same helpers), for any dino: opened in the shop by their
+# rival races (Tune.CUPS.CAST).
+
+def at_skin(face, deg, h, out):
+    """A point `out` metres off the skin, deg round the head, h above the eyes."""
+    return Vector((0, face.cy, face.z + h)) + face.way(deg) * (max(face.skin_r(deg, h), 0.05) + out)
+
+
+def smooth_loop(P, times=3):
+    for _ in range(times):
+        P = [(P[i - 1] + P[i] * 2 + P[(i + 1) % len(P)]) / 4 for i in range(len(P))]
+    return P
+
+
+def skin_loop(face, h_of, out, n=72):
+    """Points all round the head, resting on the skin; h_of(degrees): how
+    high. (It goes straight across a hollow or a hump at the nape, and in
+    under the triceratops's frill.)"""
+    degs = [360 * i / n for i in range(n)]
+    R = [max(face.skin_r(d, h_of(d)), 0.05) for d in degs]
+    if face.fit["strap"] < 180:
+        for i, d in enumerate(degs):
+            off = abs((d + 180) % 360 - 180)
+            R[i] = R[i] + (0.16 - R[i]) * smoothstep(82, 108, off)
+    else:
+        side = max(R[i] for i, d in enumerate(degs) if 60 <= abs((d + 180) % 360 - 180) <= 100)
+        R = [min(r, side * 1.04) if abs((d + 180) % 360 - 180) > 100 else r for r, d in zip(R, degs)]
+    return [Vector((0, face.cy, face.z + h_of(d))) + face.way(d) * (r + out) for r, d in zip(R, degs)]
+
+
+def loop_tube(bm, P, r, sides=6):
+    """A round cord along a closed loop of points."""
+    mid = sum(P, Vector()) / len(P)
+    eyewear_tube(bm, P, [(p - mid).normalized() for p in P], r, r, sides)
+
+
+def head_band(bm, face, h_of, half, thick, tag, rows=7, n=60):
+    """A cloth band round the head; tag(vertex, -1 … 1 across it) for its colors."""
+    grid = []
+    for j in range(rows):
+        q = 2 * j / (rows - 1) - 1
+        P = smooth_loop(skin_loop(face, lambda d: h_of(d) + q * half, 0.012 + thick * (1 - q ** 4), n), 4)
+        row = [bm.verts.new(p) for p in P]
+        for v in row:
+            tag(v, q)
+        grid.append(row)
+    ends = []
+    for row in (grid[0], grid[-1]):   # turned in to the skin
+        inner = [bm.verts.new(v.co + (Vector((0, face.cy, v.co.z)) - v.co).normalized() * 0.03) for v in row]
+        for v in inner:
+            tag(v, 1.0)
+        ends.append(inner)
+    for a, b in list(zip(grid, grid[1:])) + [(ends[0], grid[0]), (grid[-1], ends[1])]:
+        for i in range(n):
+            k = (i + 1) % n
+            bm.faces.new((a[i], a[k], b[k], b[i]))
+
+
+def round_sheet(bm, make, n, rows, thick, tag):
+    """A round, two-sided sheet: make(angle, 0 inner … 1 outer) -> a point."""
+    layers = []
+    for off in (thick / 2, -thick / 2):
+        grid = []
+        for j in range(rows + 1):
+            t = j / rows
+            ring = []
+            for i in range(n):
+                a = math.tau * i / n
+                p = Vector(make(a, t))
+                nn = (Vector(make(a + 0.01, t)) - p).cross(Vector(make(a, t + 0.01)) - p).normalized()
+                v = bm.verts.new(p + nn * off)
+                tag(v, a, t)
+                ring.append(v)
+            grid.append(ring)
+        layers.append(grid)
+    top, bot = layers
+    for j in range(rows):
+        for i in range(n):
+            k = (i + 1) % n
+            bm.faces.new((top[j][i], top[j][k], top[j + 1][k], top[j + 1][i]))
+            bm.faces.new((bot[j][i], bot[j + 1][i], bot[j + 1][k], bot[j][k]))
+    for j in (0, rows):
+        for i in range(n):
+            k = (i + 1) % n
+            bm.faces.new((top[j][i], top[j][k], bot[j][k], bot[j][i]))
+
+
+def leaf_petal(bm, root, d, L, W, T, sweep, curl=0.0, rings=7, segs=10):
+    """A soft petal or tuft: full near its root, drawn out to a point that
+    curls toward `sweep` (its broad side). Returns its points."""
+    d = Vector(d).normalized()
+    sweep = Vector(sweep)
+    sweep = (sweep - d * sweep.dot(d)).normalized()
+    thin = d.cross(sweep).normalized()
+    loops = []
+    for i in range(rings + 1):
+        t = 0.5 - 0.5 * math.cos(math.pi * i / rings)
+        w = (t / 0.38) ** 0.55 if t < 0.38 else max(0.0, 1 - ((t - 0.38) / 0.62) ** 1.7) ** 0.95
+        w = max(0.02, min(1.0, w))
+        c = Vector(root) + d * (L * t) + sweep * (curl * L * t ** 2.2)
+        loops.append([bm.verts.new(c + sweep * math.cos(math.tau * k / segs) * W * w + thin * math.sin(math.tau * k / segs) * T * w ** 0.8) for k in range(segs)])
+    for a, b in zip(loops, loops[1:]):
+        for k in range(segs):
+            bm.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+    bm.faces.new(loops[0][::-1])
+    bm.faces.new(loops[-1])
+    return [v for l in loops for v in l]
+
+
+def leaning(center, up):
+    """Turns a point built round (0, 0, 0) standing up into one round center, leaning."""
+    m = Vector((0, 0, 1)).rotation_difference(Vector(up).normalized()).to_matrix()
+    c = Vector(center)
+    return lambda p: c + m @ Vector(p)
+
+
+def _tagger(bm):
+    tag = bm.verts.layers.float_vector.new("mask")
+
+    def paint_new(before, mask):
+        for v in bm.verts:
+            if v not in before:
+                v[tag] = Vector(mask[:3])
+    return tag, paint_new
+
+
+def _mask4(name, bm, tag):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    spots = [(v.co.copy(), (*v[tag], 1.0)) for v in bm.verts]
+    bm.verts.layers.float_vector.remove(tag)
+    kd = KDTree(len(spots))
+    for i, (co, _c) in enumerate(spots):
+        kd.insert(co, i)
+    kd.balance()
+    return acc_object(name, bm, lambda p, n: spots[kd.find(p)[1]][1], recalc=False)
+
+
+EYEPATCH = [(22, .055), (41, .105), (62, .070), (58, -.055), (42, -.125), (26, -.060)]   # its outline: degrees round the face, height
+
+
+def acc_eyepatch(body, species, side=1):
+    """Nettle's eyepatch: a soft dark plate over one eye, on a cord that goes up over the other."""
+    face = FaceCurve(body, species)
+    bm = bmesh.new()
+    tag, paint_new = _tagger(bm)
+    half = [(side * d, h) for d, h in EYEPATCH]
+    loop = face.outline(half if side > 0 else half[::-1], 0.012, 3)
+    was = set(bm.verts)
+    eyewear_plate(bm, face, loop, 0.012, -0.012)
+    paint_new(was, MAIN)
+    was = set(bm.verts)
+    eyewear_tube(bm, [face.at(d, h, 0.004) for d, h in loop], [face.way(d) for d, h in loop], 0.011, 0.013, 8)
+    loop_tube(bm, smooth_loop(skin_loop(face, lambda d: (0.095 - side * 0.085 * math.sin(math.radians(d))) * face.k, 0.007), 3), 0.011)
+    paint_new(was, TRIM)
+    return _mask4("Acc_eyepatch", bm, tag)
+
+
+SWEATBAND = {"blob": 0.150, "triceratops": 0.135, "flyno": 0.145, "run_dino": 0.135, "swim_dino": 0.115}   # how far above the eyes it sits (m)
+
+
+def acc_sweatband(body, species):
+    """Teasel's sweatband: a soft band round the forehead with a stripe along its middle."""
+    face = FaceCurve(body, species)
+    bm = bmesh.new()
+    tag, _p = _tagger(bm)
+
+    def color(v, q):
+        v[tag] = Vector((1, 0, 0)) if abs(q) < 0.34 else Vector((0, 0, 0))
+    base = SWEATBAND[species]
+    head_band(bm, face, lambda d: base + 0.045 * math.cos(math.radians(d)), 0.038, 0.018, color, rows=9)
+    return _mask4("Acc_sweatband", bm, tag)
+
+
+# Where the lily pad sits: how far along the head (y), how far it leans back, its radius.
+LILY = {"blob": (-0.44, 0.10, 0.31), "triceratops": (-0.46, -0.05, 0.27), "flyno": (-0.50, -0.06, 0.28), "run_dino": (-0.62, -0.22, 0.27), "swim_dino": (-0.40, 0.0, 0.33)}
+
+
+def acc_lily_pad(body, species):
+    """Sundew's hat: a lily pad with a notch in it, and a lotus."""
+    y, lean, R = LILY[species]
+    top, _n = surface_point(body, (0, y, 3.0), (0, y + 0.001, 0.5))
+    up = Vector((-0.10, lean, 1)).normalized()
+    T = leaning(top + up * 0.006, up)
+    bm = bmesh.new()
+    tag, paint_new = _tagger(bm)
+    notch = math.radians(48)
+
+    def make(a, t):
+        d = math.atan2(math.sin(a - notch), math.cos(a - notch))
+        r = max(0.004, R * t * (1 - 0.62 * math.exp(-(d / 0.15) ** 2)) * (1 + 0.02 * math.sin(5 * a)))
+        return T((math.sin(a) * r, -math.cos(a) * r, 0.018 - 0.055 * t * t + 0.17 * max(0.0, t - 0.72)))
+
+    def color(v, a, t):
+        v[tag] = Vector((1, 0, 0)) if (abs(math.sin(4.5 * a)) < 0.13 and 0.10 < t < 0.86) or t > 0.93 else Vector((0, 0, 0))
+    round_sheet(bm, make, 96, 10, 0.022, color)
+    was = set(bm.verts)
+    c = Vector(T((R * 0.40, R * 0.10, 0.03)))
+    for ring, (n, out, L, W) in enumerate(((8, 0.95, 0.125, 0.034), (6, 0.45, 0.120, 0.031))):
+        for i in range(n):
+            a = math.tau * (i + 0.5 * ring) / n
+            o = Vector((math.cos(a), math.sin(a), 0))
+            leaf_petal(bm, c + o * 0.012, up + o * out * 1.4, L, W, 0.014, up.cross(o))
+    paint_new(was, PART)
+    return _mask4("Acc_lily_pad", bm, tag)
+
+
+# Where the bandage goes: how far forward on top of the snout (y), how far round it leans, its size.
+BANDAGE = {"blob": (-0.80, 0.35, 1.0), "triceratops": (-0.70, 0.0, 0.85), "flyno": (-0.80, 0.35, 0.9), "run_dino": (-0.86, 0.35, 1.0), "swim_dino": (-0.72, 0.35, 0.95)}
+
+
+def acc_nose_bandage(body, species):
+    """Burr's bandage, stuck across the bridge of the nose."""
+    y, lean, k = BANDAGE[species]
+    hit, n = surface_point(body, (0, y, 3.0), (0, y + 0.02, HEAD.z - 0.1))
+    x = Vector((1, 0, 0))
+    u = n.cross(x).normalized()
+    a, b = (x * math.cos(lean) + u * math.sin(lean)).normalized(), None
+    b = n.cross(a).normalized()
+    bm = bmesh.new()
+    tag, _p = _tagger(bm)
+    for wide, tall, lift, mask in ((0.112, 0.036, 0.013, MAIN), (0.040, 0.029, 0.019, PART)):
+        rows = []
+        for j in range(9):
+            t = j / 8
+            row = []
+            for i in range(40):
+                q = math.tau * i / 40
+                c, s = math.cos(q), math.sin(q)
+                px, py = math.copysign(abs(c) ** 0.5, c) * wide * k * t, math.copysign(abs(s) ** 0.7, s) * tall * k * t
+                w = hit + a * px + b * py
+                p, nn = surface_point(body, w + n * 0.3, w - n * 0.3)
+                if p is None:
+                    p, nn = w, n
+                v = bm.verts.new(p + nn * (lift * math.sqrt(max(0.0, 1 - max(0.0, (t - 0.72) / 0.28) ** 2)) - (0.004 if j == 8 else 0.0)))
+                v[tag] = Vector(mask[:3])
+                row.append(v)
+            rows.append(row)
+        for r0, r1 in zip(rows[1:], rows[2:]):
+            for i in range(40):
+                bm.faces.new((r0[i], r0[(i + 1) % 40], r1[(i + 1) % 40], r1[i]))
+        for i in range(40):
+            bm.faces.new((rows[0][0], rows[1][i], rows[1][(i + 1) % 40]))
+        for v in rows[0][1:]:
+            bm.verts.remove(v)
+    out = _mask4("Acc_nose_bandage", bm, tag)
+    mw = out.matrix_world
+    if sum((mw.to_3x3() @ f.normal).dot(n) for f in out.data.polygons) < 0:   # (an open patch: its faces outward)
+        out.data.flip_normals()
+    return out
+
+
 def build_accessories(body, species, under):   # (under: the body without a frill in the way)
     sweater = acc_sweater(under, species)
     parts = [acc_bandana(under, species, sweater), acc_scarf(under, species, sweater), acc_party_hat(body, species),
@@ -2701,6 +2954,15 @@ def build_accessories(body, species, under):   # (under: the body without a fril
              acc_eyewear(body, species, "sunglasses"), acc_eyewear(body, species, "slick_shades"), sweater,
              acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones"),
              acc_shell(under, species), acc_winter_hat(body, species)]
+    keys = [k for k in (body.data.shape_keys.key_blocks if body.data.shape_keys else [])]
+    was = [k.value for k in keys]       # (the blob's evolution leans, all at full just now: these go on it at rest)
+    for k in keys:
+        k.value = 0.0
+    bpy.context.view_layer.update()
+    parts += [acc_eyepatch(body, species), acc_sweatband(body, species), acc_lily_pad(body, species), acc_nose_bandage(body, species)]
+    for k, v in zip(keys, was):
+        k.value = v
+    bpy.context.view_layer.update()
     return parts
 
 
@@ -4321,6 +4583,7 @@ def prop_shell(x, z, k):
 
 
 def prop_snow_pine(x, z, k, caps=False):
+    # (Only marks the spot: the game draws the owner's own pines there, Tune.DECOR "scn_snow_pine".)
     def build(m):
         chain(m, [((0, 0, 0), 0.16 * k), ((0, 0, 1.0 * k), 0.13 * k)])
     trunk = prop_object("Prop_PineTrunk", build, lambda p, n: (0.45, 0.32, 0.22, 1.0), x, z)
@@ -6143,7 +6406,6 @@ DECO_PROPS = {
     "seashell": lambda: prop_shell(0, 0, 2.0)[0],
     "deck_chair": deco_deck_chair,
     "snowman": lambda: prop_snowman(0, 0, 1.0)[0],
-    "snowy_pine": lambda: prop_snow_pine(0, 0, 0.8, caps=True)[0],
     "ice_crystals": lambda: prop_ice(0, 0, 1.2)[0],
     "sled": deco_sled,
     "igloo": deco_igloo,

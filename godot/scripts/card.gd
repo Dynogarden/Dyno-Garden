@@ -47,6 +47,7 @@ var _about_page: ScrollContainer
 var _wear_page: ScrollContainer
 var _wear_box: VBoxContainer
 static var _wear_open: Array = []      # the Wear page's sections that are open (the same for every dino)…
+static var _wear_kind := {}            # …and in each, the accessory whose colors are showing (slot -> kind)
 static var _wear_picked := false       # …once you've opened or closed one: till then, the first is
 var _home_page: ScrollContainer
 var _home_box: VBoxContainer
@@ -729,34 +730,81 @@ func _fill_wear() -> void:
 		if owned.is_empty() or not slot in _wear_open:
 			continue
 		var worn: String = d.accessories.get(slot, "")
+		var open: String = _wear_kind.get(slot, "")
+		if open != "" and Gear.owned_colors(open).is_empty():
+			open = ""
+		var line := HBoxContainer.new()
+		_wear_box.add_child(line)
 		var head := Label.new()
-		head.text = Tune.GEAR.SLOTS[slot] + ("  ·  " + Gear.label(worn) if worn != "" else "")
 		head.add_theme_color_override("font_color", TEXT)
 		head.add_theme_font_size_override("font_size", 15)
-		_wear_box.add_child(head)
+		head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.clip_text = true
 		var flow := HFlowContainer.new()
 		flow.add_theme_constant_override("h_separation", 6)
 		flow.add_theme_constant_override("v_separation", 6)
 		_wear_box.add_child(flow)
-		for it in owned:
-			var on: bool = it == worn
-			var b := Button.new()
-			b.focus_mode = Control.FOCUS_NONE
-			b.icon = dino.garden.hud.portraits.gear(it)
-			b.expand_icon = true
-			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			b.tooltip_text = Gear.label(it) + (" (wearing: tap to take off)" if on else "")
-			b.custom_minimum_size = Vector2(56, 56)
-			var c := Ui.pale(Gear.color_of(it).lightened(0.2))
-			for st in ["normal", "hover", "pressed"]:
-				b.add_theme_stylebox_override(st, box(c.lightened(0.12 if st == "hover" else 0.0), 12, Ui.INK if on else Color("#cfc7d8"), 5 if on else 2))
-			b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		if open == "":   # each accessory once, in its default color: a tap opens its colors
+			head.text = Tune.GEAR.SLOTS[slot] + ("  ·  " + Gear.label(worn) if worn != "" else "")
+			line.add_child(head)
+			for k in Gear.owned_kinds(slot):
+				var b := _wear_tile(Gear.item(k, Gear.default_color(k)), 56, worn != "" and Gear.kind_of(worn) == k)
+				b.name = "Kind_" + k
+				b.tooltip_text = "%s: tap for its colors" % Tune.ACCESSORIES[k].label
+				b.pressed.connect(_open_kind.bind(slot, k))
+				flow.add_child(b)
+			continue
+		# …its colors take their place, with the way back.
+		var back := Ui.dot("❮", 36.0 if Screen.touch else 28.0)
+		back.name = "AllKinds_" + slot
+		back.tooltip_text = "Back to all of them"
+		back.pressed.connect(_open_kind.bind(slot, ""))
+		line.add_child(back)
+		head.text = " %s%s" % [Tune.ACCESSORIES[open].label, "  ·  " + Gear.color_label(worn) if worn != "" and Gear.kind_of(worn) == open else ""]
+		line.add_child(head)
+		for cid in Gear.mine_first(open):
+			var it := Gear.item(open, cid)
+			var mine: bool = Game.wardrobe.has(it)
+			var b := _wear_tile(it, 44.0 if Screen.touch else 39.0, it == worn, not mine)
+			b.name = "It_" + it.validate_node_name()
+			b.tooltip_text = Gear.label(it) + (" (wearing: tap to take off)" if it == worn else ("" if mine else " (not yours yet)"))
 			b.pressed.connect(func():
+				if not mine:
+					Sfx.play("no")
+					Game.say("No %s yet. New colors turn up in the Shop." % Gear.label(it))
+					return
 				dino.wear(it)
 				_fill_wear())
 			flow.add_child(b)
 	if "dragon" in _wear_open:
 		_dragon_row(d)
+
+
+func _open_kind(slot: String, kind: String) -> void:
+	_wear_kind[slot] = kind
+	Sfx.play("open" if kind != "" else "close")
+	_fill_wear()
+
+
+## An accessory's little square button: its picture on its own color, a thick
+## edge while it's worn, grayed with a padlock if it isn't yours.
+func _wear_tile(it: String, side: float, on: bool, locked := false) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.custom_minimum_size = Vector2(side, side)
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	var c := Ui.pale(Gear.color_of(it).lightened(0.2)) if not locked else Color("#dcd7e2")
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, box(c.lightened(0.12 if st == "hover" else 0.0), 12, Ui.INK if on else Color("#cfc7d8"), 5 if on else 2))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if locked:
+		for st in ["icon_normal_color", "icon_hover_color", "icon_pressed_color"]:
+			b.add_theme_color_override(st, Color(1, 1, 1, 0.4))
+		b.draw.connect(func(): b.draw_string(Look.hand_font(), Vector2(side - 19, side - 5), "🔒", HORIZONTAL_ALIGNMENT_LEFT, -1, 14))
+	dino.garden.hud.portraits.gear_soon(it, b, "icon")
+	return b
 
 
 ## The Wear page's tabs: tap one to open its section, again to close it. Any

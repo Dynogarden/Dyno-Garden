@@ -40,6 +40,9 @@ func _setup() -> void:
 		if not only.is_empty() and not id in only:
 			continue
 		var info: Dictionary = tune.DECOR[id]
+		if info.has("model"):
+			jobs.append([id, func(): return load("res://models/%s.glb" % info.model).instantiate()])
+			continue
 		if info.get("scenery", false):
 			if pieces.has(id):
 				jobs.append([id, func(): return D.scenery_piece(pieces[id])])
@@ -79,6 +82,8 @@ func _show(job: Array) -> void:
 	vp.add_child(thing)
 	var info: Dictionary = root.get_node("Tune").DECOR.get(job[0], {})
 	L.dress(thing, float(info.get("line", 2.5)), info.get("smooth_line", false))
+	if info.has("snow"):
+		L.snow(thing, info.snow)
 	if info.has("fruit"):   # trees and bushes, full of ripe fruit
 		for s in thing.find_children("Spot_*", "", true, false):
 			var f = load("res://scripts/fruit_look.gd").make(info.fruit)

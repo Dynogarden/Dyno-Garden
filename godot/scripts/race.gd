@@ -175,8 +175,10 @@ func _build_racers() -> void:
 		var node := Racer.new()
 		add_child(node)
 		node.setup(d)
-		if d.look != "" and Cups.thistle_likes(player):
-			node.like_you()
+		if d.look != "":
+			node.take_turn(tier)
+			if Cups.likes(d.look, player):
+				node.like_you()
 		var r := {
 			"data": d, "node": node, "lane": lanes[i], "player": f.player,
 			"ai": Tune.RACE.AI.get(f.style, Tune.RACE.AI["all-rounder"]),
@@ -960,28 +962,28 @@ func _finish() -> void:
 				lines.append({"news": "Race %d is open!" % (tier + 2)})
 		var lvd := Cups.level(level_id)
 		if lvd.has("rival"):
-			var pat: String = Tune.CUPS.RIVAL_UNLOCKS[event_id].get(tier, "")
+			var pat: String = Tune.CUPS.CAST[Cups.rival_id(level_id, event_id)].opens.get(tier, "")
 			if pat != "" and not Game.unlocks.has(pat):
 				Game.unlocks.append(pat)
 				var called: String = Tune.ACCESSORIES[pat].label.to_lower()
 				lines.append({"news": "The %s %s in the shop now! (🛒 Accessories)" % [called, "are" if called.ends_with("shades") else "is"]})
 		if tier == 4 and first and lvd.has("rival"):
-			lines.append({"news": "🏆 You beat %s in all five rival races!" % lvd.rival[event_id]})
-			lines.append({"news": _give_prize(Cups.prize(level_id, event_id))})
+			lines.append({"news": "🏆 You beat %s in all five rival races!" % Cups.rival_name(level_id, event_id)})
 		elif tier == 4 and first:
 			lines.append({"news": "🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label]})
+		if tier == 4 and first:
 			lines.append({"news": _give_prize(Cups.prize(level_id, event_id))})
 			for k in Cups.all_open(player):
 				if not k in had:
 					var l := Cups.level(k.get_slice("_", 0))
-					lines.append({"news": Cups.rival_opens(k.get_slice("_", 1)) if l.has("rival") else "⭐ The %s %s cup is open!" % [l.label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label]})
+					lines.append({"news": Cups.rival_opens(Cups.rival_id(l.id, k.get_slice("_", 1))) if l.has("rival") else "⭐ The %s %s cup is open!" % [l.label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label]})
 	if _says:   # the rival has something to say about it
 		_says.reparent(_result_panel.col, false)
 		_result_panel.col.move_child(_says, 0)
-		_says.say(Cups.rival_says(event_id, ("again" if _says.who.fond else "won") if place == 0 else "lost", tier if place == 0 else _rng.randi_range(0, 9)))
+		_says.say(Cups.rival_says(Cups.rival_id(level_id, event_id), ("again" if _says.who.fond else "won") if place == 0 else "lost", tier if place == 0 else _rng.randi_range(0, 9)))
 		_says.run(true)
 		_says.who.mode = "stand" if place == 0 else "cheer"
-		if place == 0 and _says.who.data.look != "" and not _says.who.fond and Cups.thistle_likes(player):
+		if place == 0 and _says.who.data.look != "" and not _says.who.fond and Cups.likes(_says.who.data.look, player):
 			_unmask()
 	Game.save_game()
 	_result_panel.head(["1st place!", "2nd place!", "3rd place!", "4th place", "5th place"][mini(place, 4)],
@@ -997,14 +999,21 @@ func _finish() -> void:
 	_result_panel.visible = true
 
 
-## Beaten in all five of his races, Thistle finally shows his face: a breath,
-## a drum roll, and his shades slide slowly up. (Until then nobody has seen
-## it: they stay down however often you beat him.)
+## Beaten in all five of their races, a rival shows you their other side
+## (Tune.LOOKS "REVEAL"). Thistle finally shows his face: a breath, a drum
+## roll, and his shades slide slowly up. (Until then nobody has seen it: they
+## stay down however often you beat him.) Nettle takes off her patch and
+## Sundew wakes up the same way; Teasel just smiles; Burr drops off to sleep.
 func _unmask() -> void:
+	var how: String = Tune.LOOKS[_says.who.data.look].REVEAL
 	var tw := create_tween()
 	tw.tween_interval(1.5)
-	tw.tween_callback(func(): Sfx.play("suspense"))
-	tw.tween_interval(1.15)
+	if how == "nap":
+		tw.tween_callback(func(): _says.who.mode = "nap")
+		return
+	if how == "drum":
+		tw.tween_callback(func(): Sfx.play("suspense"))
+		tw.tween_interval(1.15)
 	tw.tween_callback(func():
 		_says.who.fond = true
 		Sfx.play("reveal"))
@@ -1400,7 +1409,7 @@ func _build_ui(theme: Theme) -> void:
 	if level_id == "custom":
 		_title.text = "Your own race" if event_id == "free" else "Your dinos' race"
 	if lv.has("rival"):
-		_title.text = "%s's rival race · %d of 5" % [lv.rival[event_id], tier + 1]
+		_title.text = "%s's rival race · %d of 5" % [Cups.rival_name(level_id, event_id), tier + 1]
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_root.add_child(_title)
@@ -1500,9 +1509,10 @@ func _build_ui(theme: Theme) -> void:
 		var rd: DinoData = _racers.filter(func(r): return not r.player)[0].data
 		_says = HudParts.Says.new(_faces.live(rd), Color(rd.color).lightened(0.25))
 		var fond := Cups.won(player, level_id, event_id) >= 5
+		_says.who.take_turn(tier)
 		if fond and rd.look != "":
 			_says.who.like_you()
-		_says.say(Cups.rival_says(event_id, "fond" if fond else "meet", tier))
+		_says.say(Cups.rival_says(Cups.rival_id(level_id, event_id), "fond" if fond else "meet", tier))
 		col.add_child(_says)
 		col.move_child(_says, 0)
 

@@ -47,7 +47,9 @@ func setup(e: Dictionary) -> void:
 	rotation.y = float(e.get("rot", 0.0))
 	# Lanterns, fences and nests have a version for each garden (make_models.py
 	# build_themed_decor); the Orchard keeps the plain one.
-	if info.get("scenery", false):   # a piece of a garden's own scenery
+	if info.has("model"):            # drawn with another thing's model
+		_model = load("res://models/%s.glb" % _kind().model).instantiate()
+	elif info.get("scenery", false):   # a piece of a garden's own scenery
 		_model = scenery_piece(String(e.get("piece", "")))
 	else:
 		var themed := "res://models/%s_%s.glb" % [e.id, Game.garden_id]
@@ -63,6 +65,8 @@ func setup(e: Dictionary) -> void:
 	Look.dress(_model, float(info.get("line", 2.5)) if used(info) else 0.0, info.get("smooth_line", false))
 	if not info.has("garden") and not _themed:   # (a garden's own things are made for it already)
 		Look.garden_dress(_model)
+	if info.has("snow"):   # (powdered with snow in any garden)
+		Look.snow(_model, info.snow)
 	if info.get("scenery", false):
 		for mi in Look.meshes(_model):   # (like the land: no sun shadows, they'd fall out of sight)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -262,7 +266,15 @@ static func _halo_texture() -> Texture2D:
 
 
 func radius() -> float:
+	if info.has("model"):
+		return float(_kind().radius)
 	return float(entry.get("r", info.radius))
+
+
+## Its line in Tune.DECOR, or the "little" one in it if this is one of those pieces.
+func _kind() -> Dictionary:
+	var small: Dictionary = info.get("little", {})
+	return small if String(entry.get("piece", "")).get_slice("/", 1) in small.get("pieces", []) else info
 
 
 ## The garden's scenery, one copy each (kept out of the tree).

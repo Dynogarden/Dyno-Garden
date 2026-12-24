@@ -703,8 +703,9 @@ func _process(delta: float) -> void:
 ## The whole-garden view (H, the ⌂ button), right away or eased.
 func home_view(at_once := false) -> void:
 	var c := Tune.CAMERA
-	_target = c.TARGET
-	_yaw = 0.0
+	var own: Array = Tune.GARDENS[Game.garden_id].get("view", [c.TARGET.x, c.YAW, c.NARROW_X])
+	_target = Vector3(own[2] if Screen.size().x < Screen.size().y else own[0], c.TARGET.y, c.TARGET.z)
+	_yaw = deg_to_rad(own[1])
 	_pitch = deg_to_rad(c.PITCH)
 	_dist = c.DISTANCE
 	_target_v = Vector2.ZERO
@@ -3296,7 +3297,8 @@ func _run_test(delta: float) -> void:
 		d0._build_model()
 	# --unlock: everything the rivals open is in the shop.
 	if _shot.has("unlock") and not Game.unlocks.has("bandana_dots"):
-		Game.unlocks.append_array(["bandana_dots", "bandana_stripes", "bandana_checks", "slick_shades"])
+		for id in Tune.CUPS.CAST:
+			Game.unlocks.append_array(Tune.CUPS.CAST[id].opens.values())
 
 	# --game=star|fish|balloon|boulder: plays it with the first (or --focus) dino (--auto steers).
 	if _shot.has("game") and not _shot.has("gamed") and _shot.t > 0.5:

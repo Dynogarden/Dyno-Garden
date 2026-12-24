@@ -66,6 +66,9 @@ var _shades: Node3D       # Thistle's (Tune.LOOKS): they slide up when he's `fon
 var _shades_up := 0.0     # 0 on his nose, 1 on his forehead
 var _shades_cfg: Dictionary = {}
 var _blush: Array[Node3D] = []
+var _look_cfg: Dictionary = {}   # its own look (Tune.LOOKS), {} for everyone else
+var _mood := ""           # which of its look's before / after parts are showing
+var _turn := 0            # whose turn it is among its "swap" parts (Nettle's patch: left or right)
 var _points := PackedVector3Array()   # points on its skin (model space), and how much
 var _point_w := PackedFloat32Array()  # each moves with the head: for `reach`
 
@@ -166,10 +169,11 @@ func setup(d: DinoData) -> void:
 ## A dino with a model of its own (Tune.LOOKS): its other colors, and the
 ## bits that sit on its body (they follow the head like accessories do).
 func _own_look(cfg: Dictionary) -> void:
+	_look_cfg = cfg
 	_shades_cfg = cfg
 	for mi in _skin:
 		Look.param(mi, "accent_color", Color(cfg.accent))
-		if mi.name.begins_with("Leg"):
+		if mi.name.begins_with("Leg") and cfg.has("dark"):
 			Look.param(mi, "tummy_color", Color(cfg.dark))
 	for mi in Look.meshes(_model):
 		if mi.name != "Body" and mi.find_blend_shape_by_name("swing_a") >= 0 and not mi in _gear:
@@ -179,12 +183,39 @@ func _own_look(cfg: Dictionary) -> void:
 		if _parts.has("Plain_Blush" + side):
 			_blush.append(_parts["Plain_Blush" + side])
 			_parts["Plain_Blush" + side].visible = false
+	_show_mood()
 
 
-## Shades already up: he liked you before this race.
+## Shades already up (or its other look on): it liked you before this race.
 func like_you() -> void:
 	fond = true
 	_shades_up = 1.0
+	_show_mood()
+
+
+## Race by race, its "swap" parts take turns (Nettle's eyepatch).
+func take_turn(n: int) -> void:
+	_turn = n
+	_mood = ""
+	if not _look_cfg.is_empty():
+		_show_mood()
+
+
+## The parts of its look that go with how it feels about you.
+func _show_mood() -> void:
+	var now := "fond" if fond else "before"
+	if _mood == now:
+		return
+	_mood = now
+	var starts := func(n: String, list: Array) -> bool: return list.any(func(q): return n.begins_with(q))
+	var swap: Array = _look_cfg.get("swap", [])
+	for n in _parts:
+		if starts.call(n, _look_cfg.get("before", [])):
+			_parts[n].visible = not fond
+		elif starts.call(n, _look_cfg.get("after", [])):
+			_parts[n].visible = fond
+		elif starts.call(n, swap):
+			_parts[n].visible = not fond and n.begins_with(swap[_turn % swap.size()])
 
 
 func _show_shades(delta: float) -> void:
@@ -608,6 +639,12 @@ func _process(delta: float) -> void:
 			_parts.TailHeart.transform = Transform3D(_rest.TailHeart.basis.scaled(Vector3.ONE * k), _rest.TailHeart.origin)
 	var closed := _blink > 0.0 or mode == "cheer" or mode == "nap" or (boosting and mode != "fly")
 	var hidden := _shades != null and _shades_up < 0.35   # (his eyes are behind his shades)
+	if not _look_cfg.is_empty():
+		_show_mood()
+		hidden = hidden or _look_cfg.has("sleeps") and not fond   # (Sundew's are shut)
+		if _look_cfg.has("hops"):   # (the frog on her hat)
+			var hop_up := absf(sin(_t * 9.0)) * 0.07 if mode == "cheer" or boosting else 0.0
+			_parts[_look_cfg.hops].position.y = _rest[_look_cfg.hops].origin.y + hop_up
 	if _shades:
 		_show_shades(delta)
 	var ouch := dazed > 0.0 and _parts.has("SquintL") and not hidden
