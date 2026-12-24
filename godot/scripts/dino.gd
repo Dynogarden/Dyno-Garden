@@ -201,6 +201,7 @@ func _build_model() -> void:
 	for n in ["SquintL", "SquintR", "Wobble"]:   # the >~< face, hidden till it trips
 		if _parts.has(n):
 			_parts[n].visible = false
+	_look_on = DinoFace.fit(_model, _parts, [_rest, _base_rest], data, _set_part)
 	if _parts.has("TailHeart"):
 		_parts["TailHeart"].visible = false
 	dress()
@@ -401,6 +402,9 @@ func _reshape(n: String, s: Vector3) -> void:
 
 ## Fades it out of the way (0 = solid, 1 = gone), when it stands in front
 ## of the dino the camera is zoomed in on.
+var _look_on: DinoFace = null   # its own eyes and mouth
+
+
 func set_fade(f: float) -> void:
 	if absf(f - _fade) < 0.01:
 		return
@@ -732,7 +736,7 @@ func _animate(delta: float) -> void:
 			_set_part(h, Basis())
 
 	# Eyes: blinking, closed asleep, happy squint.
-	var closed := _blink > 0.0 or _curl > 0.5 or _happy > 0.25
+	var closed := _curl > 0.5 or ((_blink > 0.0 or _happy > 0.25) and not _look_on.beaming)
 	var oops := _oops > 0.0 and _parts.has("SquintL")
 	for e in ["EyeL", "EyeR"]:
 		_set_part(e, Basis.from_scale(Vector3(1, 0.14 if closed else 1.0, 1)))
@@ -744,6 +748,7 @@ func _animate(delta: float) -> void:
 			_parts[e].visible = on
 			if on:
 				_set_part(e, Basis())
+	_look_on.show(_happy > 0.0, oops or (_sulk > 0.0 and not is_asleep()))
 
 	for mi in _skin:
 		Look.param(mi, "flash", _flash)

@@ -395,11 +395,30 @@ func new_game() -> void:
 	var c1: String = colors.pick_random()
 	colors.erase(c1)
 	var c2: String = colors.pick_random()
-	# The prototype's starters: one blob and one triceratops, for practice.
-	dinos.append(DinoData.hatch("blob", Tune.COLORS[c1].hex, "Pip"))
-	dinos.append(DinoData.hatch("triceratops", Tune.COLORS[c2].hex, "Clover"))
-	dinos[0].pos = Vector2(-1.6, 1.2)
-	dinos[1].pos = Vector2(1.8, 0.8)
+	if save_path.ends_with("test_save.json") and not OS.get_cmdline_user_args().has("--starteggs"):
+		# Test runs start with two dinos, grown up already: most tests need some.
+		for q in [["blob", c1, "Pip", Vector2(-1.6, 1.2)], ["triceratops", c2, "Clover", Vector2(1.8, 0.8)]]:
+			var d := DinoData.hatch(q[0], Tune.COLORS[q[1]].hex, q[2])
+			d.face = {"eyes": "round", "mouth": "none"}
+			d.pos = q[3]
+			dinos.append(d)
+		return
+	# Two eggs, about to hatch: who's in them is a surprise.
+	for i in 2:
+		eggs.append({"color": Tune.COLORS[[c1, c2][i]].hex, "tummy": "", "finish": "plain", "starter": true,
+			"left": Tune.STARTER_EGGS[i], "sooner": 0.0, "x": [-3.2, -0.8][i], "z": [0.4, -0.1][i]})
+
+
+## A name for a new dino that nobody else has (once they've all been used, any).
+func fresh_name() -> String:
+	var taken := {}
+	for d in box + pit:
+		taken[d.name] = true
+	for id in gardens:
+		for d in gardens[id].dinos:
+			taken[d.name] = true
+	var free: Array = Tune.NAMES.filter(func(n): return not taken.has(n))
+	return (free if not free.is_empty() else Tune.NAMES).pick_random()
 
 
 ## The shown garden's own scenery pieces that have been moved or put away
@@ -605,6 +624,7 @@ func check_save(text: String) -> Dictionary:
 			return no.call("That save is damaged (%s)." % k)
 	var places: Array = [data] + data.get("gardens", {}).values()
 	var found: Array = data.get("box", []) + data.get("pit", [])
+	var eggs_there := 0   # (a new game starts with only eggs)
 	for g in places:
 		if typeof(g) != TYPE_DICTIONARY:
 			return no.call("That save is damaged (gardens).")
@@ -615,10 +635,11 @@ func check_save(text: String) -> Dictionary:
 			if typeof(e.get("id")) != TYPE_STRING:
 				return no.call("That save is damaged (decor).")
 		found.append_array(g.get("dinos", []))
+		eggs_there += g.get("eggs", []).size()
 		for e in g.get("eggs", []):   # (a dino waiting to be born again)
 			if typeof(e.get("reborn")) == TYPE_DICTIONARY:
 				found.append(e.reborn)
-	if found.is_empty() or found.size() > 400:
+	if found.is_empty() and eggs_there == 0 or found.size() > 400:
 		return no.call("There are no dinos in that save.")
 	var like: Dictionary = JSON.parse_string(JSON.stringify(DinoData.hatch("blob", "#80a8a0", "Dino").to_dict()))
 	for d in found:

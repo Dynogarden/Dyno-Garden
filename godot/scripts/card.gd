@@ -898,6 +898,9 @@ func _about(d: DinoData) -> String:
 		var v: float = d.traits.get(trait_name, 0.0)
 		var n := roundi(v * 5)
 		t += "%s  [color=#ff9f1c]%s[/color][color=#d6cfde]%s[/color]\n" % [trait_name.capitalize(), "●".repeat(n), "●".repeat(5 - n)]
+	var special := DinoFace.words(d.face)
+	if special != "":
+		t += "[color=#6f6679]Has %s[/color]\n" % special
 	var move: Dictionary = Tune.SPECIALS[d.species]
 	t += "\n[b]💥 Special move[/b]  [color=#6f6679](in races)[/color]\n[b]%s[/b]: [color=#6f6679]%s[/color]\n" % [move.name, move.about]
 	t += "\n[b]🐾 Gets about[/b]\n[color=#6f6679]%s, %s and %s[/color]\n" % [Gait.words(d, "run").capitalize().left(1) + Gait.words(d, "run").substr(1), Gait.words(d, "swim"), Gait.words(d, "fly")]

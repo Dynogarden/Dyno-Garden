@@ -16,7 +16,7 @@ var _waiting := []          # accessories still to photograph: [item, who gets t
 ## The dino's picture (blank for the first few frames). When its looks change
 ## it's taken again in the same place, so whatever shows it changes too.
 func of(d: DinoData) -> Texture2D:
-	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], snappedf(d.wing_stage()[1], 0.2), d.frown, d.build, d.look])
+	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], snappedf(d.wing_stage()[1], 0.2), d.frown, d.build, d.look, d.face])
 	var shot: Dictionary = _shots.get(d.id, {})
 	if shot.is_empty() or shot.look != look:
 		shot = {"look": look, "vp": _photograph(d, shot.get("vp")), "head": _photograph(d, shot.get("head")), "left": FRAMES}

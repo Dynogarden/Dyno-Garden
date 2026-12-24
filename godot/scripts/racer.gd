@@ -68,6 +68,7 @@ var _shades: Node3D       # Thistle's (Tune.LOOKS): they slide up when he's `fon
 var _shades_up := 0.0     # 0 on his nose, 1 on his forehead
 var _shades_cfg: Dictionary = {}
 var _blush: Array[Node3D] = []
+var _mouth: DinoFace          # its own mouth (Tune.FACES)
 var _look_cfg: Dictionary = {}   # its own look (Tune.LOOKS), {} for everyone else
 var _mood := ""           # which of its look's before / after parts are showing
 var _turn := 0            # whose turn it is among its "swap" parts (Nettle's patch: left or right)
@@ -110,6 +111,7 @@ func setup(d: DinoData) -> void:
 	for n in ["SquintL", "SquintR", "Wobble"]:   # the >~< face, hidden till it's bonked
 		if _parts.has(n):
 			_parts[n].visible = false
+	_mouth = DinoFace.fit(_model, _parts, [_rest], d, _set_part)
 	if _parts.has("TailHeart"):
 		_parts.TailHeart.visible = false
 	var main := Color(d.color)
@@ -645,7 +647,7 @@ func _process(delta: float) -> void:
 		if _heart > 0.0:
 			var k := 1.0 + 0.1 * maxf(0.0, sin(_t * TAU * 2.4))
 			_parts.TailHeart.transform = Transform3D(_rest.TailHeart.basis.scaled(Vector3.ONE * k), _rest.TailHeart.origin)
-	var closed := _blink > 0.0 or mode == "cheer" or mode == "nap" or (boosting and mode != "fly")
+	var closed := mode == "nap" or ((_blink > 0.0 or mode == "cheer" or (boosting and mode != "fly")) and not _mouth.beaming)
 	var hidden := _shades != null and _shades_up < 0.35   # (his eyes are behind his shades)
 	if not _look_cfg.is_empty():
 		_show_mood()
@@ -665,6 +667,7 @@ func _process(delta: float) -> void:
 			_parts[e].visible = ouch
 			if ouch:
 				_set_part(e, Basis())
+	_mouth.show(mode == "cheer", ouch)
 	var glow := 0.25 + 0.15 * sin(_t * 18.0) if boosting else 0.0
 	for mi in _skin:
 		Look.param(mi, "flash", glow)

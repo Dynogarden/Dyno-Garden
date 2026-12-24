@@ -1234,6 +1234,10 @@ addresses, keys, or other people's material, in files or in messages.
   and a ridiculously long neck: never show his body. He always comes up the
   very middle of the hole, and no grass grows over it. First drafts:
   `concepts/bronto_lift/`.
+- Faces and starting eggs (README "Faces, and the two starting eggs",
+  `scripts/dino_face.gd`, `Tune.FACES`, `tools/make_faces.py`: rerun after
+  changing a dino's head). The owner's rules: short mouths, never wide ones, and
+  a dino with no strong leaning keeps the plain round-eyed, mouthless face.
 - Second evolutions, saved for later (`concepts/trike_evolutions/`; the owner
   may change the designs first, so don't build them until they say so): the
   triceratops leans toward Swim, Fly, Run or Power, or a mix, by what it trains
@@ -1280,7 +1284,7 @@ addresses, keys, or other people's material, in files or in messages.
   import_art.py skipped them. They were placed by hand (scaled 0.4925 and offset
   (33, 85) in the 777 × 764 asset space, fitted to his standing pose) with empty
   wing layers. New Bramble PSDs should use the 1808 × 1558 canvas.
-- Plans: more evolutions (one per stat, in `EVOLVE.INTO`); starters are still
-  one blob and one triceratops for practice. More things to buy in the shop.
+- Plans: more evolutions (one per stat, in `EVOLVE.INTO`); new games in the 3D version
+  start with two eggs (the 2D one: a blob and a triceratops). More things to buy in the shop.
 - Ideas discussed but not built: a playtest feedback form, and more
   permutation stats shown in the art (like neck length).

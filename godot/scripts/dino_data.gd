@@ -55,6 +55,7 @@ var tummy_ache_until := 0.0   # too much dye: won't eat until then (unix seconds
 var dragon := {}              # dragon parts grown from dragonfruit: {"n": eaten (up to 10), "horns": look, …} (Tune.DRAGON)
 var dragon_off := []          # …the parts tucked away for now
 var lives := 1                # which life it's on (rebirth adds one)
+var face := {}                # its eyes and mouth: {"eyes", "mouth"} (Tune.FACES), {} for the plain round-eyed one
 var frown := false            # wears a little frown (Bramble)
 var look := ""                # a model of its own (Tune.LOOKS: Thistle; not saved)
 var build := 1.0              # bigger or smaller than most of its kind (Bramble; not saved)
@@ -93,6 +94,7 @@ static func hatch(species_id: String, color_hex: String, dino_name: String) -> D
 	for t in Tune.TRAITS:
 		d.traits[t] = randf_range(0.2, 0.6)
 	d.traits["bossy"] = pow(randf(), Tune.BOSSY_ROLL.POW) * Tune.BOSSY_ROLL.MAX   # (rare)
+	d.face = DinoFace.roll(d.traits)
 	return d
 
 
@@ -486,7 +488,7 @@ func to_dict() -> Dictionary:
 		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
 		"lives": lives, "fortune": fortune, "fortunes": fortunes,
 		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeAt": dye_at, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
-		"dragon": dragon, "dragonOff": dragon_off,
+		"dragon": dragon, "dragonOff": dragon_off, "face": face,
 	}
 
 
@@ -514,6 +516,9 @@ static func from_dict(src: Dictionary) -> DinoData:
 		var mine: Dictionary = d.get(key)
 		for k in saved:
 			mine[k] = saved[k] if key == "grades" or key == "traits" else int(saved[k])
+	d.face = DinoFace.checked(src.get("face", {}))
+	if d.face.is_empty():   # (from before there were faces: one to suit who it is now)
+		d.face = DinoFace.roll(d.traits, d.id)
 	d.bond = float(src.get("bond", 30))
 	d.age_min = float(src.get("ageMin", 0))
 	d.pos = Vector2(float(src.get("x", 0)), float(src.get("z", 0)))

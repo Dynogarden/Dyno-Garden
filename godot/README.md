@@ -683,6 +683,28 @@ dino, `KNITS` the stitches, ribbed ends and zigzag; make_models.py
 shape that lifts them onto the sweater (`push_over`, `add_over_key`); `gear.gd`
 turns it on when both are worn.
 
+## Faces, and the two starting eggs
+
+A new game starts with two eggs about to hatch (`Tune.STARTER_EGGS`,
+`Game.new_game`): random colors, names nobody else has (`Tune.NAMES`,
+`Game.fresh_name`), personalities and faces. Test runs start with Pip and
+Clover, grown up; `--starteggs` gives them the eggs.
+
+Faces (the owner's list; `scripts/dino_face.gd`, `Tune.FACES`, `DinoData.face`):
+sleepy, always cheerful, shy or bold eyes, and a little v or ^, a smile, a
+frown, a squiggle or a wonky mouth. Most dinos with no strong leaning look the
+way dinos always have (round eyes, no mouth: the owner's wish); the more one
+trait stands out, the likelier a face that goes with it. About 4 in 10 are
+plain. Mouths stay short, on the front of the snout: the owner found wide ones
+uncanny. A frown turns into a smile while it's petted or cheering; the >~<
+and sulking faces take the mouth's place. A dino keeps its face when it evolves
+or is reborn, and one from before
+there were faces gets one when its save is opened, from the personality it has
+by then (always the same one: it goes by its id). The rivals and other racers
+keep their own. The models
+(`models/face_<dino>.glb`) are sculpted onto each head by `tools/make_faces.py`:
+rerun it after changing a head. Pictures: `concepts/faces/` (`make_sheets.py`).
+
 ## The hole, and Dino Storage
 
 Every garden has a small hole (`scripts/hole.gd`, `Tune.HOLE`, drawn by

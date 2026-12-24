@@ -139,6 +139,8 @@ func _ready() -> void:
 		for i in 8:
 			color_puff(practice.at(practice.length() * i / 8.0) + Vector3(0, 0.6, 0), [Ui.hot(Ui.PINK), Ui.hot(Ui.LEMON), Ui.hot(Ui.BLUE), Ui.hot(Ui.MINT)][i % 4], 14)
 		Game.say("🏁 The race track is open! Tap a part of it, or drop a dino on it.")
+	elif dinos.is_empty() and Game.eggs.any(func(e): return e.has("starter")):
+		Game.say("🥚 Look, eggs! Tap them to rock them: they'll hatch sooner.")
 	elif dinos.is_empty():
 		Game.say("%s %s: no dinos here yet. Move one here from its card (🏡 Home), or buy an egg in the Shop." % [gi.icon, gi.label])
 	else:
@@ -2107,12 +2109,11 @@ func _hatch_again(egg: Egg) -> void:
 
 func _hatch(egg: Egg) -> void:
 	var e := egg.entry
-	var names := ["Bean", "Sprout", "Pebble", "Mochi", "Bloop", "Tater", "Nibs", "Pudding", "Gumdrop", "Sprinkle", "Waffles", "Biscuit"]
 	if e.has("reborn"):
 		_hatch_again(egg)
 		return
 	var own: float = Tune.TINT.BRED if e.has("parents") else 1.0   # (its own tint of the egg's colors)
-	var d := DinoData.hatch("blob", Eggs.tint(e.color, own), names.pick_random())
+	var d := DinoData.hatch("blob", Eggs.tint(e.color, own), Game.fresh_name())
 	d.tummy = Eggs.tint(e.tummy, own) if e.get("tummy", "") != "" else ""
 	d.finish = e.get("finish", "plain")
 	var g: Dictionary = e.get("grades", {})   # a laid egg: grades from its parents
@@ -2136,7 +2137,15 @@ func _hatch(egg: Egg) -> void:
 	var dino := _spawn(d)
 	Sfx.play("crack")
 	float_text(dino, "🐣✨", Color.WHITE)
-	Game.say("%s hatched! %s" % [d.name, "It has tiny dragon horns, just like its parent! 🐉" if not d.dragon.is_empty() else ("What a sparkly baby! ✨" if d.finish != "plain" else "Say hello! 🐣")])
+	if not chosen:
+		choose(dino)
+	var special := DinoFace.words(d.face)
+	var who := "%s hatched%s!" % [d.name, ", with " + special if special != "" else ""]
+	if e.has("starter"):   # (the very first ones: what to do next)
+		Game.say("%s 🐣 %s" % [who, "Tap it to pet it." if not eggs.is_empty() else "Double-tap a dino to see its card."])
+		Game.save_game()
+		return
+	Game.say("%s %s" % [who, "It has tiny dragon horns, just like its parent! 🐉" if not d.dragon.is_empty() else ("What a sparkly baby! ✨" if d.finish != "plain" else "Say hello! 🐣")])
 	Game.save_game()
 
 
@@ -2204,8 +2213,7 @@ func add_baby() -> void:
 		Game.say("The garden is full (6 dinos). 🏡")
 		return
 	var color := Eggs.tint(Tune.COLORS.values().pick_random().hex)
-	var names := ["Bean", "Sprout", "Pebble", "Mochi", "Bloop", "Tater", "Nibs", "Pudding"]
-	var d := DinoData.hatch("blob", color, names.pick_random())
+	var d := DinoData.hatch("blob", color, Game.fresh_name())
 	d.baby = true
 	d.grow = 0.0
 	var p := random_lawn_point(Vector3(0, 0, 2))

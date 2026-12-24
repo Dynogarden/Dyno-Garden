@@ -726,7 +726,7 @@ func _ask_about_save() -> void:
 	var c := _found
 	_tray_box.add_child(_title("Play this game?"))
 	var names: Array = c.names.slice(0, 8)
-	var who := ", ".join(names) + (" and %d more" % (c.names.size() - 8) if c.names.size() > 8 else "")
+	var who := "eggs about to hatch" if names.is_empty() else ", ".join(names) + (" and %d more" % (c.names.size() - 8) if c.names.size() > 8 else "")
 	_tray_box.add_child(Ui.note("%s · %d coins · saved %s" % [who, c.coins, _ago(c.when) if c.when > 0.0 else "a while ago"], 17, Ui.INK))
 	_tray_box.add_child(Ui.note("It takes the place of the game you're playing now, which is kept in the backups."))
 	var row := _flow(6)

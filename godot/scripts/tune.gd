@@ -1166,6 +1166,32 @@ const TRAITS := ["social", "curious", "playful", "shy", "brave", "bossy"]
 # Bossy is rare: most dinos hatch with little of it (rolled as randf()^POW * MAX).
 const BOSSY_ROLL := {"POW": 2.2, "MAX": 0.95}
 
+# ---- Faces (scripts/dino_face.gd; models from tools/make_faces.py) ----
+# Most dinos look the way they always have: round eyes and no mouth. The more
+# one trait stands out from its others, the likelier it has special eyes or a
+# mouth, of a kind that goes with that trait (`traits`; `odds`: for anyone).
+const FACES := {
+	"STANDS_OUT": [0.12, 0.25],   # its strongest trait this far above its average: hardly a leaning … a clear one
+	"EYES_CHANCE": [0.05, 0.85], "MOUTH_CHANCE": [0.08, 0.75],   # …and how often it then has special eyes / a mouth
+	"LEAN": 12.0,                 # how much its traits decide which kind, next to luck
+	"EYES": {
+		"round": {"label": "round eyes", "odds": 0.0, "traits": {"curious": 1.2}},
+		"sleepy": {"label": "sleepy eyes", "odds": 1.4},
+		"cheerful": {"label": "cheerful eyes", "odds": 0.15, "never": ["caret", "frown"], "traits": {"social": 1.4, "playful": 1.2}},
+		"shy": {"label": "shy eyes", "odds": 0.1, "traits": {"shy": 2.2}},
+		"brave": {"label": "bold eyes", "odds": 0.1, "traits": {"brave": 2.2, "bossy": 0.5}},
+	},
+	"MOUTHS": {
+		"none": {"label": "", "odds": 0.0},
+		"vee": {"label": "a tiny smile", "odds": 0.3, "traits": {"social": 1.4, "curious": 0.8}},
+		"smile": {"label": "a smile", "odds": 0.2, "traits": {"playful": 1.8, "social": 1.0}},
+		"caret": {"label": "a tiny frown", "odds": 0.15, "traits": {"shy": 1.0, "brave": 0.9}},
+		"frown": {"label": "a frown", "odds": 0.1, "traits": {"bossy": 0.8, "brave": 0.6}},
+		"squiggle": {"label": "a squiggly mouth", "odds": 0.15, "traits": {"shy": 1.8, "curious": 0.4}},
+		"wobbly": {"label": "a wonky mouth", "odds": 0.15, "traits": {"curious": 1.5, "playful": 0.5}},
+	},
+}
+
 # Grumpy moments and bullying. Dinos are never cruel, but they can be
 # bothered by each other and drift apart. A bossy dino that really doesn't
 # get along with another may push it around; a brave dino or the target's
@@ -1229,6 +1255,16 @@ const SAVE := {"EVERY": 5.0, "BACKUPS": 4, "BACKUP_DAYS": 6}   # seconds between
 # as unlike the dinos you have as TRIES tries find. Laid eggs: BRED of it, so a
 # family stays recognizable. Grays (black, white) get a hint of a color (GRAY).
 const TINT := {"HUE": 0.042, "SAT": 0.32, "VALUE": 0.09, "BRED": 0.5, "GRAY": 0.11, "TRIES": 8}
+# A new game: two eggs, about to hatch (seconds each has left; rocking them helps).
+const STARTER_EGGS := [16.0, 30.0]
+# Who hatches: a name nobody has yet.
+const NAMES := ["Bean", "Sprout", "Pebble", "Mochi", "Bloop", "Tater", "Nibs", "Pudding", "Gumdrop", "Sprinkle", "Waffles", "Biscuit",
+	"Pip", "Clover", "Dumpling", "Noodle", "Pickle", "Button", "Toffee", "Maple", "Truffle", "Peanut", "Muffin", "Marbles", "Crumpet",
+	"Tofu", "Radish", "Fig", "Olive", "Poppy", "Juniper", "Hazel", "Acorn", "Chestnut", "Pumpkin", "Turnip", "Parsnip", "Kiwi", "Mango",
+	"Papaya", "Lychee", "Plum", "Quince", "Cocoa", "Nougat", "Taffy", "Jellybean", "Doodle", "Squiggle", "Widget", "Gizmo", "Pogo",
+	"Bongo", "Banjo", "Kazoo", "Ziggy", "Dottie", "Freckles", "Boots", "Mittens", "Pockets", "Bubbles", "Puddle", "Drizzle", "Breezy",
+	"Comet", "Cosmo", "Luna", "Nova", "Stardust", "Moss", "Fern", "Pinecone", "Twig", "Cricket", "Bumble", "Peaches", "Snickerdoodle",
+	"Ravioli", "Gnocchi", "Pretzel", "Bagel", "Scone", "Custard", "Tapioca", "Wobbles", "Chonk", "Smidge", "Tuppence", "Binky"]
 const EGGS := {
 	"HATCH_SECONDS": 120.0,      # an egg hatches this long after it's set down...
 	"ROCK_SOONER": 12.0,         # ...each rock (tap it) makes it this many seconds sooner...
