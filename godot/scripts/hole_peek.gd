@@ -6,6 +6,8 @@ extends Control
 ## parked in a garage inside a comically big cardboard box, and Dino Storage is
 ## open.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const DARK := Color("#050308")
 var hud: Node
 var _back: Button

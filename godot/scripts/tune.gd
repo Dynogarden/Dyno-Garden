@@ -722,6 +722,7 @@ const HOLE := {
 	"HOW_MANY": 3,       # dinos down it before the lights come on
 	"GROWS": 0.24,       # …and each of them makes it this much bigger, groaning (it was only making room: it goes back once the lights are on)
 	"GROAN_S": 3.2,
+	"KEEP_OFF": 0.45, "WALK_ROUND": 0.85,   # a dino's middle never comes this close to its rim (m), and how far round it they like to walk
 	"SPOTS": {"orchard": Vector2(-4.4, 5.6), "beach": Vector2(2.4, 3.4), "frost": Vector2(-3.6, 6.4), "hero": Vector2(4.4, 6.2), "neon": Vector2(3.6, 6.8)},   # about where (x, z); the nearest free ground
 }
 

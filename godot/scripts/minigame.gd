@@ -17,6 +17,8 @@ extends Node3D
 ## Started from the 🎮 Games tray (hud); the garden hands it the pointer
 ## while it runs. Test: --game=star [--auto] (--auto steers by itself).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var game := ""
 var dino: Dino
 var garden: Node

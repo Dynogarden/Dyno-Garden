@@ -8,6 +8,8 @@ extends RefCounted
 
 ## A curve through a list of [x, y] steps: "L" to a point, "C" a bend (two
 ## handles and a point), "A" an arc [middle, radius, from, to] in radians.
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 static func path(steps: Array) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for s in steps:
@@ -181,16 +183,19 @@ class Frame extends Control:
 
 class WheelButton extends BaseButton:
 	var _t := 0.0
+	var _spin := Spin.new()
 
 	func _init() -> void:
+		add_child(_spin)
 		focus_mode = Control.FOCUS_NONE
 		set_meta("quiet", true)   # (the wheel makes its own sound)
 		Ui.springy(self)
 
 	func _process(delta: float) -> void:
 		_t += delta * (2.2 if is_hovered() and not Screen.touch else 0.18)
-		if is_visible_in_tree():
-			queue_redraw()
+		_spin.rotation = _t   # (it turns as a picture, instead of being drawn anew every frame)
+		_spin.position = size * 0.5
+		_spin.scale = Vector2.ONE * size.x / 104.0
 
 	func _draw() -> void:
 		var k := size.x / 104.0
@@ -200,16 +205,21 @@ class WheelButton extends BaseButton:
 			["C", Vector2(-26, 46), Vector2(-42, 32), Vector2(-46, 6)]])
 		HudParts.shape(self, blob, Ui.INK, 2.0)
 		draw_circle(Vector2.ZERO, 38.0, Color.WHITE, true, -1.0, true)
+
+
+## The menu button's colored wheel.
+class Spin extends Node2D:
+	func _draw() -> void:
 		var cols := [Ui.BLUE, Ui.PINK, Ui.PURPLE, Ui.PEACH, Ui.LEMON, Ui.MINT]
 		for i in 6:
-			var a := i * TAU / 6.0 + _t
+			var a := i * TAU / 6.0
 			var pts := PackedVector2Array([Vector2.ZERO])
 			for q in 9:
 				var b := a + TAU / 6.0 * q / 8.0
 				pts.append(Vector2(sin(b), -cos(b)) * 33.0)
 			HudParts.shape(self, pts, Ui.hot(cols[i]), 1.0)
 		for i in 6:
-			var a := i * TAU / 6.0 + _t
+			var a := i * TAU / 6.0
 			draw_line(Vector2.ZERO, Vector2(sin(a), -cos(a)) * 33.0, Ui.INK, 4.0, true)
 		draw_arc(Vector2.ZERO, 33.0, 0, TAU, 40, Ui.INK, 4.0, true)
 		draw_circle(Vector2.ZERO, 14.0, Ui.INK, true, -1.0, true)

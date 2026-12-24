@@ -6,6 +6,8 @@ extends RefCounted
 ## tools/make_dragons.py, one file per look and dino, loaded only when
 ## worn. Used by the garden's dinos (dino.gd) and by racers (racer.gd).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var keyed: Array[MeshInstance3D] = []   # parts on the body: they take its shapes (Gear.set_shape)
 var skins: Array[MeshInstance3D] = []   # parts in the dino's own color (the wings' bones)
 var wings := false                      # it has "WingL_dragon" / "WingR_dragon" now

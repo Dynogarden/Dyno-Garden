@@ -102,3 +102,9 @@ fdw_glow_spill={
 "type": "float",
 "value": 0.12
 }
+
+[importer_defaults]
+
+scene={
+"meshes/create_shadow_meshes": false
+}

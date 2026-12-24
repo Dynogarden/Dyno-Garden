@@ -8,6 +8,8 @@ extends RefCounted
 
 
 ## 0 to 3: which style, and how far on toward the next.
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 static func level(stat: float) -> float:
 	var at: Array = Tune.GAITS.AT
 	for i in range(1, at.size()):

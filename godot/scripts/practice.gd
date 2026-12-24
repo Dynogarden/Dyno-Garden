@@ -8,6 +8,8 @@ extends Node3D
 ## training: exp in the stats it uses (Tune.PRACTICE). Where it lies in each
 ## garden: PRACTICE.SPOTS. Test: --practice=lap|swim|fly|power|spar.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const WHAT := {
 	"lap": {"hint": "Send %s for a lap", "verb": "run a lap"},
 	"swim": {"hint": "Send %s to splash through the pool", "verb": "splash about"},

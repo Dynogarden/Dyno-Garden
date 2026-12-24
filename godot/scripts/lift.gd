@@ -8,6 +8,8 @@ extends Node
 ## without leaving the garage. A tap, Enter, Space or Esc skips it. Started by
 ## garage.gd (bring_out); numbers in Tune.LIFT. Test: --garage=N --lift[=short].
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal over
 
 const BURST := 2.45               # when the bay goes up, after the rumbling (s)

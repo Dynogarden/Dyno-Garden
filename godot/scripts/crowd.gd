@@ -6,6 +6,8 @@ extends Node3D
 ## the shader (crowd_move.gdshaderinc), so a hundred of them cost about as much
 ## as one more racer. Your own dinos who aren't racing get the front seats.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var excited := 0.0            # how much they want to cheer (0 to 1): set it any time
 var _cheer := 0.0
 var _t := 0.0

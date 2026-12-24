@@ -17,6 +17,8 @@ extends Node
 ##   decoration) are registered with `multi_touch` and pressed here.
 ## - Camera views for narrow screens (`fov`).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal changed                  # the interface size or the window's shape changed
 
 var touch := false              # the last thing used was a finger (not a mouse)

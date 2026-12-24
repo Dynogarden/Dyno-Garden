@@ -16,6 +16,8 @@ extends Node3D
 ##
 ## Racers are `pos` meters along the course; Raceway says where that is.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal done(next: Dictionary)   # {} = back to the garden; else {"tier": n} for another race
 
 var level_id := "beginner"

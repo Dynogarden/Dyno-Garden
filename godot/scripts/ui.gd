@@ -359,6 +359,19 @@ static func meter_button(px := 22) -> Button:
 	return b
 
 
+## A control's letter size / color, set only if it's a new one: setting it
+## makes the engine measure and draw all its words again, even if it's the same.
+## (Anything that's set every frame goes through these.)
+static func px(c: Control, size: int) -> void:
+	if not c.has_theme_font_size_override("font_size") or c.get_theme_font_size("font_size") != size:
+		c.add_theme_font_size_override("font_size", size)
+
+
+static func ink(c: Control, color: Color) -> void:
+	if not c.has_theme_color_override("font_color") or c.get_theme_color("font_color") != color:
+		c.add_theme_color_override("font_color", color)
+
+
 static func set_meter(b: Button, level: float, color: Color) -> void:
 	var m: Meter = b.get_meta("meter")
 	if absf(m.level - level) > 0.002 or m.color != color:

@@ -6,6 +6,8 @@ extends Control
 ## The cards are placeholders (a symbol, numeral and name) until the
 ## owner draws them.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const BG := Color("#1b1030")
 const GOLD := Color("#f2c14e")
 const INK := Color("#2a1a3a")

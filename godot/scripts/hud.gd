@@ -6,6 +6,8 @@ extends CanvasLayer
 ## covering the garden, the trays, the dino card, the training note and the
 ## petting hand. The look (colors, pills, lettering) is in scripts/ui.gd.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const WHEELS := ["main", "dinos", "food", "gardens", "settings"]   # what the round menu shows; anything else is a tray
 
 var garden: Node
@@ -1210,14 +1212,10 @@ func _layout() -> void:
 	for q in [[_shop_btn, 112.0 if tall else 160.0, 0], [_deco_btn, 146.0 if tall else 204.0, 1], [_help_btn, 62.0 if tall else 74.0, 2]]:
 		var b: Button = q[0]
 		b.visible = not carded and garden._placing.is_empty() and not busy
-		b.add_theme_font_size_override("font_size", int((14.0 if tall else 18.0) * u))
+		Ui.px(b, int((([14.0, 18.0] if b != _help_btn else [20.0, 25.0])[0 if tall else 1]) * u))
 		b.size = Vector2(q[1] * u, ph)
 		b.position = Vector2(x, area.position.y + (20.0 if tall else 18.0) * u + q[2] * (ph + 6.0 * u))
-	_help_btn.add_theme_font_size_override("font_size", int((20.0 if tall else 25.0) * u))
-	if not Game.unlocks.has("how_to"):
-		_help_btn.pivot_offset = _help_btn.size * 0.5
-		_help_btn.scale = Vector2.ONE * (1.0 + 0.07 * maxf(0.0, sin(Time.get_ticks_msec() * 0.004)))
-	_bar.visible = garden.chosen != null and is_instance_valid(garden.chosen) and not carded and not busy
+	_bar.visible = garden.arrived and garden.chosen != null and is_instance_valid(garden.chosen) and not carded and not busy
 	if _bar.visible:
 		_bar.show_dino(garden.chosen.data, portraits.of(garden.chosen.data))
 		_bar.fit((33.0 if tall else 48.0) * u, (158.0 if tall else 290.0) * u)
@@ -1225,7 +1223,7 @@ func _layout() -> void:
 	_others_btn.visible = _bar.visible and garden.dinos.size() > 1 and garden._placing.is_empty()
 	if _others_btn.visible:
 		var oh := (38.0 if tall else 44.0) * u
-		_others_btn.add_theme_font_size_override("font_size", int((12.0 if tall else 14.0) * u))
+		Ui.px(_others_btn, int((12.0 if tall else 14.0) * u))
 		_others_btn.size = Vector2((132.0 if tall else 168.0) * u, oh)
 		_others_btn.position = Vector2(sz.x - _others_btn.size.x - (18.0 if tall else 30.0) * u, _bar.position.y + _bar.size.y + (2.0 if tall else 8.0) * u)
 	frame.say_right = 0.0 if tall or not _bar.visible else _bar.position.x - 14.0
@@ -1344,8 +1342,24 @@ func open_space() -> Rect2:
 	return _open if _open.size.x > 0.0 else Rect2(Vector2.ZERO, Screen.size())
 
 
+## What the layout goes by. While it's all the same, it's only worked out
+## again now and then (LOOK_AGAIN frames), in case something's been missed.
+const LOOK_AGAIN := 8
+var _laid := []
+var _laid_ago := 0
+
 func _process(delta: float) -> void:
-	_layout()
+	var now := [Screen.size(), _tray_open, wheel.visible, wheel.is_open(), card.visible, card.dino, card._slide, card.size, garden.chosen, garden.focus,
+		garden._placing.is_empty(), garden.dinos.size(), garden.arrived, _cam_open, _put_away.visible, _put_away.size, _turn_box.visible, frame.tongue(),
+		_tray_box.get_combined_minimum_size() if _tray.visible else Vector2.ZERO, wheel.level, wheel.pointing_at().is_empty() if wheel.is_open() else true]
+	_laid_ago += 1
+	if now != _laid or _laid_ago >= LOOK_AGAIN or wheel.is_open():
+		_laid = now
+		_laid_ago = 0
+		_layout()
+	if _help_btn.visible and not Game.unlocks.has("how_to"):   # (nobody's looked in it yet)
+		_help_btn.pivot_offset = _help_btn.size * 0.5
+		_help_btn.scale = Vector2.ONE * (1.0 + 0.07 * maxf(0.0, sin(Time.get_ticks_msec() * 0.004)))
 	_update_chip()
 	if wheel.is_open() and garden.chosen and is_instance_valid(garden.chosen):
 		wheel.middle_pic = portraits.of(garden.chosen.data)

@@ -16,6 +16,8 @@ extends Node3D
 ## turn and tilt; mouse wheel (or + / -) to zoom; W A S D to move; H for the
 ## whole-garden view. The round buttons at the top right do the same.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var camera: Camera3D
 var hud: Hud
 var dinos: Array[Dino] = []
@@ -61,6 +63,7 @@ var _world_env: WorldEnvironment   # space round the garden (set aside during ra
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
 var life: Life                       # birthdays, and the ends of lives
+var _sprays: Array[Node3D] = []       # the mist where each waterfall lands
 var lawn: Lawn = null                 # the painted lawn, in the grassy gardens
 var hole: Hole = null                 # the mysterious hole
 var practice: Practice = null         # the practice course on the front lawn
@@ -113,6 +116,7 @@ func _ready() -> void:
 		if Game.loaded_away > 0.0:
 			e.left = maxf(1.0, float(e.left) - minf(Game.loaded_away, 3600.0))   # eggs keep warming while you're away
 		_spawn_egg(e)
+	_stagger()
 	life = Life.new()
 	add_child(life)
 	life.setup(self)
@@ -151,6 +155,42 @@ func _exit_tree() -> void:
 	Decor.clear_scenery()
 
 
+# ---- The first picture ----
+
+## A browser has to get each look ready the first time it's drawn, and all of
+## them at once kept everyone waiting for the first picture. So the garden
+## shows as soon as the land, the dinos and the menus can, and the rest joins
+## in one after the other over the next moments. Only as the game opens: from
+## then on it's all ready.
+static var _seen := false
+var _to_come: Array = []    # what's still to join: lists of nodes
+var _come_wait := 0
+var arrived := true         # everything's here (the portraits wait for it too: hud.gd)
+
+func _stagger() -> void:
+	if _seen:
+		return
+	_seen = true
+	if not OS.has_feature("web") and not OS.get_cmdline_user_args().has("--stagger"):
+		return
+	arrived = false
+	_to_come = [[hole] if hole else [], [lawn] if lawn else [], _sprays]
+	for group in _to_come:
+		for n in group:
+			n.visible = false
+
+
+func _join_in() -> void:
+	_come_wait += 1
+	if _come_wait % 3 != 0:   # (a picture or two in between, so it never stops for long)
+		return
+	if _to_come.is_empty():
+		arrived = true
+		return
+	for n in _to_come.pop_front():
+		n.visible = true
+
+
 func _spawn(d: DinoData) -> Dino:
 	var dino := Dino.new()
 	add_child(dino)
@@ -158,6 +198,7 @@ func _spawn(d: DinoData) -> Dino:
 	# Saved mid-paddle, or somewhere the garden has changed: start on dry land.
 	if GardenMap.in_water(dino.position, 0.3) or not GardenMap.on_lawn(dino.position):
 		dino.position = GardenMap.nearest_dry(dino.position, 0.6)
+	dino.position = off_hole(dino.position)
 	dinos.append(dino)
 	return dino
 
@@ -651,11 +692,14 @@ func _add_spray(at: Vector3, width: float) -> void:
 	p.draw_pass_1 = quad
 	p.position = at + Vector3(0, GardenMap.L.water_y, 0)
 	add_child(p)
+	_sprays.append(p)
 
 
 # ---- Every frame ----
 
 func _process(delta: float) -> void:
+	if not arrived:
+		_join_in()
 	_update_touch(delta)
 	_tidy_touches(delta)
 	_update_camera(delta)
@@ -674,6 +718,7 @@ func _process(delta: float) -> void:
 			c.position.x = -Tune.CLOUDS.WRAP
 	_clock += delta
 	_keep_apart(delta)
+	_leave_hole(delta)
 	# Fruit on the grass rolls into the basket after a while.
 	for f in ground_fruit.duplicate():
 		if f.has_meta("claimed") or f.has_meta("lifted"):
@@ -1075,7 +1120,11 @@ func _nudge(d: Dino, by: Vector3) -> void:
 		if in_water(d.position + by):
 			d.position += by
 		return
-	var to := clamp_to_lawn(d.position + by)
+	var to := GardenMap.clamp_to_lawn(d.position + by)
+	if hole:
+		var far := Vector2(to.x - hole.position.x, to.z - hole.position.z).length()
+		if far < _hole_edge() and far < Vector2(d.position.x - hole.position.x, d.position.z - hole.position.z).length():
+			return   # (nor onto the hole)
 	if in_pond(to, -0.2) and not in_pond(d.position, -0.2):
 		return   # (not shoved into the water)
 	if in_water(to, 0.05) and not in_water(d.position, 0.05):
@@ -1095,7 +1144,106 @@ func in_water(p: Vector3, margin := 0.0) -> bool:
 
 
 func clamp_to_lawn(p: Vector3) -> Vector3:
-	return GardenMap.clamp_to_lawn(p)
+	return off_hole(GardenMap.clamp_to_lawn(p))
+
+
+# ---- Keeping off the hole ----
+
+## How near its middle a dino's middle may come: beside it / just passing.
+func _hole_edge() -> float:
+	return hole.radius() + float(Tune.HOLE.KEEP_OFF)
+
+
+## p, or if that's on the hole, the nearest good ground beside it.
+func off_hole(p: Vector3) -> Vector3:
+	if not hole:
+		return p
+	var out := Vector3(p.x - hole.position.x, 0, p.z - hole.position.z)
+	var r := _hole_edge()
+	if out.length() >= r:
+		return p
+	var a := atan2(out.x, out.z) if out.length() > 0.01 else 0.0
+	for i in 24:
+		var q := _by_hole(a + (i + 1) / 2 * (TAU / 24.0) * (1 if i % 2 else -1), r + 0.02)
+		if _good_ground(q):
+			return Vector3(q.x, p.y, q.z)
+	return p
+
+
+func _by_hole(a: float, r: float) -> Vector3:
+	return hole.position * Vector3(1, 0, 1) + Vector3(sin(a), 0, cos(a)) * r
+
+
+func _good_ground(p: Vector3) -> bool:
+	return GardenMap.on_lawn(p) and not GardenMap.in_water(p, 0.15)
+
+
+## A walk that goes round the hole instead of over it: `path` from `a`, with
+## the turns it takes to get past added, whichever way round is shorter (and dry).
+func _round_hole(a: Vector3, path: Array[Vector3]) -> Array[Vector3]:
+	if not hole:
+		return path
+	var out: Array[Vector3] = []
+	var mid := hole.position * Vector3(1, 0, 1)
+	var edge := _hole_edge()
+	var from := a * Vector3(1, 0, 1)
+	for goal in path:
+		var to := goal * Vector3(1, 0, 1)
+		if to.distance_to(mid) < edge:   # (nobody stands on it)
+			to = off_hole(to)
+			goal = to
+		# As wide a berth as there's room for: less if it starts or ends right beside it.
+		var r := clampf(minf(from.distance_to(mid), to.distance_to(mid)), edge, hole.radius() + float(Tune.HOLE.WALK_ROUND))
+		if Geometry3D.get_closest_point_to_segment(mid, from, to).distance_to(mid) < r - 0.03:
+			var a0 := atan2(from.x - mid.x, from.z - mid.z)
+			var turn := wrapf(atan2(to.x - mid.x, to.z - mid.z) - a0, -PI, PI)
+			var best: Array[Vector3] = []
+			var least := INF
+			for t: float in [turn, turn - TAU * (1.0 if turn >= 0.0 else -1.0)]:
+				var way := _hole_arc(from, to, a0, t, r)
+				var cost := absf(t) * r
+				var last := from
+				for q: Vector3 in way + [to]:
+					for i in 6:   # (all along it, not just at the turns)
+						if not _good_ground(last.lerp(q, (i + 1) / 6.0)):
+							cost += 6.0
+					last = q
+				if cost < least:
+					least = cost
+					best = way
+			out.append_array(best)
+		out.append(goal)
+		from = to
+	return out
+
+
+## The turns of going round it by `turn` radians from a0, `r` from its middle:
+## off the straight line where it would touch that circle, and back on again.
+func _hole_arc(from: Vector3, to: Vector3, a0: float, turn: float, r: float) -> Array[Vector3]:
+	var mid := hole.position * Vector3(1, 0, 1)
+	var way := signf(turn)
+	var on := acos(clampf(r / maxf(from.distance_to(mid), r), -1.0, 1.0))
+	var off := acos(clampf(r / maxf(to.distance_to(mid), r), -1.0, 1.0))
+	var left := absf(turn) - on - off
+	var out: Array[Vector3] = []
+	if left <= 0.0:   # (barely clips it: one turn does)
+		out.append(_by_hole(a0 + way * on * absf(turn) / maxf(on + off, 0.01), r * 1.04))
+		return out
+	var n := ceili(left / 0.45)
+	for i in n + 1:
+		out.append(_by_hole(a0 + way * (on + left * i / n), r * 1.03))   # (a touch wider: the corners between are cut)
+	return out
+
+
+## Anyone who's on it all the same (it just grew under them) steps off.
+func _leave_hole(delta: float) -> void:
+	if not hole or hole.wide > 0.0:
+		return
+	for d in dinos:
+		if d.give() <= 0.0 or d.altitude() > 0.1 or Vector2(d.position.x - hole.position.x, d.position.z - hole.position.z).length() >= _hole_edge() - 0.02:
+			continue
+		var to := off_hole(d.position)
+		d.position = d.position.move_toward(Vector3(to.x, d.position.y, to.z), delta * 1.6)
 
 
 func ground_height(p: Vector3) -> float:
@@ -1138,7 +1286,13 @@ func random_lawn_point(from: Vector3, near := -1.0) -> Vector3:
 ## A walk from a to b: across the bridge if they're on different sides of
 ## the river, and around the front of the pond if the straight line would go
 ## through it (paddling walks wade right in).
-func route(a: Vector3, b: Vector3, wade := false) -> Array[Vector3]:
+## `over`: it's flying, so the hole's no bother.
+func route(a: Vector3, b: Vector3, wade := false, over := false) -> Array[Vector3]:
+	var path := _dry_route(a, b, wade)
+	return path if over else _round_hole(a, path)
+
+
+func _dry_route(a: Vector3, b: Vector3, wade: bool) -> Array[Vector3]:
 	var path: Array[Vector3] = []
 	var sa := GardenMap.side(a)
 	var sb := GardenMap.side(b)
@@ -2065,8 +2219,9 @@ func _spawn_egg(e: Dictionary) -> void:
 	var p := Vector3(float(e.get("x", 0.0)), 0.0, float(e.get("z", 0.0)))
 	if GardenMap.in_water(p, 0.5) or not GardenMap.on_lawn(p):
 		p = GardenMap.nearest_dry(p, 0.8)
-		e.x = p.x
-		e.z = p.z
+	p = off_hole(p)
+	e.x = p.x
+	e.z = p.z
 	var egg := Egg.new()
 	add_child(egg)
 	egg.setup(e)

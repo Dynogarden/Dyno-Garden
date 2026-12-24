@@ -3,6 +3,8 @@ extends RefCounted
 ## Materials for the cartoon look: flat toon shading plus a dark ink outline
 ## around everything. Shared by every dino and piece of scenery.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 static var _cache := {}
 
 

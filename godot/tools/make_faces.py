@@ -37,7 +37,7 @@ MOUTHS = {
     "Squiggle": (lambda u: (20 * u, 0.024 * math.sin(u * math.pi * 2.5)), 0.0130),
     "Wobbly": (lambda u: (24 * u, 0.020 * math.sin(u * math.pi * 1.6 + 0.5) + 0.030 * u), 0.0135),
 }
-MOUTH_H = {"blob": -0.165, "triceratops": -0.165, "flyno": -0.165, "run_dino": -0.165, "swim_dino": -0.150}   # below the eyes
+MOUTH_H = {"blob": -0.215, "triceratops": -0.215, "flyno": -0.215, "run_dino": -0.215, "swim_dino": -0.150}   # below the eyes
 
 
 def line(m, pts, r):

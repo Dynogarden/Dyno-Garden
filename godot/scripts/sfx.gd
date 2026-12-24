@@ -62,13 +62,34 @@ const RECIPES := {
 
 
 func _ready() -> void:
-	for n in RECIPES:
-		_sounds[n] = _make(RECIPES[n])
+	_to_make = RECIPES.keys()
+	_to_make.erase("tap")   # (the likeliest first one)
+	_to_make.append("tap")
 	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
 	get_tree().node_added.connect(_hear)
+
+
+## The sounds are worked out while you play, a moment each frame: all of them
+## at once kept everyone waiting for the game to start. One that's wanted
+## before its turn is made right then (play).
+const A_MOMENT := 2500   # millionths of a second
+var _to_make := []
+
+func _process(_delta: float) -> void:
+	if _part.is_empty():
+		if _to_make.is_empty():
+			set_process(false)
+			return
+		var n: String = _to_make.pop_back()
+		if _sounds.has(n):
+			return
+		_start(n)
+	if _work(Time.get_ticks_usec() + A_MOMENT):
+		_sounds[_part] = _done()
+		_part = ""
 
 
 ## Every button, on every screen, makes a little tap when it's pressed,
@@ -88,6 +109,11 @@ func _tap(frame: int) -> void:
 
 
 func play(sound: String, pitch := 1.0) -> void:
+	if not Game.muted and not _sounds.has(sound) and RECIPES.has(sound):
+		_start(sound)   # (whatever was half made starts over later)
+		_work(0)
+		_sounds[sound] = _done()
+		_part = ""
 	if Game.muted or not _sounds.has(sound):
 		if OS.get_cmdline_user_args().has("--sfxlog"):
 			print("sfx skipped: ", sound, " muted=", Game.muted)
@@ -103,34 +129,69 @@ func play(sound: String, pitch := 1.0) -> void:
 			return
 
 
-func _make(notes: Array) -> AudioStreamWAV:
-	var data := PackedByteArray()
-	for note in notes:
+# The sound being made: its name, which note, how far through it.
+var _part := ""
+var _note := 0
+var _at := 0
+var _phase := 0.0
+var _data := PackedByteArray()
+
+
+func _start(sound: String) -> void:
+	if _part != "" and _part != sound:
+		_to_make.append(_part)
+		set_process(true)
+	_part = sound
+	_note = 0
+	_at = 0
+	_phase = 0.0
+	_data = PackedByteArray()
+
+
+## Goes on with it till `until` (0: till it's finished). True once it is.
+func _work(until: int) -> bool:
+	var notes: Array = RECIPES[_part]
+	while _note < notes.size():
+		var note: Array = notes[_note]
 		var n := int(note[2] * RATE)
-		var phase := 0.0
-		for i in n:
+		var wave: String = note[3]
+		var loud: float = note[4]
+		while _at < n:
+			if until > 0 and _at % 256 == 0 and _at > 0 and Time.get_ticks_usec() > until:
+				until = -1
+			var i := _at
+			_at += 1
 			var t := float(i) / n
 			var f: float = lerpf(note[0], note[1], t)
-			phase += f / RATE
+			_phase += f / RATE
 			var x := 0.0
-			match note[3]:
-				"sine": x = sin(phase * TAU)
-				"square": x = 1.0 if fmod(phase, 1.0) < 0.5 else -1.0
-				"tri": x = 1.0 - 4.0 * absf(fmod(phase, 1.0) - 0.5)
+			match wave:
+				"sine": x = sin(_phase * TAU)
+				"square": x = 1.0 if fmod(_phase, 1.0) < 0.5 else -1.0
+				"tri": x = 1.0 - 4.0 * absf(fmod(_phase, 1.0) - 0.5)
 				"noise": x = randf_range(-1, 1) * (1.0 - t)
 				"bell":   # a real bell's overtones (hum, prime, tierce, quint, nominal), the high ones dying away first
 					var s := float(i) / RATE
-					x = 0.45 * sin(phase * TAU * 0.5) * exp(-s * 1.2) + 0.6 * sin(phase * TAU) * exp(-s * 1.6) \
-						+ 0.35 * sin(phase * TAU * 1.19) * exp(-s * 2.5) + 0.3 * sin(phase * TAU * 1.5) * exp(-s * 3.0) \
-						+ 0.4 * sin(phase * TAU * 2.0) * exp(-s * 3.5) + 0.25 * sin(phase * TAU * 2.76) * exp(-s * 6.0)
+					x = 0.45 * sin(_phase * TAU * 0.5) * exp(-s * 1.2) + 0.6 * sin(_phase * TAU) * exp(-s * 1.6) \
+						+ 0.35 * sin(_phase * TAU * 1.19) * exp(-s * 2.5) + 0.3 * sin(_phase * TAU * 1.5) * exp(-s * 3.0) \
+						+ 0.4 * sin(_phase * TAU * 2.0) * exp(-s * 3.5) + 0.25 * sin(_phase * TAU * 2.76) * exp(-s * 6.0)
 			var env := minf(1.0, t * 40.0) * pow(1.0 - t, 1.5)
-			if note[3] == "bell":
+			if wave == "bell":
 				env = minf(1.0, t * 400.0) * minf(1.0, (1.0 - t) * 8.0)   # (the overtones fade themselves)
-			var v := int(clampf(x * env * note[4], -1, 1) * 32000)
-			data.append(v & 0xFF)
-			data.append((v >> 8) & 0xFF)
+			var v := int(clampf(x * env * loud, -1, 1) * 32000)
+			_data.append(v & 0xFF)
+			_data.append((v >> 8) & 0xFF)
+			if until < 0:
+				return false
+		_note += 1
+		_at = 0
+		_phase = 0.0
+	return true
+
+
+func _done() -> AudioStreamWAV:
 	var s := AudioStreamWAV.new()
 	s.format = AudioStreamWAV.FORMAT_16_BITS
 	s.mix_rate = RATE
-	s.data = data
+	s.data = _data
 	return s

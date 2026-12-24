@@ -9,6 +9,8 @@ extends Node3D
 ## opens it. All the holes lead to the same place. (Game.pit, Game.hole.)
 ## Test: --hole=N (N dinos down it already).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const R := 0.72
 const RIMS := {   # each garden's: wall, rim lumps (two colors), glow
 	"orchard": [Color("#7a5238"), Color("#a9784f"), Color("#8f6240")], "beach": [Color("#b98f58"), Color("#ecd39a"), Color("#dcbd7e")],
@@ -253,7 +255,7 @@ func calling() -> bool:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if Game.storage_open():
+	if Game.storage_open() and garden.arrived:
 		Sunk.warm(garden)
 		WarmUp.start(garden)
 	var cam: Camera3D = garden.camera

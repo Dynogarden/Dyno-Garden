@@ -8,6 +8,8 @@ extends Node3D
 ## The track network and the land come from tools/make_raceway.py, what stands
 ## on it from tools/bake_raceway.gd. Settings: Tune.RACEWAY.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const DIR := "res://models/raceway/"
 const ZONES := ["meadow", "quarry", "cliffs", "lagoon"]
 const WAYS := {"meadow": ["wall", "cave"], "quarry": ["clouds", "bridge"], "cliffs": ["falls", "canyon"], "lagoon": ["sea", "shore"]}

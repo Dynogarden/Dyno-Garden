@@ -5,6 +5,8 @@ extends RefCounted
 ## just to_dict / from_dict. Fields match the prototype's save so the old
 ## save can be imported later.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var id := ""
 var name := "Dino"
 var species := "blob"

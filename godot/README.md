@@ -695,8 +695,8 @@ sleepy, always cheerful, shy or bold eyes, and a little v or ^, a smile, a
 frown, a squiggle or a wonky mouth. Most dinos with no strong leaning look the
 way dinos always have (round eyes, no mouth: the owner's wish); the more one
 trait stands out, the likelier a face that goes with it. About 4 in 10 are
-plain. Mouths stay short, on the front of the snout: the owner found wide ones
-uncanny. A frown turns into a smile while it's petted or cheering; the >~<
+plain. Mouths stay short and low, just above the underside of the snout (`MOUTH_H`;
+the swim dino's a little higher): the owner found wide ones uncanny. A frown turns into a smile while it's petted or cheering; the >~<
 and sulking faces take the mouth's place. A dino keeps its face when it evolves
 or is reborn, and one from before
 there were faces gets one when its save is opened, from the personality it has
@@ -769,6 +769,11 @@ rebuilt when a dino leaves (`garage._close_ranks`); and the picture's sharpness
 and autosave wait (`Screen.hold`). To check, time the frames in the browser and
 count `linkProgram` calls: there should be none after Bring out.
 
+Dinos walk round the hole, never over it (the owner's wish): `garden.route` adds
+the turns (`_round_hole`, `Tune.HOLE` `KEEP_OFF`, `WALK_ROUND`), the shorter way
+round that stays dry, and `garden.clamp_to_lawn`, nudges and shoves keep off it
+too. Flying over it is fine.
+
 Nothing grows over the hole at any size: the grass leaves it out in its shader
 (`Lawn.open_ground`), and little flowers and stones under it tuck away.
 
@@ -779,6 +784,23 @@ Shop's Plants & toys tab (`Tune.PRACTICE.PRICE`, `Game.has_track`,
 `Game.buy_track`; pictures `art/ui/things/race_track_<garden>.webp`). The
 ground it needs is kept clear of the hole; decorations on it step aside when
 it's built. Test: `--track` (or `--practice=…`) gives you all of them.
+
+## A small download, a quick start and light menus
+
+- Models are imported without `create_shadow_meshes` (extra copies used only for
+  drawing shadows: 30 MB of the download, and no slower without them). New ones
+  get that from `importer_defaults` in project.godot.
+- Scripts that use Tune a lot start with `const Tune := preload("res://scripts/tune.gd")`:
+  the same settings, but the game is read in much faster (each mention of an
+  autoload by its own name costs half a millisecond). Do that in new scripts.
+- Sounds are made while you play, a moment each frame (`Sfx._process`), or right
+  when one's wanted.
+- In a browser the first picture shows without the grass blades, the hole and
+  the mist, which join in over the next moments (`garden._stagger`, `arrived`).
+- Menus: anything set every frame goes through `Ui.px` / `Ui.ink`, which only
+  touch it if it's changed (setting a letter size measures all its words
+  again). `hud._process` works out the layout only when what it goes by has
+  changed, or every `LOOK_AGAIN` frames.
 
 ## Keeping races and bouts smooth on phones
 
@@ -1203,6 +1225,13 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   with a strong Bond and a Good friend come back; the others rest in a gray
   cocoon and a flower in their color grows there. Tap it to remember them.
 - Test: `--birthday`, `--endlife[=pass]`, `--years=fast`.
+
+## Rivals at the Stadium
+
+In the plaza's two rival levels, whoever you'd race stands out in front of the
+gate with their name (`plaza._show_rival`): the one whose ticket the mouse is
+over, else the picked one. Ones your dino can't race yet are only a shadow and a
+"?". Thistle keeps his shades on till he's fond of that dino, as in the races.
 
 ## Names and best times
 

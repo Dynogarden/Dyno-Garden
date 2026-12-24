@@ -8,6 +8,8 @@ extends RefCounted
 
 ## A random egg for the shop. `force` can ask for "two_tone", "rare"
 ## (black or white), "mix" and a "finish" (prizes).
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 static func roll(force := {}) -> Dictionary:
 	var e := {"tummy": "", "finish": "plain", "mix": false}
 	var cr: Dictionary = Tune.EGGS.COLOR_RARITY

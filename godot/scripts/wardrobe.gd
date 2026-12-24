@@ -8,6 +8,8 @@ extends CanvasLayer
 ## any. ❮ ❯ (or up / down) dress the next dino; left / right go through the
 ## tabs, and Enter or Esc is done. Test: --wardrobe[=head|face|neck|body|back|dragon].
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal leave
 signal to_shop
 
@@ -388,7 +390,7 @@ func _layout() -> void:
 	var mid := _frame.strip_mid()
 	_leave.set_to("back", "Done", u)
 	_leave.position = Vector2(24.0 * u if _frame.tall else sz.x - 44.0 * u - _leave.size.x, mid - _leave.size.y * 0.5)
-	_title.add_theme_font_size_override("font_size", int((28.0 if _frame.tall else 32.0) * u))
+	Ui.px(_title, int((28.0 if _frame.tall else 32.0) * u))
 	_title.size = Vector2.ZERO
 	_title.position = Vector2(sz.x - 30.0 * u - _title.size.x if _frame.tall else 52.0 * u, mid - _title.size.y * 0.5)
 	var m := 10.0 * u

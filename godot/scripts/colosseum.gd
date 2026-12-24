@@ -9,6 +9,8 @@ extends Node3D
 ## row against Tune.COLOSSEUM.LINEUP (Bramble last); lose once and the run
 ## ends. Stamina carries over between bouts. Settings: Tune.COLOSSEUM.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal done
 
 var player: DinoData

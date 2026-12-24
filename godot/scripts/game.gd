@@ -4,6 +4,8 @@ extends Node
 ## folder (Project > Open User Data Folder), every few seconds and on quit,
 ## with the newest few kept as backups each time the game opens.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal message(text: String)
 signal trained(d: DinoData, stat: String, leveled: int)
 signal basket_changed

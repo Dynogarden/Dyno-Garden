@@ -8,6 +8,8 @@ extends Node3D
 ## lay. Ages, bonds and lifespans are DinoData's; numbers in Tune.LIFE.
 ## Test: --birthday, --endlife[=pass], --years=fast.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var garden: Node
 var _next := 4.0
 var _busy := false             # a party's on

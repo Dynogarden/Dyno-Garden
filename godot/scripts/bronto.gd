@@ -8,6 +8,8 @@ extends Node3D
 ## body is never shown (the owner's rule). This is only the puppet; it stands
 ## at the lid's top. Model: tools/make_bronto.py. Numbers: Tune.LIFT.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var top: Node3D                  # what's stiff when he bows: eyes, tape, lid, passenger
 var _head: Node3D                # everything, turning
 var _eyes: Array[Node3D] = []

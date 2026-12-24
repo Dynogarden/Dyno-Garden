@@ -5,6 +5,8 @@ extends Node3D
 ## keeps its egg's color, two-tone and finish. Its entry in Game.eggs is
 ## saved with the seconds left.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal hatched(egg: Egg)
 
 var entry: Dictionary

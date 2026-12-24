@@ -6,6 +6,8 @@ extends RefCounted
 ## from Tune.COLORS), kept in Game.wardrobe; a dino wears one per slot
 ## (DinoData.accessories: slot -> item).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 static var _materials := {}
 
 

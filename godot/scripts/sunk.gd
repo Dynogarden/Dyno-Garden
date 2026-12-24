@@ -90,4 +90,13 @@ static func warm(garden: Node) -> void:
 			dress(own)
 	for kind in [[true, true], [true, false], [false, false]]:   # ("!", Zzz, words painted on the walls)
 		all.add_child(WarmUp.words(kind[0], kind[1]))
-	garden.get_tree().create_timer(0.5).timeout.connect(all.queue_free)
+	for c in all.get_children():
+		c.visible = false
+	for c in all.get_children():   # (one at a time, so the game never stops for long)
+		await garden.get_tree().create_timer(0.4).timeout
+		if not is_instance_valid(all) or not is_instance_valid(garden):
+			return
+		c.visible = true
+	await garden.get_tree().create_timer(0.4).timeout
+	if is_instance_valid(all):
+		all.queue_free()

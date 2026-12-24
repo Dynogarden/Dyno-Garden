@@ -5,6 +5,8 @@ extends Node3D
 ## Power race's ball), "climb" (the Mixed race's wall), "cheer" (won) or
 ## "stand". The race moves it; this only animates.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const LEGS := ["LegFL", "LegFR", "LegBL", "LegBR"]
 const WING_STAGES := ["nub", "small", "medium", "big"]
 

@@ -5,6 +5,8 @@ extends Node3D
 ## slowly, also while the game is closed. 1 in 12 ripen huge.
 ## Plants are decor too: bought in the garden shop, moved by holding them.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var entry: Dictionary     # its saved decor entry (id, x, z, growth, huge)
 var info: Dictionary
 var growth := []          # per spot: null, or 0..1

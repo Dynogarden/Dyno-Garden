@@ -12,6 +12,8 @@ extends Node
 ## few beside it. Made again only when something glowing is placed or moved;
 ## the shader pulses them on the beat. Added by the garden.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const CELL := 2.0            # meters (glow_light.gdshaderinc GLOW_CELL, GLOW_SIDE)
 const SIDE := 28
 const PER_CELL := 8

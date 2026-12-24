@@ -7,6 +7,8 @@ extends Node3D
 ## ❮ ❯ swaps it for another. Opened from the round menu or a dino's card
 ## (garden.open_plaza); races and bouts come back here when they're done.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal leave
 
 const GATES := {
@@ -26,6 +28,11 @@ var _cam: Camera3D
 var _set: Node3D                  # the square itself (built again if a phone is turned)
 var _crowd: Array[Racer] = []
 var _me: Racer
+var _over := ""                   # the ticket the mouse is over (its event)
+var _met := {}                    # rivals who've been out: name -> the Racer
+var _rival := ""                  # who's out in front of the gate now ("" nobody)
+var _rival_hop := 0.0
+var _rival_name: Label3D
 var _gate_at := {}                # where each gate's sign hangs (3D)
 var _wide := true
 var _look := 0.0                  # the camera leans toward the picked gate (-1 to 1)
@@ -189,6 +196,19 @@ func _build() -> void:
 		m.position = Vector3(q[0], 0, q[1])
 		m.scale = Vector3.ONE * 1.25
 		v.add_child(m)
+	_met.clear()
+	_rival = ""
+	_rival_name = Label3D.new()
+	_rival_name.font = Ui.title_font()
+	_rival_name.font_size = 80
+	_rival_name.pixel_size = 0.0062
+	_rival_name.outline_size = 28
+	_rival_name.outline_modulate = Ui.INK
+	_rival_name.modulate = Ui.hot(Ui.LEMON)
+	_rival_name.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_rival_name.no_depth_test = true
+	_rival_name.visible = false
+	v.add_child(_rival_name)
 	_gate_at = {"stadium": Vector3(-gx, 5.6, -2.6), "colosseum": Vector3(gx, 5.9, -2.6)}
 	_gather(gx)
 
@@ -268,8 +288,59 @@ func _put_me() -> void:
 	_hop = 1.0
 
 
+# ---- The rival ----
+
+## In the rival levels, whoever you'd race comes out in front of the Stadium:
+## the one whose ticket the mouse is over, else the picked one. Ones your dino
+## can't race yet are only a shadow (who they are is a surprise). Thistle's
+## shades stay on till he's fond of you, as in the races.
+func _show_rival() -> void:
+	var ev := _over if _over != "" else event_id
+	var id := Cups.rival_id(level_id, ev) if which == "stadium" else ""
+	var known := id != "" and Cups.cup_open(_dino(), level_id, ev)
+	var now := id if known or id == "" else id + "?"
+	if now == _rival:
+		return
+	_rival = now
+	for k in _met:
+		_met[k].visible = k == now
+	for i in [0, 2]:   # (whoever stands there makes room)
+		if i < _crowd.size():
+			_crowd[i].visible = id == ""
+	_rival_name.visible = id != ""
+	if id == "":
+		return
+	if not _met.has(now):
+		var r := _place(Cups.rival(id), Vector3.ZERO, 0.0)
+		_met[now] = r
+		if not known:
+			for mi in Look.meshes(r):
+				mi.material_override = Look.flat(Color("#2b2440"))
+				mi.set_surface_override_material(0, null)
+	var who: Racer = _met[now]
+	if known and who.data.look != "" and Cups.likes(id, _dino()):
+		who.like_you()
+	_rival_name.text = Tune.CUPS.CAST[id].NAME if known else "?"
+	_rival_hop = 1.0
+	Sfx.play("hop")
+
+
+func _stand_rival(delta: float) -> void:
+	_rival_hop = move_toward(_rival_hop, 0.0, delta * 2.4)
+	if not _met.has(_rival):
+		return
+	var who: Racer = _met[_rival]
+	var at := Vector3(-2.7, 0.05, 3.5) if _wide else Vector3(-1.9, 0.05, 3.6)
+	who.position = at + Vector3(0, sin(_rival_hop * PI) * 0.8, 0)
+	who.scale = Vector3.ONE * 1.15   # (the star of the moment)
+	who.rotation.y = 0.55 + sin(_t * 0.7) * 0.18   # (toward your dino and you)
+	_rival_name.position = at + Vector3(0, 2.6 * who.data.build + 0.3 + sin(_t * 2.2) * 0.05, 0)
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	_show_rival()
+	_stand_rival(delta)
 	var sz := Screen.size()
 	var wide := sz.x / sz.y >= 0.95
 	if wide != _wide:
@@ -375,7 +446,7 @@ func _layout() -> void:
 	_who.position = Vector2((sz.x - _who.size.x) * 0.5 if _frame.tall else _scroll.position.x, _scroll.position.y - _who.size.y + (44.0 if not _frame.tall and _room_beside() else -8.0))
 	for id in _signs:
 		var s: Button = _signs[id]
-		s.add_theme_font_size_override("font_size", int((14.0 if _frame.tall else 20.0) * u))
+		Ui.px(s, int((14.0 if _frame.tall else 20.0) * u))
 		s.size = Vector2((166.0 if _frame.tall else 236.0) * u, (50.0 if _frame.tall else 66.0) * u)
 
 
@@ -414,6 +485,10 @@ func _step(by: int) -> void:
 func _crowd_again() -> void:
 	for r in _crowd:
 		r.queue_free()
+	for k in _met:   # (how they feel about you depends on who you are)
+		_met[k].queue_free()
+	_met.clear()
+	_rival = "~"
 	_gather(4.6 if _wide else 3.0)
 
 
@@ -452,6 +527,7 @@ func _unhandled_input(e: InputEvent) -> void:
 # ---- The tickets ----
 
 func _fill() -> void:
+	_over = ""
 	for c in _sheet.get_children():
 		_sheet.remove_child(c)
 		c.queue_free()
@@ -534,10 +610,18 @@ func _fill() -> void:
 			note = "Race %d of 5 · %s" % [race_n + 1, Raceway.title(Cups.course(lv.id, ev, race_n))] if picked else ("Cup won! 🏆" if won >= 5 else "%d of 5 won" % won)
 			if picked and race_n == 4 and won < 5 and not Cups.prize(lv.id, ev).is_empty():
 				note += " · 🎁 " + Cups.prize_text(Cups.prize(lv.id, ev))
-		grid.add_child(_ticket(Tune.CUPS.EVENTS[ev].label if not lv.has("rival") else "%s · %s" % [Cups.rival_name(lv.id, ev), Tune.CUPS.EVENTS[ev].label], note, open, picked, won, race_n if picked else -1, func(n: int):
+		var ticket := _ticket(Tune.CUPS.EVENTS[ev].label if not lv.has("rival") else "%s · %s" % [Cups.rival_name(lv.id, ev), Tune.CUPS.EVENTS[ev].label], note, open, picked, won, race_n if picked else -1, func(n: int):
 			event_id = ev
 			race_n = clampi(n, 0, _next_race()) if n >= 0 else _next_race()
-			_fill()))
+			_fill())
+		grid.add_child(ticket)
+		if lv.has("rival"):   # (the mouse over it: a look at who that is)
+			ticket.mouse_entered.connect(func():
+				if not Screen.touch:
+					_over = ev)
+			ticket.mouse_exited.connect(func():
+				if _over == ev:
+					_over = "")
 	if Cups.cup_open(d, level_id, event_id):
 		_add_times(Cups.time_key(level_id, event_id, race_n, []))
 

@@ -6,6 +6,8 @@ extends RefCounted
 ## Each dino climbs its own ladder (d.cups: "beginner_run" -> races won, 0-5).
 
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 static func level(level_id: String) -> Dictionary:
 	for l in Tune.CUPS.LEVELS:
 		if l.id == level_id:

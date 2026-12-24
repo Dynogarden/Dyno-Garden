@@ -6,6 +6,8 @@ extends Node3D
 ## are worked out ahead of time (tools/bake_lawn.gd → models/lawn/). Blades
 ## keep off the practice course and out from under decorations (mow).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const DIR := "res://models/lawn/"
 var garden: Node
 var _blades: ShaderMaterial

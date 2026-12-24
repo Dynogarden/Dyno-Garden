@@ -3,6 +3,8 @@ extends RefCounted
 ## A fruit's 3D model, dressed in the cartoon look. Huge ones are bigger
 ## and shine; growing ones are smaller and greener (see Plant).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 static func make(base: String, huge := false) -> Node3D:
 	var path := "res://models/fruit_%s.glb" % base
 	if not ResourceLoader.exists(path):

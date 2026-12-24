@@ -1238,6 +1238,13 @@ addresses, keys, or other people's material, in files or in messages.
   `scripts/dino_face.gd`, `Tune.FACES`, `tools/make_faces.py`: rerun after
   changing a dino's head). The owner's rules: short mouths, never wide ones, and
   a dino with no strong leaning keeps the plain round-eyed, mouthless face.
+- Speed (README "A small download, a quick start and light menus"): new scripts that
+  use Tune a lot start with `const Tune := preload("res://scripts/tune.gd")`;
+  anything a menu sets every frame goes through `Ui.px` / `Ui.ink`; models import
+  without shadow copies. Not done, the owner knows: fewer things casting real
+  shadows (it could change the look: show them before and after first).
+- Rivals show themselves in front of the Stadium when their race is picked or
+  pointed at; locked ones only as a shadow (README "Rivals at the Stadium").
 - Second evolutions, saved for later (`concepts/trike_evolutions/`; the owner
   may change the designs first, so don't build them until they say so): the
   triceratops leans toward Swim, Fly, Run or Power, or a mix, by what it trains

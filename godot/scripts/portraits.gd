@@ -5,6 +5,8 @@ extends Node
 ## colors, accessories and dragon parts. A picture is only taken again when
 ## the dino's looks change.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const SIZE := 220
 const BOLD := 4.4          # the ink line, times the garden's: as bold as the menus' own lines once the picture's small
 const FRAMES := 5           # the camera runs this long, then stops

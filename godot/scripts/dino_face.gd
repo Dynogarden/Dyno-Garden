@@ -9,6 +9,8 @@ extends RefCounted
 ## dino, so a dino keeps its face when it evolves. Used by the garden's dinos
 ## (dino.gd) and by racers (racer.gd).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 const OTHER := {"caret": "vee", "frown": "smile"}   # cheered up, a frown turns into…
 var beaming := false   # always-cheerful eyes: shut in a smile already, so only sleep closes them
 var _mouths := {}      # the mouths it can show: name -> node

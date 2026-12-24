@@ -4,6 +4,8 @@ extends Node3D
 ## fence, a cozy nest...). Bought in the garden shop; hold it to pick it up
 ## and move it. Fruit trees and bushes are Plants instead (they grow fruit).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 var entry: Dictionary     # its saved decor entry: {"id", "x", "z", "rot"}
 var info: Dictionary      # its line in Tune.DECOR
 var user: Node3D          # the dino napping in it (nests)

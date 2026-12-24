@@ -9,6 +9,8 @@ extends Node3D
 ## old one cleanly (each await checks it's still the current job), like the
 ## prototype's cancelable scenario scripts.
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal walk_done(ok: bool)
 
 const LEGS := ["LegFL", "LegFR", "LegBL", "LegBR"]
@@ -1111,7 +1113,7 @@ func _wait(job: int, seconds: float) -> bool:
 func _walk(job: int, to: Vector3, speed: float, wade := false) -> bool:
 	if not _alive(job):
 		return false
-	_path = garden.route(position, to, wade)
+	_path = garden.route(position, to, wade, _lift_goal > 0.3)
 	_headway = INF
 	_stuck_s = 0.0
 	var hurry := speed >= Tune.GAITS.HURRY

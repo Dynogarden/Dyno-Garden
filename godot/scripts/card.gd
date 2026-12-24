@@ -8,6 +8,8 @@ extends Control
 ## for that (`fit`, from the HUD's layout), and shrinks to fit short screens.
 ## Leaving it and the next dino are on the colored strip (hud.gd).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 signal closed
 
 const W := 344.0
@@ -431,6 +433,8 @@ func hide_card() -> void:
 	dino = null
 
 
+var _band_color := ""
+
 func _process(delta: float) -> void:
 	_t += delta
 	if not visible or not dino or not is_instance_valid(dino):
@@ -442,7 +446,7 @@ func _process(delta: float) -> void:
 	# A need running low: its word blinks.
 	for need in Tune.NEEDS:
 		var low: bool = dino.data.get(need) < Tune.CARD.LOW_NEED
-		_needs[need].word.add_theme_color_override("font_color", Ui.INK.lerp(Color("#ff3b52"), 0.5 + 0.5 * sin(_t * 5.0)) if low else Ui.INK)
+		Ui.ink(_needs[need].word, Ui.INK.lerp(Color("#ff3b52"), 0.5 + 0.5 * sin(_t * 5.0)) if low else Ui.INK)
 
 
 # ---- Its name ----
@@ -526,11 +530,13 @@ func refresh() -> void:
 	_prev.visible = dino.garden.dinos.size() > 1
 	_next.visible = _prev.visible
 	var d := dino.data
-	var bg := Ui.box(Ui.pale(Color(d.color)), 0, 0, 0)
-	bg.corner_radius_top_left = 28
-	bg.corner_radius_top_right = 8
-	bg.border_width_bottom = 5
-	_band.add_theme_stylebox_override("panel", Ui.pad(bg, 10, 7))
+	if _band_color != d.color:
+		_band_color = d.color
+		var bg := Ui.box(Ui.pale(Color(d.color)), 0, 0, 0)
+		bg.corner_radius_top_left = 28
+		bg.corner_radius_top_right = 8
+		bg.border_width_bottom = 5
+		_band.add_theme_stylebox_override("panel", Ui.pad(bg, 10, 7))
 	if _name.text != d.name:
 		_name.text = d.name
 		var px := 28

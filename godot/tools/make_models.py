@@ -1150,14 +1150,14 @@ def dino_squint(side, s, hit, normal, k, body):
     return o
 
 
-WOBBLE = {"half_width": 0.07, "wave": 0.014, "thick": 0.012, "below": 0.17}   # the >~< face's wavy mouth
+WOBBLE = {"half_width": 0.07, "wave": 0.014, "thick": 0.012, "below": 0.22, "swim_below": 0.17}   # the >~< face's wavy mouth
 
 
-def dino_wobble(body, eyes):
+def dino_wobble(body, eyes, below=WOBBLE["below"]):
     """A little ~ ink mouth on the snout, a bit below and in front of the
     eyes (hidden: shown with the squint)."""
     mid = sum((e.location for e in eyes if e.name.startswith("Eye")), Vector()) / 2
-    z = mid.z - WOBBLE["below"]
+    z = mid.z - below
     hit, normal = surface_point(body, Vector((0, mid.y - 1.5, z)), Vector((0, mid.y + 0.5, z)))
     if hit is None:
         return None
@@ -1611,7 +1611,7 @@ def build_dino(species):
     parts.append(tail)
     eyes = dino_eyes(body, TRIKE_FACE if species == "triceratops" else spec)
     parts += eyes
-    wob = dino_wobble(body, eyes)
+    wob = dino_wobble(body, eyes, WOBBLE["swim_below" if species == "swim_dino" else "below"])
     if wob:
         parts.append(wob)
     if species == "triceratops":

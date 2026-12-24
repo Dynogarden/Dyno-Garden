@@ -7,6 +7,8 @@ extends Node
 ## only updated when it has really changed (a changing sky makes Godot redo
 ## its lighting).
 
+const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
+
 static var lantern := 0.0     # 0 day … 1 night: lanterns glow brighter (decor.gd)
 static var test_hour := -1.0  # --hour=H for testing
 
