@@ -21,27 +21,29 @@ rng = np.random.default_rng(7)
 # ---- The network: four areas clockwise round the stadium. Each has a start,
 # its own stretch of track, and a turntable at the end that points a race
 # home to the stadium or on to the next area by one of two ways.
+# Roads leaving the same turntable must part quickly, or one's scenery stands in
+# the other's lanes: keep them 60 degrees or more apart there.
 ZONES = ["meadow", "quarry", "cliffs", "lagoon"]
 E = {}
 def edge(id, name, kind, skill, frm, to, pts, about):
     E[id] = dict(name=name, kind=kind, skill=skill, frm=frm, to=to, ctrl=pts, about=about)
 
 edge("meadow", "Log Meadow", "zone", "run", "meadow_in", "meadow_out",
-     [(-16,36,1.2),(-26,37.5,1.2),(-35,31.5,1.2),(-43.5,28.5,1.2),(-47.5,21,1.2),(-46,14,1.2)], "Hop the logs through the bends.")
+     [(-16,36,1.2),(-26,37.5,1.2),(-35.5,33,1.2),(-43.3,29.3,1.2),(-46.6,23,1.2),(-46,16,1.2)], "Hop the logs through the bends.")
 edge("meadow_home", "Home Straight", "home", "run", "meadow_out", "stadium",
-     [(-46,14,1.2),(-40,7.5,1.2),(-28,3,1.1),(-13,.4,1.0),(-6.2,0,1.0)], "Flat out to the line.")
+     [(-46,16,1.2),(-38.5,11.5,1.2),(-27,4,1.1),(-13,.4,1.0),(-6.2,0,1.0)], "Flat out to the line.")
 edge("wall", "Climbing Wall", "link", "power", "meadow_out", "quarry_in",
-     [(-46,14,1.2),(-56,8.5,1.2),(-60.5,1.5,1.2),(-60,-2.5,5.5),(-56,-9.5,5.5),(-46,-15,5.5)], "Straight up the rock. Strong dinos pull ahead here.")
+     [(-46,16,1.2),(-55.5,11.5,1.2),(-60.5,3,1.2),(-60.3,-1.5,5.5),(-57,-12.5,5.5),(-46.5,-18,5.5)], "Straight up the rock. Strong dinos pull ahead here.")
 edge("cave", "Crystal Cave", "link", "run", "meadow_out", "quarry_in",
-     [(-46,14,1.2),(-47.5,7,1.4),(-47,-1,3.2),(-46,-8,5.2),(-46,-15,5.5)], "A twisty run in the dark, past glowing crystals.")
+     [(-46,16,1.2),(-47.5,9,1.3),(-46.6,-1,3.4),(-47.4,-11,5.4),(-46.5,-18,5.5)], "A twisty run in the dark, past glowing crystals.")
 edge("quarry", "Boulder Quarry", "zone", "power", "quarry_in", "quarry_out",
-     [(-46,-15,5.5),(-47,-22,5.5),(-41.5,-28.5,5.5),(-34,-32,5.5),(-26.5,-36.5,5.5),(-18,-34,5.5)], "Push your ball along between the rocks.")
+     [(-46.5,-18,5.5),(-45.3,-25,5.5),(-40.5,-30.3,5.5),(-33.5,-33.2,5.5),(-26.5,-36.5,5.5),(-18,-34,5.5)], "Push your ball along between the rocks.")
 edge("quarry_home", "Goal Rush", "home", "power", "quarry_out", "stadium",
-     [(-18,-34,5.5),(-10,-30,5.4),(-5,-21,3.2),(-.4,-12,1.0),(0,-6.2,1.0)], "Push the ball all the way down to the goal!")
+     [(-18,-34,5.5),(-12.5,-28.5,5.4),(-5,-22.5,3.4),(-.6,-16,1.4),(0,-11,1.0),(0,-6.2,1.0)], "Push the ball all the way down to the goal!")
 edge("clouds", "Cloud Rings", "link", "fly", "quarry_out", "cliffs_in",
-     [(-18,-34,5.5),(-10,-44,10),(3,-47.5,13),(14,-43.5,12),(19,-34,9)], "Out over the sea, ring to ring.")
+     [(-18,-34,5.5),(-11.5,-43.5,10),(2,-48,13),(14,-43.5,12),(19,-34,9)], "Out over the sea, ring to ring.")
 edge("bridge", "Rope Bridge", "link", "run", "quarry_out", "cliffs_in",
-     [(-18,-34,5.5),(-8,-35.5,6.2),(4,-34,7.6),(12,-33,8.8),(19,-34,9)], "Wobbly! Keep your feet on the planks.")
+     [(-18,-34,5.5),(-8,-35.8,5.6),(4,-34.6,7.4),(12,-33.2,8.8),(19,-34,9)], "Wobbly! Keep your feet on the planks.")
 edge("cliffs", "Windy Cliffs", "zone", "fly", "cliffs_in", "cliffs_out",
      [(19,-34,9),(27,-38,12.5),(36,-35,13.5),(43.5,-30,12.5),(48,-23,12),(46,-15,9)], "Ride the gusts from ring to ring.")
 edge("cliffs_home", "Stadium Glide", "home", "fly", "cliffs_out", "stadium",
@@ -53,11 +55,11 @@ edge("canyon", "Canyon Swoop", "link", "fly", "cliffs_out", "lagoon_in",
 edge("lagoon", "Lily Lagoon", "zone", "swim", "lagoon_in", "lagoon_out",
      [(46,14,0),(47.5,21,0),(42.5,28,0),(34,31.5,0),(25,37,0),(16,35,0)], "Stroke on the beat, round the lily pads.")
 edge("lagoon_home", "Stadium Canal", "home", "swim", "lagoon_out", "stadium",
-     [(16,35,0),(9,30,0),(5,21,0),(0.4,13,0),(0,10.3,1.0),(0,6.2,1.0)], "Up the canal and out at the line.")
+     [(16,35,0),(13,28,0),(7,22.8,0),(1.3,17.6,0),(0,12.2,0),(0,9.6,1.0),(0,6.2,1.0)], "Up the canal and out at the line.")
 edge("sea", "Open Sea", "link", "swim", "lagoon_out", "meadow_in",
-     [(16,35,0),(10,45.5,0),(-1,49.5,0),(-12,46,0),(-16,36,1.2)], "Big waves, buoy to buoy.")
+     [(16,35,0),(11.5,44.5,0),(-1,49.5,0),(-12,46.5,0),(-14.6,41,1.1),(-16,36,1.2)], "Big waves, buoy to buoy.")
 edge("shore", "Sandy Shore", "link", "run", "lagoon_out", "meadow_in",
-     [(16,35,0),(8,35,0.35),(0,34,0.9),(-8,35,1.1),(-16,36,1.2)], "Soft sand: heavy going, so pace yourself.")
+     [(16,35,0),(10.4,35,0.1),(8,35,0.4),(0,34,0.9),(-8,35,1.1),(-16,36,1.2)], "Soft sand: heavy going, so pace yourself.")
 
 def smooth(ctrl, step=0.4):
     """A smooth line through the points (centripetal, so no loops), evenly spaced."""
@@ -115,14 +117,6 @@ wet = ss(9.5, 6.4, d_l+n2*2); h = h*(1-wet)+np.minimum(h, -1.3)*wet
 d_c = cKDTree(canal[:, :2]).query(np.c_[X.ravel(), Z.ravel()])[0].reshape(X.shape)
 wet = ss(5.8, 4.4, d_c); h = h*(1-wet)+np.minimum(h, -1.3)*wet
 ground = [k for k in E if E[k]["skill"] in ("run", "power")]
-for k in ground+["falls"]:
-    p = E[k]["pts"]
-    if k == "falls": p = p[p[:, 2] > .05]
-    if k == "bridge":
-        p = p[(p[:, 0] < -3) | (p[:, 0] > 10)]
-    d, i = cKDTree(p[:, :2]).query(np.c_[X.ravel(), Z.ravel()])
-    d, y = d.reshape(X.shape), p[i, 2].reshape(X.shape)-(0.25 if k == "falls" else 0.06)
-    m = ss(6.6, 4.3, d); h = h*(1-m)+y*m
 # The canyon: walls either side of the swoop.
 p = E["canyon"]["pts"][18:-8]
 d, i = cKDTree(p[:, :2]).query(np.c_[X.ravel(), Z.ravel()]); d = d.reshape(X.shape); y = p[i, 2].reshape(X.shape)
@@ -137,6 +131,24 @@ h = h*(1-bar)+np.maximum(h, .75)*bar
 # Under the waterfall it's all water, down to the lagoon.
 p = E["falls"]["pts"]; p = p[p[:, 2] < .05]
 wet = ss(6.4, 4.6, cKDTree(p[:, :2]).query(np.c_[X.ravel(), Z.ravel()])[0].reshape(X.shape)); h = h*(1-wet)+np.minimum(h, -1.3)*wet
+# Under the roads, all of them at once: flat ground where dinos run, deep water
+# where they swim, and between two roads close together something of both, more
+# of the nearer one's. (One after the other, the last one buried the rest.)
+most, sums, depth = np.zeros_like(h), np.full_like(h, 1e-9), np.zeros_like(h)
+def gap(k): return (E[k]["pts"][:, 0] > -3) & (E[k]["pts"][:, 0] < 10) if k == "bridge" else np.zeros(len(E[k]["pts"]), bool)   # (the bridge hangs over it)
+for k in ground+["falls", "lagoon", "lagoon_home", "sea"]:
+    p = E[k]["pts"]; y = p[:, 2]-(0.25 if k == "falls" else 0.06)
+    if E[k]["skill"] == "swim":                              # (a beach that drops off fast, so nobody swims through sand)
+        dry = p[:, 2] > .05; s_ = np.arange(len(p))*.4
+        off = np.min(np.abs(s_[:, None]-s_[dry][None]), 1) if dry.any() else np.full(len(p), 9.0)
+        y = np.where(dry, y, -.1-1.2*np.clip(off/1.6, 0, 1))
+    use = ~gap(k)
+    d, i = cKDTree(p[use][:, :2]).query(np.c_[X.ravel(), Z.ravel()]); d, y = d.reshape(X.shape), y[use][i].reshape(X.shape)
+    m = ss(6.6, 4.3, d); w = m/(d+.3)**5; most = np.maximum(most, m); sums += w; depth += w*y
+h = h*(1-most)+depth/sums*most
+for k in ("bridge", "cliffs_home", "cliffs", "clouds"):      # (nothing pokes up through the planks, or into who flies over)
+    p = E[k]["pts"]; d, i = cKDTree(p[:, :2]).query(np.c_[X.ravel(), Z.ravel()]); d, y = d.reshape(X.shape), (p[:, 2]-np.where(gap(k), .4, .06))[i].reshape(X.shape)
+    m = ss(6.0, 4.6, d); h = h*(1-m)+np.minimum(h, y)*m
 h = gaussian_filter(h, .6)
 
 gz, gx = np.gradient(h, CELL)
@@ -205,13 +217,19 @@ scatter(["pine_tree", "little_pine"], 20, lambda x, z: -26 < z < -8 and 9 < x < 
 scatter(["pine_tree"], 5, lambda x, z: z < -8 and x < -10, 1.3, .9, 5.6)
 scatter(["palm"], 13, lambda x, z: z > 12 and (x > 20 or z > 27), 1.5, 1.0, 5.2)
 
+# The cave's doors, as far in as it takes to be clear of the roads beside it.
+DOOR = 9.4/M
+s_ = np.arange(len(E["cave"]["pts"]))*.4; beside = np.min([cKDTree(E[k]["pts"][:, :2]).query(E["cave"]["pts"][:, :2])[0] for k in ("wall", "meadow_home", "quarry", "meadow")], 0)
+CAVE = [float(s_[beside > DOOR][0]/s_[-1]), float(s_[beside > DOOR][-1]/s_[-1])]
+
 # ---- For the game: each piece of track as a line of points in meters, one
 # every STEP along it (climbs and drops count too), and what you do where.
 STEP = 0.4
+FLOAT = 6.2                                                  # the lagoon's turntable is a float this big (raceway.gd too)
 # What's on each piece, as shares of its length: logs to jump, hoops to fly
 # through.
 START = 9.0                                                  # the start arches stand this far in (clear of where the ways join)
-THINGS = {"meadow": {"logs": [.36, .54, .72, .88]}, "meadow_home": {"logs": [.28, .56]}, "cave": {"logs": [.5]}, "shore": {"logs": [.35, .7]}, "bridge": {"logs": [.12, .88]},
+THINGS = {"meadow": {"logs": [.36, .54, .72, .88]}, "meadow_home": {"logs": [.28, .56]}, "cave": {"logs": [.5]}, "shore": {"logs": [.35, .7]}, "bridge": {"logs": [.25, .88]},
           "clouds": {"rings": [.22, .4, .58, .76]}, "cliffs": {"rings": [.32, .48, .64, .8]}, "cliffs_home": {"rings": [.2, .42, .64]}, "canyon": {"rings": [.3, .55, .78]},
           "wall": {"logs": [.68, .84]}}
 out = {}
@@ -225,13 +243,13 @@ for k, e in E.items():
         steep = np.nonzero(np.abs(np.gradient(y, u)) > .6)[0]; a, b = u[steep[0]], u[steep[-1]]
         does = [["shove", 0, a], ["climb", a, b], ["run", b, L[-1]]]
     elif k in ("lagoon_home", "sea"):                        # out of the water at the end
-        a = u[np.nonzero(y > .1)[0][0]]; does = [["dash", 0, 5.4], ["swim", 5.4, a], ["dash", a, L[-1]]]
+        a = u[np.nonzero(y > .1)[0][0]]; does = [["dash", 0, FLOAT], ["swim", FLOAT, a], ["dash", a, L[-1]]]
     elif k in ("lagoon", "falls"):                           # up on the turntable at its end, or off it at its start
-        does = [["swim", 0, L[-1]-5.4], ["dash", L[-1]-5.4, L[-1]]] if k == "lagoon" else [["dash", 0, 5.4], ["swim", 5.4, L[-1]]]
+        does = [["swim", 0, L[-1]-FLOAT], ["dash", L[-1]-FLOAT, L[-1]]] if k == "lagoon" else [["dash", 0, 5.4], ["swim", 5.4, L[-1]]]
     else:
         does = [[{"quarry": "shove", "quarry_home": "shove"}.get(k, e["skill"]), 0, L[-1]]]
     out[k] = {"name": e["name"], "kind": e["kind"], "skill": e["skill"], "from": e["frm"], "to": e["to"], "about": e["about"],
-              "m": round(float(L[-1]), 2), **{q: [round(f*float(L[-1]), 2) for f in v] for q, v in THINGS.get(k, {}).items()}, "does": [[d, round(float(a), 2), round(float(b), 2)] for d, a, b in does], "pts": np.round(p, 2).tolist()}
+              "m": round(float(L[-1]), 2), **({"tunnel": [round(f*float(L[-1]), 2) for f in CAVE]} if k == "cave" else {}), **{q: [round(f*float(L[-1]), 2) for f in v] for q, v in THINGS.get(k, {}).items()}, "does": [[d, round(float(a), 2), round(float(b), 2)] for d, a, b in does], "pts": np.round(p, 2).tolist()}
 G = 5                                                        # the ground's height every G cells (for the camera)
 json.dump({"step": STEP, "start": START, "zones": ZONES, "wide": round(WIDE*M, 2), "edges": out,
            "props": [[q[0], round(q[1]*M, 2), round(q[2]*M, 2), round(q[3]*M, 2), q[4], round(q[5]*M, 2)] for q in props],
@@ -249,10 +267,14 @@ for i0 in range(0, nz-1, CH):
         if len(a) == 0: continue
         t = np.stack([a, a+nx, a+1, a+1, a+nx, a+nx+1], 1).ravel(); u, inv = np.unique(t, return_inverse=True)
         meshes.append((f"Land_{i0//CH}_{j0//CH}", V[u], VN[u], UV[u], inv))
-for q, k in enumerate(ground+["falls"]):
+for q, k in enumerate(ground+["falls", "sea", "lagoon_home"]):
     runs = [E[k]["line"]]
+    if k in ("sea", "lagoon_home"):                          # (up the beach at its end)
+        p = runs[0]; runs = [p[p[:, 1] > .12]]
     if k == "bridge":
         p = runs[0]; runs = [p[p[:, 0] < -2.6*M], p[p[:, 0] > 9.6*M]]
+    if k == "shore":                                         # (from the edge of the float it leaves)
+        runs = [runs[0][int((FLOAT-.4)/STEP):]]
     if k == "falls":
         p = runs[0]; runs = [p[:np.nonzero(p[:, 1] < .12)[0][0]+3]]
     if k == "wall":                                          # (the planks stand where it climbs)
@@ -266,7 +288,7 @@ for q, k in enumerate(ground+["falls"]):
         n = len(p); a = np.arange(n-1); tri = []
         for c in (0, 1):
             A, B = a+c*n, a+(c+1)*n; tri.append(np.stack([A, A+1, B, B, A+1, B+1], 1).ravel())
-        meshes.append((f"Track_{k}_{r_i}", np.vstack(P3), np.vstack(N3), np.vstack(U3), np.concatenate(tri)))
+        meshes.append((f"Track_{k if k not in ('sea', 'lagoon_home') else 'shore'}_{q}{r_i}", np.vstack(P3), np.vstack(N3), np.vstack(U3), np.concatenate(tri)))
 buf = bytearray(); views, acc, gm, nodes = [], [], [], []
 def add(a, comp, typ, target, mm=False):
     while len(buf) % 4: buf.append(0)

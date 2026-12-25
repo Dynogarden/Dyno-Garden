@@ -1248,7 +1248,7 @@ func _follow_camera(delta: float) -> void:
 	_cam.look_at_from_position(pos, look)
 	var i := way.piece_at(clampf(me.pos, 0.0, _len))
 	var sp := way.span(clampf(me.pos, 0.0, _len))
-	way.inside = _state != "ready" and pieces[i] == "cave" and me.pos > sp.x + 1.0 and me.pos < sp.y - 1.0
+	way.inside = _state != "ready" and pieces[i] == "cave" and me.pos > sp.x + Raceway.net().edges.cave.tunnel[0] - 6.0 and me.pos < sp.y - 1.0
 	if _state != "ready":
 		way.clear_view(pos, me.node.position, delta)
 		way.clear_overhead(me.pos, delta)

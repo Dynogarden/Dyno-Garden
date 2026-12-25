@@ -35,6 +35,9 @@ var _skin: Array[MeshInstance3D] = []
 var _wings: Array[String] = []
 var _t := 0.0
 var _stride := 0.0
+var _was_in := false      # it was swimming a moment ago…
+var _last_lift := 0.0     # …this far up or down…
+var _dip := 0.0           # …and is still getting used to the change
 var _gait := {}           # how it runs, swims and flies, by how good it is (Gait)
 var _blink := 0.0
 var _next_blink := 2.0
@@ -647,7 +650,12 @@ func _process(delta: float) -> void:
 	if trip > 0.0:   # a stumble: nose down, a wobble
 		pitch += sin(trip * PI) * 0.45
 		roll += sin(trip * 18.0) * 0.12 * trip
-	_pivot.position = Vector3(0, lift + bob, lunge * 0.3)
+	if (mode == "swim") != _was_in:   # (down into the water and up out of it, not all at once)
+		_was_in = not _was_in
+		_dip = _last_lift - lift
+	_last_lift = lift + _dip
+	_pivot.position = Vector3(0, lift + _dip + bob, lunge * 0.3)
+	_dip *= exp(-9.0 * delta)
 	_pivot.rotation = Vector3(pitch, ps.yaw, roll)
 	_pivot.scale = Vector3(1.0 + squash * 0.5, 1.0 - squash, 1.0 + squash * 0.5)
 	if _rush_k > 0.0:   # stretched out, slim and fast

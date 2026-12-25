@@ -1349,6 +1349,14 @@ to the stadium or on to the next area by one of two ways:
   name. On screen a "Next" sign (`HudParts.Next`) says what's coming and which
   way it turns, `NEXT_S` seconds ahead. Arches and signs fade as you go under
   them (`clear_overhead`).
+- Nothing of one road stands in another's lanes, and dinos swim only where
+  there's water: roads leave a turntable 60 degrees or more apart; the land
+  under them is shaped all at once, with a short beach where swimmers come out;
+  the cave's doors sit where they're clear of the roads beside it (`CAVE`, saved
+  as "tunnel"); barriers, buoys, boulders and balloons keep out of other roads
+  (`_barrier_at`, `clear_of`). The lagoon's turntable is a bigger float
+  (`FLOAT`, in both make_raceway.py and raceway.gd). After changing a road,
+  look at every way in and out of its turntables, outside lanes too.
 - Changing the island: `python godot/tools/make_raceway.py` (the track network
   at the top, the land and its paint), then
   `godot --headless --path godot --import` and

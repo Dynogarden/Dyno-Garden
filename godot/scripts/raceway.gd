@@ -17,7 +17,9 @@ const SKILLS := {"run": Color("#35c27a"), "power": Color("#f0606a"), "fly": Colo
 const SURFACE := {"run": Color("#e9bd86"), "power": Color("#d98f63")}
 const GOLD := Color("#ffd23f")
 const LINE := 1.87               # the ink lines here (their own width, so they can thin out from high above)
-const DISC := 0.2                # how high the turntables stand
+const DISC := 0.2                # how high the turntables stand…
+const WIDE := 5.2                # …how big they are…
+const FLOAT := 6.2               # …and the lagoon's, a float with room for the outside lanes (make_raceway.py too)
 
 static var _net := {}
 static var _lines := {}          # piece -> its points…
@@ -210,7 +212,8 @@ func spot(s: float, side := 0.0) -> Vector3:
 			var out := face.lerp(top, smoothstep(0.84, 1.0, u))
 			p += Vector3(out.x, lerpf(foot.y, top.y, minf(1.0, u / 0.9)), out.z) - _on(id, in_it)
 	for k in range(1, _starts.size(), 2):   # (up on the turntables they cross)
-		p.y += DISC * smoothstep(5.9, 5.1, absf(s - _starts[k]))
+		var wide := FLOAT if course[k - 1] == "lagoon" else WIDE
+		p.y += DISC * smoothstep(wide + 0.7, wide - 0.1, absf(s - _starts[k]))
 	if e.skill == "fly":   # up in the middle of the hoops
 		p.y += Tune.RACEWAY.HOVER * smoothstep(0.0, 5.0, minf(in_it, float(e.m) - in_it))
 	return p
@@ -418,12 +421,13 @@ func _build_turntables() -> void:
 		disc.height = 0.3
 		disc.radial_segments = 48
 		disc.rings = 1
-		disc.top_radius = 5.2
-		disc.bottom_radius = 5.2
+		var wide := FLOAT if z == "lagoon" else WIDE
+		disc.top_radius = wide
+		disc.bottom_radius = wide
 		var rim := _mesh(self, disc, at + Vector3.UP * (DISC - 0.17), Color.WHITE)
 		var top := disc.duplicate()
-		top.top_radius = 4.75
-		top.bottom_radius = 4.75
+		top.top_radius = wide - 0.45
+		top.bottom_radius = wide - 0.45
 		_mesh(self, top, at + Vector3.UP * (DISC - 0.15), SKILLS[net().edges[z].skill].lerp(Color.WHITE, 0.25), 0.0)
 		rim.set_meta("disc", z)
 		var arrow := Node3D.new()
@@ -439,21 +443,40 @@ func _build_turntables() -> void:
 		for w in WAYS[z] + [z + "_home"]:
 			var g := Node3D.new()
 			add_child(g)
-			g.position = _on(w, 7.6)
+			var s := _barrier_at(z, w)
+			g.position = _on(w, s)
 			g.position.y = maxf(at.y, ground(g.position))
-			g.rotation.y = _yaw_at(w, 7.6)
+			g.rotation.y = _yaw_at(w, s)
 			var post := CylinderMesh.new()
 			post.top_radius = 0.17
 			post.bottom_radius = 0.17
 			post.height = 1.4
-			for s in [-1.0, 1.0]:
-				_mesh(g, post, Vector3(s * 3.4, 0.7, 0), Color.WHITE)
+			for q in [-1.0, 1.0]:
+				_mesh(g, post, Vector3(q * 3.4, 0.7, 0), Color.WHITE)
 			var bar := BoxMesh.new()
 			bar.size = Vector3(0.62, 0.46, 0.16)
 			for k in 11:
 				_mesh(g, bar, Vector3((k - 5) * 0.62, 1.12, 0), Color("#f0606a") if k % 2 == 0 else Color.WHITE)
 			Look.fuse(g)
 			_gates[w] = g
+
+
+## How far along a way its barrier stands: just far enough to be out of the
+## lanes of the other ways from the same turntable.
+func _barrier_at(z: String, w: String) -> float:
+	var s := 6.4
+	while s < 12.0:
+		var a := _ahead_on(w, s)
+		var clear := true
+		for o in WAYS[z] + [z + "_home"]:
+			for side in [-3.7, 0.0, 3.7]:
+				var p: Vector3 = _on(w, s) + Vector3(-a.z, 0, a.x) * side
+				if o != w and Array(_lines[o]).any(func(q): return Vector2(q.x - p.x, q.z - p.z).length_squared() < 21.0):
+					clear = false
+		if clear:
+			break
+		s += 0.4
+	return s
 
 
 # ---- The course, drawn over the tracks (the map before a race) ----
@@ -532,13 +555,15 @@ func dress_route() -> void:
 			for d in e.does:
 				if s >= d[1]:
 					doing = d[0]
-			if doing == "climb" or id == "cave" and s < float(e.m) * 0.86:
+			if doing == "climb" or id == "cave" and s > e.tunnel[0] - 1.5 and s < e.tunnel[1] + 1.5:
 				continue
 			var a := _ahead_on(id, s)
 			var right := Vector3(-a.z, 0, a.x)
 			for side in [-1.0, 1.0]:
 				var p := _on(id, s)
 				if doing == "fly":
+					if course.any(func(o): return o != id and Array(others[o]).any(func(q): return q.distance_squared_to(Vector2(p.x, p.z) + Vector2(right.x, right.z) * side * 5.6) < 25.0)):
+						continue   # (in the way of the next piece)
 					balloons.append([p + right * side * 5.6 + Vector3.UP * (1.2 + 0.5 * (i % 2)), c if i % 2 else GOLD])
 					continue
 				var y := p.y
@@ -548,7 +573,7 @@ func dress_route() -> void:
 					if o == id:
 						continue
 					for q in others[o]:
-						if q.distance_squared_to(Vector2(p.x, p.z)) < 23.0:
+						if q.distance_squared_to(Vector2(p.x, p.z)) < 25.0:
 							clear = false
 							break
 					if not clear:
@@ -658,7 +683,7 @@ func _sign(k: int) -> void:
 	var id: String = course[k]
 	var e: Dictionary = net().edges[id]
 	var zone: bool = id in ZONES
-	var s: float = float(net().start) if zone else (5.1 if id == "cave" else 9.5)
+	var s: float = float(net().start) if zone else (float(e.tunnel[0]) - 0.45 if id == "cave" else 9.5)
 	var p := _on(id, s)
 	var n := Node3D.new()
 	_route.add_child(n)

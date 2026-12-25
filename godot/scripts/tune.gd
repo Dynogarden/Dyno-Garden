@@ -1668,7 +1668,7 @@ const RACEWAY := {
 	"HOVER": 1.1,                # flying racers go this high over their path (m)
 	"FLAG_EVERY": 7.0,           # flags (or balloons) down both sides of a race's way, this far apart (m)
 	"NEXT_S": 4.5,               # the "Next" sign comes up this long before a new piece (s)
-	"HOOP": 3.8,                 # the hoops' size (m from the middle)
+	"HOOP": 4.6,                 # the hoops' size (m from the middle)
 	"CAMERA": {"BACK": 8.8, "SIDE": 1.8, "UP": 5.0, "AHEAD": 4.5},   # behind your dino (m)
 	"MAP_FOV": 24.0,             # the view of the whole island before a race
 	"OWN_RIVALS": [6.0, 1.0],    # a race of your own: rivals at least this good, else this × your dino

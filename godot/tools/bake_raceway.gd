@@ -151,6 +151,14 @@ func ground(p: Vector3) -> float:
 	return lerpf(lerpf(g.y[j * n + i], g.y[j * n + i + 1], x - i), lerpf(g.y[(j + 1) * n + i], g.y[(j + 1) * n + i + 1], x - i), z - j)
 
 
+## Whether that's out of every other road's lanes.
+func clear_of(p: Vector3, id: String, room := 4.7) -> bool:
+	for o in net.edges:
+		if o != id and net.edges[o].pts.any(func(q): return Vector2(q[0] - p.x, q[2] - p.z).length() < room and absf(q[1] - p.y) < 3.0):
+			return false
+	return true
+
+
 func fr(id: String, f: float) -> float:
 	return f * float(net.edges[id].m)
 
@@ -264,15 +272,17 @@ func _power_things() -> void:
 	for i in 34:
 		var s := fr("quarry", rng.randf())
 		var p := beside("quarry", s, (1.0 if i % 2 else -1.0) * rng.randf_range(4.8, 7.2), true)
-		if p.y > 5.0:
+		if p.y > 5.0 and clear_of(p, "quarry", 5.3) and p.distance_to(on("quarry", INF)) > 6.6:
 			ball(rng.randf_range(0.4, 0.95), Color("#d9b79a").lerp(Color("#c79d86"), rng.randf()), p + Vector3.UP * 0.15, 0.8, 10)
 
 
 # ---- The cave ----
 
 func _cave() -> void:
-	var a := fr("cave", 0.17)
-	var b := fr("cave", 0.8)
+	var a: float = net.edges.cave.tunnel[0]   # (its doors: clear of the roads beside it)
+	var b: float = net.edges.cave.tunnel[1]
+	var hill := func(u: float) -> float: return lerpf(a + 5.9, b - 5.9, u)
+	var humps := [[0.0, 0.0, 5.6], [0.23, -1.0, 5.7], [0.46, 1.0, 5.8], [0.88, -0.6, 5.7], [1.0, 0.0, 5.5], [0.1, 3.2, 3.2], [0.9, -3.2, 3.3]]
 	# Inside: a half pipe seen only from within, so the camera looks in through its back.
 	group = "CaveInside_Plain"
 	var n := 30
@@ -309,25 +319,25 @@ func _cave() -> void:
 	put(m, Transform3D.IDENTITY, Color("#6d5a9c"))
 	# Crystals along the walls.
 	var cols := [Color("#d799ec"), Color("#8bd7ea"), Color("#f4a8dc")]
-	for i in 9:
+	for i in 8:
 		for sd in [-1.0, 1.0]:
-			var s := lerpf(a + 1.5, b - 1.5, (i + (0.5 if sd > 0.0 else 0.0)) / 9.0)
+			var s := lerpf(a + 1.5, b - 1.5, (i + (0.5 if sd > 0.0 else 0.0)) / 8.0)
 			var p := beside("cave", s, sd * 4.35)
 			group = "CaveCrystals_Glow"
 			for k in 3:
 				rod(0.3, 1.9 - k * 0.45, cols[(k + i) % 3], p + ahead("cave", s) * (k - 1) * 0.42 + Vector3.UP * 0.6, Vector3(0, i, sd * (0.25 + 0.2 * k)), 0.03, 6)
 	# Outside: a grassy hill with crystals on top.
 	group = "CaveHill"
-	for q in [[0.37, 0.0, 5.6], [0.42, -1.5, 5.7], [0.48, 1.5, 5.8], [0.59, -0.6, 5.8], [0.62, 0.3, 5.4], [0.36, 4.0, 3.2], [0.6, -3.8, 3.3]]:
-		var c := beside("cave", fr("cave", q[0]), q[1])
+	for q in humps:
+		var c := beside("cave", hill.call(q[0]), q[1])
 		ball(q[2], Color("#e3cda8"), c, 0.98, 22)
 	group = "CaveHill_Plain"
-	for q in [[0.37, 0.0, 5.6], [0.42, -1.5, 5.7], [0.48, 1.5, 5.8], [0.59, -0.6, 5.8], [0.62, 0.3, 5.4], [0.36, 4.0, 3.2], [0.6, -3.8, 3.3]]:
-		var c := beside("cave", fr("cave", q[0]), q[1])
+	for q in humps:
+		var c := beside("cave", hill.call(q[0]), q[1])
 		ball(q[2] * 0.86, Color("#a7e06a"), c + Vector3.UP * q[2] * 0.36, 0.86, 22)
 	group = "CaveHill_Glow"
-	for q in [[0.42, 0.4, 6.2], [0.56, 0.9, 6.4], [0.66, -0.5, 6.0]]:
-		var c: Vector3 = beside("cave", fr("cave", q[0]), q[1]) + Vector3.UP * q[2]
+	for q in [[0.2, 0.4, 6.2], [0.62, 0.7, 6.4], [1.0, -0.4, 5.9]]:
+		var c: Vector3 = beside("cave", hill.call(q[0]), q[1]) + Vector3.UP * q[2]
 		for k in 3:
 			rod(0.42, 2.2 - k * 0.5, cols[k], c + Vector3((k - 1) * 0.65, 0, k * 0.3), Vector3(0, 0, (1 - k) * 0.4), 0.04, 6)
 	group = "CaveHill_Plain"   # (dark doorways from outside; gone with the hill once you're in)
@@ -417,12 +427,12 @@ func _water_things() -> void:
 	rng.seed = 21
 	for q in [["lagoon", 12], ["lagoon_home", 8], ["sea", 12]]:
 		group = "Buoys_" + q[0]
-		var wet: float = net.edges[q[0]].does[-1][1] if q[0] != "lagoon" else net.edges.lagoon.m - 5.4
+		var wet: float = net.edges[q[0]].does[-1][1] if q[0] != "lagoon" else net.edges.lagoon.m - 6.2
 		for i in q[1]:
 			var s: float = lerpf(3.5 if q[0] == "lagoon" else 7.0, wet - 1.0, float(i) / (q[1] - 1))
 			for side in [-4.35, 4.35]:
 				var p := beside(q[0], s, side, true)
-				if p.y < -0.15:
+				if p.y < -0.15 and clear_of(Vector3(p.x, 0.0, p.z), q[0]):
 					p.y = 0.0
 					rod(0.46, 0.42, Color.WHITE, p + Vector3.UP * 0.1)
 					rod(0.4, 1.05, Color("#ff7a68") if i % 2 else GOLD, p + Vector3.UP * 0.75, Vector3.ZERO, 0.13)
