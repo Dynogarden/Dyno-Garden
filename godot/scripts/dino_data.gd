@@ -49,6 +49,8 @@ var _bond_hour := [0.0, 0.0]  # [age (min) this hour began, Bond gained in it]
 var cocoon_left := 0.0        # seconds left in its evolving cocoon
 
 # Friends and family
+var wish := {}                # what it would love to do today (Wishes)
+var wishes := 0               # wishes that have come true
 var friends := {}             # other dino's id -> friendship (-100 to 100)
 var mate := 0.0               # hidden: fills over time once grown; full → ready to court
 var parents := []             # its parents: [{"id", "name"}]
@@ -577,7 +579,7 @@ func to_dict() -> Dictionary:
 		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
 		"lives": lives, "fortune": fortune, "fortunes": fortunes,
 		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeAt": dye_at, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
-		"dragon": dragon, "dragonOff": dragon_off, "face": face,
+		"dragon": dragon, "dragonOff": dragon_off, "face": face, "wish": wish, "wishes": wishes,
 	}
 
 
@@ -647,6 +649,9 @@ static func from_dict(src: Dictionary) -> DinoData:
 	d.dragon_off = Array(src.get("dragonOff", []))
 	d.fortune = src.get("fortune", {})
 	d.fortunes = src.get("fortunes", [])
+	if src.get("wish") is Dictionary:
+		d.wish = src.wish.duplicate()
+	d.wishes = int(src.get("wishes", 0))
 	return d
 
 

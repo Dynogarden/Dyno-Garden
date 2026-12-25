@@ -298,6 +298,7 @@ func _pick(c: Control) -> void:
 	_flip(c, reversed)
 	var d := dino.data
 	d.receive_fortune(id, reversed)
+	Wishes.did(d, "cards")
 	Game.save_game()
 	_line.text = "The card is turning…"
 	await get_tree().create_timer(0.6).timeout

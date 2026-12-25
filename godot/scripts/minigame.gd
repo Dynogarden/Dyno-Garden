@@ -709,6 +709,9 @@ func _finish() -> void:
 		rec["best"] = score
 	Game.minigames[game] = rec
 	Game.live(dino.data, "minigame")
+	var granted := Wishes.did(dino.data, "game")
+	if granted != "":
+		lines.append({"news": granted})
 	if sections > 0:
 		Game.train(dino.data, stat, sections)
 	if stamina > 0:

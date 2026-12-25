@@ -166,6 +166,35 @@ func _init() -> void:
 	for need in Tune.NEEDS:
 		needs.add_child(_need_row(need))
 
+	# What it's wishing for today, and a button that starts it (wishes.gd).
+	_wish = PanelContainer.new()
+	_wish.visible = false
+	col.add_child(_wish)
+	var wl := HBoxContainer.new()
+	wl.add_theme_constant_override("separation", 8)
+	_wish.add_child(wl)
+	var cloud := TextureRect.new()
+	cloud.texture = load("res://art/ui/thought.webp")
+	cloud.custom_minimum_size = Vector2(40, 40)
+	cloud.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cloud.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cloud.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wl.add_child(cloud)
+	var wt := VBoxContainer.new()
+	wt.add_theme_constant_override("separation", -3)
+	wt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	wl.add_child(wt)
+	_wish_text = Ui.note("", 16, Ui.INK)
+	wt.add_child(_wish_text)
+	_wish_hint = Ui.note("", 14, Color("#5b5166"))
+	wt.add_child(_wish_hint)
+	_wish_go = Ui.pill("Go", Ui.LEMON, 14)
+	_wish_go.custom_minimum_size = Vector2(64, 40)
+	_wish_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_wish_go.pressed.connect(func(): if dino: dino.garden.wishes.start(dino))
+	wl.add_child(_wish_go)
+
 	_stats_scroll = ScrollContainer.new()
 	_stats_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stats_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -433,6 +462,30 @@ func hide_card() -> void:
 	dino = null
 
 
+var _wish: PanelContainer
+var _wish_text: Label
+var _wish_hint: Label
+var _wish_go: Button
+var _wish_key := ""
+
+func _show_wish(d: DinoData) -> void:
+	var w := Wishes.of(d)
+	_wish.visible = not w.is_empty() and _stats_scroll.visible
+	if not _wish.visible:
+		return
+	var done: bool = w.get("done", false)
+	var key := "%s|%s|%s|%s|%s" % [d.id, w.id, w.get("about", ""), w.get("n", 0), done]
+	if key == _wish_key:
+		return
+	_wish_key = key
+	var said := Wishes.words(w)
+	_wish_text.text = "Its wish came true today! 💛" if done else said.left(1).to_upper() + said.substr(1)
+	_wish_hint.text = "" if done else Wishes.hint(w)
+	_wish_hint.visible = _wish_hint.text != ""
+	_wish_go.visible = not done and Wishes.has_button(w)
+	_wish.add_theme_stylebox_override("panel", Ui.pad(Ui.box(Ui.pale(Ui.LEMON if not done else Ui.PINK), 18, 8, 3), 8, 4))
+
+
 var _band_color := ""
 
 func _process(delta: float) -> void:
@@ -554,6 +607,7 @@ func refresh() -> void:
 		_pill.text += ["", " · 🎨 feeling a bit… colorful", " · 🎨 feeling very… colorful", " · 🎨 feeling WAY too colorful"][d.dye_tier()]
 	for need in Tune.NEEDS:
 		_needs[need].bar.value = d.get(need) / Tune.NEED_MAX
+	_show_wish(d)
 	if _stats_scroll.visible:
 		for stat in Tune.STATS:
 			var r: Dictionary = _rows[stat]
@@ -782,7 +836,7 @@ func _fill_wear() -> void:
 			b.pressed.connect(func():
 				if not mine:
 					Sfx.play("no")
-					Game.say("No %s yet. New colors turn up in the Shop." % Gear.label(it))
+					Game.say(Gear.where_from(it))
 					return
 				dino.wear(it)
 				_fill_wear())
@@ -928,6 +982,8 @@ func _about(d: DinoData) -> String:
 	t += "💃 Dancing  [color=#ff9f1c]%s[/color][color=#d6cfde]%s[/color]  [color=#6f6679]%s[/color]\n" % ["●".repeat(steps), "●".repeat(5 - steps),
 		["two left feet", "finding the beat", "has some moves", "a good dancer", "a great dancer", "a dancing star"][mini(5, int(d.dance / 18.0))]]
 	t += "\n💖 Favorite fruit: %s\n" % Tune.FRUITS[d.favorite].label
+	if d.wishes > 0:
+		t += "💭 Wishes come true: %d\n" % d.wishes
 	if d.dragon_count() > 0:
 		t += "🐉 Dragon: %s [color=#6f6679](%d of %d)[/color]\n" % [d.dragon_words(), d.dragon_count(), Tune.DRAGON.FULL]
 	t += "\n[b]🔮 Fortune[/b]  [color=#6f6679](life %d)[/color]\n" % d.lives

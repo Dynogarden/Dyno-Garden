@@ -308,7 +308,9 @@ logs "already in use" and exits.
   references (make_models.py `EYEWEAR`, `GOGGLES`, `SHADES`, `FaceCurve`;
   drafts in `concepts/glasses/`). Aviator goggles (two round lenses, brass
   and leather) are `pilot_goggles` in saves, because the swimming goggles used
-  to be `aviator_goggles` (`Gear.renamed` carries old saves over). Esc backs out of everything
+  to be `aviator_goggles` (`Gear.renamed` carries old saves over). Round glasses
+  (`round_glasses`) are a true circle of wire round each eye, with no lenses, so the
+  eyes show (make_models.py `ROUND`). Esc backs out of everything
   (`hud.back_out`; keep new screens doing it) and Enter presses the main
   button (`Ui.confirm`; do that for new screens too). Flying through a ring in races
   plays a flying-fast burst (`racer.rush`, `Tune.RACE_SKILL.RUSH`,
@@ -1270,6 +1272,13 @@ addresses, keys, or other people's material, in files or in messages.
 - Ink lines are only for what dinos use (`Decor.used`); scenery gets none. The
   owner asked for this: keep it for anything new.
 
+- Outfits (README "Outfits", `tools/outfits.py`, `Tune.ACCESSORIES`): overalls,
+  raincoat, hero cape, tutu, swim ring, puffer vest, island shirt, and the champion's
+  jacket, which is only ever won: a color per cup (`Tune.CUPS.JACKETS`).
+- Wishes (README "Wishes", `scripts/wishes.gd`, `Tune.WISHES`): little things a dino
+  would love to do today, by personality. A suggestion, never a chore: no penalty,
+  no streaks, at most two at a time in a garden. When adding something new to do,
+  think about a wish for it. Never one that gives a surprise away.
 - Long-neck dinos: the owner plans a long-neck shape key for bronto-like dinos.
   The swim dino's first, long-necked body and its measurements are kept in
   `godot/backups/swim_dino_long_neck/` as the starting point (the game's swim

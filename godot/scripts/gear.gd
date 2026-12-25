@@ -13,7 +13,17 @@ static var _materials := {}
 
 ## two_sided: cloth wrapped over the body (the sweater) is drawn from both
 ## sides, with no outline (its edges are the cuffs).
-static func material(two_sided := false) -> ShaderMaterial:
+## cloth: open cloth with an ink line (the outfits). The line sits a little
+## back, so folds and seams don't draw creases.
+static func material(two_sided := false, cloth := false) -> ShaderMaterial:
+	if cloth:
+		if not _materials.has("cloth"):
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/toon_gear_two_sided.gdshader")
+			m.next_pass = Look.outline(2.6).duplicate()
+			m.next_pass.set_shader_parameter("depth_push", Look.DINO_LINE_PUSH)
+			_materials["cloth"] = m
+		return _materials["cloth"]
 	if not _materials.has(two_sided):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/toon_gear_two_sided.gdshader" if two_sided else "res://shaders/toon_gear.gdshader")
@@ -58,7 +68,11 @@ static func _ready_to_nap(mi: MeshInstance3D, model: String, curl: Dictionary) -
 ## How deep asleep (0 to 1) the dino wearing these is.
 static func nap(meshes: Array[MeshInstance3D], curl: float) -> void:
 	var k := snappedf(smoothstep(0.55, 0.97, curl), 0.01)
+	var down := snappedf(curl, 0.02)
 	for mi in meshes:
+		if mi.visible and mi.has_meta("flutter") and mi.get_meta("settle", 0.0) != down:   # (a cape lies down too)
+			mi.set_meta("settle", down)
+			Look.param(mi, "settle", down, true)
 		var both := mi.find_blend_shape_by_name("nap_over") if mi.visible and mi.mesh else -1
 		if both >= 0:   # (over a sweater, it needs tucking in further)
 			mi.set_blend_shape_value(both, curl * mi.get_blend_shape_value(mi.find_blend_shape_by_name("over")))
@@ -95,7 +109,18 @@ static func mesh_of(kind: String) -> String:
 
 ## Is this kind for sale yet? (Patterned bandanas open with Bramble's rival races.)
 static func unlocked(kind: String) -> bool:
+	if Tune.ACCESSORIES[kind].get("prize", false):   # (won, never sold: Cups.jacket)
+		return false
 	return not Tune.ACCESSORIES[kind].get("locked", false) or Game.unlocks.has(kind)
+
+
+## How to get an item you don't own yet.
+static func where_from(it: String) -> String:
+	if Tune.ACCESSORIES[kind_of(it)].get("prize", false):
+		for k: String in Tune.CUPS.JACKETS:
+			if Tune.CUPS.JACKETS[k] == color_id_of(it):
+				return "Win the %s cup to earn the %s one." % [Cups.cup_name(k), color_label(it)]
+	return "No %s yet. New colors turn up in the Shop." % label(it)
 
 
 static func slot_of(it: String) -> String:
@@ -139,15 +164,23 @@ static func trim(kind: String, color_id: String) -> Color:
 	if own.has("trim"):
 		return Color(own.trim)
 	var t: String = info.get("trim", "same")
+	var main := color_of(item(kind, color_id))
+	if info.has("trim_else") and _alike(Color(t), main):
+		return Color(info.trim_else)
 	if t == "self":
-		return color(color_id).lightened(0.25)
+		return main.lightened(0.25)
 	if t == "same":
-		return color(color_id).darkened(0.25)
+		return main.darkened(0.25)
 	var tc := Color(t)
 	# White stripes on something white would vanish: use a soft gray then.
-	if color(color_id).get_luminance() > 0.8 and tc.get_luminance() > 0.8:
+	if main.get_luminance() > 0.8 and tc.get_luminance() > 0.8:
 		return Color("#8d93a1")
 	return tc
+
+
+## Too close to tell apart on a dino? (Then a kind's "trim_else" / "part_else" is used.)
+static func _alike(a: Color, b: Color) -> bool:
+	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() < 0.42
 
 
 ## Its fixed part (lenses, a pompom…). With "part_pale" (the slick shades'
@@ -156,6 +189,8 @@ static func trim(kind: String, color_id: String) -> Color:
 static func part(kind: String, color_id: String) -> Color:
 	var info: Dictionary = Tune.ACCESSORIES[kind]
 	var c := Color(info.get("part", "#ffffff"))
+	if info.has("part_else") and _alike(c, color_of(item(kind, color_id))):
+		return Color(info.part_else)
 	if not info.has("part_pale") or color_id in info.part_pale:
 		return c
 	var main := color(color_id)
@@ -205,21 +240,26 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 		var it: String = worn[slot]
 		if it != "" and Tune.ACCESSORIES.has(kind_of(it)):
 			wearing[mesh_of(kind_of(it))] = it   # (patterned bandanas share one mesh)
+	var thick := wearing.values().any(func(it): return Tune.ACCESSORIES[kind_of(it)].get("over", false))
 	for mi in Look.meshes(model):
 		if not mi.name.begins_with("Acc_"):
 			continue
-		var mesh_name := mi.name.trim_prefix("Acc_")
+		var bits := mi.name.trim_prefix("Acc_").split("__")   # (outfits come in pieces: tools/outfits.py)
+		var mesh_name := bits[0]
 		all.append(mi)
-		mi.visible = wearing.has(mesh_name)
+		mi.visible = wearing.has(mesh_name) and not (bits.size() > 1 and worn.get(bits[1], "") != "")   # (a collar makes room for a scarf, a hood for a cape)
 		var on_top := mi.find_blend_shape_by_name("over")   # (neckwear goes over a sweater)
 		if on_top >= 0:
-			mi.set_blend_shape_value(on_top, 1.0 if wearing.has("sweater") else 0.0)
+			mi.set_blend_shape_value(on_top, 1.0 if thick else 0.0)
 		if not mi.visible:
 			continue
 		var kind := kind_of(wearing[mesh_name])
 		var info: Dictionary = Tune.ACCESSORIES[kind]
 		var cid := color_id_of(wearing[mesh_name])
-		mi.material_override = material(info.get("wrap", false))
+		mi.material_override = material(info.get("wrap", false), info.get("cloth", false))
+		if info.get("flutters", false):
+			mi.set_meta("flutter", 0.0)
+			Look.param(mi, "loose", 1.0, true)
 		Look.param(mi, "main_color", Color(info.base) if info.has("base") else color_of(wearing[mesh_name]))
 		Look.param(mi, "trim_color", trim(kind, cid))
 		Look.param(mi, "part_color", part(kind, cid))
@@ -230,6 +270,15 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 		if on != "" and info.slot == "neck":
 			_ready_to_nap(mi, on, curl)
 	return all
+
+
+## Loose cloth (the cape): 0 stirring in the breeze, 1 streaming out behind.
+static func flutter(meshes: Array[MeshInstance3D], amount: float) -> void:
+	var k := snappedf(clampf(amount, 0.0, 1.0), 0.02)
+	for mi in meshes:
+		if mi.visible and mi.has_meta("flutter") and mi.get_meta("flutter") != k:
+			mi.set_meta("flutter", k)
+			Look.param(mi, "flutter", k, true)
 
 
 ## Copies a blend shape's value onto every accessory mesh that has it.

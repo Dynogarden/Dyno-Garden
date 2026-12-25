@@ -62,6 +62,7 @@ var _bonked := {}        # "idA|idB" -> time they last bonked
 var _world_env: WorldEnvironment   # space round the garden (set aside during races: they have their own sky)
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
+var wishes: Wishes
 var nature: Nature                   # what their personalities make them do
 var play: Play                       # the ball, and pouncing
 var life: Life                       # birthdays, and the ends of lives
@@ -122,6 +123,9 @@ func _ready() -> void:
 	nature = Nature.new()
 	add_child(nature)
 	nature.setup(self)
+	wishes = Wishes.new()
+	add_child(wishes)
+	wishes.setup(self)
 	play = Play.new()
 	add_child(play)
 	play.setup(self)
@@ -1554,6 +1558,8 @@ func _place_here(screen: Vector2) -> void:
 			Game.say(("Placed the %s! To move or turn it later, open Decorate. 🏡" if _just_to_look_at(node) else "Placed the %s! Tap it to turn it or put it away, hold it to move it. 🏡") % it)
 	hud.done_placing()
 	nature.placed(node)
+	for d in dinos:
+		Wishes.did(d.data, "decor")
 
 
 ## Takes an item out of the garden and keeps it in "Your things".
@@ -3756,6 +3762,10 @@ func _run_test(delta: float) -> void:
 				b.data.rest = 40.0
 				a.nap()
 	# --huddle[=N]: N dinos (3) huddle, made friends first.
+	if _shot.has("wish") and not _shot.has("wished") and _shot.t > 0.6:   # --wish=swim (or any other: Tune.WISHES.KINDS)
+		_shot["wished"] = true
+		var about := wishes._about(chosen, String(_shot.wish))
+		wishes.give(chosen, {"id": String(_shot.wish), "day": Wishes.today(), "about": about if about != "-" else (dinos[-1].data.id if _shot.wish in ["pal", "miss"] else "apple"), "n": 0, "done": false})
 	if _shot.has("huddle") and not _shot.has("huddled") and _shot.t > 0.6:
 		_shot["huddled"] = true
 		Game.message.connect(func(m): print("say: ", m))

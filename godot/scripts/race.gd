@@ -969,6 +969,9 @@ func _finish() -> void:
 			lines.append({"news": grew})
 	tags.append(HudParts.exp_tag("stamina", rc.STAMINA_EXP))
 	lines.append({"tags": tags})
+	var granted := Wishes.did(player, "race")
+	if granted != "":
+		lines.append({"news": granted})
 	# Winning: the next race opens; the last race of a cup wins its prize.
 	var next := {}
 	if place == 0:
@@ -993,6 +996,10 @@ func _finish() -> void:
 			lines.append({"news": "🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label]})
 		if tier == 4 and first:
 			lines.append({"news": _give_prize(Cups.prize(level_id, event_id))})
+			var coat := Cups.jacket(level_id, event_id)
+			if coat != "":
+				Game.wardrobe.append(coat)
+				lines.append({"news": "🏆 And %s, in your wardrobe!" % Cups.a_jacket(coat)})
 			for k in Cups.all_open(player):
 				if not k in had:
 					var l := Cups.level(k.get_slice("_", 0))

@@ -5,6 +5,7 @@ shader_type spatial;
 render_mode unshaded, cull_front, depth_draw_opaque;
 #include "res://shaders/dither_fade.gdshaderinc"
 #include "res://shaders/ink_width.gdshaderinc"
+#include "res://shaders/flutter.gdshaderinc"
 
 uniform float width = 3.0;                    // line width in pixels (at 720 px tall)
 uniform vec4 color : source_color = vec4(0.06, 0.05, 0.06, 1.0);
@@ -14,7 +15,7 @@ uniform vec4 color : source_color = vec4(0.06, 0.05, 0.06, 1.0);
 uniform float depth_push = 0.0;
 
 void vertex() {
-	vec4 view = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	vec4 view = MODELVIEW_MATRIX * vec4(fluttered(VERTEX, COLOR.a), 1.0);
 	vec4 clip = PROJECTION_MATRIX * view;
 	if (depth_push > 0.0) {   // only its depth moves back, not where it's drawn
 		vec4 back = PROJECTION_MATRIX * (view - vec4(0.0, 0.0, depth_push, 0.0));

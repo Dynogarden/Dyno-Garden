@@ -21,6 +21,7 @@ uniform float knit_dark = 0.86;
 #include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
 #include "res://shaders/under_head.gdshaderinc"
 #include "res://shaders/ink_width.gdshaderinc"
+#include "res://shaders/flutter.gdshaderinc"
 varying vec4 mask;
 varying flat float v_glass;
 varying vec3 local_pos;
@@ -29,6 +30,7 @@ void vertex() {
 	mask = COLOR;
 	local_pos = VERTEX;
 	nap_p = VERTEX + nap_at;
+	VERTEX = fluttered(VERTEX, COLOR.a);
 	v_glass = part_glass;
 }
 
@@ -56,7 +58,23 @@ void fragment() {
 	}
 #endif
 	float trim = smoothstep(0.4, 0.6, mask.r);
-	if (pattern > 0.5) {
+	float petals = 0.0;
+	float middle = 0.0;
+	float leaf = 0.0;
+	if (pattern > 5.5) {   // island flowers, by the shirt's UVs: 8 round, 3 rows, every other row shifted
+		vec2 f = UV * vec2(8.0, 3.0);
+		float row = floor(f.y);
+		f.x += 0.5 * mod(row, 2.0);
+		float seed = mod(floor(f.x), 8.0) * 3.7 + row * 11.3;
+		vec2 q = fract(f) - 0.5 - 0.09 * vec2(sin(seed * 1.7), cos(seed * 2.3));
+		float r = length(q);
+		float turn = atan(q.y, q.x) + seed;
+		float soft = length(fwidth(f)) + 1e-5;
+		petals = 1.0 - smoothstep(-soft, soft, r - (0.20 + 0.10 * abs(cos(turn * 2.5))));
+		middle = 1.0 - smoothstep(-soft, soft, r - 0.075);
+		vec2 l = mat2(vec2(cos(seed), sin(seed)), vec2(-sin(seed), cos(seed))) * q;
+		leaf = 1.0 - smoothstep(-soft, soft, abs(l.y) - 0.13 * (1.0 - pow(abs(l.x) / 0.44, 2.0)));
+	} else if (pattern > 0.5) {
 		vec2 g = local_pos.xy / pattern_size;
 		float aa = fwidth(g.x) + fwidth(g.y);   // soft edges, no shimmer
 		if (pattern < 1.5) {
@@ -84,6 +102,10 @@ void fragment() {
 	float part = smoothstep(0.4, 0.6, mask.b);
 	float knit = smoothstep(0.4, 0.6, mask.g);
 	vec3 c = mix(main_color.rgb, trim_color.rgb, trim);
+	if (pattern > 5.5) {
+		vec3 bloom = mix(mix(c, c * vec3(0.62, 0.72, 0.62), leaf), part_color.rgb, petals);
+		c = mix(mix(bloom, vec3(1.0, 0.68, 0.16), middle), c, trim);
+	}
 	c = mix(c, part_color.rgb, part);
 	c *= mix(1.0, knit_dark, knit);
 	ALBEDO = c;

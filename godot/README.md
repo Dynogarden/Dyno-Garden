@@ -676,6 +676,59 @@ Fly goes from flutter-hops to real laps in the air).
 colorfulness and brightness, and picked to be unlike the dinos you have. Laid
 eggs drift half as much. Reborn dinos keep their own color.
 
+## Outfits
+
+Overalls, raincoat, tutu, swim ring, puffer vest, island shirt, champion's
+jacket (all "body") and the hero cape ("back", so it goes over a sweater but not
+with the snail shell). The first pictures are in `concepts/body_wear/`.
+
+- `tools/outfits.py` (run by make_models.py's `build_accessories`) measures each
+  dino's body from collar to hem (`Fit`; the sweater's cuts, `SWEATER`, plus
+  `SEAT` for the overalls and `CAPE`) and lays the cloth just over it. Rebuild a
+  dino with `--only=<species>`.
+- A piece can have parts, `Acc_<kind>__<part>`: `__BL` / `__BR` (trouser legs)
+  ride on that leg; `__neck` and `__back` are hidden while something's worn in
+  that slot, so a collar makes room for a scarf and a hood for a cape
+  (`Gear.dress`).
+- In `Tune.ACCESSORIES`: `cloth` (open cloth with an ink line), `over` (scarves
+  and bandanas go on top of it), `trim_else` / `part_else` (used on colors where
+  the usual one would vanish), `flutters`, `view` (its portrait's angle).
+- The cape waves in the shader (`shaders/flutter.gdshaderinc`): a point's vertex
+  alpha says how loose it is. `Gear.flutter` streams it out while its dino runs or
+  flies; it lies down with a sleeping dino (`settle`).
+- The island shirt's flowers are the gear shader's `pattern` 6, by the shirt's UVs.
+- The champion's jacket is never sold (`prize`): each color belongs to a cup
+  (`Tune.CUPS.JACKETS`, `Cups.jacket`) and goes in the wardrobe the first time
+  anyone wins it. Cups won before there were jackets count too
+  (`Cups.late_jackets`, when a save is opened).
+
+Test: `--wardrobe=body --wear=overalls:blue`.
+
+## Wishes
+
+Now and then a dino has something it would love to do today (`scripts/wishes.gd`,
+`Tune.WISHES`): swim, race, wear something else, see a friend… A thought bubble
+over its head shows it, petting the dino says it, and its card has it in words
+with a Go button that starts it.
+
+- Personality picks (`likes`), from what can come true in this garden just now
+  (`_possible`), and never the same as last time. At most `OPEN` (2) dinos wish at
+  a time in a garden, each once a day, whoever's gone longest without first.
+- Nothing happens if you leave one: it's gone tomorrow. Keep it that way: a
+  suggestion, never a chore.
+- Only things you had a hand in count, not what a dino does by itself:
+  `Wishes.did(data, kind, about)` where it happens. It pays `COINS`, Affection and
+  Bond at once, and a heart fruit every `TREAT_EVERY` (5) wishes from the same
+  dino; the celebration waits until the garden is showing.
+- "Misses" is for a friend in another garden (or Dino Storage, once it's open);
+  it comes true when they live in the same one.
+- A new kind: a line in `KINDS`, when it's possible, what Go does (`start`), and
+  `Wishes.did` where it happens. Nothing that gives a surprise away (the hole,
+  Thistle's face, dragonfruit).
+- Saved per dino (`wish`, `wishes`: how many came true, on the About page).
+
+Test: `--wish=swim` (or any other kind).
+
 ## The sweater and what goes over it
 
 The sweater is knitted as an even grid of rings from the base of the neck to
@@ -1388,7 +1441,7 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
 ## Accessories
 
 - Bandana, winter scarf (neck), party hat, earmuffs (head), aviator goggles (`pilot_goggles` in saves), swimming goggles,
-  sunglasses (face) and sweater (body), in every dino color (`Tune.ACCESSORIES`,
+  sunglasses, round glasses (face), sweater (body) and the outfits (see "Outfits"), in every dino color (`Tune.ACCESSORIES`,
   `Tune.GEAR`), plus 🌴 Neon Night ones: equalizer bandana (dark cloth,
   glowing bars in the item's color bouncing to the music: gear shader
   `pattern` 5, `base`, `trim` "self"), shutter shades and neon headphones

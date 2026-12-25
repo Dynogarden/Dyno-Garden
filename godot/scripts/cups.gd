@@ -194,8 +194,36 @@ static func prize(level_id: String, event_id: String) -> Dictionary:
 	return Tune.CUPS.PRIZES.get(key(level_id, event_id), {})
 
 
-static func prize_text(p: Dictionary) -> String:
+## The champion's jacket a cup gives ("" if it has none, or you've got it).
+static func jacket(level_id: String, event_id: String) -> String:
+	var cid: String = Tune.CUPS.JACKETS.get(key(level_id, event_id), "")
+	var it := Gear.item("champion_jacket", cid)
+	return "" if cid == "" or Game.wardrobe.has(it) else it
+
+
+## "an orange champion's jacket"
+static func a_jacket(it: String) -> String:
+	var what := Gear.label(it)
+	return ("an " if what[0].to_lower() in "aeiou" else "a ") + what
+
+
+## "Beginner Run", from "beginner_run".
+static func cup_name(k: String) -> String:
+	return "%s %s" % [level(k.get_slice("_", 0)).label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label]
+
+
+## Jackets for cups won before there were any.
+static func late_jackets(all: Array) -> void:
+	for k: String in Tune.CUPS.JACKETS:
+		var it := jacket(k.get_slice("_", 0), k.get_slice("_", 1))
+		if it != "" and all.any(func(d): return int(d.cups.get(k, 0)) >= 5):
+			Game.wardrobe.append(it)
+
+
+static func prize_text(p: Dictionary, coat := "") -> String:
 	var bits := []
+	if coat != "":
+		bits.append(a_jacket(coat))
 	if p.has("egg"):
 		bits.append(Eggs.describe(p.egg))
 	for f in p.get("fruit", {}):

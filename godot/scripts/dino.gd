@@ -43,6 +43,7 @@ var _size_tick := 0.0
 var _skin: Array[MeshInstance3D] = []
 var _ring: MeshInstance3D
 var _shadow: MeshInstance3D           # the soft shadow under its feet
+var _streaming := 0.0                  # how much a cape streams out behind it
 var _gear: Array[MeshInstance3D] = []  # its accessory meshes (shown when worn)
 var _zzz: Label3D
 var _heart_amt := 0.0                  # 0: the tail ball, 1: popped into a heart
@@ -336,6 +337,7 @@ func wear(it: String) -> void:
 		data.accessories.erase(slot)
 	else:
 		data.accessories[slot] = it
+		Wishes.did(data, "dress")
 		_love = 1.5
 		Sfx.play("pet")
 	dress()
@@ -650,6 +652,8 @@ func _animate(delta: float) -> void:
 	var aloft := 0.0   # …or in the air, on its own wings
 	if action != "carried" and (_lift_goal > 0.3 or _flap > 0.0 and _hop_y > 0.1):
 		aloft = smoothstep(0.1, 0.6, _lift + _hop_y)
+	_streaming = lerpf(_streaming, maxf(aloft, going * 0.8), minf(1.0, delta * 3.0))
+	Gear.flutter(_gear, _streaming)
 	going *= 1.0 - aloft
 	if walking and _style > 2.1 and aloft < 0.1 and _wade < 0.1:   # a galloper kicks up a little dust
 		_dust_t -= delta
@@ -1326,7 +1330,7 @@ func wander() -> void:
 ## Trots over to the music (a boombox) and dances to the beat for a while
 ## (the moves are in _animate, timed by Music.beat). It gets better at it
 ## as it goes, faster beside a better dancer; clumsy dancers trip.
-func dance(box: Decor, invited := false) -> void:
+func dance(box: Decor, invited := false, asked := false) -> void:
 	var job := _start_job("walk")
 	var D: Dictionary = Tune.DANCE
 	var spot := box.position
@@ -1356,6 +1360,8 @@ func dance(box: Decor, invited := false) -> void:
 		if not is_instance_valid(box) or not box.is_inside_tree() or box.has_meta("held"):
 			break
 		_dance_moment()
+	if asked:
+		Wishes.did(data, "dance")
 	_done(job)
 
 
@@ -1629,6 +1635,8 @@ func bounce_on(tr: Decor, asked: bool) -> void:
 	# And off again.
 	data.change("affection", T.AFFECTION)
 	Game.live(data, "bounce")
+	if asked:
+		Wishes.did(data, "bounce")
 	hop(4.0)
 	_perch_goal = 0.0
 	_free_toy()
@@ -1687,6 +1695,8 @@ func run_treadmill(tm: Decor, asked: bool) -> void:
 	tm.running = false
 	tm.pace = 1.0
 	data.change("affection", T.AFFECTION)
+	if asked:
+		Wishes.did(data, "run")
 	hop(4.0)
 	_perch_goal = 0.0
 	_free_toy()
@@ -1861,6 +1871,8 @@ func pet() -> void:
 	data.bond = minf(100.0, data.bond + 0.05)
 	_happy = 1.2
 	Game.live(data, "pet")
+	garden.wishes.remind(self)
+	Wishes.did(data, "pets")
 	garden.float_text(self, "♥", Color("#f06292"))
 	if data.is_shy():
 		_shy_pet()
@@ -1899,7 +1911,7 @@ func _shy_pet() -> void:
 ## Goes over to another dino to say hi: a happy hop and a bit closer as
 ## friends, unless one of them is grumpy (hungry or tired), when it may
 ## turn into a squabble instead.
-func say_hello(other: Dino) -> void:
+func say_hello(other: Dino, asked := false) -> void:
 	var job := _start_job("hello")
 	var to := other.position + (position - other.position).normalized() * 1.1
 	if not await _walk(job, garden.clamp_to_lawn(to), Tune.IDLE.WALK_SPEED * 1.1):
@@ -1923,6 +1935,9 @@ func say_hello(other: Dino) -> void:
 	else:
 		level = data.befriend(other.data, Tune.FRIENDS.HELLO * data.warmth(other.data) * other.data.warmth(data))
 		Game.live(data, "hello")
+		if asked:
+			Wishes.did(data, "pal", other.data.id)
+			Wishes.did(other.data, "pal", data.id)
 		_happy = 1.5
 		other._happy = 1.5
 		hop(2.4)
@@ -2269,6 +2284,11 @@ func set_down() -> void:
 	else:
 		position.y = garden.ground_height(position)
 		_happy = 0.5
+		for o: Dino in garden.dinos:   # (set down beside the friend it wanted to see, or that wanted to see it)
+			if o != self and o.position.distance_to(position) < 2.6 and o.is_free() and not o.is_asleep() \
+					and (Wishes.open(data).get("about", "") == o.data.id or Wishes.open(o.data).get("about", "") == data.id):
+				say_hello(o, true)
+				break
 
 
 # ---- Eating, bite by bite ----
@@ -2306,6 +2326,8 @@ func feed(fruit_id: String) -> bool:
 	_face_goal = atan2(you.x, you.z) + side
 	var ahead := Vector3(sin(_face_goal), 0, cos(_face_goal))
 	await eat_bites(job, fruit_id, position + (ahead * 2.1 + Vector3.UP * 1.0) * _model.scale.x)
+	if _alive(job):
+		Wishes.did(data, "fruit", Game.base_fruit(fruit_id))
 	if _alive(job) and _next_fruit != "":
 		var more := _next_fruit
 		_next_fruit = ""
@@ -2503,6 +2525,8 @@ func raid(plant: Node3D, asked: bool) -> void:
 		var power: int = Tune.BASH.POWER_EXP if fruit.size() > 0 else Tune.BASH.UNRIPE_POWER_EXP
 		Game.train(data, "power", power)
 		Game.live(data, "bash")
+		if asked:
+			Wishes.did(data, "tree")
 		if fruit.is_empty():
 			Game.say("%s bashed the tree, but nothing's ripe yet. 🌱 💪 Power exp +%d" % [data.name, power])
 	else:
@@ -2572,6 +2596,7 @@ func play() -> void:
 			return
 	Game.train(data, "run", p.RUN)
 	Game.live(data, "play")
+	Wishes.did(data, "play")
 	Game.train(data, "stamina", p.STAMINA)
 	_done(job, 1.0)
 
@@ -2609,6 +2634,7 @@ func practice_fly() -> void:
 	var before: String = data.wing_stage()[0]
 	Game.train(data, "fly", f.FLY)
 	Game.live(data, "fly")
+	Wishes.did(data, "fly")
 	Game.train(data, "stamina", f.STAMINA)
 	apply_size()
 	if data.wing_stage()[0] != before:
@@ -2682,6 +2708,7 @@ func _paddled(on_own: bool) -> void:
 	if on_own:
 		swim_end({"swim": p.DIP_SWIM_EXP})
 		return
+	Wishes.did(data, "swim")
 	data.change("rest", -p.REST)
 	data.change("fullness", -p.FULLNESS)
 	data.change("affection", p.AFFECTION)

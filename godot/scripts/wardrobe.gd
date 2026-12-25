@@ -343,7 +343,7 @@ func _gear_tile(it: String, called: String, on: bool, tapped: Callable, tag: Str
 
 func _not_yet(it: String) -> void:
 	Sfx.play("no")
-	_frame.say("No %s yet. New colors turn up in the Shop." % Gear.label(it))
+	_frame.say(Gear.where_from(it))
 
 
 func _tile(pic: Texture2D, called: String, c: Color, on: bool, tapped: Callable, id: String) -> Button:

@@ -31,6 +31,10 @@ func _process(delta: float) -> void:
 func thrown(ball: Decor) -> void:
 	var P: Dictionary = Tune.POUNCE
 	var near := []
+	for d: Dino in garden.dinos:   # (it's been wishing for just this)
+		if Wishes.open(d.data).get("id", "") == "fetch" and d.action in ["idle", "walk"] and d.data.rest > Tune.SLEEPY_AT:
+			fetch(d, ball)
+			return
 	for d: Dino in garden.dinos:
 		if d.has_meta("again") and d.action == "fetch":   # (it's been waiting for this)
 			d.remove_meta("again")
@@ -119,6 +123,7 @@ func fetch(d: Dino, ball: Decor) -> void:
 	d.data.change("affection", P.AFFECTION)
 	d.data.change("rest", -P.REST)
 	Game.live(d.data, "fetch")
+	Wishes.did(d.data, "fetch")
 	if n >= P.ROUNDS[1] or d.data.rest < Tune.SLEEPY_AT + 8.0 or n >= P.ROUNDS[0] and randf() < 0.25:   # (all played out)
 		_rounds[d.data.id] = 0
 		Game.say("%s brought it back, and flopped down, all played out. 😮‍💨" % d.data.name)

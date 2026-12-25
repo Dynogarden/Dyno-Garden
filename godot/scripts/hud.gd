@@ -555,6 +555,9 @@ func _describe() -> void:
 				if d.data.id == m.get("id", ""):
 					var sp: String = Tune.SPECIES.get(d.data.species, {}).get("label", d.data.species)
 					_chip_note.text = ("Baby %s" % sp.to_lower() if d.data.baby else sp) + (", asleep 💤" if d.is_asleep() else "")
+					var w := Wishes.open(d.data)
+					if not w.is_empty():
+						_chip_note.text += "\n💭 " + Wishes.words(w).capitalize().left(1) + Wishes.words(w).substr(1)
 	_chip_note.visible = _chip_note.text != ""
 	for need in _chip_bars:
 		_chip_bars[need][0].visible = need in show

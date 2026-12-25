@@ -95,13 +95,20 @@ func _photograph_gear(it: String) -> SubViewport:
 		if not mi.name.begins_with("Acc_"):
 			mi.visible = false
 		elif mi.visible:
+			var place := mi.transform   # (trouser legs hang from the dino's own legs)
+			var up := mi.get_parent()
+			while up is Node3D and up != model:
+				place = up.transform * place
+				up = up.get_parent()
 			for i in mi.mesh.get_surface_count():
-				pts.append_array(mi.transform * (mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+				pts.append_array(place * (mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array))
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	vp.add_child(cam)
 	var mid := Vector3(0, 0.9, 0)
-	var from := Vector3(1.0, 0.15, 0.35) if Tune.ACCESSORIES[Gear.kind_of(it)].get("side_view", false) else Vector3(0.4, 0.25, 1.0)
+	var from: Vector3 = Tune.ACCESSORIES[Gear.kind_of(it)].get("view", Vector3.ZERO)
+	if from == Vector3.ZERO:
+		from = Vector3(1.0, 0.15, 0.35) if Tune.ACCESSORIES[Gear.kind_of(it)].get("side_view", false) else Vector3(0.4, 0.25, 1.0)
 	cam.look_at_from_position(mid + from.normalized() * 6.0, mid)
 	var r := Rect2()
 	var view := cam.transform.affine_inverse()

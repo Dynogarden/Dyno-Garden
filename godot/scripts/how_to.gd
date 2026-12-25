@@ -15,7 +15,7 @@ const STILL := Vector2(240, 150)         # stills.webp: one picture for each les
 const LESSONS := [
 	["look", "Look around", Ui.BLUE, 45, ["Drag the grass to move around.", "Pinch with two fingers to zoom, and twist them to turn.", "Tap Home to see the whole garden again."],
 		["Drag the grass to move around, or use WASD.", "Zoom with the mouse wheel, and turn with Q and E.", "Press H to see the whole garden again."]],
-	["pet", "Say hello", Ui.PINK, 45, ["Tap a dino to pet it. Hold for a nice long pet.", "Double-tap to see its card: how it's feeling, and what it's good at."]],
+	["pet", "Say hello", Ui.PINK, 45, ["Tap a dino to pet it. Hold for a nice long pet.", "Double-tap to see its card: how it's feeling, and what it's good at.", "A thought bubble means it's wishing for something. Its card says what."]],
 	["carry", "Pick one up", Ui.PEACH, 34, ["Press and drag a dino to carry it anywhere.", "Drop it in the water for a swim!"]],
 	["food", "Find some food", Ui.PINK, 40, ["Tap a fruit tree or bush, and your dino shakes the fruit down.", "Tap fallen fruit to put it in your basket.", "To feed a dino, open Food on its card or on the round menu."]],
 	["train", "Get stronger", Ui.PURPLE, 48, ["Everything a dino does trains something: swimming, flying, running, bashing trees.", "Eight little boxes make a level.", "Toys make great workouts. Tap one to send your dino over."]],

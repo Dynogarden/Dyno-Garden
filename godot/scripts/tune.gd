@@ -973,6 +973,8 @@ const ACCESSORIES := {
 		"about": "A chunky gold frame on a strap. Ready for a dip."},
 	"sunglasses": {"default": "black", "label": "Sunglasses", "icon": "🕶️", "slot": "face", "price": 200, "trim": "#c3c9d8", "part": "#20242f",   # (trim: the shine on the lenses)
 		"about": "Sharp, dark and very cool."},
+	"round_glasses": {"default": "black", "label": "Round glasses", "icon": "👓", "slot": "face", "price": 180,
+		"about": "No lenses in them. Somebody just thought they looked cute."},
 	# Opened by Thistle's rival races.
 	"slick_shades": {"default": "black", "label": "Slick shades", "icon": "🕶️", "slot": "face", "price": 240, "trim": "#150f28", "part": "#b38aff", "locked": true,
 		"part_pale": ["black"],   # (the gleam is a paler version of the frames' color, except on black: it keeps Thistle's light purple)
@@ -987,8 +989,28 @@ const ACCESSORIES := {
 		"about": "Stretchy, stripy and very serious. Teasel approved."},
 	"lily_pad": {"label": "Lily pad hat", "icon": "🪷", "slot": "head", "price": 230, "trim": "self", "part": "#f48fb4", "locked": true, "first": "forestGreen",
 		"about": "A leaf for shade, a lotus for looks. Perfect for napping under."},
-	"sweater": {"default": "red", "label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true,
+	"sweater": {"default": "red", "label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true, "over": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
+	# The outfits (tools/outfits.py). cloth: open cloth with an ink line.
+	# over: scarves and bandanas go on top of it. trim_else / part_else: used
+	# instead on colors the usual one would vanish against.
+	"overalls": {"default": "blue", "label": "Overalls", "icon": "👖", "slot": "body", "price": 230, "trim": "#f3c969", "trim_else": "#fffaf0", "part": "#fffaf0", "part_else": "#ff9fb8",
+		"cloth": true, "over": true, "side_view": true, "about": "Turned-up legs, and a daisy in the front pocket."},
+	"raincoat": {"default": "yellow", "label": "Raincoat", "icon": "☔", "slot": "body", "price": 230, "part": "#fffaf0", "part_else": "#6d7690",
+		"cloth": true, "over": true, "side_view": true, "about": "Big buttons and a little hood. For splashing, mostly."},
+	"tutu": {"default": "pink", "label": "Tutu", "icon": "🩰", "slot": "body", "price": 240, "trim": "self", "part": "#fffaf0", "part_else": "#f7a8c4",
+		"cloth": true, "over": true, "about": "Three layers of frill and a bow at the back. Made for dancing."},
+	"swim_ring": {"default": "red", "label": "Swim ring", "icon": "🛟", "slot": "body", "price": 200, "trim": "#fffaf0", "part": "#ffd23f",
+		"garden": "beach", "about": "Stripy and squeaky. Nobody has to know if you can't swim yet."},
+	"puffer_vest": {"default": "orange", "label": "Puffer vest", "icon": "🦺", "slot": "body", "price": 230, "trim": "#7ad1c9", "trim_else": "#fff0c8",
+		"cloth": true, "over": true, "garden": "frost", "about": "Like wearing a very small duvet."},
+	"island_shirt": {"default": "lagoon", "looks": {"lagoon": {"label": "lagoon blue", "main": "#3fb8c4"}}, "label": "Island shirt", "icon": "🌺", "slot": "body", "price": 220, "trim": "#fffaf0", "part": "#ff7d9c", "part_else": "#fff3c4", "pattern": 6,
+		"cloth": true, "over": true, "garden": "beach", "side_view": true, "about": "Flowers all over. On holiday, permanently."},
+	# Never sold: each color is the prize for a cup (Tune.CUPS.JACKETS).
+	"champion_jacket": {"default": "blue", "label": "Champion's jacket", "icon": "🏆", "slot": "body", "price": 400, "trim": "#f6efdf", "part": "#f2b92f", "part_else": "#fffaf0", "prize": true,
+		"cloth": true, "over": true, "side_view": true, "about": "A gold star on each side. You can't buy one: you win it."},
+	"hero_cape": {"default": "red", "label": "Hero cape", "icon": "🦸", "slot": "back", "price": 250, "trim": "#f2b92f", "trim_else": "#fffaf0",
+		"cloth": true, "flutters": true, "view": Vector3(0.8, 0.55, -0.7), "about": "It streams out behind when they run. Whoosh!"},
 	"winter_hat": {"default": "red", "label": "Winter hat", "icon": "🧶", "slot": "head", "price": 175, "trim": "#f6efdf",
 		"about": "A knitted hat with a fluffy pompom. Goes with a sweater of the same color."},
 	# From the owner's sketchover. looks: colors of its own ([shell, band]),
@@ -1192,6 +1214,41 @@ const POUNCE := {
 	"TAG_POUNCE": 0.5,           # catching someone at tag with a pounce, not a tap
 	# The crouch: chest down (rad), the rest of it (m), the head up again (rad), the wiggle (rad, a second).
 	"BOW": 0.28, "LOW": 0.05, "HEAD": 0.12, "WIGGLE": 0.17, "WIGGLES": 2.6,
+}
+
+const WISHES := {
+	"OPEN": 2,                 # at most this many dinos wishing in a garden at a time
+	"FIRST_AFTER": 14.0,       # seconds after a garden opens before the first
+	"NEXT_AFTER": 45.0,        # …and between one dino's idea and the next
+	"PETS": 6,                 # how many pets "lots of pets" is
+	"PAL_AT": 15.0,            # friendly enough to wish for each other's company
+	"DECOR_COINS": 150,        # enough to buy something new for the garden
+	"COINS": 50, "AFFECTION": 20, "BOND": 2.0,   # when one comes true
+	"TREAT_EVERY": 5,          # every so many wishes from the same dino: a heart fruit too
+	"SHOW": 6.0, "EVERY": [22.0, 40.0],   # seconds the thought bubble shows, and until it's back
+	"SAY_GAP": 60.0,           # petting it says the wish in words, at most this often
+	"ANYONE": 0.15,            # how likely any wish is, before what the dino's like
+	# say: after its name. likes: which traits make it likelier.
+	"KINDS": {
+		"swim": {"icon": "🌊", "say": "wants to go swimming today", "hint": "Tap Go, or drop it in the water.", "likes": {"curious": 0.4, "playful": 0.3}},
+		"fly": {"icon": "🪽", "say": "wants to practice flying today", "hint": "Tap Go to send it up.", "likes": {"brave": 0.8}},
+		"play": {"icon": "🎉", "say": "wants to play today", "hint": "Tap Go for a zoom round the garden.", "likes": {"playful": 0.8, "social": 0.3}},
+		"pets": {"icon": "🤗", "say": "would love lots of pets today", "hint": "%d more pets to go.", "likes": {"social": 0.8, "shy": 0.7}},
+		"game": {"icon": "🎮", "say": "wants to play a minigame with you", "hint": "Any of the games will do.", "likes": {"playful": 0.7, "curious": 0.4}},
+		"race": {"icon": "🏁", "say": "wants to race today", "hint": "Any race. It doesn't have to win!", "likes": {"brave": 0.9, "bossy": 0.4}},
+		"tree": {"icon": "🌳", "say": "wants to bonk a tree today", "hint": "Tap Go, or tap a tree.", "likes": {"bossy": 0.8, "brave": 0.3}},
+		"fruit": {"icon": "🍎", "say": "is dreaming of a %s", "hint": "Feed it one. Any size!", "likes": {"curious": 0.3, "shy": 0.3}},
+		"dress": {"icon": "🎀", "say": "wants to wear something else today", "hint": "Put anything on it from the Wear page.", "likes": {"bossy": 0.6, "social": 0.3}},
+		"pal": {"icon": "💛", "say": "wants to see %s today", "hint": "Tap Go, or set one down beside the other.", "likes": {"social": 0.9, "shy": 0.4}},
+		"miss": {"icon": "💛", "say": "misses %s", "hint": "", "likes": {"social": 0.7, "shy": 0.7}},
+		"fetch": {"icon": "🏐", "say": "wants to play fetch today", "hint": "Hold the ball and fling it.", "likes": {"playful": 0.9}},
+		"bounce": {"icon": "🤸", "say": "wants to go bouncing today", "hint": "Tap Go, or tap the trampoline.", "likes": {"playful": 0.7}},
+		"run": {"icon": "🏃", "say": "wants a good workout today", "hint": "Tap Go, or tap the treadmill.", "likes": {"brave": 0.6, "bossy": 0.3}},
+		"dance": {"icon": "💃", "say": "wants to dance today", "hint": "Tap Go to send it to the music.", "likes": {"social": 0.4, "playful": 0.6}},
+		"lap": {"icon": "⏱", "say": "wants to run a lap of the track", "hint": "Tap Go, or drop it on the track.", "likes": {"brave": 0.8}},
+		"cards": {"icon": "🔮", "say": "wonders what the cards say", "hint": "Take it to the Fortune Teller.", "likes": {"curious": 0.9}},
+		"decor": {"icon": "🪴", "say": "wants to see something new in the garden", "hint": "Place anything from Decorate.", "likes": {"curious": 0.9}},
+	},
 }
 
 const NATURE := {
@@ -1686,6 +1743,13 @@ const CUPS := {
 		"expert_power": {"egg": {"finish": "jewel", "mix": true, "two_tone": true}},
 		"grand_mixed": {"egg": {"finish": "jewel", "mix": true, "two_tone": true}, "fruit": {"heart": 5}},
 		"intermediate_mixed": {"egg": {"finish": "jewel", "mix": true, "two_tone": true}, "fruit": {"heart": 3}},
+	},
+	# The champion's jacket each cup gives the first time anyone wins it: a
+	# color each, all twelve.
+	"JACKETS": {
+		"beginner_run": "lightGreen", "beginner_swim": "blue", "beginner_fly": "purple", "beginner_power": "red",
+		"intermediate_mixed": "teal", "toprival_run": "forestGreen", "toprival_swim": "white",
+		"expert_run": "orange", "expert_swim": "pink", "expert_fly": "yellow", "expert_power": "brown", "grand_mixed": "black",
 	},
 	# Rivals by event (style decides how they boost). At the last race of the
 	# Intermediate cups they're the event's own kind of dino.

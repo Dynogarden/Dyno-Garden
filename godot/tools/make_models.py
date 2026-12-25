@@ -1639,9 +1639,12 @@ def build_dino(species):
     add_curl_key(body)   # last: raycasts onto the body see the evaluated mesh
     add_swing_keys(body, species)
     for g in gear:
+        if g.parent:   # (trouser legs: they ride on the leg)
+            continue
         follow_body_keys(g, body, swing_moves(species), NAP_NECK.get(species) if g.name in ("Acc_bandana", "Acc_scarf") else None,
-                         species if species == "triceratops" and g.name in ("Acc_bandana", "Acc_scarf", "Acc_sweater") else "")
+                         species if species == "triceratops" and g.name in ("Acc_bandana", "Acc_scarf", "Acc_sweater") or g.name.split("__")[0][4:] in OUTFITS else "")
         add_over_key(g)
+        drop_still_keys(g)
     write_naps(species)
     for p in parts:
         if p.parent is None:
@@ -1964,6 +1967,19 @@ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
             tuck_under(obj, k, body)
 
 
+def drop_still_keys(obj, least=0.002):
+    """Outfits: leaves out the shapes that hardly move them (a smaller download)."""
+    if obj.name.split("__")[0][4:] not in OUTFITS or not obj.data.shape_keys:
+        return
+    keys = obj.data.shape_keys.key_blocks
+    for kb in [k for k in keys if k.name != "Basis"]:
+        if max((kb.data[v.index].co - v.co).length for v in obj.data.vertices) < least:
+            obj.shape_key_remove(kb)
+
+
+OUTFITS = ("overalls", "raincoat", "hero_cape", "tutu", "swim_ring", "champion_jacket", "puffer_vest", "island_shirt")
+
+
 def add_over_key(obj):
     """The "over" shape: neckwear moved out onto the sweater (gear.gd turns
     it on when both are worn)."""
@@ -2198,6 +2214,12 @@ class FaceCurve:
         return out
 
 
+# Round glasses: a true circle of wire round each eye, tipped to face the way
+# the eye does. r: its size; wire: half its thickness; in: a little toward
+# the snout; up: from the middle of the eye; lift: off the skin (all metres).
+ROUND = {"r": 0.158, "wire": 0.0165, "in": 0.012, "up": 0.008, "lift": 0.030}
+
+
 OUTLINE_K = 220.0   # (puts degrees and metres on one scale, to work on outlines flat)
 
 
@@ -2315,7 +2337,8 @@ def acc_eyewear(body, species, kind):
     """Aviator goggles (a round lens per eye in leather cups with brass rims,
     joined by a bridge), swimming goggles (a chunky rounded frame on a strap; the lens is open,
     with just the shine, so the eyes show), sunglasses (sharp dark lenses in a
-    pointy frame) or shutter shades (the same frame with glowing slats)."""
+    pointy frame), shutter shades (the same frame with glowing slats) or round
+    glasses (a circle of wire per eye, with no lenses in them)."""
     face = FaceCurve(body, species)
     k = face.k
     parts = []           # (its mesh, its mask, whether it's solid)
@@ -2364,6 +2387,81 @@ def acc_eyewear(body, species, kind):
                 eyewear_tube(bm, P, [face.way(s * d)] * len(P), 0.009 * k, 0.009 * k, 8)
         part(TRIM, buckles)
         part(PART, lambda bm: eyewear_shine(bm, face, [(51, 55, -0.01, 0.105, 6), (58, 59.5, 0.01, 0.095, 6)], 0.010 * k), False)
+    elif kind == "round_glasses":
+        R = ROUND
+        r, wire = R["r"] * k, R["wire"] * k
+        eye = bpy.data.objects["EyeL"]
+        pts = [eye.matrix_world @ v.co for v in eye.data.vertices]
+        e = sum(pts, Vector()) / len(pts)
+        deg = math.degrees(math.atan2(abs(e.x), -(e.y - face.cy)))
+        ends = {}
+        for s in (1, -1):
+            n = face.way(s * deg)
+            t = Vector((-n.y, n.x, 0)) * s          # (toward the back of the head)
+            mid = Vector((abs(e.x) * s, e.y, face.z + R["up"] * k)) - t * R["in"] * k
+            m = 72
+            ring = [mid + (t * math.cos(math.tau * i / m) + Vector((0, 0, 1)) * math.sin(math.tau * i / m)) * r for i in range(m)]
+
+            def off(q):   # how far out along n the skin is there
+                hit = face.skin.ray_cast(q + n * 2 + Vector((0.0007, 0, 0.0009)), -n)[0]
+                return (hit - q).dot(n) if hit and (hit - q).dot(n) > -0.25 else -0.25
+            need = [off(q) + R["lift"] * k for q in ring]
+            flat = sorted(need)[int(m * 0.80)]      # flat, but for where the snout is in the way
+            push = [max(flat, x) for x in need]
+            for _ in range(10):
+                push = [max(need[i] - 0.010 * k, (push[i - 1] + 2 * push[i] + push[(i + 1) % m]) / 4) for i in range(m)]
+            P = [q + n * o for q, o in zip(ring, push)]
+            part(MAIN, lambda bm: eyewear_tube(bm, P, [n] * m, wire, wire, 10))
+            ends[s] = (P[m // 2 - 5], P[2])         # by the snout, and by the temple
+
+            def hinge(bm):   # a little rounded tab where the arm starts
+                a = P[0]
+                w = [a + t * x * k + n * (-0.008 * k) for x in (0.004, 0.018, 0.034)]
+                rows = []
+                for q, h in zip(w, (0.036, 0.040, 0.026)):
+                    rows.append([bm.verts.new(q + Vector((0, 0, z * h * k)) + n * o * 0.015 * k)
+                                 for z, o in ((-1, -1), (-1, 0.5), (-0.6, 1), (0.6, 1), (1, 0.5), (1, -1))])
+                for u, v in zip(rows, rows[1:]):
+                    for j in range(6):
+                        bm.faces.new((u[j], v[j], v[(j + 1) % 6], u[(j + 1) % 6]))
+                bm.faces.new(rows[0])
+                bm.faces.new(rows[-1])
+            part(MAIN, hinge)
+        # The bridge: a small arch over the snout.
+        a, b = ends[1][0], ends[-1][0]
+        c = Vector((0, face.cy, 0))
+        d0 = math.degrees(math.atan2(a.x, -(a.y - face.cy)))
+        r0 = math.hypot(a.x, a.y - face.cy)
+        line = []
+        for i in range(21):
+            f = i / 20 * 2 - 1
+            h = a.z - face.z + 0.030 * k * (1 - f * f) + 0.006 * k * math.cos(f * math.pi * 1.5)
+            d = -d0 * f
+            over = max(r0 * (1 - 0.0 * f), face.skin_r(d, h) + 0.022 * k) if abs(f) < 0.98 else r0
+            line.append((d, h, over))
+        rr = [q[2] for q in line]
+        for _ in range(4):
+            rr = [rr[0]] + [max(line[i][2] - 0.012 * k, (rr[i - 1] + 2 * rr[i] + rr[i + 1]) / 4) for i in range(1, 20)] + [rr[-1]]
+        part(MAIN, lambda bm: eyewear_tube(bm, [Vector((0, face.cy, face.z + h)) + face.way(d) * o for (d, h, _q), o in zip(line, rr)],
+                                           [face.way(d) for d, _h, _q in line], wire * 0.95, wire * 0.95, 10, closed=False))
+        # The arms, along the side of the head.
+        for s in (1, -1):
+            p0 = ends[s][1]
+            g0 = math.degrees(math.atan2(p0.x * s, -(p0.y - face.cy))) + 4
+            q0 = math.hypot(p0.x, p0.y - face.cy) - 0.004
+            g1 = min(128, face.fit["strap"])
+            arm = []
+            for i in range(17):
+                f = i / 16
+                d = g0 + (g1 - g0) * f
+                h = R["up"] * k + 0.012 * k * f
+                skin = face.skin_r(s * d, h) + 0.019 * k
+                if face.fit["strap"] < 180:
+                    skin -= 0.16 * max(0.0, f - 0.55) / 0.45
+                o = max(skin, q0 * (1 - f / 0.4) + skin * f / 0.4) if f < 0.4 else skin
+                arm.append((s * d, h, o))
+            part(MAIN, lambda bm: eyewear_tube(bm, [Vector((0, face.cy, face.z + h)) + face.way(d) * o for d, h, o in arm],
+                                               [face.way(d) for d, _h, _o in arm], wire * 0.9, wire * 0.7, 8, closed=False))
     elif kind == "slick_shades":
         face.z += 0.022
         for s in (1, -1):
@@ -2952,6 +3050,7 @@ def build_accessories(body, species, under):   # (under: the body without a fril
              acc_earmuffs(body, species), acc_eyewear(body, species, "swim_goggles"),
              acc_eyewear(body, species, "pilot_goggles"),
              acc_eyewear(body, species, "sunglasses"), acc_eyewear(body, species, "slick_shades"), sweater,
+             acc_eyewear(body, species, "round_glasses"),
              acc_eyewear(body, species, "shutter_shades"), acc_earmuffs(body, species, "headphones"),
              acc_shell(under, species), acc_winter_hat(body, species)]
     keys = [k for k in (body.data.shape_keys.key_blocks if body.data.shape_keys else [])]
@@ -2960,10 +3059,21 @@ def build_accessories(body, species, under):   # (under: the body without a fril
         k.value = 0.0
     bpy.context.view_layer.update()
     parts += [acc_eyepatch(body, species), acc_sweatband(body, species), acc_lily_pad(body, species), acc_nose_bandage(body, species)]
+    parts += outfits().build(globals(), under, species)
     for k, v in zip(keys, was):
         k.value = v
     bpy.context.view_layer.update()
     return parts
+
+
+def outfits():
+    """tools/outfits.py: overalls, raincoat, cape, tutu and the rest."""
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import outfits
+    return outfits
 
 
 # ---- Garden pieces ----

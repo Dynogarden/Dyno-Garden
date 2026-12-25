@@ -58,6 +58,7 @@ var _head := 0.0          # the head's angle on the neck now (+ = nose down)
 var _lean := 0.0
 var _swing_cfg: Dictionary = Tune.HEAD_SWING
 var _gear: Array[MeshInstance3D] = []
+var _streaming := 0.0       # how much a cape streams out behind it
 # Flying fast (through a ring): Tune.RACE_SKILL.RUSH.
 var _rush := 0.0          # seconds of it left
 var _rush_k := 0.0        # how much it shows now (0 to 1)
@@ -547,6 +548,8 @@ func _process(delta: float) -> void:
 		_next_blink = _t + randf_range(2.0, 5.0)
 	var moving := mode in ["run", "swim", "fly", "push", "climb"]
 	var legs_go := speed * (0.6 if winded else 1.0)
+	_streaming = lerpf(_streaming, (1.0 if boosting or mode == "fly" else 0.75) if moving else 0.0, minf(1.0, delta * 3.0))
+	Gear.flutter(_gear, _streaming)
 	var gr: Dictionary = _gait.run
 	var gs: Dictionary = _gait.swim
 	var gf: Dictionary = _gait.fly

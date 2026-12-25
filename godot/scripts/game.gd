@@ -630,6 +630,7 @@ func load_game() -> void:
 	passing_on = bool(data.get("passingOn", false))
 	if all_dino_count() == 0 and not gardens.values().any(func(g): return not g.eggs.is_empty()):   # (the last one may be an egg just now)
 		new_game()
+	Cups.late_jackets(all_dinos())
 	saved_at = float(data.get("savedAt", Time.get_unix_time_from_system()))
 	loaded_away = maxf(0.0, Time.get_unix_time_from_system() - saved_at)
 	_catch_up(loaded_away)
