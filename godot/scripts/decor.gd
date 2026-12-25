@@ -104,10 +104,40 @@ func toy() -> String:
 ## Ball: sent rolling (and popped up a little).
 func kick(v: Vector3, up := 0.0) -> void:
 	v.y = 0.0
+	taken()
 	_vel = v
 	if up > 0.0 and _up <= 0.01:
 		_up_v = up
 	Sfx.play("hop")
+
+
+## A dino has it now: it goes where the dino's mouth (or hands) go.
+func grab(by: Dino) -> void:
+	user = by
+	stop()
+
+
+func let_go(v: Vector3, up: float) -> void:
+	user = null
+	_vel = v * Vector3(1, 0, 1)
+	_up_v = up
+
+
+## Out of whoever's mouth it was in (you've taken or kicked it).
+func taken() -> void:
+	var by = user
+	user = null
+	if by is Dino and is_instance_valid(by):
+		by._stop_walk()
+
+
+func stop() -> void:
+	_vel = Vector3.ZERO
+	_up_v = 0.0
+
+
+func velocity() -> Vector3:
+	return _vel
 
 
 func speed() -> float:
@@ -121,6 +151,13 @@ func squash() -> void:
 
 func _roll(delta: float) -> void:
 	var B: Dictionary = Tune.TOYS.BALL
+	if user and is_instance_valid(user):   # (being carried)
+		var at: Vector3 = user.ball_point(float(B.RADIUS))
+		move_to(at)
+		_up = maxf(0.0, at.y - float(B.RADIUS))
+		if _spin:
+			_spin.position.y = float(B.RADIUS) + _up
+		return
 	if _up > 0.0 or _up_v != 0.0:
 		_up += _up_v * delta
 		_up_v -= 14.0 * delta

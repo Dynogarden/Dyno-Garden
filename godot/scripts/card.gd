@@ -675,6 +675,10 @@ func _fill_home() -> void:
 				Game.say("%s went off to %s%s %s! 👋" % [who.data.name, "the " if info.get("the", false) else "", info.icon, info.label])
 				Game.live(who.data, "new_garden")
 				g.send_away(who, "👋 " + info.icon))
+	var send := _home_button("💌  Send a copy to a friend", null, Ui.LEMON)
+	send.tooltip_text = "Your friend can race it. %s stays right here with you." % d.name
+	send.disabled = busy
+	send.pressed.connect(func(): Visitors.send(dino.data))
 	var store := _home_button("Storage", null, Ui.PINK)
 	store.visible = Game.storage_open()
 	store.text = "📦  Put in Dino Storage"

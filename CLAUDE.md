@@ -64,7 +64,8 @@ logs "already in use" and exits.
   shows offline.html when the server can't be reached. Installing needs a
   secure address (localhost or https): plain `http://10.x` on the LAN gets
   iOS "Add to Home Screen" (full screen) and an Android shortcut, not a real
-  install; the secure address below is installable. The in-app browser can't run service workers at all; check them
+  install; the secure address below is installable. The in-app browser can't run service workers (if it ever
+  shows the "can't be reached" page with the server up, unregister the worker there); check them
   in a real Chrome / Edge. Icons: `python godot/tools/make_icons.py` (from
   the happy blob drawing; also `godot/icon.png`).
 - Secure address: the server also serves everything at
@@ -1243,6 +1244,13 @@ addresses, keys, or other people's material, in files or in messages.
   with others, a way of greeting you and race poses. Use `lean` / `manner` for new
   things; add what new activities do to `NATURE.FROM` and call `Game.live`. Nothing
   in it mentions the hole.
+- Share codes (README "Racing friends' dinos", `scripts/dino_code.gd`,
+  `visitors.gd`): a dino sent as a link, raced at the Stadium; no server. Never
+  change the order of what's in a code, and never trust one. Friends' dinos
+  can't visit the garden yet; an online service hasn't been started: ask first.
+- Fetch and cat-like play (README "Fetch, "what now?" and pounces",
+  `scripts/play.gd`, `Tune.POUNCE`): the owner wants more cat-inspired
+  behaviors; use `_crouch_goal` / `leap` for them.
 - Speed (README "A small download, a quick start and light menus"): new scripts that
   use Tune a lot start with `const Tune := preload("res://scripts/tune.gd")`;
   anything a menu sets every frame goes through `Ui.px` / `Ui.ink`; models import
@@ -1266,6 +1274,9 @@ addresses, keys, or other people's material, in files or in messages.
   The swim dino's first, long-necked body and its measurements are kept in
   `godot/backups/swim_dino_long_neck/` as the starting point (the game's swim
   dino now has a bigger head and a short neck, from their sketch).
+- Dino sizes in the 3D game: `Tune.SPECIES` "scale". The swim dino is 1.28 (it was
+  1.12, which looked small beside the others); grown dinos should look about the
+  same size. Its portrait height is in `portraits.gd`.
 - Swim dino: no walk or run drawn yet (it sways along: `.dino.walking.sway`,
   added whenever a species has no run/walk art, `hasStride`, and flies
   flapping in its standing pose: `flyUp`/`flyDown` fall back to

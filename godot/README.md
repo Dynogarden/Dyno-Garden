@@ -977,6 +977,25 @@ The classic trampoline (`trampoline_plain`: a blue rim round a dark mat) is sold
 beside the cloud one and trains the same. Only the cloud (`"cloud"` in
 `Tune.DECOR`) puffs, and `"no_snow"` keeps Frosty Field's snow off a mat.
 
+## Fetch, "what now?" and pounces
+
+`scripts/play.gd` (`garden.play`), tuning in `Tune.POUNCE`; learned from cats.
+
+- **Fetch**: tap or throw the ball and a playful, rested dino nearby (`mood`)
+  chases it, crouches, wiggles, pounces (sometimes it squirts away), carries it
+  to the front of the lawn (`garden.near_you`), drops it, and bows and hops
+  waiting for another throw (`WAITS`). It does `ROUNDS` before it's played out.
+  The ball can be taken right out of its mouth (`Decor.taken`).
+- **"What now?"**: a less playful one runs after it for a bit, stops, and
+  turns to stare at you.
+- **By itself** a dino pounces on the ball and bats it about (`play_ball`).
+- **Stalking**: a playful dino creeps up behind a friend and pounces: a fright,
+  then giggles or tag, or a "hmph!" if they aren't close. Now and then it's
+  noticed and pretends nothing's going on. Tag can end in a pounce too.
+- The motions are in `dino.gd`: `_crouch_goal` (chest down, wiggling),
+  `leap`, `_tilt_goal`, and `ball_point` (its mouth, or a run dino's hands).
+  A ball in front of a dino, or in its mouth, wins the tap (`_pick`).
+
 ## Time of day and clouds
 
 The garden follows the computer's clock (`scripts/daylight.gd`,
@@ -1263,6 +1282,33 @@ Bond (`DinoData.add_bond`: care builds it, neglect wears it down).
   with a strong Bond and a Good friend come back; the others rest in a gray
   cocoon and a flower in their color grows there. Tap it to remember them.
 - Test: `--birthday`, `--endlife[=pass]`, `--years=fast`.
+
+## Racing friends' dinos (share codes)
+
+No server and no accounts: a dino is sent as a link (`…#dino=CODE`) that opens
+the game with a copy of it. Pasting works too, even a whole message with the
+code somewhere inside.
+
+- `scripts/dino_code.gd` writes and reads the codes: looks, skills,
+  personality, name; nothing about the player or their garden. `FDW1-` + a
+  checksum + the packed row + `z`, about 130 to 230 letters. **Codes come from
+  strangers**, so nothing in one is trusted: unknown things are dropped, every
+  number is kept in range, sizes are capped. The order of `STATS`, `TRAITS`,
+  `PARTS` and the row must never change; a new layout gets a new mark (`FDW2-`).
+- `scripts/visitors.gd` is the 💌 Friends' dinos sheet (from the plaza's Your
+  own page, or by itself when a link brings one): add, look at, race, send
+  back, remove. At most `Tune.VISITORS_MOST`. The same dino sent again
+  replaces the older copy.
+- Kept in `Game.visitors` (saved as codes). They're `DinoData.guest`: they
+  race in "Race dinos you know" (`Cups.others`) but never live in a garden,
+  train, or make friends, and racing them doesn't change them.
+- Sending: the card's Home page, or the sheet. The web page's own box shares
+  or copies (`SaveBox.send_code` / `ask_code`); on a computer without a
+  browser it uses the clipboard. Links from the test server only work at home;
+  the published game's work for anyone.
+- Opening a link often means a second tab, and two tabs would save over each
+  other: only the newest one plays and saves, the older one says so
+  (`Game._claim`).
 
 ## Rivals at the Stadium
 

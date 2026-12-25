@@ -106,6 +106,11 @@ static func family(you: DinoData) -> Array:
 	return out.filter(func(d): return d != you and d.cocoon_left <= 0.0)
 
 
+## …and friends' dinos after them (copies they've sent: Game.visitors).
+static func others(you: DinoData) -> Array:
+	return family(you) + Game.visitors
+
+
 ## Why a dino can't race just now ("" if it can).
 static func too_tired(d: DinoData) -> String:
 	if d.rest <= Tune.SLEEPY_AT:
@@ -115,7 +120,7 @@ static func too_tired(d: DinoData) -> String:
 
 ## The ones you've picked (up to four), or the first four who can.
 static func pals(you: DinoData) -> Array:
-	var able := family(you).filter(func(d): return too_tired(d) == "")
+	var able := others(you).filter(func(d): return too_tired(d) == "")
 	var picked: Array = Game.minigames.get("raceway", {}).get("pals", [])
 	var mine := able.filter(func(d): return d.id in picked)
 	return (mine if not mine.is_empty() else able).slice(0, 4)

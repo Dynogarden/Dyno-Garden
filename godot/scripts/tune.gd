@@ -4,6 +4,7 @@ extends Node
 ## a note says otherwise. Change a number here and the whole game follows.
 
 const STATS := ["swim", "fly", "run", "power", "stamina"]
+const VISITORS_MOST := 24                 # friends' dinos kept, at most (visitors.gd)
 const NEEDS := ["affection", "rest", "fullness"]
 const STAT_MAX := 4000
 const OPPONENT_BEST := 1700   # no rival's best skill is higher than this, anywhere, so a well-trained dino beats the game
@@ -1126,7 +1127,7 @@ const SPECIES := {
 		"curl": {"TURN": 0.85, "OUT": 0.24, "DROP": 0.52, "PIVOT_Y": -0.25,
 			"PLANE": [-0.20, 0.96, -0.406, 0.914, -0.06, 0.12], "SINK": 0.30},
 		"swing": {"PIVOT": [-0.20, 0.90], "PLANE": [-0.20, 0.96, -0.406, 0.914, -0.12, 0.12]}},
-	"swim_dino": {"label": "Swim dino", "scale": 1.12, "model": "swim_dino", "mouth": Vector2(0.87, 0.80),
+	"swim_dino": {"label": "Swim dino", "scale": 1.28, "model": "swim_dino", "mouth": Vector2(0.87, 0.80),
 		"eat": {"HEAD": 0.95, "BOW": 0.14, "FEET": 0.4, "PAST": 0.08},
 		"curl": {"TURN": 0.95, "OUT": 0.14, "DROP": 0.20, "PIVOT_Y": -0.25,
 			"PLANE": [-0.25, 0.56, -0.30, 0.954, -0.02, 0.26], "PITCH": 0.70, "PITCH_AT": [-0.25, 0.50],
@@ -1170,6 +1171,29 @@ const TRAITS := ["social", "curious", "playful", "shy", "brave", "bossy"]
 const BOSSY_ROLL := {"POW": 2.2, "MAX": 0.95}
 # How personality grows, shows and passes on (dino_data.gd "Personality",
 # scripts/nature.gd). A trait starts to show at LEAN[0] and shows fully at LEAN[1].
+# Games with the ball and pounces (scripts/play.gd).
+const POUNCE := {
+	"NOTICE": 8.0, "NOTICE_PLAYFUL": 6.0,   # m: how near a dino notices a ball you throw or kick; playful ones farther
+	"MOOD": [0.25, 0.7],         # chance it's in the mood to fetch: anyone, plus this much for how playful it is
+	"HALF_HEARTED": 0.5,         # …or else that it runs after it for a bit and gives you a look ("what now?")
+	"SECOND": 0.3,               # someone else does that as well
+	"FOR_A_BIT": [0.9, 1.6],     # s of running before it loses interest
+	"WAITS": 8.0,                # s it waits for you to throw it again
+	"ROUNDS": [4, 8],            # times it'll bring it back before it's played out: from … at most
+	"RUN": 1, "AFFECTION": 3.0, "REST": 2.0,   # each time
+	"GIVES_UP": 12.0,            # s of running after a ball it can't catch
+	"POUNCE_FROM": [1.3, 3.2],   # m: how far off it pounces from
+	"POUNCES": 0.7,              # chance it pounces when playing by itself
+	"MISSES": 0.3,               # chance the ball squirts away
+	# Creeping up on each other: chance each idle moment, times how playful it is.
+	"STALK": 0.10, "STALK_GAP": 50.0, "STALK_REACH": 11.0,
+	"NOTICED": 0.25,             # chance the other one's known all along
+	"POUNCE_FRIENDS": 2.5, "THEN_TAG": 0.5,
+	"TAG_POUNCE": 0.5,           # catching someone at tag with a pounce, not a tap
+	# The crouch: chest down (rad), the rest of it (m), the head up again (rad), the wiggle (rad, a second).
+	"BOW": 0.28, "LOW": 0.05, "HEAD": 0.12, "WIGGLE": 0.17, "WIGGLES": 2.6,
+}
+
 const NATURE := {
 	"LEAN": [0.25, 0.75],
 	# Raising: what each thing nudges, before it slows down near the top. The
@@ -1177,7 +1201,7 @@ const NATURE := {
 	# you do most is what it becomes.
 	"FROM": {
 		"pet": {"social": 0.004, "shy": -0.002}, "hand_fed": {"social": 0.005}, "hello": {"social": 0.002}, "huddle": {"social": 0.006},
-		"play": {"playful": 0.012}, "tag": {"playful": 0.006, "social": 0.003}, "bounce": {"playful": 0.004}, "ball": {"playful": 0.004}, "minigame": {"playful": 0.012}, "prank": {"playful": 0.005},
+		"play": {"playful": 0.012}, "tag": {"playful": 0.006, "social": 0.003}, "bounce": {"playful": 0.004}, "ball": {"playful": 0.004}, "fetch": {"playful": 0.006, "social": 0.002}, "pounce": {"playful": 0.005}, "minigame": {"playful": 0.012}, "prank": {"playful": 0.005},
 		"fly": {"brave": 0.012}, "race": {"brave": 0.012}, "won": {"brave": 0.010}, "bout": {"brave": 0.015}, "comfort": {"brave": 0.008}, "bash": {"brave": 0.003},
 		"inspect": {"curious": 0.003}, "explore": {"curious": 0.012}, "paddle": {"curious": 0.006}, "track": {"curious": 0.008}, "new_garden": {"curious": 0.03}, "strange_food": {"curious": 0.010},
 		"coaxed": {"shy": -0.012, "curious": 0.004}, "soothed": {"shy": -0.008}, "scared": {"shy": 0.004}, "lonely": {"shy": 0.004},
@@ -1636,7 +1660,7 @@ const CUPS := {
 		"power": {"label": "Power", "icon": "💪", "stat": "power", "about": "Mostly Power: push the ball to the goal, climb."},
 		"mixed": {"label": "Mixed", "icon": "🏅", 
 			"about": "A bit of everything."},
-		"family": {"label": "Family race", "icon": "🏡", "about": "Your own dinos, side by side."},
+		"family": {"label": "Friendly race", "icon": "🏡", "about": "Your own dinos and friends' dinos, side by side."},
 		"free": {"label": "Your own", "icon": "🔀", "about": "Flip the turntables and make your own race."},
 	},
 	# Prizes for winning a cup's last race (the first time, per dino). Eggs:

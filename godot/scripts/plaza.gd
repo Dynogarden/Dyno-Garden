@@ -512,7 +512,7 @@ func _step_course(by: int) -> void:
 		var all := []
 		for lv in Tune.CUPS.LEVELS:
 			for ev in lv.events:
-				if ev != "family" or not Cups.family(_dino()).is_empty():
+				if ev != "family" or not Cups.others(_dino()).is_empty():
 					all.append([lv.id, ev])
 		var to: Array = all[posmod(all.find([level_id, event_id]) + by, all.size())]
 		level_id = to[0]
@@ -544,6 +544,24 @@ func enter() -> void:
 			Sfx.play("no")
 			return
 		garden.start_colosseum(d, tier)
+
+
+## 💌 Friends' dinos, over the plaza.
+func friends(arrived: DinoData = null, news := "") -> void:
+	var v := Visitors.open(self, _dino(), arrived, news)
+	v.closed.connect(func(): _fill())
+	v.race_them.connect(race_friend)
+
+
+## Straight to the friendly race, with this one lined up.
+func race_friend(o: DinoData) -> void:
+	_pick_gate("stadium")
+	level_id = "custom"
+	event_id = "family"
+	race_n = 0
+	var ids: Array = Game.minigames.get("raceway", {}).get("pals", []).filter(func(id): return id != o.id)
+	Cups.pick_pals([o.id] + ids.slice(0, 3))
+	_fill()
 
 
 func _input(e: InputEvent) -> void:
@@ -627,15 +645,15 @@ func _fill() -> void:
 		var now := Raceway.route(own.start, Cups.own_ways(own))
 		_sheet.add_child(grid)
 		grid.columns = 2 if _wide else 1
-		var family := Cups.family(d)
+		var family := Cups.others(d)
 		grid.add_child(_ticket("Race the rivals", "Pick a start and flip the turntables: 60 different races. Last time: %s, %d m." % [Raceway.title(now), roundi(Raceway.long(now) - float(Raceway.net().start) + 1.6)],
 			true, event_id == "free", -1, -1, func(_n):
 				event_id = "free"
 				_fill()))
-		grid.add_child(_ticket("Race your own dinos", "%s and up to four of your others, side by side." % d.name if not family.is_empty() else "🔒 You need at least two dinos.",
+		grid.add_child(_ticket("Race dinos you know", "%s and up to four of your other dinos, or friends' dinos." % d.name if not family.is_empty() else "🔒 You need another dino, or a friend's. Tap to add one.",
 			not family.is_empty(), event_id == "family", -1, -1, func(_n):
 				if family.is_empty():
-					Sfx.play("no")
+					friends()
 					return
 				event_id = "family"
 				_fill()))
@@ -648,6 +666,12 @@ func _fill() -> void:
 			_sheet.move_child(_sheet.get_child(-1), 1)
 		else:
 			_add_times(Cups.time_key("custom", "free", 0, now))
+		var mail := Ui.pill("💌  Friends' dinos", Ui.PINK, 15)   # (send one, add one: visitors.gd)
+		mail.custom_minimum_size = Vector2(0, 46)
+		mail.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		mail.pressed.connect(friends)
+		_sheet.add_child(mail)
+		_sheet.move_child(mail, 1)
 		return
 	_sheet.add_child(grid)
 	grid.columns = lv.events.size() if _wide else mini(2, lv.events.size())
@@ -687,39 +711,17 @@ func _line_up(d: DinoData, family: Array) -> Control:
 	row.add_theme_constant_override("h_separation", 6)
 	row.add_theme_constant_override("v_separation", 4)
 	var inside := Cups.pals(d)
-	for o: DinoData in family.slice(0, 24):
-		var b := Button.new()
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(74, 78)
-		b.set_meta("quiet", true)
-		for st in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	for o: DinoData in family.filter(func(x): return not x.guest).slice(0, 24) + Game.visitors:
 		var tired := Cups.too_tired(o)
 		var on := o in inside
-		b.tooltip_text = o.name if tired == "" else "%s is %s to race" % [o.name, tired]
-		b.draw.connect(func():
-			var mid := Vector2(37, 32)
-			b.draw_circle(mid, 30.0, Ui.INK, true, -1.0, true)
-			b.draw_circle(mid, 26.0, Ui.hot(Ui.MINT) if on else (Color.WHITE if tired == "" else Color("#cfc9d6")), true, -1.0, true)
-			b.draw_set_transform(mid)
-			HudParts.face(b, _faces.of(o), 26.0, 60.0)
-			b.draw_set_transform(Vector2.ZERO)
+		var b := Visitors.face_button(o, _faces.of(o), Ui.hot(Ui.MINT) if on else (Color.WHITE if tired == "" else Color("#cfc9d6")), func(c: Button, mid: Vector2):
 			if on:
-				b.draw_circle(Vector2(60, 12), 11.0, Ui.INK, true, -1.0, true)
-				b.draw_polyline(PackedVector2Array([Vector2(55, 12), Vector2(59, 16), Vector2(66, 8)]), Color.WHITE, 3.0, true)
+				c.draw_circle(Vector2(60, 12), 11.0, Ui.INK, true, -1.0, true)
+				c.draw_polyline(PackedVector2Array([Vector2(55, 12), Vector2(59, 16), Vector2(66, 8)]), Color.WHITE, 3.0, true)
 			if tired != "":
-				b.draw_circle(mid, 26.0, Color(1, 1, 1, 0.55), true, -1.0, true)
-				b.draw_string(Look.hand_font(), Vector2(44, 20), "💤" if tired == "too sleepy" else "🍎", HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
-			var f := Ui.title_font()
-			var px := 13
-			while px > 8 and f.get_string_size(o.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 72.0:
-				px -= 1
-			b.draw_string_outline(f, Vector2(0, 76), o.name, HORIZONTAL_ALIGNMENT_CENTER, 74, px, 6, Color.WHITE)
-			b.draw_string(f, Vector2(0, 76), o.name, HORIZONTAL_ALIGNMENT_CENTER, 74, px, Ui.INK))
-		b.ready.connect(func():   # (its picture's been taken by then)
-			var tw := b.create_tween()
-			tw.tween_interval(0.25)
-			tw.tween_callback(b.queue_redraw))
+				c.draw_circle(mid, 26.0, Color(1, 1, 1, 0.55), true, -1.0, true)
+				c.draw_string(Look.hand_font(), Vector2(44, 20), "💤" if tired == "too sleepy" else "🍎", HORIZONTAL_ALIGNMENT_LEFT, -1, 20))
+		b.tooltip_text = "%s (a friend's dino)" % o.name if o.guest else (o.name if tired == "" else "%s is %s to race" % [o.name, tired])
 		b.pressed.connect(func():
 			var ids := Cups.pals(d).map(func(x): return x.id)
 			if tired != "":

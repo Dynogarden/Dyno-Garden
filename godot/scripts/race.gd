@@ -1053,6 +1053,7 @@ func _main_skill() -> String:
 ## Your dinos raced each other: everyone's time, and what each gets from it.
 func _family_results() -> Array:
 	var out := []
+	var guests := []
 	var rows := []
 	for i in _finish_order.size():
 		var r: Dictionary = _finish_order[i]
@@ -1062,13 +1063,19 @@ func _family_results() -> Array:
 		if r.player:
 			continue
 		var d: DinoData = r.data
+		if d.guest:   # (a copy: nothing sticks to it)
+			guests.append(d.name)
+			continue
 		d.change("rest", -Tune.RACE.REST_COST)
 		d.change("fullness", -Tune.RACE.FULLNESS_COST)
 		d.train(_main_skill(), Tune.RACE.STAT_EXP)
 		d.train("stamina", 1)
 		d.live("race")
 		player.befriend(d, Tune.RACEWAY.FAMILY_FRIENDS)
-	out.append("Everyone trained a little, and they're better friends for it. 💛")
+	if guests.size() < _racers.size() - 1:
+		out.append("Your dinos trained a little, and they're better friends for it. 💛" if not guests.is_empty() else "Everyone trained a little, and they're better friends for it. 💛")
+	else:
+		out.append("%s had a great time racing %s! 💌" % [player.name, " and ".join([", ".join(guests.slice(0, -1)), guests[-1]]) if guests.size() > 1 else guests[0]])
 	return out
 
 
@@ -1438,7 +1445,7 @@ func _build_ui(theme: Theme) -> void:
 
 	_title = Ui.heading("%s cup · race %d of 5" % [(lv.label if ev.label == "Mixed" and lv.id == "grand" else lv.label + " " + ev.label), tier + 1], 20)
 	if level_id == "custom":
-		_title.text = "Your own race" if event_id == "free" else "Your dinos' race"
+		_title.text = "Your own race" if event_id == "free" else "Friendly race"
 	if lv.has("rival"):
 		_title.text = "%s's rival race · %d of 5" % [Cups.rival_name(level_id, event_id), tier + 1]
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

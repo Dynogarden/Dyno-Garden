@@ -65,6 +65,7 @@ var frown := false            # wears a little frown (Bramble)
 var look := ""                # a model of its own (Tune.LOOKS: Thistle; not saved)
 var build := 1.0              # bigger or smaller than most of its kind (Bramble; not saved)
 var dance := 0.0              # dance skill, 0 to 100 (Tune.DANCE; grows dancing, faster with a good teacher)
+var guest := false            # a copy of a friend's dino, here to race (Game.visitors; DinoCode)
 var rivals := {}              # other dino's id -> rivalry (0 to 100): competitive, not unkind (Tune.TOYS.GROUP)
 var fortune := {}             # this life's tarot card: {"card", "reversed"} (Tune.TAROT_DECK)
 var fortunes := []            # every life's card: [{"card", "reversed", "life"}]

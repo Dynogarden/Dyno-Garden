@@ -116,6 +116,14 @@ var _last_bully := -999.0
 var _lonely := 0.0                     # minutes gone by without any love
 var _cower := 0.0                      # making itself small: hiding, or tiptoeing (nature.gd)
 var _cower_goal := 0.0
+var _crouch := 0.0                     # chest down, behind up and wiggling: about to pounce, or "throw it!" (play.gd)
+var _crouch_goal := 0.0
+var _tilt := 0.0                       # leaning to one side: "what now?"
+var _tilt_goal := 0.0
+var _spring := 0.0                     # how high it is in a leap
+var _air := 0.0                        # stretched out in a leap (0 to 1)…
+var _air_k := 0.0                      # …and how far through it
+var _leaping := false
 
 
 func setup(d: DinoData, g: Node) -> void:
@@ -593,6 +601,11 @@ func _animate(delta: float) -> void:
 	_lift = lerpf(_lift, _lift_goal, minf(1.0, delta * 10.0))
 	_perch = lerpf(_perch, _perch_goal, minf(1.0, delta * 8.0))
 	_cower = lerpf(_cower, _cower_goal, minf(1.0, delta * 6.0))
+	_crouch = lerpf(_crouch, _crouch_goal, minf(1.0, delta * 9.0))
+	_tilt = lerpf(_tilt, _tilt_goal, minf(1.0, delta * 6.0))
+	_air = lerpf(_air, 1.0 if _leaping else 0.0, minf(1.0, delta * 16.0))
+	if not _leaping and _spring > 0.0:   # (called away in mid-leap)
+		_spring = maxf(0.0, _spring - delta * 6.0)
 	if _run_in_place:
 		_stride += _speed * delta
 	_wade = lerpf(_wade, _wade_goal, minf(1.0, delta * 3.0))
@@ -611,11 +624,11 @@ func _animate(delta: float) -> void:
 	var chew := _chewing() * _munch
 	var down := smoothstep(0.0, 1.0, _munch)
 	_head = _eat_cfg.HEAD * down * (1.0 - Tune.EATING.LIFT * chew) + sin(_t * 27.0) * 0.035 * chew
-	_head += 0.35 * smoothstep(0.0, 1.0, _stoop) + 0.34 * _cower
+	_head += 0.35 * smoothstep(0.0, 1.0, _stoop) + 0.34 * _cower - Tune.POUNCE.HEAD * _crouch
 	_butt_t += delta
 	if _butt_t < 0.62:   # rear back, swing down, and up again
 		_head += lerpf(0.0, -0.5, smoothstep(0.0, 0.2, _butt_t)) if _butt_t < 0.2 else (lerpf(-0.5, 0.65, smoothstep(0.2, 0.3, _butt_t)) if _butt_t < 0.3 else lerpf(0.65, 0.0, smoothstep(0.32, 0.62, _butt_t)))
-	_bow = _eat_cfg.BOW * down * (1.0 - 0.3 * chew) + _eat_cfg.get("STOOP", 0.0) * smoothstep(0.0, 1.0, _stoop)
+	_bow = _eat_cfg.BOW * down * (1.0 - 0.3 * chew) + _eat_cfg.get("STOOP", 0.0) * smoothstep(0.0, 1.0, _stoop) + Tune.POUNCE.BOW * _crouch
 
 	# Hops: a little jump with gravity.
 	if _hop_v != 0.0 or _hop_y > 0.0:
@@ -685,13 +698,17 @@ func _animate(delta: float) -> void:
 				a = lerpf(a, lerpf(0.5 if front else 0.9, sin(_t * 9.0 + (0.0 if front else 1.6)) * 0.3, gf.dangle), aloft)
 				_leg(leg, a * (arm if front else 1.0), -tuck if front else tuck)
 
+	if _air > 0.01 and _hold <= 0.0:   # leaping: front paws out, back legs streaming behind
+		for leg in LEGS:
+			_leg(leg, (-1.0 if leg.begins_with("LegF") else 0.95) * _air, 0.0)
+
 	# The whole dino: hops, dangling, sinking into the pond, curling up.
 	var s: float = _model.scale.x
 	var nested := 0.12 if _nest and is_asleep() else 0.0
-	_pivot.position = Vector3(0, nested + _perch + _hop_y + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - _deep * (gs.sink - sin(_t * 5.2) * gs.wave) + aloft * sin(_t * gf.sway * 1.6) * gf.wobble - _curl * _curl_cfg.SINK * s - _cower * 0.07 * s, _lunge * 0.35)
+	_pivot.position = Vector3(0, nested + _perch + _hop_y + _spring + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - _deep * (gs.sink - sin(_t * 5.2) * gs.wave) + aloft * sin(_t * gf.sway * 1.6) * gf.wobble - _curl * _curl_cfg.SINK * s - _cower * 0.07 * s - _crouch * Tune.POUNCE.LOW * s, _lunge * 0.35)
 	# The shadow stays on the ground, smaller and fainter the higher it goes
 	# (hidden while it swims: the water's in the way).
-	var up := maxf(0.0, _hop_y + _lift + bob)
+	var up := maxf(0.0, _hop_y + _spring + _lift + bob)
 	var k := clampf(1.0 - up * Tune.SHADOW.FLY_SHRINK, 0.35, 1.0)
 	_shadow.scale = Vector3.ONE * s * k * (1.15 if _curl > 0.5 else 1.0)
 	_shadow.visible = _wade < 0.3 and _cocoon == null
@@ -703,6 +720,13 @@ func _animate(delta: float) -> void:
 		sin(_shake_no * 25.0) * 0.25 * minf(1.0, _shake_no * 3.0) + (TAU * (1.0 - _twirl) if _twirl > 0.0 else 0.0),
 		sin(_t * 1.6) * 0.03 * _wade + sin(_t * gs.rate) * gs.roll * _deep + cos(step) * gr.waddle * going + aloft * sin(_t * gf.sway) * gf.roll + (sin(_t * 2.0) * 0.12 if carried else 0.0) + _groove * sin(beat * PI + clumsy) * D.SWAY + dizzy + sin(_t * 34.0) * 0.012 * _cower)
 	_pivot.scale = Vector3(1.0, breathe, 1.0)
+	_pivot.rotation.z += 0.13 * _tilt
+	if _crouch > 0.05 and _crouch_goal > 0.0:   # the wiggle: its behind swings, its front feet stay put
+		var wig: float = Tune.POUNCE.WIGGLE * _crouch * sin(_t * TAU * Tune.POUNCE.WIGGLES)
+		_pivot.rotation.y += wig
+		_pivot.position += Vector3(-sin(wig), 0, 1.0 - cos(wig)) * 0.45 * s
+	if _air > 0.01:   # leaping: nose up, then down onto it
+		_pivot.rotation.x += _air * lerpf(-0.42, 0.3, _air_k)
 	if _bow != 0.0:   # bowing round its back feet, which stay where they are
 		var feet: float = _eat_cfg.FEET * s
 		_pivot.rotation.x += _bow
@@ -1090,6 +1114,13 @@ func _start_job(what: String) -> int:
 		_flap = 0.0
 	_run_in_place = false
 	_cower_goal = 0.0
+	_crouch_goal = 0.0
+	_tilt_goal = 0.0
+	_leaping = false
+	if has_meta("again"):
+		remove_meta("again")
+	if _toy and _hold_goal > 0.0:
+		_hold_goal = 0.0
 	_free_toy()
 	action = what
 	return _job
@@ -1105,6 +1136,8 @@ func _done(job: int, pause := -1.0) -> void:
 	action = "idle"
 	_wade_goal = 0.0
 	_cower_goal = 0.0
+	_crouch_goal = 0.0
+	_tilt_goal = 0.0
 	_next_think = _t + (pause if pause >= 0.0 else randf_range(Tune.IDLE.WAIT_MIN, Tune.IDLE.WAIT_MAX))
 
 
@@ -1124,6 +1157,13 @@ func _wait(job: int, seconds: float) -> bool:
 func _walk(job: int, to: Vector3, speed: float, wade := false) -> bool:
 	if not _alive(job):
 		return false
+	_set_off(to, speed, wade)
+	var ok: bool = await walk_done
+	return ok and _alive(job)
+
+
+## Starts walking, without waiting to get there.
+func _set_off(to: Vector3, speed: float, wade := false) -> void:
 	_path = garden.route(position, to, wade, _lift_goal > 0.3)
 	_headway = INF
 	_stuck_s = 0.0
@@ -1134,8 +1174,43 @@ func _walk(job: int, to: Vector3, speed: float, wade := false) -> bool:
 	var pace: float = Gait.of(data, "fly").speed if _lift_goal > 0.3 else (Gait.of(data, "swim").speed if wade else Gait.at_level("run", _style).speed)
 	_speed = speed * pace * (0.8 if wade else 1.0) * (Tune.LIFE.OLD_WALK if data.elder() else 1.0)
 	_walking = true
-	var ok: bool = await walk_done
-	return ok and _alive(job)
+
+
+## A leap to `to` (play.gd has made sure there's room). False if interrupted.
+func leap(job: int, to: Vector3, high: float) -> bool:
+	_stop_walk()
+	if not _alive(job):
+		return false
+	var from := position
+	var far := Vector2(to.x - from.x, to.z - from.z).length()
+	var lasts := clampf(0.3 + far * 0.08, 0.32, 0.6)
+	_face_toward(to)
+	_leaping = true
+	_air_k = 0.0
+	_hop_v = 0.0
+	_hop_y = 0.0
+	while _air_k < 1.0:
+		await get_tree().process_frame
+		if not _alive(job):
+			_leaping = false
+			return false
+		_air_k = minf(1.0, _air_k + get_process_delta_time() / lasts)
+		position = from.lerp(Vector3(to.x, 0, to.z), _air_k)
+		position.y = garden.ground_height(position)
+		_spring = sin(_air_k * PI) * high * clampf(far * 0.6, 0.45, 1.0)
+	_leaping = false
+	_spring = 0.0
+	_nod = 0.8
+	garden.color_puff(position + Vector3(0, 0.12, 0), Color("#efe3c4"), 4)
+	return true
+
+
+## Where a ball it's carrying goes: in front of its mouth, or in its hands.
+func ball_point(r: float) -> Vector3:
+	var ahead := Vector3(sin(_face), 0, cos(_face))
+	if has_hands():
+		return _hands_point() + ahead * r * 0.55
+	return mouth_point() + ahead * r * 0.7 - Vector3(0, r * 0.55, 0)
 
 
 func _face_toward(p: Vector3) -> void:
@@ -1174,6 +1249,10 @@ func _think() -> void:
 		paddle(true)
 		return
 	if randf() < Tune.TOGETHER.PLAY_CHANCE * (0.5 + playful) and data.rest > 30.0 and data.fullness > 25.0:
+		var prey: Dino = garden.play.prey_for(self) if randf() < Tune.POUNCE.STALK / Tune.TOGETHER.PLAY_CHANCE * data.lean("playful") else null
+		if prey:
+			garden.play.stalk(self, prey)
+			return
 		var mate: Dino = garden.play_partner(self)
 		if mate:
 			play_with(mate)
@@ -1411,47 +1490,12 @@ func _free_toy() -> void:
 	_toy = null
 
 
-## Trots after the ball and bops it with its nose, a few times.
+## Goes after the ball, pounces on it and bats it about (play.gd).
 func chase_ball(ball: Decor) -> void:
-	var B: Dictionary = Tune.TOYS.BALL
-	var job := _start_job("play")
-	_happy = 1.0
-	var bops := randi_range(B.BOPS[0], B.BOPS[1])
-	for tries in 8:
-		if bops <= 0 or not is_instance_valid(ball) or not ball.is_inside_tree():
-			break
-		var at := ball.position
-		if position.distance_to(at) > 1.0:
-			var from := (position - at)
-			from.y = 0.0
-			var to := at + from.normalized() * 0.6
-			if garden.in_water(to, 0.3) or not GardenMap.on_lawn(to):
-				to = at
-			if not await _walk(job, to, Tune.IDLE.RUN_SPEED):
-				return
-			continue
-		if ball.speed() > 1.8:   # still rolling fast: wait for it to slow down
-			if not await _wait(job, 0.3):
-				return
-			continue
-		_face_toward(ball.position)
-		_lunge = 0.7
-		_nod = 1.0
-		var dir := ball.position - position
-		dir.y = 0.0
-		ball.kick(dir.normalized().rotated(Vector3.UP, randf_range(-0.6, 0.6)) * float(B.NOSE) * randf_range(0.7, 1.15), float(B.HOP) * 0.6)
-		bops -= 1
-		_happy = 2.0
-		if not await _wait(job, 0.6):
-			return
-	Game.train(data, "run", B.RUN)
-	Game.live(data, "ball")
-	data.change("affection", B.AFFECTION)
-	data.change("rest", -B.REST)
-	_done(job, 1.0)
+	garden.play.play_ball(self, ball)
 
 
-## How bored it is (0 to 1): it's only idled or wandered for a while.
+## How bored it is## How bored it is (0 to 1): it's only idled or wandered for a while.
 func bored() -> float:
 	return clampf(_idle_s / Tune.BORED.FULL_AFTER, 0.0, 1.0)
 
@@ -1984,7 +2028,16 @@ func play_with(friend: Dino) -> void:
 			break
 		chaser._face_toward(runner.position)
 		runner._face_toward(chaser.position)
-		chaser.hop(2.8)
+		var gap := chaser.position.distance_to(runner.position)
+		if gap > 1.6 and gap < 3.4 and randf() < Tune.POUNCE.TAG_POUNCE and garden.play._clear(chaser, runner.position):   # got you!
+			chaser._crouch_goal = 1.0
+			if not await chaser._wait(cjob, 0.45):
+				break
+			chaser._crouch_goal = 0.0
+			if not await chaser.leap(cjob, chaser.position.lerp(runner.position, 1.0 - 1.2 / gap), 0.7):
+				break
+		else:
+			chaser.hop(2.8)
 		runner._happy = 1.0
 		chaser._happy = 1.0
 		Sfx.play("pet", randf_range(1.1, 1.3))

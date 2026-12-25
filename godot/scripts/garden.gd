@@ -63,6 +63,7 @@ var _world_env: WorldEnvironment   # space round the garden (set aside during ra
 var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
 var nature: Nature                   # what their personalities make them do
+var play: Play                       # the ball, and pouncing
 var life: Life                       # birthdays, and the ends of lives
 var _sprays: Array[Node3D] = []       # the mist where each waterfall lands
 var lawn: Lawn = null                 # the painted lawn, in the grassy gardens
@@ -121,6 +122,9 @@ func _ready() -> void:
 	nature = Nature.new()
 	add_child(nature)
 	nature.setup(self)
+	play = Play.new()
+	add_child(play)
+	play.setup(self)
 	life = Life.new()
 	add_child(life)
 	life.setup(self)
@@ -740,6 +744,8 @@ func _process(delta: float) -> void:
 			p.save_state()
 	_friend_tick += delta
 	if _friend_tick >= 1.0:
+		if Game.post != "" and arrived:
+			_open_post()
 		_time_together(_friend_tick)
 		_friend_tick = 0.0
 	_share_tick += delta
@@ -985,8 +991,8 @@ func _fade_around_focus(delta: float) -> void:
 		fd_rect = _screen_rect(AABB(fp - Vector3(0.6, 0.0, 0.6), Vector3(1.2, 1.5, 1.2)))
 	var things: Array = []
 	for it: Node3D in items() + (practice.parts if practice else []):
-		if it is Decor and it.info.get("tiny", false):
-			continue   # (little ground things never hide a dino)
+		if it is Decor and (it.info.get("tiny", false) or it.toy() == "ball"):
+			continue   # (little ground things never hide a dino, and the ball is half the fun)
 		var f0 := float(it.get_meta("fade", 0.0))
 		if fd == null and f0 == 0.0:
 			continue
@@ -1592,16 +1598,20 @@ func toy_for(d: Dino) -> Decor:
 ## The ball was kicked or thrown: a free dino nearby may chase it.
 func ball_noticed(ball: Decor) -> void:
 	nature.startle(ball.position, 4.0)
-	var B: Dictionary = Tune.TOYS.BALL
-	if randf() > B.CHASE_CHANCE:
-		return
-	var best: Dino = null
-	for d in dinos:
-		if d.action in ["idle", "walk"] and not d.is_asleep() and d.data.rest > Tune.SLEEPY_AT + 5.0 \
-				and d.position.distance_to(ball.position) < B.NOTICE and (best == null or d.position.distance_to(ball.position) < best.position.distance_to(ball.position)):
-			best = d
-	if best:
-		best.chase_ball(ball)
+	play.thrown(ball)
+
+
+## A spot on the grass in front of you (toward the bottom of the screen), for
+## bringing you things. INF: nowhere good.
+func near_you(from: Vector3) -> Vector3:
+	var view := hud.open_space()
+	for k in [0.8, 0.66, 0.52]:
+		for side in [0.68, 0.5, 0.36] if view.size.x < view.size.y else [0.5, 0.36, 0.64]:   # (on phones, clear of the exp note)
+			var p := off_hole(clamp_to_lawn(ground_point(view.position + view.size * Vector2(side, k))))
+			p.y = 0.0
+			if not in_water(p, 0.4) and not blocked(p, 0.3) and GardenMap.side(p) == GardenMap.side(from) and p.distance_to(from) < 22.0:
+				return p
+	return Vector3.INF
 
 
 ## Dinos on treadmills next to `d`'s (working out together).
@@ -2477,6 +2487,26 @@ func open_plaza(which := "stadium", event := "") -> void:
 		process_mode = Node.PROCESS_MODE_DISABLED
 
 
+## A friend's dino came in the page's link (Game.post): here it is. (Races and
+## the like first: the garden isn't running meanwhile.)
+func _open_post() -> void:
+	if race or colosseum or plaza or shop or wardrobe or garage or minigame or not visible:
+		return
+	var got := Visitors.welcome(Game.post)
+	Game.post = ""
+	if not got.has("dino"):
+		Game.say(got.said)
+		Sfx.play("no")
+		return
+	var d := chosen if is_instance_valid(chosen) else null
+	var v := Visitors.open(self, d.data if d else null, got.dino, got.said)
+	Sfx.play("cheer")
+	v.race_them.connect(func(o: DinoData):
+		open_plaza("stadium")
+		if plaza:
+			plaza.race_friend(o))
+
+
 ## 🛒 Into the shop (scripts/shop.gd): a screen of its own. The garden waits
 ## outside, and isn't drawn meanwhile.
 func open_shop(tab := "") -> void:
@@ -2724,6 +2754,8 @@ func _pick(screen: Vector2) -> Dictionary:
 		if body.has_meta("hole"):
 			kind = "hole"
 		var rank: int = Tune.TOUCH.PICK_RANK.get(kind, 9)
+		if kind == "decor" and body.get_parent() is Decor and body.get_parent().toy() == "ball" and (best.kind != "dino" or body.get_parent().user):
+			rank = 0   # (the ball in front of a dino, or in its mouth: it's the ball you're after)
 		if rank < best_rank:
 			best_rank = rank
 			best = {"kind": kind, "node": body.get_parent(), "screen": screen}
@@ -3239,7 +3271,9 @@ func _update_touch(_delta: float) -> void:
 				_touch["next_pat"] = 0.0
 			else:
 				var node: Node3D = _touch.node
-				if node is Decor and node.user and is_instance_valid(node.user):
+				if node is Decor and node.toy() == "ball":
+					node.taken()
+				elif node is Decor and node.user and is_instance_valid(node.user):
 					node.user.wake(true)
 				if picked_item != node:
 					unpick_item()

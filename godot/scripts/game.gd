@@ -24,6 +24,8 @@ var dinos: Array[DinoData] = []          # (the shown garden's: these three poin
 var decor := []                          # placed things: {"id", "x", "z", "rot"} (+ "growth", "huge" for plants)
 var storage := []                        # bought or put away, not placed (same entries)
 var wardrobe: Array = []           # accessories owned: "kind:color" (Gear)
+var visitors: Array[DinoData] = [] # copies of friends' dinos, to race against (visitors.gd), newest first
+var post := ""                   # a dino code that came in the page's link, not opened yet
 var records := {}                # the best time anyone's run each race in: Cups.time_key -> {"time", "id", "who"}
 var minigames := {}              # garden minigames: id -> {"day", "today" (today's best), "best" (ever)}
 var unlocks: Array = []            # things opened for good (patterned bandanas)
@@ -45,6 +47,7 @@ func _ready() -> void:
 	# The test server's script check (tools/check_scripts.tscn, --check) never reads or writes a save.
 	if OS.get_cmdline_user_args().has("--check"):
 		save_path = ""
+	_claim()
 	# Test runs from the command line (--shot=...) never touch your real save.
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shot"):
@@ -84,12 +87,26 @@ func _ready() -> void:
 ## Web version: lets the test server's page save the game just before it
 ## reloads into a newer build (it calls window.funkyDinoSave()).
 var _js_save: JavaScriptObject   # kept so the browser can keep calling it
+var _js_post: JavaScriptObject
 
 func _web_hooks() -> void:
 	if not OS.has_feature("web"):
 		return
 	_js_save = JavaScriptBridge.create_callback(func(_args: Array) -> void: save_game())
 	JavaScriptBridge.get_interface("window").funkyDinoSave = _js_save
+	# A friend's dino in the link (…#dino=CODE; DinoCode): kept till the garden's ready.
+	_js_post = JavaScriptBridge.create_callback(func(args: Array) -> void: post = str(args[0]))
+	JavaScriptBridge.get_interface("window").funkyDinoPost = _js_post
+	JavaScriptBridge.eval("""(function () {
+		function look() {
+			if (location.hash.indexOf('#dino=') !== 0) return;
+			var code = location.hash.slice(6, 9000);
+			history.replaceState(null, '', location.pathname + location.search);
+			window.funkyDinoPost(code);
+		}
+		window.addEventListener('hashchange', look);
+		look();
+	})();""", true)
 	# Ask the browser not to clear this game away when it tidies up (https only).
 	JavaScriptBridge.eval("if (navigator.storage && navigator.storage.persist) navigator.storage.persist();", true)
 
@@ -230,6 +247,13 @@ func all_dino_count() -> int:
 
 ## Each garden's race track, once it's been bought (Tune.PRACTICE.PRICE).
 var new_track := false        # just bought: the garden shows it off when it's rebuilt
+
+func all_dinos() -> Array:
+	var out: Array = box + pit
+	for id in gardens:
+		out.append_array(gardens[id].dinos)
+	return out
+
 
 func has_track(gid: String) -> bool:
 	return "track_" + gid in unlocks
@@ -476,8 +500,37 @@ func rename_dino(d: DinoData, text: String) -> bool:
 	return true
 
 
+## Web: the game may get opened a second time, in another tab (a friend's link
+## does that). Only the newest one plays on: the older one would save over it
+## with what it remembers, so it stops, and offers to carry on from there.
+func _claim() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("""(function () {
+			var me = Date.now() + '-' + Math.random(), key = 'funkyDinoPlaying:' + location.pathname;
+			try { localStorage.setItem(key, me); } catch (e) { }
+			window.funkyDinoMine = function () {
+				var now = me;
+				try { now = localStorage.getItem(key) || me; } catch (e) { }
+				if (now === me) return true;
+				if (!document.getElementById('funky-other')) {
+					var b = document.createElement('button');
+					b.id = 'funky-other';
+					b.textContent = 'The game is open in another tab. Tap to play here instead.';
+					b.style.cssText = 'position:fixed;inset:0;z-index:60;border:0;padding:30px;background:rgba(23,18,31,.86);color:#fff;font:22px/1.4 system-ui,sans-serif';
+					b.onclick = function () { location.reload(); };
+					document.body.appendChild(b);
+				}
+				return false;
+			};
+			document.addEventListener('visibilitychange', function () { if (!document.hidden) window.funkyDinoMine(); });
+			window.addEventListener('focus', function () { window.funkyDinoMine(); });
+		})();""", true)
+
+
 func save_game() -> void:
 	if save_path.is_empty():   # (--check)
+		return
+	if OS.has_feature("web") and not JavaScriptBridge.eval("window.funkyDinoMine()", true):
 		return
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
@@ -494,7 +547,7 @@ func save_text() -> String:
 	var data := {
 		"version": 3, "savedAt": saved_at, "coins": coins, "basket": basket,
 		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow, "passingOn": passing_on,
-		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks, "minigames": minigames, "records": records,
+		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks, "minigames": minigames, "records": records, "visitors": visitors.map(func(d): return DinoCode.kept(d)),
 		"garden": garden_id, "gardens": gs,
 		"box": box.map(func(d): return d.to_dict()), "pit": pit.map(func(d): return d.to_dict()), "hole": hole,
 	}
@@ -522,6 +575,11 @@ func load_game() -> void:
 	unlocks = data.get("unlocks", [])
 	minigames = data.get("minigames", {})
 	records = data.get("records", {})
+	visitors.clear()
+	for code in data.get("visitors", []):
+		var v: Variant = DinoCode.read(str(code))
+		if v is DinoData:
+			visitors.append(v)
 	shop = data.get("shop", {"eggs": [], "restock_at": 0.0})
 	for e in shop.get("gear", []):
 		e.it = Gear.renamed(String(e.it))
@@ -630,7 +688,7 @@ func check_save(text: String) -> Dictionary:
 	if typeof(data.get("version", 1)) == TYPE_FLOAT and float(data.get("version", 1)) > 3.0:
 		return no.call("That save is from a newer version of the game.")
 	var kinds := {"coins": TYPE_FLOAT, "basket": TYPE_DICTIONARY, "storage": TYPE_ARRAY, "wardrobe": TYPE_ARRAY, "unlocks": TYPE_ARRAY,
-		"minigames": TYPE_DICTIONARY, "records": TYPE_DICTIONARY, "shop": TYPE_DICTIONARY, "box": TYPE_ARRAY, "pit": TYPE_ARRAY, "hole": TYPE_DICTIONARY, "gardens": TYPE_DICTIONARY,
+		"minigames": TYPE_DICTIONARY, "records": TYPE_DICTIONARY, "visitors": TYPE_ARRAY, "shop": TYPE_DICTIONARY, "box": TYPE_ARRAY, "pit": TYPE_ARRAY, "hole": TYPE_DICTIONARY, "gardens": TYPE_DICTIONARY,
 		"dinos": TYPE_ARRAY, "decor": TYPE_ARRAY, "eggs": TYPE_ARRAY, "savedAt": TYPE_FLOAT, "garden": TYPE_STRING}
 	for k in kinds:
 		if data.has(k) and typeof(data[k]) != kinds[k]:

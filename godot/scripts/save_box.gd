@@ -27,6 +27,8 @@ const JS := """
 	note.style.cssText = 'font:17px/1.35 system-ui,sans-serif;color:#5d5468;margin:8px 0 16px;overflow-wrap:anywhere';
 	var row = document.createElement('div');
 	row.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;justify-content:center';
+	var first = null;
+	box.append(head, note, row);
 	function pill(word, color, act) {
 		var b = document.createElement('button');
 		b.type = 'button';
@@ -62,6 +64,43 @@ const JS := """
 				navigator.share({ files: [file], title: 'Funky Dino World' }).then(function () { done('saved'); }, function () { });
 			});
 		}
+	} else if (o.kind === 'code' || o.kind === 'paste') {
+		var area = document.createElement('textarea');
+		area.id = 'funky-code';
+		area.value = o.text;
+		area.readOnly = o.kind === 'code';
+		area.rows = 4;
+		area.spellcheck = false;
+		area.setAttribute('autocapitalize', 'off');
+		area.setAttribute('autocorrect', 'off');
+		area.setAttribute('aria-label', o.title);
+		area.style.cssText = 'box-sizing:border-box;display:block;width:100%;margin:0 0 14px;padding:10px 12px;border:4px solid ' + ink + ';border-radius:16px 8px 16px 8px;background:#f4f0f8;color:' + ink + ';font:16px/1.35 system-ui,sans-serif;resize:none;outline:none;touch-action:pan-y';
+		note.after(area);
+		if (o.kind === 'code') {
+			if (navigator.share) pill('Share', '#fbdf72', function () {
+				navigator.share({ text: o.text }).then(function () { done('shared'); }, function () { });
+			});
+			pill('Copy', '#8fe3b0', function () {
+				function old() {   // (plain http pages have no clipboard of their own)
+					area.focus();
+					area.select();
+					area.setSelectionRange(0, area.value.length);
+					if (document.execCommand('copy')) done('copied');
+					else note.textContent = 'Press and hold the words to copy them.';
+				}
+				if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(o.text).then(function () { done('copied'); }, old);
+				else old();
+			});
+		} else {
+			pill('Add', '#8fe3b0', function () {
+				if (area.value.trim()) done('pasted', area.value);
+				else area.focus();
+			});
+			if (navigator.clipboard && navigator.clipboard.readText) pill('Paste', '#fbdf72', function () {
+				navigator.clipboard.readText().then(function (t) { area.value = t; }, function () { area.focus(); });
+			});
+			first = area;
+		}
 	} else {
 		var pick = document.createElement('input');
 		pick.type = 'file';
@@ -79,10 +118,9 @@ const JS := """
 	}
 	pill('Cancel', '#8bd7ea', function () { done(''); });
 	veil.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') done(''); });
-	box.append(head, note, row);
 	veil.appendChild(box);
 	document.body.appendChild(veil);
-	row.firstChild.focus();
+	(first || row.firstChild).focus();
 })(@WHAT, @FONT);
 """
 
@@ -121,6 +159,28 @@ static func open(then: Callable) -> void:
 		DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, PackedStringArray(["*.json;Funky Dino World save"]),
 		func(ok: bool, paths: PackedStringArray, _filter: int):
 			then.call(FileAccess.get_file_as_string(paths[0]) if ok and not paths.is_empty() else ""))
+
+
+## A dino's code to copy or share (DinoCode, Visitors); `then` gets "copied",
+## "shared" or "". home: sent from the test server, so the link's no use elsewhere.
+static func send_code(who: String, text: String, home: bool, then: Callable) -> void:
+	if OS.has_feature("web"):
+		var note := "Your friend gets a copy of %s to race. %s stays right here with you." % [who, who]
+		if home:
+			note += " (This is the test game: its links only work on your own devices at home.)"
+		_page({"kind": "code", "title": "Send %s to a friend" % who, "note": note, "text": text}, func(kind: String, _t: String): then.call(kind))
+		return
+	DisplayServer.clipboard_set(text)
+	then.call("copied")
+
+
+## Asks for a friend's code; `then` gets what was pasted ("" for nothing).
+static func ask_code(then: Callable) -> void:
+	if OS.has_feature("web"):
+		_page({"kind": "paste", "title": "Add a friend's dino", "note": "Paste the message your friend sent you.", "text": ""},
+			func(kind: String, t: String): then.call(t if kind == "pasted" else ""))
+		return
+	then.call(DisplayServer.clipboard_get() if DisplayServer.clipboard_has() else "Copy your friend's message first.")
 
 
 static func _page(what: Dictionary, then: Callable) -> void:
