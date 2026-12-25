@@ -804,20 +804,30 @@ const MINIGAMES := {
 	"COUNTDOWN": 3.0,         # 3, 2, 1, go
 	"SPEED": [3.2, 7.0],      # m/s: the dino's speed with its stat at 0 ... at STAT_FULL
 	"STAT_FULL": 1500.0,
-	"SIZE": 1.1,              # how big stars, fish and balloons are drawn
-	"FLY_HEIGHT": 2.0,        # balloon pop: how high it flies (and the balloons float)
-	"REACH": 0.85,            # m: how close counts as grabbing something
+	"SIZE": 1.25,             # how big stars, fish and balloons are
+	"FLY_HEIGHT": 1.7,        # balloon pop: how high it flies (and the balloons float)
+	"REACH": 0.95,            # m: how close counts as grabbing something (about where its ring meets the dino's)
 	"COMBO_S": 1.6,           # grab the next thing within this many seconds and the combo goes up
 	"COMBO_MOST": 4,          # x4 at most
 	"GOLD_CHANCE": 0.16,      # a golden one (worth GOLD points, quicker to fade)
 	"GOLD": 3,
+	# Everything has a shadow and a ring on the ground right below it, so you
+	# can see where it is: line it up with the dino's own gold ring.
+	"MARK": {"RADIUS": 0.36, "SHADOW": 0.5, "DARK": 0.5, "CATCH": Color("#ffffff"), "GOLD": Color("#ffc21f"), "AVOID": Color("#ff4f7b")},
+	"LIT": [0.2, 0.55],       # how much they shine by themselves: by day ... at night (so they're easy to spot)
+	"FISH_SIZE": 0.8,         # × SIZE
+	"BALLOONS": [Color("#ff5a78"), Color("#4fb4ff"), Color("#ff8fd0"), Color("#5fe0a8"), Color("#b58cff")],
 	"STAR": {"EVERY": [0.7, 1.2], "MOST": 5, "LIFE": 4.5, "GOLD_LIFE": 3.0, "NEAR": [2.0, 9.0]},
 	# The camera follows the dino: [how close (share of the usual distance), degrees from above].
-	"CAMERA": {"star": [0.75, 30.0], "fish": [0.6, 42.0], "balloon": [0.8, 26.0], "boulder": [0.7, 34.0]},
+	"CAMERA": {"star": [0.75, 35.0], "fish": [0.6, 42.0], "balloon": [0.8, 36.0], "boulder": [0.7, 38.0]},
 	# Fish: at the Beach they stay within SEA_OUT m of the shore.
 	"FISH": {"SEA_OUT": 7.0, "EVERY": [0.9, 1.5], "MOST": 4, "LIFE": 7.0, "SPEED": 1.3, "GOLD_SPEED": 2.1, "TURN": [0.7, 1.5]},
-	"BALLOON": {"EVERY": [0.7, 1.1], "MOST": 5, "LIFE": 5.0, "DRIFT": 0.5, "STORM_CHANCE": 0.22, "STORM_LIFE": 6.5,
-		"STORM_SPEED": 0.8, "STORM_HIT": 3, "DIZZY_S": 1.2},
+	"BALLOON": {"EVERY": [0.7, 1.1], "MOST": 5, "LIFE": 5.0, "DRIFT": 0.5,
+		# Storm clouds: at most STORMS at a time, never popping up nearer than STORM_FROM m; they
+		# start after the dino STORM_WAIT s later. One that gets it (within STORM_REACH m) costs
+		# STORM_HIT points and one step of the combo, and is used up.
+		"STORM_CHANCE": 0.2, "STORMS": 2, "STORM_FROM": 3.0, "STORM_WAIT": 0.8, "STORM_REACH": 0.85,
+		"STORM_LIFE": 6.5, "STORM_SPEED": 0.8, "STORM_HIT": 2, "DIZZY_S": 0.8},
 	"BOULDER": {"SIZE": 0.8, "BIG_SIZE": 1.2, "EVERY": [1.6, 2.4], "EVERY_END": [0.8, 1.3], "MOST": 6, "FROM": [7.0, 10.0], "SPEED": [0.8, 1.5],
 		"BIG_CHANCE": 0.3, "BIG": 3, "ONE_HIT_POWER": 400.0, "SPILL": 2},   # big ones take two bashes below ONE_HIT_POWER
 	# Hold boost (Space, or the button) to go faster while the bar lasts, like

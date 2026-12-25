@@ -3112,6 +3112,17 @@ def build_bush(name, seed):
     export(plant_models().bush(globals(), name, seed), name + ".glb")
 
 
+def build_minigame():
+    """The minigames' stars, fish, balloons, cloud and basket: tools/game_models.py."""
+    clear_scene()
+    decor_models()   # (finds the tools folder)
+    import game_models
+    root = empty("Minigame", (0, 0, 0))
+    for o in game_models.everything(globals()):
+        parent_keep(o, root)
+    export(root, "minigame.glb")
+
+
 def build_fruit(name, kind):
     clear_scene()
     root = empty("Fruit", (0, 0, 0))
@@ -6205,7 +6216,7 @@ def main():
     if only:   # just these dinos, e.g. --only=run_dino,swim_dino
         pieces = {"nest": build_nest, "pond": build_pond, "terrain": build_terrain,
                   "beach": lambda: build_terrain("beach"), "frost": lambda: build_terrain("frost"),
-                  "hero": lambda: build_terrain("hero"), "neon": lambda: build_terrain("neon"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg, "themed": build_themed_decor,
+                  "hero": lambda: build_terrain("hero"), "neon": lambda: build_terrain("neon"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg, "themed": build_themed_decor, "minigame": build_minigame,
                   "lantern": build_lantern, "apple_tree": lambda: build_tree("apple_tree", 3), "peach_tree": lambda: build_tree("peach_tree", 11),
                   "blueberry_bush": lambda: build_bush("blueberry_bush", 5),
                   "raspberry_bush": lambda: build_bush("raspberry_bush", 9)}
@@ -6245,6 +6256,7 @@ def main():
         build_fruit(kind, kind)
     build_pond()
     build_themed_decor()
+    build_minigame()
     for k in DECO_PROPS:
         build_deco_prop(k)
 

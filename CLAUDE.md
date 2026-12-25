@@ -542,7 +542,9 @@ logs "already in use" and exits.
   or the mouse where the dino should go, or steer with WASD / arrows; hold Boost (Space) while the stamina bar lasts (`MINIGAMES.BOOST`) (the minigame takes the pointer
   before the garden); the stat sets speed; combos up to x4. Score → exp
   (`POINTS_PER_SECTION`) + Stamina + coins; today's best and best ever in
-  `Game.minigames` (saved), bonus for beating today's. Test:
+  `Game.minigames` (saved), bonus for beating today's. Pieces are 3D
+  (`tools/game_models.py` → `minigame.glb`), each with a shadow and a ring on the
+  ground right below it so you can see where it is (`_mark`). Test:
   `--game=star|fish|balloon|boulder [--auto]`.
   🐉 Dragonfruit (`Tune.DRAGON`, `scripts/dragon.gd`, `DinoData.dragon`;
   README "Dragonfruit"): three kinds (pitaya, golden, moon) grow horns,

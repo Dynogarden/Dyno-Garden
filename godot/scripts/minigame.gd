@@ -19,6 +19,16 @@ extends Node3D
 
 const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
 
+## What each thing is made of, in minigame.glb (tools/game_models.py).
+const PIECES := {
+	"star": ["Star"], "star_gold": ["GoldStar"],
+	"fish": ["Fish", "FishTail", "Plain_FishEyes"], "fish_gold": ["GoldFish", "GoldFishTail", "Plain_GoldFishEyes"],
+	"balloon": ["Balloon", "BalloonKnot", "Plain_BalloonShine", "Plain_BalloonString"], "balloon_gold": ["StarBalloon", "Plain_BalloonString"],
+	"storm": ["Storm", "Plain_StormFace", "StormBolt"],
+	"boulder": ["Boulder"], "boulder_gold": ["BigBoulder"],
+	"basket": ["Basket"],
+}
+
 var game := ""
 var dino: Dino
 var garden: Node
@@ -45,7 +55,7 @@ var _last_grab := -99.0
 var _clock := 0.0
 var _speed := 4.0
 var _dizzy := 0.0
-var _basket: Label3D
+var _basket: Node3D
 var _side := 0                # which side of the river it plays on (stars, boulders)
 var _ui: CanvasLayer
 var _bar: PanelContainer
@@ -109,6 +119,7 @@ func _restart() -> void:
 	_tired = false
 	_boost.visible = true
 	_side = GardenMap.side(dino.position)
+	Look.param(dino._ring, "emit", _lit())
 	match game:
 		"fish":   # straight into the water
 			var w := _water_spot(GardenMap.pond_center(), 0.0, 2.0)
@@ -120,14 +131,49 @@ func _restart() -> void:
 			dino._flap = 1.0
 		"boulder":
 			var mid := _lawn_spot(Vector3(0, 0, 2), 0.0, 4.0)
-			_basket = _emoji("🧺", 150)
-			_basket.position = mid + Vector3(0, 0.8, 0)
+			_basket = _piece("basket")
+			_basket.scale = Vector3.ONE * 1.5
+			_basket.position = mid
+			_basket.add_child(Look.contact_shadow(0.7))
 			add_child(_basket)
 			if dino.position.distance_to(mid) > 2.5:
 				dino.position = mid + Vector3(1.2, 0, 1.0)
 	if not GardenMap.in_water(dino.position) or game == "fish":
 		dino.position.y = garden.ground_height(dino.position)
 	_target = dino.position
+	if game != "fish":
+		_step_clear()
+
+
+## Called to play while it was on or in something (a treadmill, a trampoline, an
+## igloo, the pond...): it jumps down beside it during the countdown. It can't
+## walk through things in a game, so left there it could never move.
+func _step_clear() -> void:
+	var out: Vector3 = garden.pastimes.way_out(dino.position)   # (out by the door, if it's inside something)
+	var door := out != Vector3.INF
+	if not door:
+		if _can_be(dino.position):
+			return
+		out = _clear_spot(dino.position)
+	_target = out
+	var job := _job
+	if door:   # (low and small, to fit through)
+		dino.strike({"flop": 0.7, "head": 0.3, "small": 0.3})
+	await dino.leap(job, out, 0.0 if door else 0.45)
+	if is_instance_valid(dino) and dino._alive(job):
+		dino.strike({})
+
+
+## The nearest spot to p where the dino has room to set off from.
+func _clear_spot(p: Vector3) -> Vector3:
+	var beside: float = dino._face + (PI / 2 if sin(dino._face) < 0.0 else -PI / 2)   # (off to its side, the one nearer you: a treadmill's screen is in front)
+	for r in range(1, 40):
+		for i in 24:
+			var a := beside + (i + 1) / 2 * (TAU / 24.0) * (1 if i % 2 else -1)
+			var q := _flat3(p) + Vector3(sin(a), 0, cos(a)) * r * 0.2
+			if GardenMap.on_lawn(q) and GardenMap.side(q) == _side and not GardenMap.in_water(q, 0.4) and not garden.blocked(q, 0.3):
+				return q
+	return garden.random_lawn_point(p, 5.0)
 
 
 func _exit_tree() -> void:
@@ -199,6 +245,8 @@ func _info() -> Dictionary:
 
 ## The dino looks the part: legs going while it moves, swimming, flying.
 func _keep_pose() -> void:
+	dino._ring.visible = true   # (its gold ring, to line up with the others: on the water when it swims)
+	dino._ring.position.y = _floor(dino.position) + 0.03 - dino.position.y
 	match game:
 		"fish":
 			dino._wade_goal = 1.0
@@ -220,9 +268,10 @@ func _move_dino(delta: float) -> void:
 	dino._face_goal = atan2(to.x, to.z)
 	var step := to / dist * minf(dist, speed * delta)
 	var here := dino.position
+	var caught := not _can_be(here)   # (something's come to stand where it is, like a sled: it can walk out of it)
 	for s in [step, Vector3(step.x, 0, 0), Vector3(0, 0, step.z)]:   # (slide along an edge)
 		var p: Vector3 = here + s
-		if _can_be(p):
+		if _can_be(p) or (caught and GardenMap.on_lawn(p) and not GardenMap.in_water(p, 0.2)):
 			dino.position = p
 			break
 	if game != "fish" and game != "balloon":
@@ -385,23 +434,30 @@ func _spawn(delta: float) -> void:
 	match game:
 		"star":
 			var p := _lawn_spot(dino.position, G.NEAR[0], G.NEAR[1])
-			t.node = _emoji("🌟" if gold else "⭐", 120 if gold else 100)
-			t.node.position = p + Vector3(0, 0.55, 0)
+			t.node = _piece("star_gold" if gold else "star")
+			t.node.position = p + Vector3(0, 0.75, 0)
 			t.kind = "star"
 			t.life = float(G.GOLD_LIFE if gold else G.LIFE)
 		"fish":
 			var p := _water_spot(dino.position, 1.5, 12.0)
-			t.node = _emoji("🐠" if gold else "🐟", 100)
-			t.node.position = p + Vector3(0, 0.1, 0)
+			t.node = _piece("fish_gold" if gold else "fish")
+			t.tail = t.node.get_node(("GoldFish" if gold else "Fish") + "Tail")
+			t.node.position = p + Vector3(0, float(GardenMap.L.water_y), 0)
 			t.kind = "fish"
 			t.life = float(G.LIFE)
 			t.turn = 0.0
 		"balloon":
-			var storm := randf() < float(G.STORM_CHANCE)
-			var p := _air_spot(dino.position, 2.0, 9.0)
-			t.node = _emoji("⛈️" if storm else "🎈", 150 if storm else 110)
-			if gold and not storm:
-				t.node.modulate = Color(1.0, 0.86, 0.3)
+			var storm := randf() < float(G.STORM_CHANCE) and _things.filter(func(o): return o.kind == "storm").size() < int(G.STORMS)
+			var p := _air_spot(dino.position, float(G.STORM_FROM) if storm else 2.0, 9.0)
+			if storm and _flat(p).distance_to(_flat(dino.position)) < float(G.STORM_FROM) - 0.1:
+				return   # (no room to keep its distance)
+			t.node = _piece("storm" if storm else ("balloon_gold" if gold else "balloon"))
+			if storm:
+				_rain(t)
+			elif not gold:
+				t.color = M.BALLOONS.pick_random()
+				Look.param(t.node.get_node("Balloon"), "tint", t.color)
+				Look.param(t.node.get_node("BalloonKnot"), "tint", t.color)
 			t.node.position = p + Vector3(0, float(M.FLY_HEIGHT) + 0.3, 0)
 			t.kind = "storm" if storm else "balloon"
 			t.gold = gold and not storm
@@ -411,8 +467,8 @@ func _spawn(delta: float) -> void:
 			var mid: Vector3 = _flat3(_basket.position)
 			var p := _lawn_spot(mid, G.FROM[0], G.FROM[1])
 			var big := randf() < float(G.BIG_CHANCE)
-			var rock: Node3D = load("res://models/rock.glb").instantiate()
-			Look.dress(rock, 2.5)
+			var rock := _piece("boulder_gold" if big else "boulder")
+			rock.scale = Vector3.ONE
 			var holder := Node3D.new()
 			holder.add_child(rock)
 			holder.scale = Vector3.ONE * float(G.BIG_SIZE if big else G.SIZE)
@@ -425,6 +481,7 @@ func _spawn(delta: float) -> void:
 			t.vel = (mid - p).normalized() * randf_range(G.SPEED[0], G.SPEED[1])
 			t.need = 2 if big and float(dino.data.stats.get("power", 0)) < float(G.ONE_HIT_POWER) else 1
 	add_child(t.node)
+	_mark(t)
 	t.node.scale *= 0.01   # (pops in)
 	t.size = t.node.scale * 100.0
 	_things.append(t)
@@ -440,16 +497,17 @@ func _update_things(delta: float) -> void:
 		if t.get("gone", false):
 			continue
 		n.scale = t.size * minf(1.0, t.age * 6.0)   # pop in
+		_place_mark(t)
 		var fading: float = t.life - t.age
-		if fading < 1.0 and n is Label3D:   # blink before it goes
+		if fading < 1.0:   # blink before it goes
 			n.visible = fmod(t.age * 8.0, 1.0) < 0.6
 		if fading <= 0.0:
 			_vanish(t)
 			continue
 		match t.kind:
 			"star":
-				n.position.y = 0.55 + sin(t.age * 4.0) * 0.08
-				n.rotation.y = t.age * 2.0
+				n.position.y = 0.75 + sin(t.age * 4.0) * 0.08
+				n.rotation.y = garden._yaw + sin(t.age * 2.6) * 0.65   # (turning to and fro: never edge-on, where it's hard to tell what it is)
 			"fish":
 				t.turn -= delta
 				if t.turn <= 0.0:
@@ -460,23 +518,34 @@ func _update_things(delta: float) -> void:
 					n.position = nxt
 				else:
 					t.turn = 0.0
-				n.position.y = 0.1 + maxf(0.0, sin(t.age * 3.0 + t.life)) * 0.35   # little leaps
+				var hop := sin(t.age * 3.0 + t.life)
+				n.position.y = float(GardenMap.L.water_y) + 0.06 + maxf(0.0, hop) * 0.42   # little leaps
+				n.rotation.y = lerp_angle(n.rotation.y, atan2(t.vel.x, t.vel.z), minf(1.0, delta * 9.0))
+				n.rotation.x = -cos(t.age * 3.0 + t.life) * 0.55 if hop > 0.0 else 0.0   # (nose up, then down)
+				t.tail.rotation.y = sin(t.age * 16.0) * 0.55
 			"balloon", "storm":
 				var v: Vector3 = t.vel
 				if t.kind == "storm":   # drifts after the dino
-					v = (_flat3(dino.position) - _flat3(n.position)).normalized() * float(M.BALLOON.STORM_SPEED)
+					v = (_flat3(dino.position) - _flat3(n.position)).normalized() * float(M.BALLOON.STORM_SPEED) * clampf(t.age - float(M.BALLOON.STORM_WAIT), 0.0, 1.0)
+					n.rotation.y = garden._yaw + sin(t.age * 2.0) * 0.18   # (glowering at you)
+					_fall(t)
+				else:
+					n.rotation = Vector3(sin(t.age * 1.9) * 0.05, garden._yaw + sin(t.age * 1.3) * 0.25, sin(t.age * 2.3) * 0.07)
 				n.position += v * delta
 				n.position.y = float(M.FLY_HEIGHT) + 0.3 + sin(t.age * 2.5) * 0.15
 			"boulder":
 				n.position += t.vel * delta
-				n.position.y = garden.ground_height(n.position)
-				t.rock.rotate(t.vel.cross(Vector3.UP).normalized() * -1.0, t.vel.length() * delta / 0.5)
+				var r: float = t.size.x * 0.46   # (it rolls along on top of the ground)
+				n.position.y = garden.ground_height(n.position) + r * n.scale.x / t.size.x
+				t.rock.rotate(t.vel.cross(Vector3.UP).normalized() * -1.0, t.vel.length() * delta / r)
 				if _flat(n.position).distance_to(_flat(_basket.position)) < 0.9:
 					_spill(t)
 					continue
 		# Grabbing it.
 		var d := _flat(n.position).distance_to(_flat(dino.position))
 		var r := reach + (0.35 if t.kind == "boulder" and t.gold else 0.0)
+		if t.kind == "storm":
+			r = float(M.BALLOON.STORM_REACH)
 		if d < r and t.cool <= 0.0:
 			if t.kind == "storm":
 				_zapped(t)
@@ -494,6 +563,7 @@ func _grab(t: Dictionary) -> void:
 	score += pts
 	_pop_text("+%d" % pts, t.node.position, Color(1.0, 0.85, 0.25) if t.gold else Color.WHITE)
 	Sfx.play({"star": "coin", "fish": "splash", "balloon": "pop"}.get(t.kind, "pop"), 1.0 + 0.08 * (combo - 1))
+	garden.crumbs(t.node.position, t.get("color", Tune.MINIGAMES.MARK.GOLD) if t.kind != "fish" else Color("#bfeeff"))
 	if t.kind == "fish":
 		dino._nod = 1.0
 	else:
@@ -504,10 +574,10 @@ func _grab(t: Dictionary) -> void:
 func _zapped(t: Dictionary) -> void:
 	var B: Dictionary = Tune.MINIGAMES.BALLOON
 	score = maxi(0, score - int(B.STORM_HIT))
-	combo = 1
+	combo = maxi(1, combo - 1)
 	_dizzy = float(B.DIZZY_S)
 	dino._oops = float(B.DIZZY_S)
-	t.cool = 1.5
+	_vanish(t)   # (rained itself out: it can't get you twice)
 	Sfx.play("bonk")
 	_pop_text("-%d ⚡" % int(B.STORM_HIT), dino.position + Vector3(0, float(Tune.MINIGAMES.FLY_HEIGHT) + 1.0, 0), Color(0.7, 0.8, 1.0))
 
@@ -522,7 +592,7 @@ func _bash(t: Dictionary) -> void:
 	if t.hits < int(t.need):   # a big one: knocked back, comes again
 		t.node.position += away * 1.6
 		t.vel = -away * t.vel.length()
-		_pop_text("💥", t.node.position + Vector3(0, 1.0, 0), Color.WHITE)
+		_pop_text("💥", t.node.position + Vector3(0, 0.6, 0), Color.WHITE)
 		return
 	combo = mini(combo + 1, int(M.COMBO_MOST)) if _clock - _last_grab < float(M.COMBO_S) * 1.5 else 1
 	_last_grab = _clock
@@ -530,6 +600,7 @@ func _bash(t: Dictionary) -> void:
 	score += pts
 	_pop_text("+%d" % pts, t.node.position + Vector3(0, 1.0, 0), Color(1.0, 0.85, 0.25) if t.gold else Color.WHITE)
 	t.gone = true
+	_unmark(t)
 	var n: Node3D = t.node
 	var from := n.position
 	var tw := n.create_tween()
@@ -544,7 +615,9 @@ func _spill(t: Dictionary) -> void:
 	score = maxi(0, score - n)
 	combo = 1
 	Sfx.play("bonk")
-	_pop_text("🍎 -%d" % n, _basket.position + Vector3(0, 0.8, 0), Color(1.0, 0.6, 0.6))
+	_pop_text("🍎 -%d" % n, _basket.position + Vector3(0, 1.2, 0), Color(1.0, 0.6, 0.6))
+	var tw := _basket.create_tween()   # (it gets a good knock)
+	tw.tween_method(func(k: float): _basket.rotation.z = sin(k * 18.0) * 0.22 * (1.0 - k), 0.0, 1.0, 0.7)
 	_vanish(t)
 
 
@@ -554,20 +627,23 @@ func _vanish(t: Dictionary, grabbed := false) -> void:
 	var n: Node3D = t.node
 	n.visible = true
 	var tw := n.create_tween()
-	tw.tween_property(n, "scale", t.size * (1.6 if grabbed else 0.01), 0.18)
-	if grabbed and n is Label3D:
-		tw.parallel().tween_property(n, "modulate:a", 0.0, 0.18)
+	_unmark(t)
+	if grabbed:   # (a quick swell, and pop)
+		tw.tween_property(n, "scale", t.size * 1.35, 0.08)
+	tw.tween_property(n, "scale", t.size * 0.01, 0.1 if grabbed else 0.18)
 	tw.tween_callback(func(): _forget(t))
 
 
 func _forget(t: Dictionary) -> void:
 	_things.erase(t)
+	_unmark(t)
 	if is_instance_valid(t.node):
 		t.node.queue_free()
 
 
 func _clear_things() -> void:
 	for t in _things:
+		_unmark(t)
 		if is_instance_valid(t.node):
 			t.node.queue_free()
 	_things.clear()
@@ -645,6 +721,104 @@ func _seen(p: Vector3) -> bool:
 
 
 # ---- Looks ----
+
+## One of the things to catch or guard, picked out of minigame.glb (PIECES).
+func _piece(what: String) -> Node3D:
+	var all: Node3D = load("res://models/minigame.glb").instantiate()
+	var out := Node3D.new()
+	for n in PIECES[what]:
+		var mi: MeshInstance3D = all.find_child(n, true, false)
+		mi.owner = null
+		mi.get_parent().remove_child(mi)
+		mi.name = n
+		out.add_child(mi)
+	all.free()
+	Look.dress(out, 2.5, true)
+	if what != "basket":
+		out.scale = Vector3.ONE * float(Tune.MINIGAMES.SIZE) * (float(Tune.MINIGAMES.FISH_SIZE) if what.begins_with("fish") else 1.0)
+		for mi in Look.meshes(out):
+			if mi.name != "InkLine":
+				Look.param(mi, "emit", _lit())
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (its own round shadow, right below, says where it is)
+	return out
+
+
+func _lit() -> float:
+	return lerpf(Tune.MINIGAMES.LIT[0], Tune.MINIGAMES.LIT[1], Daylight.lantern)
+
+
+## The shadow and ring on the ground (or the water) right below a thing.
+func _mark(t: Dictionary) -> void:
+	var K: Dictionary = Tune.MINIGAMES.MARK
+	var m := Node3D.new()
+	m.add_child(Look.contact_shadow(float(K.SHADOW), float(K.DARK)))
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.outer_radius = float(K.RADIUS)
+	torus.inner_radius = float(K.RADIUS) - 0.08
+	torus.rings = 28
+	torus.ring_segments = 6
+	ring.mesh = torus
+	ring.scale.y = 0.15
+	ring.position.y = 0.03
+	ring.material_override = Look.flat(K.AVOID if t.kind == "storm" else (K.GOLD if t.gold else K.CATCH), 1.6)   # (an ink line: white shows on snow too)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.set_meta("no_glow", true)
+	Look.param(ring, "emit", _lit())
+	m.add_child(ring)
+	add_child(m)
+	t.mark = m
+	if t.kind == "boulder":
+		m.scale = Vector3.ONE * (2.8 if t.gold else 1.9)   # (wide enough to see round it)
+	elif t.kind in ["storm", "fish"]:
+		m.scale = Vector3.ONE * 1.6
+	t.mark_size = m.scale
+	_place_mark(t)
+
+
+func _unmark(t: Dictionary) -> void:
+	if t.has("mark"):
+		t.mark.queue_free()
+		t.erase("mark")
+
+
+func _place_mark(t: Dictionary) -> void:
+	var p := _flat3(t.node.position)
+	t.mark.position = Vector3(p.x, _floor(p), p.z)
+	t.mark.scale = t.mark_size * clampf(t.age * 6.0, 0.01, 1.0)
+	t.mark.visible = t.node.visible
+
+
+## How high the ground is there, or the water's surface.
+func _floor(p: Vector3) -> float:
+	var h: float = garden.ground_height(p)
+	return h if h > 0.01 or not GardenMap.in_water(p) else float(GardenMap.L.water_y) + 0.02
+
+
+## A storm cloud's rain, falling all the way down: it shows what it's over.
+func _rain(t: Dictionary) -> void:
+	t.rain = []
+	for i in 9:
+		var d := MeshInstance3D.new()
+		var s := SphereMesh.new()
+		s.radius = 0.028
+		s.height = 0.17
+		s.radial_segments = 6
+		s.rings = 3
+		d.mesh = s
+		d.material_override = Look.flat(Color("#7fd0ff"))
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var a := i * 2.4
+		d.position = Vector3(cos(a), 0, sin(a) * 0.7) * (0.12 + 0.26 * sqrt(i / 9.0))
+		t.node.add_child(d)
+		t.rain.append(d)
+
+
+func _fall(t: Dictionary) -> void:
+	var down: float = (t.node.position.y - _floor(t.node.position)) / float(Tune.MINIGAMES.SIZE)
+	for i in t.rain.size():
+		t.rain[i].position.y = -0.2 - fmod(t.age * 1.9 + i * 0.37, 1.0) * maxf(0.1, down - 0.25)
+
 
 func _emoji(text: String, size: int) -> Label3D:
 	var l := Label3D.new()
@@ -741,6 +915,9 @@ func _settle_dino() -> void:
 	dino._lift_goal = 0.0
 	dino._dash = 0.0
 	dino._run_in_place = false
+	dino._ring.visible = dino.selected
+	dino._ring.position.y = 0.02
+	Look.param(dino._ring, "emit", 0.0)
 	if game == "fish" and GardenMap.in_water(dino.position):
 		dino._done(_job, 0.0)
 		dino.paddle(true, true)   # (swims about a little, then climbs out)

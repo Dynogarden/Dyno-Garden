@@ -1214,11 +1214,21 @@ card's 🎮 Games button (`scripts/minigame.gd`, settings in
 - 🐟 **Fish Catch** (Swim): the dino swims in the pond (at the Beach, the
   shallows) after darting fish; the camera comes in closer and looks down.
 - 🎈 **Balloon Pop** (Fly): the dino flies at a set height popping
-  balloons; storm clouds drift after it and cost 3 points and a moment's
-  dizziness.
+  balloons (the golden one is a star). Grumpy storm clouds drift after it, at most
+  `STORMS` at a time and never popping up close by; one that gets it costs 2 points, a step
+  of the combo and a moment's dizziness, and is used up. (Played without ever dodging, a
+  game loses about 5 points to them; it used to be over 30.)
 - 🪨 **Boulder Bash** (Power): boulders roll in at a fruit basket; bash them
   away. Big ones take two bashes until Power reaches `ONE_HIT_POWER`, and
   one that reaches the basket costs points. They come faster near the end.
+
+Everything's a real 3D piece from `models/minigame.glb` (`tools/game_models.py`, rerun
+with `make_models.py -- --only=minigame`; `PIECES`, `_piece`), and has a shadow and a ring on
+the ground, or the water, right below it (`_mark`, `Tune.MINIGAMES.MARK`: white to catch, gold
+worth more, pink to keep away from). Line the dino's own gold ring up with it and you're
+there; that's what shows how near or far something is, so give anything new one too. Balloon
+strings hang down and rain falls to the ground for the same reason. It all shines a
+little, more at night (`LIT`).
 
 Hold a finger (or point the mouse) where the dino should go, or steer with
 WASD or the arrow keys (`_key_steer`). Hold Boost (Space, or the button, by
@@ -1234,6 +1244,8 @@ Stamina, and coins; each game keeps today's best and the best ever
 (`Game.minigames`, saved), and beating today's best pays `BEST_BONUS`. A
 game costs a little Rest and Fullness and gives Affection; a dino too
 sleepy or hungry to play says so.
+A dino called to play from on or in something (a treadmill, an igloo, the pond) hops clear during the
+countdown (`_step_clear`): it can't walk through things in a game, so it used to be stuck there.
 
 Test: `--game=star|fish|balloon|boulder` starts one with the first dino
 (or `--focus=N`); `--auto` steers it toward the nearest thing.
