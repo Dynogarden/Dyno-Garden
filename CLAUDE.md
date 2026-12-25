@@ -348,9 +348,8 @@ logs "already in use" and exits.
   meets water (theme `"shore"`), little pink flowers and grass tufts
   dotted over the lawn (`build_lawn_bits`, `LAWN_BITS`; meshes named
   `Plain_…` get no ink line), trees and bushes with sunlit tops
-  (`BUSH_LEAVES`). Tree crowns and fruit bushes are even, scalloped clouds
-  of overlapping round puffs (`fluffy_crown`, `FLUFF`: a core plus
-  same-size puffs on a Fibonacci spiral, so nothing juts out). In the
+  (`plant_models.py`). Tree crowns and fruit bushes are even, round clouds of
+  puffs, nothing jutting out. In the
   Orchard and Frostlands the pond is part of the one water sheet with an
   organic outline (`pond_wobble` / `pond_sx` in the layout, `pond_k`; the
   game's `GardenMap.in_pond` uses the same wobble), and little stones line
@@ -361,8 +360,7 @@ logs "already in use" and exits.
   Refined from the owner's second concept: bluer water, lily pads on the
   Orchard pond (`build_lily_pads`), chunky grey flat-topped boulders on the
   banks (`boulder`, theme `"boulder"`), crowns shaded clump by clump
-  (`clump_color`: each puff lit on top, soft leafy patches) on sturdier
-  trunks, flowers in white / yellow / pink / blue on leaf rosettes,
+  on sturdier trunks, flowers in white / yellow / pink / blue on leaf rosettes,
   broad-leaf plants by the cliffs and water, and stepping stones and
   boulders on the lawn (`LAWN_BITS`). Babies (⚙️ "Hatch a baby
   blob", "Fast growing", now in Settings → Extras) lean toward
@@ -1226,6 +1224,10 @@ addresses, keys, or other people's material, in files or in messages.
   `concepts/sleepy_scarves/` (A: a small turn, B: a bigger one; `draft.patch`
   holds the code, `wrap_asleep`). Both still clip by the chin, and the
   triceratops's scarf end crumples: solve that before showing them again.
+  Collars have a milder version of the same trouble: asleep, the front of the
+  puffer vest's, champion's jacket's and sweater's collar pulls into a little point
+  by the chin (seen on the blob). The owner wants to come back to this: fix them
+  all together, and check every outfit asleep on all five kinds of dino.
 - The hole gag (README "The hole, and Dino Storage"): a hole in every garden you
   can drop dinos into; after three, a peek finds them fine in an enormous
   cardboard box, which opens Dino Storage (it used to be called the Dino Box).
@@ -1275,6 +1277,16 @@ addresses, keys, or other people's material, in files or in messages.
 - Outfits (README "Outfits", `tools/outfits.py`, `Tune.ACCESSORIES`): overalls,
   raincoat, hero cape, tutu, swim ring, puffer vest, island shirt, and the champion's
   jacket, which is only ever won: a color per cup (`Tune.CUPS.JACKETS`).
+- Decor of the Beach, Frosty Field and Temple (`tools/decor_models.py`: low poly
+  with a tad more detail, the owner's wish) and what dinos do with it (README
+  "Pastimes", `scripts/pastimes.gd`, `Tune.PASTIMES`): sandcastle, snowman, igloo,
+  sled, chairs, broken pillar, bell. The owner wants feelings shown with body
+  language, not floating words like "oops": use `Dino.strike` poses for new things
+  (`Dino.gesture` for a moment). No dino says a word over its head any more; emoji,
+  hearts, notes and the "Lv" of a level up still float up.
+- Fruit trees and berry bushes are in that style too (`tools/plant_models.py`,
+  README): the owner likes their crowns round, about as tall as they are wide. The
+  first draft's pictures are in `concepts/fruit_trees/`.
 - Wishes (README "Wishes", `scripts/wishes.gd`, `Tune.WISHES`): little things a dino
   would love to do today, by personality. A suggestion, never a chore: no penalty,
   no streaks, at most two at a time in a garden. When adding something new to do,

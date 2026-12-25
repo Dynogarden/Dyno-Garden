@@ -200,7 +200,13 @@ func inspect(d: Dino, thing: Node3D, is_new := false) -> void:
 		d._done(job)
 		return
 	d._face_toward(thing.position)
-	garden.float_text(d, "❓" if randf() < 0.5 else "🔍", Color.WHITE)
+	d._tilt_goal = [1.0, -1.0].pick_random()   # hm? What's this?
+	if not await d._wait(job, 0.7):
+		return
+	d._tilt_goal = 0.0
+	if not is_instance_valid(thing):
+		d._done(job)
+		return
 	if timid and (is_new or randf() < 0.5):
 		if not await d._wait(job, 0.7):
 			return
@@ -289,9 +295,10 @@ func hide(d: Dino, at: Vector3) -> void:
 	d._face_toward(at)
 	d.hop(2.4)
 	Sfx.play("eek", 1.3)
-	garden.float_text(d, "❗", Color("#ffd166"))
+	d.strike({"head": -0.3, "wings": 1.0})   # (a jump, wide open wings, and off)
 	if not await d._wait(job, 0.35):
 		return
+	d.strike({})
 	var pal := favorite(d)
 	var spot := Vector3.INF
 	var behind := ""
@@ -469,11 +476,23 @@ func coax(b: Dino, s: Dino, thing: Node3D) -> void:
 		return
 	b._face_toward(s.position)
 	b._nod = 1.0
-	garden.float_text(b, "Come on! 💛", Color("#ffd166"))
 	var sjob := s._start_job("tag_along")
 	s._face_toward(b.position)
 	s._cower_goal = 0.6
-	var ok: bool = await b._wait(job, 1.0)
+	var ok: bool = await b._wait(job, 0.45)
+	if ok and is_instance_valid(thing):   # come on! A look over there, and a wave of its paw
+		b._face_toward(thing.position)
+		b._happy = 1.6
+		ok = await b._wait(job, 0.6)
+	if ok and is_instance_valid(s):
+		b._face_toward(s.position)
+	for wave in 3:
+		b.strike({"rear": 0.2, "paw": 1.0, "tilt": 1.4, "head": -0.3, "wings": 0.7} if ok else {})
+		ok = ok and await b._wait(job, 0.28)
+		b.strike({"paw": 0.2, "tilt": 0.4, "head": 0.16} if ok else {})
+		ok = ok and await b._wait(job, 0.2)
+	if ok:
+		b.strike({})
 	var start := s.position if is_instance_valid(s) else Vector3.ZERO
 	for i in 3:   # a bit of the way, wait for it, a bit more
 		if not ok or not is_instance_valid(s) or not s._alive(sjob):
@@ -552,12 +571,19 @@ func prank(a: Dino, b: Dino, on: Dino) -> void:
 	b._cower_goal = 0.0
 	a.hop(3.2)
 	b.hop(3.2)
-	garden.float_text(a, "BOO!", Color("#ff7ad9"))
+	for d: Dino in [a, b]:   # up they pop, paws and wings out
+		d.strike({"rear": 0.45, "head": 0.1, "wings": 1.0, "paws": 1.0})
 	Sfx.play("eek")
 	var ojob := on._start_job("boo")
 	on.hop(4.0)
-	on._flap = 0.6
+	on.strike({"wings": 1.0, "head": -0.3, "paws": 1.0})
 	there = await a._wait(job, 0.8)
+	if there:
+		a.strike({})
+	if is_instance_valid(b) and b._alive(bjob):
+		b.strike({})
+	if is_instance_valid(on) and on._alive(ojob):
+		on.strike({})
 	if not there or not is_instance_valid(on) or not is_instance_valid(b):
 		if is_instance_valid(on):
 			on._done(ojob)
@@ -614,9 +640,13 @@ func hog(d: Dino, spot: Node3D) -> void:
 		d._perch_goal = 0.1
 	d._face_toward(garden.camera_position())
 	d.hop(1.8)
-	garden.float_text(d, "Mine! 😤", Color("#ff9a5c"))
+	d.strike({"pitch": 0.14, "head": -0.16, "wings": 1.0}, true)   # MINE: chest out, wings wide…
+	Sfx.play("thud", 1.5)
 	var what := _called(spot)
 	_tell(d, "%s has claimed the %s, and won't let anyone else near it. 😤" % [d.data.name, what])
+	if not await d._wait(job, 1.3):
+		return
+	d.strike({})   # …and there it stays
 	var left: float = Tune.NATURE.HOG_S
 	while left > 0.0:
 		if not await d._wait(job, 2.0):
@@ -625,8 +655,8 @@ func hog(d: Dino, spot: Node3D) -> void:
 		if not is_instance_valid(spot) or not spot.is_inside_tree() or spot.has_meta("held"):
 			break
 		if fmod(left, 6.0) < 2.0:
-			d._shake_no = 0.5
-			garden.float_text(d, "😤", Color.WHITE)
+			d._shake_no = 0.6   # (still mine)
+			d.gesture({"pitch": 0.14, "head": -0.16, "wings": 1.0}, 0.9)
 		if left > Tune.NATURE.HOG_S - 6.0:
 			continue
 		for o in _pals(d, -100.0, 13.0):

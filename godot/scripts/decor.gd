@@ -32,6 +32,21 @@ var _cloud: Node3D        # ...and its cloud, which puffs out as the mat dips
 var _orbit: Node3D        # little stars drifting round it
 var _halo: MeshInstance3D
 var _flick := randf() * 10.0
+# Parts that move on the things in pastimes.gd (decor_models.py names them)
+var flat_goal := 0.0      # sandcastle: 1 squashed flat, 0 standing
+var lean := 0.0           # sled: tipping into a turn
+var _flat := 0.0
+var _flat_s := 0.0
+var _castle: Array = []   # [part, its height off the ground]
+var _flag: Node3D
+var _snow_head: Node3D
+var _head_at := Vector3.ZERO
+var _head_y := 0.0
+var _head_v := 0.0
+var _head_turn := 0.0
+var _arms: Array = []
+var _wave := 0.0
+var _stand: Node3D
 
 
 ## Whether dinos do something with it (toys, nests, music). Only those are
@@ -95,10 +110,98 @@ func setup(e: Dictionary) -> void:
 	_mat = _model.find_child("Mat", true, false)
 	_cloud = _model.find_child("Frame", true, false) if _mat and info.get("cloud", false) else null
 	_orbit = _model.find_child("Glow_Orbit", true, false)
+	_stand = _model.find_child("Stand*", true, false)
+	match toy():
+		"castle":
+			for n in ["Castle", "Plain_CastleBits"]:
+				var c: Node3D = _model.find_child(n, true, false)
+				if c:
+					_castle.append(c)
+			_flag = _model.find_child("Flag", true, false)
+			if _flag:
+				_flag.set_meta("at", _flag.position)
+		"snowman":
+			_snow_head = _model.find_child("SnowHead", true, false)
+			if _snow_head:
+				_head_at = _snow_head.position
+			_arms = [_model.find_child("ArmL", true, false), _model.find_child("ArmR", true, false)].filter(func(a): return a != null)
 
 
 func toy() -> String:
 	return info.get("toy", "")
+
+
+## Where a dino's feet go when it gets up on this, in the garden (its middle if it has no spot of its own).
+func stand() -> Vector3:
+	return _stand.global_position if _stand else global_position
+
+
+## Sandcastle: patted, it squeezes down a little and springs back.
+func pat() -> void:
+	_dip = 1.0
+
+
+## Snowman: his head flies up, turns over, and lands back on.
+func pop_head() -> void:
+	_head_v = 6.6
+	_head_y = 0.01
+	_wave = 1.0
+
+
+func wave() -> void:
+	_wave = 1.0
+
+
+## Sled: back where it stands.
+func go_home() -> void:
+	position = Vector3(float(entry.x), 0, float(entry.z))
+	rotation.y = float(entry.get("rot", 0.0))
+
+
+func _move_parts(delta: float) -> void:
+	_flick += delta
+	if not _castle.is_empty():
+		if flat_goal > 0.0 and (user == null or not is_instance_valid(user)):   # (left like that: it doesn't stay a heap)
+			_flat_s += delta
+			if _flat_s > float(Tune.PASTIMES.castle.MENDS_S):
+				flat_goal = 0.0
+		else:
+			_flat_s = 0.0
+		_flat = lerpf(_flat, flat_goal, minf(1.0, delta * (18.0 if flat_goal > _flat else 6.0)))
+		_dip = maxf(0.0, _dip - delta * 4.0)
+		var h := 1.0 - 0.78 * _flat - 0.05 * sin(_dip * PI)
+		for c in _castle:
+			c.scale = Vector3(1.0 + 0.24 * _flat, h, 1.0 + 0.24 * _flat)
+		if _flag:
+			var at: Vector3 = _flag.get_meta("at")
+			_flag.position = Vector3(at.x, 0.1 + (at.y - 0.1) * h, at.z)
+			_flag.rotation = Vector3(0, sin(_flick * 1.7) * 0.35, -1.0 * _flat + sin(_flick * 5.0) * 0.03)
+	if _snow_head:
+		if _head_y > 0.0 or _head_v > 0.0:
+			_head_y += _head_v * delta
+			_head_v -= 14.0 * delta
+			_head_turn = minf(TAU, _head_turn + delta * TAU / 0.9)
+			if _head_y <= 0.0:
+				_head_y = 0.0
+				_head_v = 0.0
+				_head_turn = 0.0
+				_dip = 1.0
+		_dip = maxf(0.0, _dip - delta * 4.0)
+		# (turning over round its middle, not its neck)
+		var spin := Basis(Vector3.RIGHT, -_head_turn)
+		var mid := Vector3(0, 0.36, 0)
+		_snow_head.transform = Transform3D(spin.scaled(Vector3(1.0, 1.0 - 0.14 * sin(_dip * PI), 1.0)), _head_at + Vector3(0, _head_y / maxf(0.1, scale.x), 0) + mid - spin * mid)
+		_wave = maxf(0.0, _wave - delta * 0.6)
+		for i in _arms.size():
+			_arms[i].rotation.z = (sin(_wave * 22.0) * 0.4 * _wave) * (1.0 if i == 0 else -1.0)
+	if toy() == "sled":
+		_model.rotation.z = lerpf(_model.rotation.z, lean, minf(1.0, delta * 6.0)) if _wiggle <= 0.0 else _model.rotation.z
+		if not _lifted and entry.has("x") and (user == null or not is_instance_valid(user)):   # (left halfway: it slides home)
+			lean = 0.0
+			var home := Vector3(float(entry.x), 0, float(entry.z))
+			if position.distance_to(home) > 0.02:
+				position = position.move_toward(home, delta * 3.0)
+				rotation.y = lerp_angle(rotation.y, float(entry.get("rot", 0.0)), minf(1.0, delta * 4.0))
 
 
 ## Ball: sent rolling (and popped up a little).
@@ -414,6 +517,8 @@ func _process(delta: float) -> void:
 		_flick += delta
 		_orbit.rotate_y(delta * (0.9 if user else 0.25))
 		_orbit.position.y = 0.05 * sin(_flick * 1.3)
+	if toy() in ["castle", "snowman", "sled"]:
+		_move_parts(delta)
 	if _light:   # a gentle candle flicker
 		_flick += delta
 		var f: float = 1.0 + Tune.LANTERN.FLICKER * (sin(_flick * 7.0) * 0.5 + sin(_flick * 13.3 + 1.0) * 0.3 + sin(_flick * 2.1) * 0.2)

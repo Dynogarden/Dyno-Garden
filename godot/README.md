@@ -204,10 +204,9 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 	Scenery look (from the owner's painted reference): see `THEMES`
 	("shore" stone edges, "lawn_bits" flowers and tufts), `CLIFF_DRAPE`,
 	`LAWN_BITS` (flowers mostly by the cliffs and water, `FLOWERS_OPEN` of
-	them out on the open lawn), `BUSH_LEAVES`, `fluffy_crown` / `FLUFF` (tree and bush
-	crowns), `pond_wobble` (the pond's organic outline, also read by
+	them out on the open lawn), `pond_wobble` (the pond's organic outline, also read by
 	`GardenMap.in_pond`), `build_shore_stones` / `SHORE_STONES` / `boulder`, `build_lily_pads`,
-	`clump_color` (per-clump leaf shading), and in the game `water_toon.gdshaderinc`,
+	and in the game `water_toon.gdshaderinc`,
 	`waterfall.gdshader`, `Tune.SPRAY`. Ink line width: `Tune.INK`. Eyes,
 	horns, cheeks and accessories find the head's surface, so they follow it.
   - Wings: four shapes per side (`WingL_nub/_small/_medium/_big`), from the
@@ -328,8 +327,9 @@ own save on each device (saves are per address).
 	the shop's Snowy pine: no other pine model.
   - Beach: low dunes, sand, a big turquoise lagoon, no river.
   - Temple Garden: a long pond from cave to cave, two marble overpasses
-	(`stone_bridge.glb`, `build_stone_bridge`) to a back terrace with
-	pillars and a bell (tap it: `ring_bell`, `Tune.BELL`), a fountain
+	(`stone_bridge.glb`, `build_stone_bridge`: wedge-stone arches, paving and
+	balusters) to a back terrace with fluted pillars and a little shrine
+	round a bell (tap it: `ring_bell`, `Tune.BELL`), a fountain
 	basin in front for paddling.
   - Water colors per garden (`Tune.GARDENS[id].water`).
 - `GardenMap.load_layout(id)` reads one garden's map. Bridges are a list,
@@ -519,8 +519,18 @@ the bridge), `--pet`, `--debug` (prints dino 0's state), `--hover=dino|plant|dec
   (`build_water_sheet`): it knows where the real waterline is, so the foam
   follows the shore and the pool runs smoothly into the river. The banks are
   damp, darker grass.
-- Fruit trees (`TREES` in make_models.py): a curved trunk forking into
-  branches under a crown of bumpy leaf clumps; earlier ones are in
+- Fruit trees and berry bushes (`tools/plant_models.py`: `TREES`, `BUSHES`), low
+  poly with a tad more detail, like the decor: round, even crowns of faceted
+  puffs (`crown`; nothing juts out, the owner's wish, and as tall as they are
+  round) shingled with chunky leaves, a trunk with ridged bark, roots and a
+  fork, blossoms, and fruit where you can see them (`"spots"`, five on a tree,
+  three on a bush: saves count on that). One ink line runs round the whole
+  crown, leaves and all (`Look.dress_plant`): it's pushed back (`Tune.INK`
+  `CROWN_PUSH`), or it fills the creases with dark specks from far off. Look at
+  changes at the garden's usual zoom, not just up close. How much a leaf faces up is in its color's alpha (`soften`), so snow
+  lies on the clumps in soft caps (`toon.gdshader`). Rebuild with
+  `--only=apple_tree,peach_tree,blueberry_bush,raspberry_bush`, then rerun
+  `tools/draw_things.gd` for the shop's pictures. Earlier trees are in
   `backups/trees_before_revamp/`. Fruit shine like the owner's models: a
   crisp highlight (`gloss`) and a soft rim (`sheen`), per fruit in
   `Tune.FRUIT_SHINE`.
@@ -556,7 +566,7 @@ Test: `--huddle=3|4|5`.
 
 `Tune.TOGETHER`, in dino.gd's "Together" section and garden.gd's checks:
 - **Tag:** an idle (playful) dino asks a friend (Pals or more) to play; they
-  take turns chasing each other ("Tag! ✋"). Run and Stamina exp, friendship.
+  take turns chasing each other (a tap with a paw, and the other one jumps). Run and Stamina exp, friendship.
 - **Sharing:** a friend who isn't hungry brings a hungry dino a fruit, off
   the grass or shaken from a ripe tree or bush; double friendship if it's
   the friend's favorite. Shy dinos only share with Good friends.
@@ -1030,6 +1040,31 @@ The classic trampoline (`trampoline_plain`: a blue rim round a dark mat) is sold
 beside the cloud one and trains the same. Only the cloud (`"cloud"` in
 `Tune.DECOR`) puffs, and `"no_snow"` keeps Frosty Field's snow off a mat.
 
+## Pastimes: what dinos do with the decorations
+
+`scripts/pastimes.gd` (`garden.pastimes`), tuning in `Tune.PASTIMES`; which
+decoration does what is its `"toy"` in `Tune.DECOR`. Dinos do these by
+themselves now and then (`keen`: by personality, more when bored), or tap one
+to send yours. Bought ones and the gardens' own work the same.
+
+- **Sandcastle** (`castle`): pats it into shape, or pounces on it (playful and
+  bossy ones more), looks guilty, and builds it again.
+- **Snowman**: bonks its head off (it hops back on) or sits with it.
+- **Igloo**: peekaboo from the door, or a nap inside (tired dinos use it like a
+  nest). They crawl through the tunnel (`_duck`), and walks go round it.
+- **Sled**: a ride in circles, as wide as there's room for (`LOOPS`).
+- **Deck chair, umbrella's towel, stone bench** (`lounge`): laze about for Rest.
+- **Broken pillar** (`statue`): climbs up and strikes poses.
+- **The temple's bell**: a dino hops up and bonks it.
+- **Body language, not words** (the owner's wish): no floating "oops" or "ta-da".
+  `_guilty` freezes, looks round, droops and peeks at you; `_proud` steps back,
+  tilts its head, pats once more and puffs up. Poses are `Dino.strike` (sit,
+  flop, pitch, head, tilt, rear, paws, wings, small).
+- Moving parts (`SnowHead`, `ArmL`, `Castle`, `Flag`…; an empty `Stand` marks
+  where a dino goes) are found by name in `decor.gd` (`_move_parts`).
+- Test: `--decor=igloo,3,3 --toy=igloo` (any of them), `--toy=scn_castle
+  --splat` (always pounces), `--bonkbell`.
+
 ## Fetch, "what now?" and pounces
 
 `scripts/play.gd` (`garden.play`), tuning in `Tune.POUNCE`; learned from cats.
@@ -1043,7 +1078,7 @@ beside the cloud one and trains the same. Only the cloud (`"cloud"` in
   turns to stare at you.
 - **By itself** a dino pounces on the ball and bats it about (`play_ball`).
 - **Stalking**: a playful dino creeps up behind a friend and pounces: a fright,
-  then giggles or tag, or a "hmph!" if they aren't close. Now and then it's
+  then giggles or tag, or a huff if they aren't close (a stamp, its back turned, nose in the air). Now and then it's
   noticed and pretends nothing's going on. Tag can end in a pounce too.
 - The motions are in `dino.gd`: `_crouch_goal` (chest down, wiggling),
   `leap`, `_tilt_goal`, and `ball_point` (its mouth, or a run dino's hands).
@@ -1089,7 +1124,10 @@ Orchard hay bale and birdhouse; Beach palm tree, beach umbrella,
 sandcastle, deck chair, starfish, seashell; Frostlands snowman, snowy
 pine, ice crystals, sled, igloo; Temple Garden Greek pillar, broken
 pillar, amphora, stone bench. Built by make_models.py (`DECO_PROPS`,
-mostly the gardens' own scenery props; `--only=deco` builds them all).
+mostly the gardens' own scenery props; `--only=deco` builds them all). The
+Beach's, Frosty Field's and Temple's are modeled in `tools/decor_models.py`
+(`Kit`: flat colored faces, low poly with a bit of detail), used by
+make_models.py.
 "low" decor is short, so it's only picked by tapping it.
 
 🪴 Decorate (top left, by Shop): 📦 Your

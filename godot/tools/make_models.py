@@ -3066,6 +3066,16 @@ def build_accessories(body, species, under):   # (under: the body without a fril
     return parts
 
 
+def decor_models():
+    """tools/decor_models.py: the Beach's, Frosty Field's and Temple Terrace's props, bridges and shrine."""
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import decor_models
+    return decor_models
+
+
 def outfits():
     """tools/outfits.py: overalls, raincoat, cape, tutu and the rest."""
     import sys
@@ -3084,173 +3094,22 @@ def vary(rgb, p, amount=0.06, seed=0.0):
     return tuple(max(0.0, min(1.0, c * (1 + amount * w))) for c in rgb)
 
 
-def canopy_color(top, bottom, z0, z1):
-    def fn(p, n):
-        t = max(0.0, min(1.0, (p.z - z0) / (z1 - z0)))
-        # Light where the leaves face up, darker underneath.
-        t = max(0.0, min(1.0, t * 0.7 + max(0.0, n.z) * 0.4))
-        c = tuple(b + (a - b) * t for a, b in zip(top, bottom))
-        return vary(c, p) + (1.0,)
-    return fn
-
-
-def fruit_spots(target, root, count, center, radius, seed, front_only=True):
-    """Empties on the canopy's surface where fruit hang."""
-    rnd = random.Random(seed)
-    made = 0
-    tries = 0
-    while made < count and tries < 500:
-        tries += 1
-        a = rnd.uniform(0, math.tau)
-        el = rnd.uniform(-0.5, 0.9)
-        d = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
-        if front_only and d.y > 0.25:  # keep fruit on the side facing the camera
-            continue
-        c = Vector(center)
-        hit, normal = surface_point(target, c + d * radius * 3, c)
-        if hit is None:
-            continue
-        spot = empty("Spot_%02d" % made, hit + normal * 0.06)
-        parent_keep(spot, root)
-        made += 1
-
-
-# The fruit trees: a curved trunk that forks into branches, under a crown
-# of round, scalloped leaf clumps (each a big puff ringed with little
-# lobes, so the outline is bumpy like a cartoon tree), lighter on top and
-# darker underneath. Apple: a deep green round crown; peach: a sunnier,
-# wider and flatter one.
-TREES = {
-    "apple_tree": {"leaf_top": (0.56, 0.82, 0.34), "leaf_bottom": (0.13, 0.40, 0.22),
-                   "bark": (0.60, 0.42, 0.30), "crown": (2.6, 1.0), "lean": 0.08},
-    "peach_tree": {"leaf_top": (0.62, 0.85, 0.36), "leaf_bottom": (0.16, 0.44, 0.23),
-                   "bark": (0.66, 0.46, 0.34), "crown": (2.45, 1.18), "lean": -0.1},
-}
-
-
-FLUFF = {"jitter": 0.08, "bottom": 0.7, "detail": 3}   # puff size wobble (share), how flat the undersides are, sphere smoothness
-
-
-def fluffy_crown(name, center, radii, bump, n, rnd):
-    """A rounded cloud of leaves, as one mesh: a core filling the oval
-    `radii` and `n` round puffs of about the same size (`bump` m) spread
-    evenly over it (a Fibonacci spiral), all poking out the same amount,
-    so the outline is evenly scalloped with nothing jutting out; flatter
-    underneath (FLUFF["bottom"]). The puffs just overlap (no blending),
-    so each keeps its own round shading, like painted leaf clumps."""
-    rx, ry, rz = radii
-    bm = bmesh.new()
-    puffs = []
-
-    def sphere(co, r3):
-        ret = bmesh.ops.create_icosphere(bm, subdivisions=FLUFF["detail"], radius=1.0)
-        for v in ret["verts"]:
-            v.co = Vector((co.x + v.co.x * r3[0], co.y + v.co.y * r3[1], co.z + v.co.z * r3[2]))
-
-    sphere(center, (rx - bump * 0.9, ry - bump * 0.9, rz - bump * 0.9))
-    puffs.append((center, rz - bump * 0.9))
-    golden = math.pi * (3 - math.sqrt(5))
-    for i in range(n):
-        z = 1 - 2 * (i + 0.5) / n
-        r = math.sqrt(1 - z * z)
-        a = i * golden + rnd.uniform(-0.15, 0.15)
-        d = Vector((math.cos(a) * r, math.sin(a) * r, z))
-        if z < 0:
-            d.z *= FLUFF["bottom"]
-        size = bump * (1 + rnd.uniform(-FLUFF["jitter"], FLUFF["jitter"]))
-        q = Vector((d.x * (rx - size), d.y * (ry - size), d.z * (rz - size)))
-        sphere(center + q, (size, size, size))
-        puffs.append((center + q, size))
-    obj = bm_object(name, bm)
-    obj["puffs"] = len(puffs)
-    _PUFFS[name] = puffs
-    return obj
-
-
-_PUFFS = {}
-
-
-def clump_color(name, top, bottom, mid_z, span):
-    """Leaf colors for a fluffy_crown, like the owner's concept: each puff
-    lit on top and shaded underneath (so the clumps read one by one), the
-    whole crown lighter toward the top, with darker leafy flecks."""
-    puffs = _PUFFS[name]
-
-    def fn(p, n):
-        c0, r0 = min(puffs, key=lambda q: abs((p - q[0]).length - q[1]))
-        local = (p - c0) / max(r0, 1e-6)
-        t = 0.5 + 0.5 * local.z                                   # within its own puff
-        t = 0.55 * t + 0.45 * max(0.0, min(1.0, (p.z - mid_z) / span + 0.5))   # and the crown
-        t += 0.12 * max(0.0, -n.y)                                # (the sun is in front)
-        t -= 0.18 * smoothstep(0.3, 0.55, noise2(p.x * 3.2 + p.y * 1.7, p.z * 3.2, 8.0))   # soft leafy patches
-        t = max(0.0, min(1.0, t))
-        col = tuple(b + (a - b) * t for a, b in zip(top, bottom))
-        return vary(col, p, 0.04, 2.0) + (1.0,)
-    return fn
+# The fruit trees and berry bushes: tools/plant_models.py (their shapes and
+# colors are its TREES and BUSHES).
+def plant_models():
+    decor_models()   # (finds the tools folder)
+    import plant_models as p
+    return p
 
 
 def build_tree(name, seed):
     clear_scene()
-    spec = TREES[name]
-    rnd = random.Random(seed)
-    root = empty("Tree", (0, 0, 0))
-    crown_z, wide = spec["crown"]
-    lean = spec["lean"]
-
-    # Trunk: thick at the foot, gently curved, forking into three branches.
-    m = meta_object("Trunk", resolution=0.05)
-    fork = Vector((lean * 0.5, 0.0, 1.45))
-    chain(m, [((0, 0, 0.0), 0.42), ((lean * 0.2, 0, 0.6), 0.31), ((lean * 0.45, 0, 1.1), 0.27), (tuple(fork), 0.25)])   # (sturdy, like the concept's)
-    branch_ends = []
-    for k, a in enumerate((0.4, 2.5, 4.4)):
-        reach = 0.75 * wide
-        end = fork + Vector((math.cos(a) * reach, math.sin(a) * reach * 0.6, 0.75 + 0.15 * k))
-        mid = fork.lerp(end, 0.5) + Vector((0, 0, 0.12))
-        chain(m, [(tuple(fork), 0.2), (tuple(mid), 0.14), (tuple(end), 0.09)])
-        branch_ends.append(end)
-    for a in (0.3, 1.9, 3.3, 4.7):  # root flares
-        chain(m, [((0, 0, 0.32), 0.24), ((math.cos(a) * 0.62, math.sin(a) * 0.62, 0.03), 0.12)])
-    trunk = to_mesh(m)
-
-    def bark(p, n):
-        # Darker at the foot, with soft vertical streaks.
-        k = min(1.0, p.z / 1.4)
-        c = tuple(x * (0.82 + 0.18 * k) for x in spec["bark"])
-        c = tuple(x * (1.0 + 0.07 * math.sin(math.atan2(p.y, p.x) * 7.0 + p.z * 1.5)) for x in c)
-        return vary(c, p, 0.08, 1.0) + (1.0,)
-    paint(trunk, bark)
-    material(trunk, "Scenery")
-    parent_keep(trunk, root)
-
-    # Crown: one soft, rounded cloud of leaves (fluffy_crown): an even
-    # ring of same-size puffs round a rounded core, so no lobe juts out
-    # of the silhouette.
-    center = Vector((lean * 0.5, 0, crown_z + 0.35))
-    canopy = fluffy_crown("Canopy", center, (1.6 * wide, 1.18, 1.22), 0.44, 40, rnd)   # (the branch ends hide inside it)
-
-    leaves = clump_color("Canopy", spec["leaf_top"], spec["leaf_bottom"], crown_z + 0.35, 2.4)
-    paint(canopy, leaves)
-    material(canopy, "Scenery")
-    parent_keep(canopy, root)
-    fruit_spots(canopy, root, 5, center + Vector((0, 0, 0.1)), 1.5, seed)
-    export(root, name + ".glb")
+    export(plant_models().tree(globals(), name, seed), name + ".glb")
 
 
-BUSH_LEAVES = {"blueberry_bush": ((0.48, 0.78, 0.36), (0.11, 0.38, 0.24)),   # sunlit top, shaded underside
-               "raspberry_bush": ((0.54, 0.82, 0.36), (0.13, 0.40, 0.22))}
-
-
-def build_bush(name, seed, leaf_top, leaf_bottom):
+def build_bush(name, seed):
     clear_scene()
-    rnd = random.Random(seed)
-    root = empty("Bush", (0, 0, 0))
-    center = Vector((0, 0, 0.5))
-    leaves = fluffy_crown("Leaves", center, (1.05, 0.8, 0.62), 0.28, 26, rnd)   # (an even mound, like the trees' crowns)
-    paint(leaves, clump_color("Leaves", leaf_top, leaf_bottom, 0.5, 1.2))
-    material(leaves, "Scenery")
-    parent_keep(leaves, root)
-    fruit_spots(leaves, root, 3, center + Vector((0, 0, 0.15)), 0.9, seed)
-    export(root, name + ".glb")
+    export(plant_models().bush(globals(), name, seed), name + ".glb")
 
 
 def build_fruit(name, kind):
@@ -4539,12 +4398,7 @@ def garden_pond():
     ox, oz, rx, ry = LAYOUT["pond"]
     theme = LAYOUT["theme"]
     rim = meta_object("Rim", location=g2b(ox, 0, oz), resolution=0.05)
-    if theme == "hero":   # a smooth marble basin edge
-        n = 40
-        for i in range(n):
-            a = i / n * math.tau
-            ellipsoid(rim, (math.cos(a) * rx, math.sin(a) * ry, 0.0), (0.26, 0.26, 0.14), stiffness=1.6)
-    else:
+    if theme != "hero":
         n = int(26 * (rx + ry) / 4.1)
         for i in range(n):
             if theme == "beach" and rnd.random() < 0.55:
@@ -4552,9 +4406,13 @@ def garden_pond():
             a = i / n * math.tau + rnd.uniform(-0.05, 0.05)
             ellipsoid(rim, (math.cos(a) * rx, math.sin(a) * ry, -0.06),
                       (rnd.uniform(0.22, 0.32), rnd.uniform(0.2, 0.28), rnd.uniform(0.08, 0.13)))
-    rim_obj = to_mesh(rim)
-    paint(rim_obj, lambda p, n: vary(THEME["rim"], p, 0.12, 2.0) + (1.0,))
-    material(rim_obj, "Scenery")
+    if theme == "hero":   # a ring of marble blocks
+        bpy.data.objects.remove(rim, do_unlink=True)
+        rim_obj = decor_models().basin_rim(globals(), rx, ry, g2b(ox, 0, oz))
+    else:
+        rim_obj = to_mesh(rim)
+        paint(rim_obj, lambda p, n: vary(THEME["rim"], p, 0.12, 2.0) + (1.0,))
+        material(rim_obj, "Scenery")
     bm = bmesh.new()
     bmesh.ops.create_circle(bm, cap_ends=True, segments=64, radius=1.0)
     for v in bm.verts:
@@ -4579,7 +4437,7 @@ def prop_object(name, meta_fn, color_fn, x, z, res=0.03):
     return o
 
 
-def prop_palm(x, z, k):
+def palm_base(x, z, k):   # (the neon palm's, prop_neon_palm)
     rnd = random.Random(int(x * 10 + z))
     lean = Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.1), 0))
     H = 4.2 * k
@@ -4620,76 +4478,29 @@ def prop_palm(x, z, k):
     return [o, fr], 0.55 * k
 
 
+# The Beach's, Frosty Field's and Temple Terrace's own things are in
+# tools/decor_models.py; these put them where the layouts say.
+
+def prop_palm(x, z, k):
+    rnd = random.Random(int(x * 10 + z))
+    lean = Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.1), 0))
+    return decor_models().palm(globals(), g2b(x, 0, z), k, lean, int(x * 10 + z))
+
+
 def prop_umbrella(x, z, k):
-    bm = bmesh.new()
-    col = bm.verts.layers.float_color.new("Col")
-    base = Vector(g2b(x, 0, z))
-    H = 2.4 * k
-    res = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.05 * k, radius2=0.05 * k, depth=H)
-    for v in res["verts"]:
-        v.co = v.co + base + Vector((0, 0, H / 2))
-        v[col] = (0.95, 0.95, 0.92, 1.0)
-    segs = 16
-    top = bm.verts.new(base + Vector((0, 0, H + 0.12 * k)))
-    top[col] = (0.95, 0.95, 0.92, 1.0)
-    ring = []
-    for i in range(segs):
-        a = i / segs * math.tau
-        v = bm.verts.new(base + Vector((math.cos(a) * 1.5 * k, math.sin(a) * 1.5 * k, H - 0.45 * k)))
-        ring.append(v)
-    for i in range(segs):
-        f = bm.faces.new((top, ring[i], ring[(i + 1) % segs]))
-    # Stripes: color each canopy vertex by its wedge (faces share verts, so
-    # split the canopy into its own wedges).
-    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if top in e.verts])
-    for f in bm.faces:
-        if any(v.co.z > base.z + H - 0.5 * k for v in f.verts) and len(f.verts) == 3:
-            c = f.calc_center_median()
-            a = math.atan2(c.y - base.y, c.x - base.x)
-            red = int((a + math.pi) / math.tau * segs) % 2 == 0
-            for v in f.verts:
-                v[col] = (0.93, 0.35, 0.33, 1.0) if red else (0.98, 0.96, 0.90, 1.0)
-    bm.normal_update()
-    for f in bm.faces:
-        if f.calc_center_median().z > base.z + H - 0.5 * k and f.normal.z < 0:
-            f.normal_flip()
-    o = bm_object("Prop_Umbrella", bm, smooth=False)
-    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
-    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
-    material(o, "Scenery")
-    return [o], 0.25 * k
+    return decor_models().umbrella(globals(), g2b(x, 0, z), k)
 
 
 def prop_castle(x, z, k):
-    def build(m):
-        ellipsoid(m, (0, 0, 0.18 * k), (0.55 * k, 0.45 * k, 0.24 * k), stiffness=1.4)   # the mound
-        for (dx, dy, h) in ((-0.4, -0.3, 0.75), (0.4, -0.3, 0.75), (-0.4, 0.3, 0.6), (0.4, 0.3, 0.6), (0, 0, 1.0)):
-            chain(m, [((dx * k, dy * k, 0.1 * k), 0.17 * k), ((dx * k, dy * k, h * k), 0.15 * k)])
-            for i in range(5):   # bumpy top
-                a = i / 5 * math.tau
-                ball(m, ((dx + 0.11 * math.cos(a)) * k, (dy + 0.11 * math.sin(a)) * k, (h + 0.1) * k), 0.06 * k, stiffness=2.6)
-    return [prop_object("Prop_Castle", build, lambda p, n: vary((0.93, 0.80, 0.56), p, 0.1, 1.0) + (1.0,), x, z, 0.022)], 0.7 * k
+    return decor_models().sandcastle(globals(), g2b(x, 0, z), k)
 
 
 def prop_starfish(x, z, k):
-    rnd = random.Random(int(x * 7))
-    turn = rnd.uniform(0, 1)
-
-    def build(m):
-        ball(m, (0, 0, 0.03), 0.08 * k)
-        for i in range(5):
-            a = i / 5 * math.tau + turn
-            chain(m, [((0, 0, 0.03), 0.07 * k), ((math.cos(a) * 0.24 * k, math.sin(a) * 0.24 * k, 0.02), 0.035 * k)])
-    return [prop_object("Prop_Starfish", build, lambda p, n: (0.96, 0.55, 0.42, 1.0), x, z, 0.012)], 0.0
+    return decor_models().starfish(globals(), g2b(x, 0, z), k, x * 7)
 
 
 def prop_shell(x, z, k):
-    def build(m):
-        for i in range(5):
-            a = (i - 2) * 0.32
-            oriented(m, (math.sin(a) * 0.08 * k, math.cos(a) * 0.08 * k, 0.03 * k),
-                     (0.1 * k, 0.03 * k, 0.03 * k), (Vector((math.sin(a), math.cos(a), 0)), Vector((math.cos(a), -math.sin(a), 0)), Vector((0, 0, 1))))
-    return [prop_object("Prop_Shell", build, lambda p, n: (0.98, 0.82, 0.80, 1.0), x, z, 0.012)], 0.0
+    return decor_models().shell(globals(), g2b(x, 0, z), k, math.sin(x * 3 + z) * 0.9)
 
 
 def prop_snow_pine(x, z, k, caps=False):
@@ -4715,42 +4526,11 @@ def prop_snow_pine(x, z, k, caps=False):
 
 
 def prop_snowman(x, z, k):
-    def build(m):
-        ball(m, (0, 0, 0.42 * k), 0.45 * k)
-        ball(m, (0, 0, 1.05 * k), 0.33 * k)
-        ball(m, (0, 0, 1.55 * k), 0.24 * k)
-    body = prop_object("Prop_Snowman", build, lambda p, n: (0.96, 0.98, 1.0, 1.0), x, z)
-    nose = cone("Prop_Carrot", (0, -0.2 * k, 1.56 * k), (0, -0.5 * k, 1.54 * k), 0.06 * k, location=g2b(x, 0, z))
-    paint(nose, solid((0.98, 0.55, 0.2)))
-    material(nose, "Scenery")
-    coal = []
-    for sx in (-0.09, 0.09):
-        c = prop_object("Prop_Coal", lambda m: ball(m, (sx * k, -0.21 * k, 1.64 * k), 0.035 * k),
-                        lambda p, n: (0.1, 0.1, 0.12, 1.0), x, z, 0.01)
-        coal.append(c)
-    return [body, nose] + coal, 0.5 * k
+    return decor_models().snowman(globals(), g2b(x, 0, z), k)
 
 
 def prop_ice(x, z, k):
-    rnd = random.Random(int(x * 13 + z))
-    bm = bmesh.new()
-    col = bm.verts.layers.float_color.new("Col")
-    base = Vector(g2b(x, 0, z))
-    for i in range(5):
-        a = rnd.uniform(0, math.tau)
-        tilt = Vector((math.cos(a) * rnd.uniform(0.1, 0.5), math.sin(a) * rnd.uniform(0.1, 0.5), 1)).normalized()
-        L = rnd.uniform(0.6, 1.3) * k
-        res = bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=rnd.uniform(0.12, 0.2) * k, radius2=0.01, depth=L)
-        rot = Vector((0, 0, 1)).rotation_difference(tilt).to_matrix()
-        off = Vector((math.cos(a) * 0.15, math.sin(a) * 0.15, 0)) * k
-        for v in res["verts"]:
-            v.co = base + off + rot @ (v.co + Vector((0, 0, L / 2)))
-            v[col] = (0.70, 0.90, 0.98, 1.0)
-    o = bm_object("Prop_Ice", bm, smooth=False)
-    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
-    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
-    material(o, "Scenery")
-    return [o], 0.45 * k
+    return decor_models().ice(globals(), g2b(x, 0, z), k, int(x * 13 + z))
 
 
 def column_bm(bm, col, base, H, r, broken=False):
@@ -4778,54 +4558,12 @@ def column_bm(bm, col, base, H, r, broken=False):
 
 
 def prop_pillar(x, z, k, broken=False):
-    bm = bmesh.new()
-    col = bm.verts.layers.float_color.new("Col")
-    column_bm(bm, col, Vector(g2b(x, 0, z)), 3.6 * k, 0.3 * k, broken)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    o = bm_object("Prop_Pillar", bm, smooth=False)
-    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
-    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
-    material(o, "Scenery")
-    return [o], 0.55 * k
+    make = decor_models().broken_pillar if broken else decor_models().pillar
+    return make(globals(), g2b(x, 0, z), k, int(x * 2 + z))
 
 
 def prop_bell(x, z, k):
-    """A bell hanging between two columns on a round marble platform. The
-    bell is its own object ("Bell", pivot at the top) so the game can
-    swing it when it's tapped."""
-    bm = bmesh.new()
-    col = bm.verts.layers.float_color.new("Col")
-    base = Vector(g2b(x, 0, z))
-    marble = (0.97, 0.95, 0.90, 1.0)
-    res = bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=1.5 * k, radius2=1.4 * k, depth=0.22)
-    for v in res["verts"]:
-        v.co = v.co + base + Vector((0, 0, 0.11))
-        v[col] = marble
-    H = 3.0 * k
-    for sx in (-1, 1):
-        column_bm(bm, col, base + Vector((sx * 0.95 * k, 0, 0.18)), H, 0.2 * k)
-    res = bmesh.ops.create_cube(bm, size=1.0)
-    for v in res["verts"]:   # the beam across the top
-        v.co = Vector((v.co.x * 2.6 * k, v.co.y * 0.45 * k, v.co.z * 0.3 * k)) + base + Vector((0, 0, 0.18 + H + 0.6 * k))
-        v[col] = marble
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    frame = bm_object("Prop_BellFrame", bm, smooth=False)
-    frame.data.color_attributes.active_color = frame.data.color_attributes["Col"]
-    frame.data.color_attributes.render_color_index = frame.data.color_attributes.find("Col")
-    material(frame, "Scenery")
-    hang = base + Vector((0, 0, 0.18 + H + 0.45 * k))
-
-    def bell(m):
-        # A rounded bell: narrow top widening to a flared lip, and a clapper.
-        for zz, r in ((-0.05, 0.16), (-0.25, 0.26), (-0.5, 0.36), (-0.72, 0.46)):
-            ellipsoid(m, (0, 0, zz * k), (r * k, r * k, 0.16 * k), stiffness=1.6)
-        ball(m, (0, 0, -0.85 * k), 0.09 * k, stiffness=2.5)
-    b = meta_object("Bell", location=hang, resolution=0.02)
-    bell(b)
-    bo = to_mesh(b)
-    paint(bo, lambda p, n: vary((0.98, 0.80, 0.30), p, 0.08, 1.0) + (1.0,))
-    material(bo, "Scenery")
-    return [frame, bo], 1.5 * k
+    return decor_models().bell_shrine(globals(), g2b(x, 0, z), k)
 
 
 def recolor(obj, fn):
@@ -4876,7 +4614,7 @@ def _ring_bm(bm, col, center, axis, R, r, color, segs=24, tube=6):
 def prop_neon_palm(x, z, k):
     """A palm in silhouette (dark violet trunk, teal fronds) with glowing
     bands of neon round its trunk, pink and cyan (the owner's concept)."""
-    objs, r = prop_palm(x, z, k)
+    objs, r = palm_base(x, z, k)
     trunk, fronds = objs
     recolor(trunk, lambda p, n: vary((0.24, 0.16, 0.36), p, 0.08, 2.0) + (1.0,))
     recolor(fronds, lambda p, n: vary((0.12, 0.34, 0.44), p, 0.1, 2.0) + (1.0,))
@@ -5275,44 +5013,12 @@ PROPS = {"terrarium": prop_terrarium, "neon_palm": prop_neon_palm, "crystal": pr
 
 
 def build_stone_bridge():
-    """A marble overpass (the hero garden): a deck arching over the water
-    with low parapets, along its z (the game turns it), matching
-    GardenMap.ground_height's arch (HERO's bridges)."""
+    """The temple's marble bridge (decor_models.py), along its z (the game
+    turns it), its deck matching GardenMap.ground_height's arch."""
     clear_scene()
     root = empty("Bridge", (0, 0, 0))
     b = HERO["bridges"][0]
-    L, rise = b["half_length"] + 0.3, b["rise"]
-    bm = bmesh.new()
-    col = bm.verts.layers.float_color.new("Col")
-    n = 24
-    W = 0.95
-
-    def deck_y(u):
-        return rise * (1 - u * u) + 0.06
-    rows = []
-    for i in range(n + 1):
-        u = -1 + 2 * i / n
-        zz = u * L
-        y = deck_y(max(-1.0, min(1.0, zz / b["half_length"])))
-        # cross-section: parapet out, top, parapet in, deck, (mirror), underside
-        sec = [(-W - 0.18, y - 0.35), (-W - 0.18, y + 0.32), (-W, y + 0.32), (-W, y), (W, y), (W, y + 0.32),
-               (W + 0.18, y + 0.32), (W + 0.18, y - 0.35)]
-        rows.append([bm.verts.new((sx, zz, sy)) for sx, sy in sec])
-    for i in range(n):
-        a, c = rows[i], rows[i + 1]
-        for k in range(len(a) - 1):
-            bm.faces.new((a[k], a[k + 1], c[k + 1], c[k]))
-        bm.faces.new((a[-1], a[0], c[0], c[-1]))   # underside
-    bm.faces.new(list(reversed(rows[0])))
-    bm.faces.new(rows[-1])
-    for v in bm.verts:
-        v[col] = (0.96, 0.94, 0.89, 1.0)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    o = bm_object("StoneBridge", bm, smooth=False)
-    o.data.color_attributes.active_color = o.data.color_attributes["Col"]
-    o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
-    material(o, "Scenery")
-    parent_keep(o, root)
+    parent_keep(decor_models().stone_bridge(globals(), b["half_length"], b["rise"]), root)
     export(root, "stone_bridge.glb")
 
 
@@ -5801,8 +5507,8 @@ def build_egg():
 
 # ---- Garden-themed decorations for the shop (Tune.DECOR "garden") ----
 # Most reuse the gardens' own scenery props (PROPS), built at the middle and
-# saved as their own models; a few are new (deck chair, sled, igloo, amphora,
-# stone bench, hay bale, birdhouse).
+# saved as their own models; the deck chair, sled, igloo, amphora and stone
+# bench are in decor_models.py too.
 
 def boxes_object(name, parts):
     """A blocky prop from boxes: [(center, size, color, tilt_x)] in meters."""
@@ -5820,72 +5526,6 @@ def boxes_object(name, parts):
     o.data.color_attributes.render_color_index = o.data.color_attributes.find("Col")
     material(o, "Scenery")
     return o
-
-
-def deco_deck_chair():
-    wood, cloth, cloth2 = (0.70, 0.52, 0.34), (0.35, 0.68, 0.86), (0.98, 0.96, 0.90)
-    parts = []
-    for sx in (-0.42, 0.42):   # the frame's sides
-        parts.append(((sx, 0.1, 0.35), (0.07, 1.3, 0.07), wood, -0.35))
-        parts.append(((sx, -0.45, 0.2), (0.06, 0.06, 0.42), wood, 0.0))
-        parts.append(((sx, 0.55, 0.2), (0.06, 0.06, 0.42), wood, 0.0))
-    for i in range(6):   # striped canvas sling
-        y = -0.42 + i * 0.18
-        parts.append(((0, y, 0.37 + 0.27 * (i / 5) ** 1.5 - 0.08 * math.sin(i / 5 * math.pi)), (0.8, 0.19, 0.04),
-                      cloth if i % 2 == 0 else cloth2, -0.25 - 0.5 * (i / 5)))
-    return [boxes_object("Chair", parts)]
-
-
-def deco_sled():
-    red, wood, metal = (0.86, 0.26, 0.24), (0.72, 0.52, 0.32), (0.55, 0.58, 0.62)
-    parts = []
-    for i in range(5):   # slats
-        parts.append(((0, -0.5 + i * 0.25, 0.32), (0.62, 0.2, 0.05), red if i % 2 == 0 else wood, 0.0))
-    for sx in (-0.32, 0.32):
-        parts.append(((sx, 0.0, 0.17), (0.06, 1.15, 0.05), metal, 0.0))   # runners
-        parts.append(((sx, 0.68, 0.27), (0.06, 0.25, 0.05), metal, 0.9))   # curled up front
-        for y in (-0.35, 0.35):
-            parts.append(((sx, y, 0.24), (0.05, 0.05, 0.14), metal, 0.0))
-    return [boxes_object("Sled", parts)]
-
-
-def deco_igloo():
-    def build(m):
-        ellipsoid(m, (0, 0, 0.0), (1.15, 1.15, 1.0), stiffness=1.2)
-        chain(m, [((0, -0.7, 0.32), 0.42), ((0, -1.35, 0.3), 0.4)])   # the entrance tunnel
-    def blocks(p, n):
-        # snow blocks: rows up the dome, staggered joints between them (pale blue lines)
-        row = (p.z + 0.02) * 4.2
-        a = math.atan2(p.y, p.x) / math.tau * 14 + (0.5 if int(row) % 2 else 0.0)
-        joint = abs(row - round(row)) < 0.07 or abs(a - round(a)) < 0.04
-        return ((0.76, 0.86, 0.97) if joint else vary((0.97, 0.98, 1.0), p, 0.02, 1.0)) + (1.0,)
-    o = prop_object("Igloo", build, blocks, 0, 0, 0.035)
-    door = prop_object("Door", lambda m: ellipsoid(m, (0, -1.74, 0.3), (0.3, 0.1, 0.32)),
-                       solid((0.20, 0.26, 0.40)), 0, 0, 0.02)
-    return [o, door]
-
-
-def deco_amphora():
-    def build(m):
-        ellipsoid(m, (0, 0, 0.55), (0.38, 0.38, 0.45))
-        chain(m, [((0, 0, 0.9), 0.16), ((0, 0, 1.25), 0.12)])
-        ellipsoid(m, (0, 0, 1.3), (0.2, 0.2, 0.06))
-        ellipsoid(m, (0, 0, 0.12), (0.2, 0.2, 0.1))
-        for sx in (-1, 1):   # handles
-            chain(m, [((0.12 * sx, 0, 1.15), 0.045), ((0.34 * sx, 0, 1.1), 0.045), ((0.33 * sx, 0, 0.88), 0.045)])
-
-    def color(p, n):
-        band = 0.5 < p.z < 0.66
-        return ((0.15, 0.12, 0.12) if band else vary((0.86, 0.50, 0.30), p, 0.08, 1.0)) + (1.0,)
-    return [prop_object("Amphora", build, color, 0, 0, 0.02)]
-
-
-def deco_bench():
-    marble = (0.96, 0.94, 0.89)
-    parts = [((0, 0, 0.48), (1.7, 0.55, 0.14), marble, 0.0)]
-    for sx in (-0.65, 0.65):
-        parts.append(((sx, 0, 0.22), (0.3, 0.45, 0.44), marble, 0.0))
-    return [boxes_object("Bench", parts)]
 
 
 def deco_hay_bale():
@@ -6528,18 +6168,18 @@ def deco_treadmill():
 DECO_PROPS = {
     "palm_tree": lambda: prop_palm(0.0, 0.3, 1.0)[0],
     "beach_umbrella": lambda: prop_umbrella(0, 0, 1.0)[0],
-    "sandcastle": lambda: prop_castle(0, 0, 1.2)[0],
-    "starfish": lambda: prop_starfish(0, 0, 1.8)[0],
-    "seashell": lambda: prop_shell(0, 0, 2.0)[0],
-    "deck_chair": deco_deck_chair,
+    "sandcastle": lambda: prop_castle(0, 0, 1.0)[0],
+    "starfish": lambda: prop_starfish(0, 0, 1.4)[0],
+    "seashell": lambda: prop_shell(0, 0, 1.7)[0],
+    "deck_chair": lambda: decor_models().deck_chair(globals())[0],
     "snowman": lambda: prop_snowman(0, 0, 1.0)[0],
     "ice_crystals": lambda: prop_ice(0, 0, 1.2)[0],
-    "sled": deco_sled,
-    "igloo": deco_igloo,
+    "sled": lambda: decor_models().sled(globals())[0],
+    "igloo": lambda: decor_models().igloo(globals())[0],
     "pillar": lambda: prop_pillar(0, 0, 0.8)[0],
     "broken_pillar": lambda: prop_pillar(0, 0, 0.8, True)[0],
-    "amphora": deco_amphora,
-    "stone_bench": deco_bench,
+    "amphora": lambda: decor_models().amphora(globals())[0],
+    "stone_bench": lambda: decor_models().bench(globals())[0],
     "hay_bale": deco_hay_bale,
     "birdhouse": deco_birdhouse,
     "ball": deco_dream_ball,
@@ -6567,8 +6207,8 @@ def main():
                   "beach": lambda: build_terrain("beach"), "frost": lambda: build_terrain("frost"),
                   "hero": lambda: build_terrain("hero"), "neon": lambda: build_terrain("neon"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg, "themed": build_themed_decor,
                   "lantern": build_lantern, "apple_tree": lambda: build_tree("apple_tree", 3), "peach_tree": lambda: build_tree("peach_tree", 11),
-                  "blueberry_bush": lambda: build_bush("blueberry_bush", 5, *BUSH_LEAVES["blueberry_bush"]),
-                  "raspberry_bush": lambda: build_bush("raspberry_bush", 9, *BUSH_LEAVES["raspberry_bush"])}
+                  "blueberry_bush": lambda: build_bush("blueberry_bush", 5),
+                  "raspberry_bush": lambda: build_bush("raspberry_bush", 9)}
         for k in DECO_PROPS:
             pieces[k] = (lambda n: lambda: build_deco_prop(n))(k)
         if only[0] == "deco":
@@ -6599,8 +6239,8 @@ def main():
         return
     build_tree("apple_tree", 3)
     build_tree("peach_tree", 11)
-    build_bush("blueberry_bush", 5, *BUSH_LEAVES["blueberry_bush"])
-    build_bush("raspberry_bush", 9, *BUSH_LEAVES["raspberry_bush"])
+    build_bush("blueberry_bush", 5)
+    build_bush("raspberry_bush", 9)
     for kind in ("blueberry", "raspberry"):   # apples and peaches: the owner's models (import_models.py)
         build_fruit(kind, kind)
     build_pond()

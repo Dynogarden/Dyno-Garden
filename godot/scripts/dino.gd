@@ -105,6 +105,11 @@ var _fade := 0.0
 var _groove := 0.0                     # 0 still, 1 dancing to the music (eased)
 var _perch := 0.0                      # standing up on something (a trampoline's mat, a treadmill's belt)
 var _perch_goal := 0.0
+var _pose := {}                          # a pose it's holding (strike): how much of each, now…
+var _pose_goal := {}                   # …and what it's going to
+var _statue := false                   # holding it perfectly still
+var _head_goal_up := 0.0               # looking straight up (0 to 1)
+var _head_up := 0.0
 var _run_in_place := false             # on a treadmill: legs going, not moving
 var _toy: Decor                        # the trampoline or treadmill it's using
 var _last_beat := 0
@@ -256,7 +261,7 @@ func footprint() -> Array:
 ## Can it be nudged aside? 0: not at all (carried, flying), a little when
 ## settled (asleep, eating, bashing), 1: freely.
 func give() -> float:
-	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame", "huddle", "practice", "spar", "party"] or _lift > 0.3 or _hop_y > 0.6:
+	if action in ["carried", "fly", "cocoon", "bounce", "treadmill", "minigame", "huddle", "practice", "spar", "party", "pastime"] or _lift > 0.3 or _hop_y > 0.6:
 		return 0.0
 	if is_asleep() or action in ["eat", "bash", "court", "ache"]:
 		return Tune.PERSONAL_SPACE.SETTLED_GIVE
@@ -605,6 +610,14 @@ func _animate(delta: float) -> void:
 	_cower = lerpf(_cower, _cower_goal, minf(1.0, delta * 6.0))
 	_crouch = lerpf(_crouch, _crouch_goal, minf(1.0, delta * 9.0))
 	_tilt = lerpf(_tilt, _tilt_goal, minf(1.0, delta * 6.0))
+	for k in _pose_goal:
+		if not _pose.has(k):
+			_pose[k] = 0.0
+	for k in _pose.keys():
+		_pose[k] = lerpf(_pose[k], float(_pose_goal.get(k, 0.0)), minf(1.0, delta * 9.0))
+		if not _pose_goal.has(k) and absf(_pose[k]) < 0.004:
+			_pose.erase(k)
+	_head_up = lerpf(_head_up, _head_goal_up, minf(1.0, delta * 7.0))
 	_air = lerpf(_air, 1.0 if _leaping else 0.0, minf(1.0, delta * 16.0))
 	if not _leaping and _spring > 0.0:   # (called away in mid-leap)
 		_spring = maxf(0.0, _spring - delta * 6.0)
@@ -626,6 +639,7 @@ func _animate(delta: float) -> void:
 	var chew := _chewing() * _munch
 	var down := smoothstep(0.0, 1.0, _munch)
 	_head = _eat_cfg.HEAD * down * (1.0 - Tune.EATING.LIFT * chew) + sin(_t * 27.0) * 0.035 * chew
+	_head += float(_pose.get("head", 0.0)) - 0.42 * _head_up
 	_head += 0.35 * smoothstep(0.0, 1.0, _stoop) + 0.34 * _cower - Tune.POUNCE.HEAD * _crouch
 	_butt_t += delta
 	if _butt_t < 0.62:   # rear back, swing down, and up again
@@ -706,9 +720,12 @@ func _animate(delta: float) -> void:
 		for leg in LEGS:
 			_leg(leg, (-1.0 if leg.begins_with("LegF") else 0.95) * _air, 0.0)
 
+	if not _pose.is_empty() and _hold <= 0.0:
+		_pose_legs(swing)
+
 	# The whole dino: hops, dangling, sinking into the pond, curling up.
 	var s: float = _model.scale.x
-	var nested := 0.12 if _nest and is_asleep() else 0.0
+	var nested := 0.12 if _nest and is_asleep() and _nest.toy() == "" else 0.0
 	_pivot.position = Vector3(0, nested + _perch + _hop_y + _spring + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - _deep * (gs.sink - sin(_t * 5.2) * gs.wave) + aloft * sin(_t * gf.sway * 1.6) * gf.wobble - _curl * _curl_cfg.SINK * s - _cower * 0.07 * s - _crouch * Tune.POUNCE.LOW * s, _lunge * 0.35)
 	# The shadow stays on the ground, smaller and fainter the higher it goes
 	# (hidden while it swims: the water's in the way).
@@ -731,6 +748,8 @@ func _animate(delta: float) -> void:
 		_pivot.position += Vector3(-sin(wig), 0, 1.0 - cos(wig)) * 0.45 * s
 	if _air > 0.01:   # leaping: nose up, then down onto it
 		_pivot.rotation.x += _air * lerpf(-0.42, 0.3, _air_k)
+	if not _pose.is_empty():
+		_pose_body(s)
 	if _bow != 0.0:   # bowing round its back feet, which stay where they are
 		var feet: float = _eat_cfg.FEET * s
 		_pivot.rotation.x += _bow
@@ -745,6 +764,8 @@ func _animate(delta: float) -> void:
 			wag = lerpf(lerpf(wag, sin(_t * 5.0) * gr.tail, going), sin(_t * 5.0) * gs.tail, _deep)
 		if _fidget > 0.0:   # too much dye: a twitchy, fidgety tail
 			wag = sin(_t * 23.0) * 0.5 + sin(_t * 9.0) * 0.25
+		if _statue:   # (not a twitch)
+			wag = 0.12
 		wag = lerpf(wag, sin(beat * PI) * 0.5, _groove)   # dancing: the tail swings in time
 		_set_part("Tail", Basis(Vector3.UP, wag * (1.0 - _curl) + _curl * _curl_cfg.TAIL_TURN) * Basis(Vector3.RIGHT, _curl * _curl_cfg.TAIL_DOWN))
 	_tail_ball(delta, wag)
@@ -754,6 +775,7 @@ func _animate(delta: float) -> void:
 	if aloft > 0.0:   # flying its own way: a flutter, a steady beat, or a few beats and a long glide
 		var hold: float = gf.glide * smoothstep(-0.2, 0.5, sin(_t * 1.5))
 		flap = lerpf(flap, lerpf(sin(_t * gf.rate) * gf.flap + minf(Gait.spread(data), 0.0) * 0.4, Gait.spread(data) + sin(_t * 2.5) * 0.05, hold), aloft)
+	flap = lerpf(flap, 0.62, float(_pose.get("wings", 0.0)))
 	var swept: float = gr.sweep * going
 	var fold: float = _curl * float(_curl_cfg.get("WING_FOLD", 0.0))   # asleep: folded back along the body
 	for w in _wings:
@@ -874,6 +896,38 @@ func _head_weight(p: Vector3) -> float:
 
 
 ## The head's angle, on the body and everything worn.
+func _pose_legs(swing: float) -> void:
+	var sit := float(_pose.get("sit", 0.0))
+	var flop := float(_pose.get("flop", 0.0))
+	var rear := float(_pose.get("rear", 0.0))
+	for leg in LEGS:
+		var front: bool = leg.begins_with("LegF")
+		var a: float = swing * (1.0 if leg in ["LegFL", "LegBR"] else -1.0)
+		a = lerpf(a, -0.55 if front else -1.15, sit)
+		a = lerpf(a, -1.32 if front else 1.32, flop)
+		if front:
+			a = lerpf(a, -1.15, float(_pose.get("paws", 0.0)))
+			if leg == "LegFR":
+				a = lerpf(a, -1.05, float(_pose.get("paw", 0.0)))
+		else:
+			a += rear   # (they stay upright under it)
+		_leg(leg, a, 0.0)
+
+
+func _pose_body(s: float) -> void:
+	var sit := float(_pose.get("sit", 0.0))
+	var flop := float(_pose.get("flop", 0.0))
+	var rear := float(_pose.get("rear", 0.0))
+	var up := float(_pose.get("pitch", 0.0))
+	_pivot.rotation.x -= up + rear
+	_pivot.rotation.z += 0.13 * float(_pose.get("tilt", 0.0))
+	_pivot.position.y -= maxf(0.0, 0.34 * cos(up) - 0.42 * sin(up)) * s * sit   # sitting: its behind comes down to where its feet were
+	_pivot.position.y -= 0.27 * s * flop
+	_pivot.scale *= 1.0 - float(_pose.get("small", 0.0))
+	var feet := 0.36 * s   # rearing: round its back feet, which stay where they are
+	_pivot.position += Vector3(0, feet * sin(rear), feet * (1.0 - cos(rear)))
+
+
 func _show_head() -> void:
 	if _head == _head_shown:
 		return
@@ -988,13 +1042,13 @@ func dragon_quirk(flame: bool) -> void:
 		var look := data.dragon_look("horns")
 		garden.color_puff(mouth_point(), Tune.DRAGON.LOOKS.get(look, {"puff": Color("#ffb347")}).puff, 10)
 		garden.color_puff(mouth_point(), Color("#ffd166"), 8)
-		garden.float_text(self, "achoo! 🔥", Color("#e8763c"))
+		gesture({"head": 0.4, "wings": 0.8}, 0.4)
 		Game.say("Achoo! %s sneezed a tiny %s flame. Dragons do that. 🐉" % [data.name, Tune.DRAGON.LOOKS.get(look, {"word": "golden"}).word])
 	else:
 		hop(1.5)
 		Sfx.play("hic", 0.85)
 		garden.color_puff(mouth_point(), Color("#b9b4c4"), 7)
-		garden.float_text(self, "hic! 💨", Color("#8d8798"))
+		gesture({"head": -0.34, "wings": 0.4}, 0.25)
 		Game.say("%s hiccuped a puff of dragon smoke. 🐉" % data.name)
 
 
@@ -1036,7 +1090,7 @@ func dye_quirk(tier: int, force := "") -> void:
 			_nod = 1.0
 			Sfx.play("burp", randf_range(0.85, 1.1))
 			garden.color_puff(mouth_point(), dye, 8)
-			garden.float_text(self, "*burp*", dye.darkened(0.2))
+			_burp()
 			Game.say("%s let out a little %s burp. 🫧" % [data.name, _dye_word(dye)])
 		"fidget":
 			_fidget = 6.0
@@ -1048,7 +1102,7 @@ func dye_quirk(tier: int, force := "") -> void:
 				hop(1.5)
 				Sfx.play("hic", randf_range(0.95, 1.15))
 				garden.color_puff(mouth_point(), dye, 4)
-				garden.float_text(self, "hic!", dye.darkened(0.2))
+				gesture({"head": -0.34, "wings": 0.4}, 0.25)
 				if not await _wait(job, 0.8):
 					return
 			_done(job)
@@ -1098,6 +1152,13 @@ func dye_quirk(tier: int, force := "") -> void:
 			_done(job)
 
 
+## Up with its chin… and then, oh, excuse me: a paw to its mouth, head on one side.
+func _burp() -> void:
+	await gesture({"head": -0.36, "pitch": 0.08}, 0.45)
+	if is_inside_tree() and action == "idle" and _pose_goal.is_empty():
+		await gesture({"head": 0.2, "paw": 0.8, "tilt": 0.9}, 1.1)
+
+
 func _dye_word(c: Color) -> String:
 	for id in Tune.DYE.ORDER:
 		if Tune.FRUITS["dye_" + id].color.to_html(false) == c.to_html(false):
@@ -1112,6 +1173,8 @@ func _start_job(what: String) -> int:
 	_next_fruit = ""
 	_stop_walk()
 	_perch_goal = 0.0
+	strike({})
+	_head_goal_up = 0.0
 	if action == "practice":   # (called away in mid-air, or from the pool)
 		_lift_goal = 0.0
 		_wade_goal = 0.0
@@ -1130,6 +1193,29 @@ func _start_job(what: String) -> int:
 	return _job
 
 
+## Takes up a pose, all of these 0 to 1 (or rad): "sit" on its behind, "pitch"
+## nose up, "rear" up on its back legs, "flop" flat on its tummy, legs out
+## front and back, "paw" one raised, "paws" both, "wings" spread, "head" down
+## (up if below 0), "tilt", "small" (squeezing through a door). {}: back to standing. still: like a statue.
+func strike(pose: Dictionary, still := false) -> void:
+	_pose_goal = pose
+	_statue = still
+
+
+## A pose for a moment, on top of whatever it's doing (gone if something else
+## poses it meanwhile).
+func gesture(pose: Dictionary, seconds: float) -> void:
+	strike(pose)
+	await get_tree().create_timer(seconds).timeout
+	if is_same(_pose_goal, pose):
+		strike({})
+
+
+## How tall it stands, in the garden (m).
+func height() -> float:
+	return (_body_mesh.transform * _body_mesh.mesh.get_aabb()).end.y * _model.scale.x if _body_mesh and _body_mesh.mesh else 1.3
+
+
 func _alive(job: int) -> bool:
 	return job == _job and is_inside_tree()
 
@@ -1138,6 +1224,7 @@ func _done(job: int, pause := -1.0) -> void:
 	if not _alive(job):
 		return
 	action = "idle"
+	strike({})
 	_wade_goal = 0.0
 	_cower_goal = 0.0
 	_crouch_goal = 0.0
@@ -1168,7 +1255,10 @@ func _walk(job: int, to: Vector3, speed: float, wade := false) -> bool:
 
 ## Starts walking, without waiting to get there.
 func _set_off(to: Vector3, speed: float, wade := false) -> void:
-	_path = garden.route(position, to, wade, _lift_goal > 0.3)
+	var out: Vector3 = garden.pastimes.way_out(position)
+	_path = garden.route(position if out == Vector3.INF else out, to, wade, _lift_goal > 0.3)
+	if out != Vector3.INF:   # (out of the igloo first, by its door)
+		_path.push_front(out)
 	_headway = INF
 	_stuck_s = 0.0
 	var hurry := speed >= Tune.GAITS.HURRY
@@ -1224,10 +1314,15 @@ func _face_toward(p: Vector3) -> void:
 func cancel() -> void:
 	if action == "sleep" or action == "carried":
 		return
-	_start_job("idle")
+	var job := _start_job("idle")
 	_drop_held_fruit()
 	action = "idle"
 	_wade_goal = 0.0
+	var out: Vector3 = garden.pastimes.way_out(position)
+	if out != Vector3.INF:   # (not left standing in the igloo)
+		action = "walk"
+		await _walk(job, out, Tune.IDLE.WALK_SPEED)
+		_done(job)
 
 
 ## Idle life: what it does when nobody's asking anything of it.
@@ -1292,7 +1387,15 @@ func _think() -> void:
 		garden.practice.use(self, "spar" if randf() < 0.4 and garden.practice._spar.is_empty() and garden.practice._partner(self) else ["lap", "swim", "fly", "power"].pick_random(), false)
 		return
 	var toy: Decor = garden.toy_for(self)
-	if toy and data.rest > 30.0 and data.fullness > 25.0:
+	if garden._bell and data.rest > 35.0 and data.fullness > 25.0 and position.distance_to(garden._bell.global_position) < Tune.PASTIMES.bell.NEAR \
+			and GardenMap.side(position) == GardenMap.side(garden._bell.global_position) and randf() < Tune.PASTIMES.bell.CHANCE * (0.4 + playful + data.lean("curious")):
+		garden.pastimes.bell(self)
+		return
+	if toy and toy.toy() in Pastimes.KINDS:
+		if data.rest > 25.0 and data.fullness > 25.0 and randf() < garden.pastimes.keen(self, toy):
+			play_with_toy(toy, false)
+			return
+	elif toy and data.rest > 30.0 and data.fullness > 25.0:
 		var T: Dictionary = Tune.TOYS
 		var chance: float = {"ball": T.BALL.PLAY_CHANCE, "bounce": T.TRAMPOLINE.PLAY_CHANCE, "run": T.TREADMILL.PLAY_CHANCE}.get(toy.toy(), 0.0)
 		if randf() < chance * (0.5 + playful * 1.5) * (1.0 + 1.5 * bored()):
@@ -1380,8 +1483,10 @@ func _dance_moment() -> void:
 		learn *= D.TEACH_MULT
 		data.befriend(teacher.data, D.TEACH_FRIENDS)
 		if randf() < 0.2:
-			garden.float_text(teacher, "like this! 💃", Color("#ffd166"))
-			_face_toward(teacher.position)
+			_face_toward(teacher.position)   # (watch: like this!)
+			teacher._face_toward(position)
+			teacher.twirl()
+			teacher.gesture({"wings": 1.0, "paw": 1.0, "head": -0.12}, 0.9)
 			_nod = 1.0
 	var before := data.dance
 	data.dance = minf(100.0, data.dance + learn)
@@ -1460,17 +1565,23 @@ func nap(nest: Decor = null) -> void:
 		nest.user = self
 		_nest = nest
 		var job := _start_job("to_nest")
-		Game.say("%s is sleepy and toddles off to the cozy nest. 🪺" % data.name)
-		if not await _walk(job, nest.position, Tune.IDLE.WALK_SPEED):
+		var igloo := nest.toy() == "igloo"
+		Game.say(("%s is sleepy and crawls into the igloo. 💤" if igloo else "%s is sleepy and toddles off to the cozy nest. 🪺") % data.name)
+		var there: bool = await _walk(job, garden.pastimes._door(nest) if igloo else nest.position, Tune.IDLE.WALK_SPEED)
+		if there and igloo:
+			there = is_instance_valid(nest) and await garden.pastimes.tuck_in(self, job, nest)
+		if not there:
 			if _nest == nest and action != "sleep":
 				_leave_nest()
 			return
-		_face_toward(garden.camera_position())
+		if not igloo:
+			_face_toward(garden.camera_position())
 	_start_job("sleep")
 	data.asleep = true
 	Sfx.play("yawn")
 	Game.say("%s is worn out and curled up for a nap. 💤" % data.name)
-	garden.invite_snuggle(self)
+	if _nest == null or _nest.toy() != "igloo":   # (there's only room for one in there)
+		garden.invite_snuggle(self)
 
 
 # ---- Toys (Tune.TOYS) ----
@@ -1478,6 +1589,9 @@ func nap(nest: Decor = null) -> void:
 ## Plays with a toy: chases a ball, bounces on a trampoline, runs on a
 ## treadmill. `asked`: you tapped it (so it says why not, if it can't).
 func play_with_toy(toy: Decor, asked: bool) -> void:
+	if toy.toy() in Pastimes.KINDS:
+		garden.pastimes.use(self, toy, asked)
+		return
 	if asked and not _ready_to_train("play"):
 		return
 	match toy.toy():
@@ -1501,7 +1615,7 @@ func chase_ball(ball: Decor) -> void:
 	garden.play.play_ball(self, ball)
 
 
-## How bored it is## How bored it is (0 to 1): it's only idled or wandered for a while.
+## How bored it is (0 to 1): it's only idled or wandered for a while.
 func bored() -> float:
 	return clampf(_idle_s / Tune.BORED.FULL_AFTER, 0.0, 1.0)
 
@@ -1818,7 +1932,7 @@ func stand_up_for(target: Dino, bully_dino: Dino) -> bool:
 	bully_dino._face_toward(position)
 	hop(3.0)
 	_happy = 0.0
-	garden.float_text(self, "✋ Stop!", Color("#ffd166"))
+	strike({"rear": 0.38, "head": 0.12, "wings": 1.0, "paws": 1.0}, true)   # as tall as it'll go, paws up: that's enough
 	Sfx.play("hop", 0.8)
 	return await _wait(job, 1.0)
 
@@ -2030,7 +2144,7 @@ func play_with(friend: Dino) -> void:
 		var run_speed: float = Tune.IDLE.RUN_SPEED * 0.8
 		var rjob := job if runner == self else fjob
 		var cjob := fjob if runner == self else job
-		var behind := to + (chaser.position - to).normalized() * 0.8
+		var behind := to + (chaser.position - to).normalized() * 1.4   # (a paw's reach away)
 		chaser._chase(cjob, garden.clamp_to_lawn(behind), run_speed * 0.95)
 		if not await runner._walk(rjob, to, run_speed):
 			break
@@ -2056,9 +2170,13 @@ func play_with(friend: Dino) -> void:
 		runner._happy = 1.0
 		chaser._happy = 1.0
 		Sfx.play("pet", randf_range(1.1, 1.3))
-		garden.float_text(chaser, "Tag! ✋", Color("#ffd166"))
+		chaser.strike({"paw": 1.0, "head": 0.14, "pitch": 0.06})   # a tap with its paw: you're it!
+		runner.strike({"wings": 1.0, "head": -0.24})
+		runner.hop(2.0)
 		if not await _wait(job, 0.5):
 			break
+		chaser.strike({})
+		runner.strike({})
 		var swap := runner
 		runner = chaser
 		chaser = swap

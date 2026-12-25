@@ -56,7 +56,10 @@ void fragment() {
 	if (snow > 0.0) {
 		vec3 wn = normalize(world_n);
 		float wobble = 0.08 * sin(world_pos.x * 7.0 + world_pos.z * 3.0) * sin(world_pos.z * 6.0 - world_pos.x * 2.0);
-		float s = smoothstep(0.42, 0.55, wn.y + wobble) * snow;
+		// (A fruit tree's leaves say themselves how much they face up, in their
+		// color's alpha: plant_models.py's soften. Everything else has 1 there.)
+		float up = COLOR.a < 0.99 ? (COLOR.a - 0.49) / 0.49 : wn.y;
+		float s = smoothstep(0.42, 0.55, up + wobble) * snow;
 		c = mix(c, snow_color.rgb, s);
 	}
 	ALBEDO = c;

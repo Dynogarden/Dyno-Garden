@@ -197,7 +197,7 @@ func _build() -> void:
 			_wedge(v, Vector3(0.4, 0.46, 0.05), p0.lerp(p1, t) - Vector3(0, sin(t * PI) * 0.7, 0), cols[i % 6], 2.2).rotation.z = PI
 	for q in [[-gx - 4.2, -4.5, "peach_tree"], [gx + 4.4, -4.8, "apple_tree"]]:
 		var m: Node3D = load("res://models/%s.glb" % q[2]).instantiate()
-		Look.dress(m, 2.4)
+		Look.dress_plant(m, 2.4)
 		m.position = Vector3(q[0], 0, q[1])
 		m.scale = Vector3.ONE * 1.25
 		v.add_child(m)

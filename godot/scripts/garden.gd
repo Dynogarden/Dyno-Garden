@@ -65,6 +65,7 @@ var _shot := {}                      # testing: --shot=path takes a screenshot a
 var wishes: Wishes
 var nature: Nature                   # what their personalities make them do
 var play: Play                       # the ball, and pouncing
+var pastimes: Pastimes               # what they do with the decorations (pastimes.gd)
 var life: Life                       # birthdays, and the ends of lives
 var _sprays: Array[Node3D] = []       # the mist where each waterfall lands
 var lawn: Lawn = null                 # the painted lawn, in the grassy gardens
@@ -129,6 +130,9 @@ func _ready() -> void:
 	play = Play.new()
 	add_child(play)
 	play.setup(self)
+	pastimes = Pastimes.new()
+	add_child(pastimes)
+	pastimes.setup(self)
 	life = Life.new()
 	add_child(life)
 	life.setup(self)
@@ -361,7 +365,8 @@ func _build_world() -> void:
 	Look.dress(land, 0.0)   # (no ink lines: it's not for the dinos to use, see Decor.used)
 	for mi in Look.meshes(land):   # (but the bell is)
 		if String(mi.name).begins_with("Bell") or String(mi.name) == "Prop_BellFrame":
-			mi.material_override = Look.scenery(2.5)
+			mi.material_override = Look.scenery(0.0)
+			Look._smooth_outline(mi, 2.0)   # (one unbroken line round it, not one round every edge)
 	_gather_props.call_deferred(land)
 	for mi in Look.meshes(land):
 		var n := String(mi.name)
@@ -577,19 +582,20 @@ func _set_water_colors(w) -> void:
 
 ## Rings the temple garden's bell: it swings and dongs, and dinos nearby
 ## look up (and the playful ones hop).
-func ring_bell() -> void:
+## Rung by you, or by a dino who's jumped up and bonked it.
+func ring_bell(by: Dino = null) -> void:
 	if not _bell:
 		return
 	_bell_swing = 1.0
 	for i in Tune.BELL.RINGS:
 		get_tree().create_timer(i * 0.9).timeout.connect(func(): Sfx.play("bell", 1.0 - i * 0.04))
 	for d in dinos:
-		if not d.is_asleep() and d.position.distance_to(_bell.global_position) < 14.0 and d.is_free():
+		if d != by and not d.is_asleep() and d.position.distance_to(_bell.global_position) < 14.0 and d.is_free():
 			d._face_toward(_bell.global_position)
 			if d.data.traits.get("playful", 0.4) > 0.45:
 				d.hop(2.4)
 	nature.startle(_bell.global_position, 9.0)
-	Game.say("Ding dong! 🔔")
+	Game.say("Ding dong! 🔔" if by == null else "%s jumped up and rang the bell. Ding dong! 🔔" % by.data.name)
 
 
 ## A little puff of colored bubbles (dye fruit burps and sneezes).
@@ -930,7 +936,7 @@ func _gather_props(land: Node3D) -> void:
 	var spots: Array = GardenMap.L.get("props", [])
 	var groups := {}
 	for mi in Look.meshes(land):
-		var n := String(mi.name)
+		var n := String(mi.get_parent().name if mi.name == "InkLine" else mi.name)   # (its ink line fades with it)
 		if not (n.begins_with("Prop_") or (n.begins_with("Neon") and not n.begins_with("NeonPlain")) or n.begins_with("Glass") or n == "PortalDisc"):
 			continue
 		var box := mi.global_transform * mi.get_aabb()
@@ -1188,7 +1194,11 @@ func off_hole(p: Vector3) -> Vector3:
 
 
 func _by_hole(a: float, r: float) -> Vector3:
-	return hole.position * Vector3(1, 0, 1) + Vector3(sin(a), 0, cos(a)) * r
+	return _around(hole.position * Vector3(1, 0, 1), a, r)
+
+
+func _around(mid: Vector3, a: float, r: float) -> Vector3:
+	return mid + Vector3(sin(a), 0, cos(a)) * r
 
 
 func _good_ground(p: Vector3) -> bool:
@@ -1200,24 +1210,29 @@ func _good_ground(p: Vector3) -> bool:
 func _round_hole(a: Vector3, path: Array[Vector3]) -> Array[Vector3]:
 	if not hole:
 		return path
-	var out: Array[Vector3] = []
 	var mid := hole.position * Vector3(1, 0, 1)
-	var edge := _hole_edge()
+	for i in path.size():
+		if (path[i] * Vector3(1, 0, 1)).distance_to(mid) < _hole_edge():   # (nobody stands on it)
+			path[i] = off_hole(path[i] * Vector3(1, 0, 1))
+	return _round(a, path, mid, _hole_edge(), hole.radius() + float(Tune.HOLE.WALK_ROUND))
+
+
+## The same way, but round something at `mid`: never nearer than `edge`, and
+## `wide` from it where there's room.
+func _round(a: Vector3, path: Array[Vector3], mid: Vector3, edge: float, wide: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
 	var from := a * Vector3(1, 0, 1)
 	for goal in path:
 		var to := goal * Vector3(1, 0, 1)
-		if to.distance_to(mid) < edge:   # (nobody stands on it)
-			to = off_hole(to)
-			goal = to
 		# As wide a berth as there's room for: less if it starts or ends right beside it.
-		var r := clampf(minf(from.distance_to(mid), to.distance_to(mid)), edge, hole.radius() + float(Tune.HOLE.WALK_ROUND))
+		var r := clampf(minf(from.distance_to(mid), to.distance_to(mid)), edge, wide)
 		if Geometry3D.get_closest_point_to_segment(mid, from, to).distance_to(mid) < r - 0.03:
 			var a0 := atan2(from.x - mid.x, from.z - mid.z)
 			var turn := wrapf(atan2(to.x - mid.x, to.z - mid.z) - a0, -PI, PI)
 			var best: Array[Vector3] = []
 			var least := INF
 			for t: float in [turn, turn - TAU * (1.0 if turn >= 0.0 else -1.0)]:
-				var way := _hole_arc(from, to, a0, t, r)
+				var way := _hole_arc(from, to, a0, t, r, mid)
 				var cost := absf(t) * r
 				var last := from
 				for q: Vector3 in way + [to]:
@@ -1236,19 +1251,18 @@ func _round_hole(a: Vector3, path: Array[Vector3]) -> Array[Vector3]:
 
 ## The turns of going round it by `turn` radians from a0, `r` from its middle:
 ## off the straight line where it would touch that circle, and back on again.
-func _hole_arc(from: Vector3, to: Vector3, a0: float, turn: float, r: float) -> Array[Vector3]:
-	var mid := hole.position * Vector3(1, 0, 1)
+func _hole_arc(from: Vector3, to: Vector3, a0: float, turn: float, r: float, mid: Vector3) -> Array[Vector3]:
 	var way := signf(turn)
 	var on := acos(clampf(r / maxf(from.distance_to(mid), r), -1.0, 1.0))
 	var off := acos(clampf(r / maxf(to.distance_to(mid), r), -1.0, 1.0))
 	var left := absf(turn) - on - off
 	var out: Array[Vector3] = []
 	if left <= 0.0:   # (barely clips it: one turn does)
-		out.append(_by_hole(a0 + way * on * absf(turn) / maxf(on + off, 0.01), r * 1.04))
+		out.append(_around(mid, a0 + way * on * absf(turn) / maxf(on + off, 0.01), r * 1.04))
 		return out
 	var n := ceili(left / 0.45)
 	for i in n + 1:
-		out.append(_by_hole(a0 + way * (on + left * i / n), r * 1.03))   # (a touch wider: the corners between are cut)
+		out.append(_around(mid, a0 + way * (on + left * i / n), r * 1.03))   # (a touch wider: the corners between are cut)
 	return out
 
 
@@ -1306,7 +1320,12 @@ func random_lawn_point(from: Vector3, near := -1.0) -> Vector3:
 ## `over`: it's flying, so the hole's no bother.
 func route(a: Vector3, b: Vector3, wade := false, over := false) -> Array[Vector3]:
 	var path := _dry_route(a, b, wade)
-	return path if over else _round_hole(a, path)
+	if over:
+		return path
+	for dc in decor:   # (nor straight through an igloo)
+		if dc.toy() == "igloo" and not dc.has_meta("held"):
+			path = _round(a, path, dc.position * Vector3(1, 0, 1), dc.radius() + 0.15, dc.radius() + 0.4)
+	return _round_hole(a, path)
 
 
 func _dry_route(a: Vector3, b: Vector3, wade: bool) -> Array[Vector3]:
@@ -1551,7 +1570,7 @@ func _place_here(screen: Vector2) -> void:
 	match Tune.DECOR[node.entry.id].get("toy", ""):
 		"ball":
 			Game.say("Placed the ball! Tap it to kick it, or hold it and fling it: the dinos will chase it. 🏐")
-		"bounce", "run":
+		"bounce", "run", "castle", "snowman", "igloo", "sled", "lounge", "statue":
 			Game.say("Placed the %s! Tap it to send your dino over (they'll use it on their own too). 🎉" % Tune.DECOR[node.entry.id].label.to_lower())
 		_:
 			var it: String = Tune.DECOR[node.entry.id].label.to_lower()
@@ -1778,9 +1797,11 @@ func defender_for(target: Dino, bully_dino: Dino) -> Dino:
 func free_nest(d: Dino) -> Decor:
 	var best: Decor = null
 	for dc in decor:
-		if dc.info.get("use", "") != "nap" or (dc.user and is_instance_valid(dc.user) and dc.user != d):
+		if dc.info.get("use", "") != "nap" and dc.toy() != "igloo" or (dc.user and is_instance_valid(dc.user) and dc.user != d):
 			continue
 		if dc.has_meta("held"):
+			continue
+		if dc.toy() == "igloo" and not pastimes._standable(pastimes._door(dc)):
 			continue
 		if best == null or dc.position.distance_to(d.position) < best.position.distance_to(d.position):
 			best = dc
@@ -2002,7 +2023,7 @@ func _look_for_sharing() -> void:
 ## A Good friend asleep near `d`, without a snuggle partner yet.
 func sleeping_good_friend(d: Dino) -> Dino:
 	for o in dinos:
-		if o != d and o.is_asleep() and o.action != "cocoon" and (o.snuggle_with == null or not is_instance_valid(o.snuggle_with)) \
+		if o != d and o.is_asleep() and o.action != "cocoon" and (o._nest == null or o._nest.toy() == "") and (o.snuggle_with == null or not is_instance_valid(o.snuggle_with)) \
 				and d.data.friendship(o.data) >= Tune.TOGETHER.SNUGGLE_AT and d.position.distance_to(o.position) < 14.0:
 			return o
 	return null
@@ -2843,6 +2864,8 @@ func _hover_text(p: Dictionary) -> String:
 			var dc: Decor = p.node
 			if dc.info.get("use", "") == "nap" and who != "":
 				return "Send %s for a nap · hold to move" % who
+			if dc.toy() in Pastimes.KINDS and who != "":
+				return "Send %s to the %s · hold to move" % [who, dc.info.label.to_lower()]
 			return "%s · hold to move" % dc.info.label
 	return ""
 
@@ -3280,7 +3303,10 @@ func _update_touch(_delta: float) -> void:
 				if node is Decor and node.toy() == "ball":
 					node.taken()
 				elif node is Decor and node.user and is_instance_valid(node.user):
-					node.user.wake(true)
+					if node.user.is_asleep():
+						node.user.wake(true)
+					else:   # (off it, whatever it was doing there)
+						node.user.cancel()
 				if picked_item != node:
 					unpick_item()
 				else:
@@ -3819,7 +3845,11 @@ func _run_test(delta: float) -> void:
 			dinos[0].data.befriend(dinos[1].data, -20.0 - dinos[0].data.friendship(dinos[1].data))
 		for i in mini(2, tms.size()):
 			dinos[i].run_treadmill(tms[i], true)
-	# --toy=ID: dino 0 plays with that toy (ball, trampoline, treadmill; --decor adds one).
+	# --bonkbell: dino 0 rings the temple's bell.
+	if _shot.has("bonkbell") and not _shot.has("bonked_it") and _shot.t > 1.0 and _bell:
+		_shot["bonked_it"] = true
+		pastimes.bell(dinos[0])
+	# --toy=ID: dino 0 plays with that toy (ball, trampoline, treadmill, sandcastle, scn_castle…; --decor adds one).
 	if _shot.has("toy") and not _shot.has("toyed") and _shot.t > 1.0 and not dinos.is_empty():
 		_shot["toyed"] = true
 		for dc in decor:

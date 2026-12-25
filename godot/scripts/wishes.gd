@@ -243,6 +243,7 @@ func _possible(d: Dino, id: String, about: String) -> bool:
 		"fetch": return toy("ball") != null
 		"bounce": return toy("bounce") != null
 		"run": return toy("run") != null
+		"castle", "snowman", "sled", "lounge": return toy(id) != null
 		"dance": return garden.music_spot() != null
 		"lap": return garden.practice != null
 		"cards": return d.data.fortune.is_empty() and Game.coins >= Tune.TAROT.PRICE
@@ -295,7 +296,7 @@ func start(d: Dino) -> bool:
 							Game.say("%s is %s just now. Try again in a little while." % [o.data.name, "asleep" if o.is_asleep() else "busy"])
 						else:
 							d.say_hello(o, true)
-		"bounce", "run": d.play_with_toy(toy(w.id), true)
+		"bounce", "run", "castle", "snowman", "sled", "lounge": d.play_with_toy(toy(w.id), true)
 		"dance":
 			if d._ready_to_train("dance"):
 				d.dance(garden.music_spot(), false, true)

@@ -29,7 +29,7 @@ func setup(e: Dictionary) -> void:
 	rotation.y = float(e.get("rot", 0.0))
 	_model = load("res://models/%s.glb" % info.model).instantiate()
 	add_child(_model)
-	Look.dress(_model, 3.0)
+	Look.dress_plant(_model)
 	Look.garden_dress(_model)   # (fruit are added later, so they stay as they are)
 	add_child(Look.contact_shadow(Tune.SHADOW.TREE if info.kind == "tree" else Tune.SHADOW.BUSH))
 	for n in _model.find_children("Spot_*", "", true, false):

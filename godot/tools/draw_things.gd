@@ -81,7 +81,10 @@ func _show(job: Array) -> void:
 	thing = job[1].call()
 	vp.add_child(thing)
 	var info: Dictionary = root.get_node("Tune").DECOR.get(job[0], {})
-	L.dress(thing, float(info.get("line", 2.5)), info.get("smooth_line", false))
+	if info.has("plant"):
+		L.dress_plant(thing, 2.5)
+	else:
+		L.dress(thing, float(info.get("line", 2.5)), info.get("smooth_line", false))
 	if info.has("snow"):
 		L.snow(thing, info.snow)
 	if info.has("fruit"):   # trees and bushes, full of ripe fruit
@@ -91,6 +94,10 @@ func _show(job: Array) -> void:
 	var box := AABB()
 	for mi in L.meshes(thing):
 		if mi.name == "InkLine":
+			if info.has("plant"):   # (theirs is a mesh of its own: Look._smooth_outline)
+				var line: ShaderMaterial = mi.material_override.duplicate()
+				line.set_shader_parameter("width", INK)
+				mi.material_override = line
 			continue
 		var b: AABB = mi.global_transform * mi.get_aabb()
 		box = b if box.size == Vector3.ZERO else box.merge(b)

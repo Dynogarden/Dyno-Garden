@@ -400,6 +400,21 @@ static func dress(root: Node, line := 3.0, smooth_line := false) -> void:
 			mi.material_override = scenery(line)
 
 
+## A fruit tree or berry bush: one ink line round the whole crown, leaves and
+## all. It's pushed back a little, so it only shows round the outside and not in
+## every crease between the puffs (from far off those filled the crown with specks).
+static func dress_plant(root: Node, line := 3.0) -> void:
+	dress(root, line, true)
+	for mi in meshes(root):
+		if mi.name == "InkLine" and mi.get_parent().name != "Trunk":
+			var key := "crown%.2f" % line
+			if not _cache.has(key):
+				var m: ShaderMaterial = outline(line).duplicate()
+				m.set_shader_parameter("depth_push", Tune.INK.CROWN_PUSH)
+				_cache[key] = m
+			mi.material_override = _cache[key]
+
+
 static var _smoothed := {}
 
 

@@ -314,20 +314,20 @@ const DECOR := {
 	"birdhouse": {"label": "Birdhouse", "price": 110, "icon": "🐦", "radius": 0.35, "garden": "orchard", "about": "A little red-roofed birdhouse on a post."},
 	"palm_tree": {"label": "Palm tree", "price": 180, "icon": "🌴", "radius": 0.6, "line": 3.0, "garden": "beach", "about": "A leaning palm with coconuts."},
 	"neon_palm": {"label": "Neon palm", "price": 220, "icon": "🌴", "radius": 0.6, "line": 3.0, "garden": "neon", "about": "A night-time palm with glowing pink and cyan bands round its trunk."},
-	"beach_umbrella": {"label": "Beach umbrella", "price": 90, "icon": "⛱️", "radius": 0.3, "garden": "beach", "about": "Red and white stripes for shade."},
-	"sandcastle": {"label": "Sandcastle", "price": 100, "icon": "🏰", "radius": 0.85, "low": true, "garden": "beach", "about": "Five towers, bumpy tops."},
-	"deck_chair": {"label": "Deck chair", "price": 120, "icon": "🪑", "radius": 0.65, "low": true, "garden": "beach", "about": "A striped chair for sunbathing."},
-	"starfish": {"label": "Starfish", "price": 30, "icon": "⭐", "radius": 0.45, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A pink starfish on the sand."},
+	"beach_umbrella": {"label": "Beach umbrella", "price": 90, "toy": "lounge", "smooth_line": true, "icon": "⛱️", "radius": 0.3, "garden": "beach", "about": "A big scalloped umbrella with a towel in its shade, for a lazy dino. Tap it to send yours."},
+	"sandcastle": {"label": "Sandcastle", "price": 100, "toy": "castle", "smooth_line": true, "icon": "🏰", "radius": 0.95, "low": true, "garden": "beach", "about": "Bucket towers, a gate and a flag. Dinos add to it, or flatten it and build it again. Tap it to send yours."},
+	"deck_chair": {"label": "Deck chair", "price": 120, "toy": "lounge", "smooth_line": true, "icon": "🪑", "radius": 0.85, "low": true, "garden": "beach", "about": "A striped sling and a pillow. Dinos put their feet up in it. Tap it to send yours."},
+	"starfish": {"label": "Starfish", "price": 30, "icon": "⭐", "radius": 0.45, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A coral starfish with pale spots."},
 	"seashell": {"label": "Seashell", "price": 30, "icon": "🐚", "radius": 0.4, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A scallop shell."},
-	"snowman": {"label": "Snowman", "price": 120, "icon": "⛄", "radius": 0.55, "garden": "frost", "about": "Three snowballs and a carrot nose."},
+	"snowman": {"label": "Snowman", "price": 120, "toy": "snowman", "smooth_line": true, "icon": "⛄", "radius": 0.62, "garden": "frost", "about": "Two fat snowballs, a scarf and a bobble hat. Dinos think he's wonderful company. Tap it to send yours."},
 	"snowy_pine": {"label": "Snowy pine", "price": 150, "icon": "🌲", "radius": 1.5, "garden": "frost", "model": "pine_tree", "snow": 1.0, "smooth_line": true, "about": "A big pine under powdery snow, wherever you plant it."},
-	"ice_crystals": {"label": "Ice crystals", "price": 90, "icon": "🧊", "radius": 0.55, "low": true, "garden": "frost", "about": "Sparkly icicles poking out of the snow."},
-	"sled": {"label": "Sled", "price": 110, "icon": "🛷", "radius": 0.6, "low": true, "garden": "frost", "about": "A red wooden sled."},
-	"igloo": {"label": "Igloo", "price": 300, "icon": "🧱", "radius": 1.45, "garden": "frost", "about": "A snow-block dome with a little tunnel."},
-	"pillar": {"label": "Greek pillar", "price": 160, "icon": "🏛️", "radius": 0.5, "garden": "hero", "about": "A fluted marble column."},
-	"broken_pillar": {"label": "Broken pillar", "price": 120, "icon": "🏛️", "radius": 0.5, "garden": "hero", "about": "An old column, broken off partway."},
+	"ice_crystals": {"label": "Ice crystals", "price": 90, "icon": "🧊", "radius": 0.55, "low": true, "garden": "frost", "about": "Tall blue crystals growing out of the snow."},
+	"sled": {"label": "Sled", "price": 110, "toy": "sled", "smooth_line": true, "icon": "🛷", "radius": 0.85, "low": true, "garden": "frost", "about": "A red sled with curly runners. Dinos hop on for a ride. Tap it to send yours."},
+	"igloo": {"label": "Igloo", "price": 300, "toy": "igloo", "smooth_line": true, "icon": "🧱", "radius": 1.95, "scale": 1.12, "garden": "frost", "about": "Snow blocks and a stripy rug. Dinos play peekaboo in it, and sleepy ones nap inside. Tap it to send yours."},
+	"pillar": {"label": "Greek pillar", "price": 160, "icon": "🏛️", "radius": 0.5, "garden": "hero", "about": "A fluted marble column with scrolls and gold trim."},
+	"broken_pillar": {"label": "Broken pillar", "price": 120, "toy": "statue", "smooth_line": true, "low": true, "icon": "🏛️", "radius": 0.8, "garden": "hero", "about": "The foot of an old column, just right for posing on like a statue. Tap it to send your dino."},
 	"amphora": {"label": "Amphora", "price": 90, "icon": "🏺", "radius": 0.42, "garden": "hero", "about": "A painted clay vase with two handles."},
-	"stone_bench": {"label": "Stone bench", "price": 130, "icon": "🪨", "radius": 0.9, "low": true, "garden": "hero", "about": "A marble bench."},
+	"stone_bench": {"label": "Stone bench", "price": 130, "toy": "lounge", "smooth_line": true, "icon": "🪨", "radius": 0.9, "low": true, "garden": "hero", "about": "A marble bench with scroll feet and a cushion. Dinos rest on it. Tap it to send yours."},
 	# Each garden's own scenery (make_models.py scenery_<garden>.glb: its props,
 	# flower clumps, grass patches, plants and stones), placed where it was
 	# built and movable like any decoration; not sold ("scenery"). Each piece's
@@ -347,16 +347,16 @@ const DECOR := {
 	"scn_star_lamp": {"label": "Star lamp", "icon": "⭐", "radius": 0.6, "scenery": true, "garden": "scenery"},
 	"scn_portal": {"label": "Portal", "icon": "🌀", "radius": 1.0, "scenery": true, "garden": "scenery"},
 	"scn_palm": {"label": "Palm tree", "icon": "🌴", "radius": 0.6, "scenery": true, "garden": "scenery", "line": 3.0},
-	"scn_umbrella": {"label": "Beach umbrella", "icon": "⛱️", "radius": 0.4, "scenery": true, "garden": "scenery"},
-	"scn_castle": {"label": "Sandcastle", "icon": "🏰", "radius": 0.85, "scenery": true, "garden": "scenery", "low": true},
+	"scn_umbrella": {"label": "Beach umbrella", "toy": "lounge", "smooth_line": true, "icon": "⛱️", "radius": 0.4, "scenery": true, "garden": "scenery"},
+	"scn_castle": {"label": "Sandcastle", "toy": "castle", "smooth_line": true, "icon": "🏰", "radius": 0.85, "scenery": true, "garden": "scenery", "low": true},
 	"scn_starfish": {"label": "Starfish", "icon": "⭐", "radius": 0.45, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
 	"scn_shell": {"label": "Seashell", "icon": "🐚", "radius": 0.4, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
 	"scn_snow_pine": {"label": "Snowy pine", "icon": "🌲", "radius": 1.5, "scenery": true, "garden": "scenery",   # (the owner's two pines, powdered with snow like the other trees there; little: which pieces are the small one)
 		"model": "pine_tree", "snow": 1.0, "smooth_line": true, "little": {"model": "little_pine", "radius": 0.9, "pieces": ["S1_snow_pine", "S3_snow_pine"]}},
-	"scn_snowman": {"label": "Snowman", "icon": "⛄", "radius": 0.6, "scenery": true, "garden": "scenery"},
+	"scn_snowman": {"label": "Snowman", "toy": "snowman", "smooth_line": true, "icon": "⛄", "radius": 0.6, "scenery": true, "garden": "scenery"},
 	"scn_ice": {"label": "Ice crystals", "icon": "🧊", "radius": 0.6, "scenery": true, "garden": "scenery", "low": true},
 	"scn_pillar": {"label": "Greek pillar", "icon": "🏛️", "radius": 0.6, "scenery": true, "garden": "scenery"},
-	"scn_broken_pillar": {"label": "Broken pillar", "icon": "🏛️", "radius": 0.6, "scenery": true, "garden": "scenery"},
+	"scn_broken_pillar": {"label": "Broken pillar", "toy": "statue", "smooth_line": true, "low": true, "icon": "🏛️", "radius": 0.8, "scenery": true, "garden": "scenery"},
 }
 const GEAR_PULSE := 1.6   # glowing accessories (Neon Night's) swell this much on each beat of the music (0: steady)
 const FADE_IN_FRONT := 0.85   # zoomed in on a dino: trees, decor and props in front of it fade this much (dot pattern)
@@ -1052,6 +1052,7 @@ const INK := {
 	"ZOOM_K": 0.5,      # ...and it grows as (REF_DIST / distance) ^ this as the camera comes closer
 	"MIN": 0.8,         # (never thinner than this share far off...)
 	"MAX": 1.6,         # (...nor thicker than this up close: zoomed in on a dino it reaches this)
+	"CROWN_PUSH": 0.7,  # a tree's or bush's line sits this far behind it (m): only round the outside
 }
 
 const SHADOW := {
@@ -1216,6 +1217,26 @@ const POUNCE := {
 	"BOW": 0.28, "LOW": 0.05, "HEAD": 0.12, "WIGGLE": 0.17, "WIGGLES": 2.6,
 }
 
+# What dinos do with the decorations (pastimes.gd). CHANCE: how likely in an
+# idle moment, times (0.5 + how much of each LIKES trait shows) and up to twice
+# that when bored. LIVE: which of NATURE.FROM it counts as.
+const PASTIMES := {
+	"castle": {"CHANCE": 0.112, "LIKES": {"playful": 0.9, "curious": 0.6}, "LIVE": "castle", "AFFECTION": 4, "EXP": {"power": 1},
+		"POUNCE": 0.25,          # how likely it's squashed first (playful and bossy dinos more, shy ones less)
+		"PATS": 5, "MENDS_S": 12.0},   # pats to build it; seconds a squashed one left alone takes to be mended
+	"snowman": {"CHANCE": 0.096, "LIKES": {"shy": 0.9, "playful": 0.6, "social": 0.4}, "LIVE": "snowman", "AFFECTION": 4,
+		"BONK": 0.35, "SECONDS": [8.0, 13.0], "REST": 1.0},   # BONK: how likely it's a bonk rather than a sit-down
+	"igloo": {"CHANCE": 0.096, "LIKES": {"playful": 0.9, "shy": 0.4, "social": 0.4}, "LIVE": "peekaboo", "AFFECTION": 4, "EXP": {"stamina": 1},
+		"DOOR": 1.12, "BOOS": 3, "NOTICED": 7.0, "FRIENDS": 1.5, "NAP_BELOW": 60.0},   # NAP_BELOW: tapped with less Rest than this, it goes in for a nap
+	"sled": {"CHANCE": 0.096, "LIKES": {"brave": 0.9, "playful": 0.7}, "LIVE": "sled", "AFFECTION": 5, "EXP": {"stamina": 1},
+		"LOOPS": [3.4, 2.8, 2.2, 1.7], "ROUNDS": 2, "SPEED": 5.2},   # LOOPS: how wide a circle (m, the first with room); m/s
+	"lounge": {"CHANCE": 0.112, "LIKES": {"shy": 0.4, "bossy": 0.5, "social": 0.2}, "LIVE": "lounge", "AFFECTION": 3,
+		"SECONDS": [10.0, 16.0], "REST": 1.2},   # REST: a second
+	"statue": {"CHANCE": 0.096, "LIKES": {"brave": 0.7, "bossy": 0.8, "playful": 0.3}, "LIVE": "statue", "AFFECTION": 4, "EXP": {"stamina": 1},
+		"POSES": 3, "HOLD": [1.6, 2.4], "NOTICED": 7.0},
+	"bell": {"CHANCE": 0.056, "NEAR": 9.0, "STEP": 0.24, "HANGS": 0.74, "LIVE": "bell", "AFFECTION": 4, "EXP": {"power": 1}},   # STEP: the shrine's floor; HANGS: from where it hangs down to where a head meets it
+}
+
 const WISHES := {
 	"OPEN": 2,                 # at most this many dinos wishing in a garden at a time
 	"FIRST_AFTER": 14.0,       # seconds after a garden opens before the first
@@ -1244,6 +1265,10 @@ const WISHES := {
 		"fetch": {"icon": "🏐", "say": "wants to play fetch today", "hint": "Hold the ball and fling it.", "likes": {"playful": 0.9}},
 		"bounce": {"icon": "🤸", "say": "wants to go bouncing today", "hint": "Tap Go, or tap the trampoline.", "likes": {"playful": 0.7}},
 		"run": {"icon": "🏃", "say": "wants a good workout today", "hint": "Tap Go, or tap the treadmill.", "likes": {"brave": 0.6, "bossy": 0.3}},
+		"castle": {"icon": "🏰", "say": "wants to play in the sand today", "hint": "Tap Go, or tap the sandcastle.", "likes": {"playful": 0.7, "curious": 0.5}},
+		"snowman": {"icon": "⛄", "say": "wants to visit the snowman", "hint": "Tap Go, or tap the snowman.", "likes": {"shy": 0.7, "social": 0.4}},
+		"sled": {"icon": "🛷", "say": "wants a sled ride today", "hint": "Tap Go, or tap the sled.", "likes": {"brave": 0.8, "playful": 0.4}},
+		"lounge": {"icon": "😌", "say": "wants to put its feet up today", "hint": "Tap Go, or tap a chair, towel or bench.", "likes": {"shy": 0.4, "bossy": 0.6}},
 		"dance": {"icon": "💃", "say": "wants to dance today", "hint": "Tap Go to send it to the music.", "likes": {"social": 0.4, "playful": 0.6}},
 		"lap": {"icon": "⏱", "say": "wants to run a lap of the track", "hint": "Tap Go, or drop it on the track.", "likes": {"brave": 0.8}},
 		"cards": {"icon": "🔮", "say": "wonders what the cards say", "hint": "Take it to the Fortune Teller.", "likes": {"curious": 0.9}},
@@ -1258,8 +1283,8 @@ const NATURE := {
 	# you do most is what it becomes.
 	"FROM": {
 		"pet": {"social": 0.004, "shy": -0.002}, "hand_fed": {"social": 0.005}, "hello": {"social": 0.002}, "huddle": {"social": 0.006},
-		"play": {"playful": 0.012}, "tag": {"playful": 0.006, "social": 0.003}, "bounce": {"playful": 0.004}, "ball": {"playful": 0.004}, "fetch": {"playful": 0.006, "social": 0.002}, "pounce": {"playful": 0.005}, "minigame": {"playful": 0.012}, "prank": {"playful": 0.005},
-		"fly": {"brave": 0.012}, "race": {"brave": 0.012}, "won": {"brave": 0.010}, "bout": {"brave": 0.015}, "comfort": {"brave": 0.008}, "bash": {"brave": 0.003},
+		"play": {"playful": 0.012}, "tag": {"playful": 0.006, "social": 0.003}, "bounce": {"playful": 0.004}, "ball": {"playful": 0.004}, "fetch": {"playful": 0.006, "social": 0.002}, "pounce": {"playful": 0.005}, "castle": {"playful": 0.004, "curious": 0.003}, "snowman": {"social": 0.004}, "peekaboo": {"playful": 0.005}, "lounge": {"shy": -0.002}, "minigame": {"playful": 0.012}, "prank": {"playful": 0.005},
+		"fly": {"brave": 0.012}, "race": {"brave": 0.012}, "won": {"brave": 0.010}, "bout": {"brave": 0.015}, "comfort": {"brave": 0.008}, "bash": {"brave": 0.003}, "sled": {"brave": 0.006}, "statue": {"brave": 0.004}, "bell": {"brave": 0.003, "curious": 0.003},
 		"inspect": {"curious": 0.003}, "explore": {"curious": 0.012}, "paddle": {"curious": 0.006}, "track": {"curious": 0.008}, "new_garden": {"curious": 0.03}, "strange_food": {"curious": 0.010},
 		"coaxed": {"shy": -0.012, "curious": 0.004}, "soothed": {"shy": -0.008}, "scared": {"shy": 0.004}, "lonely": {"shy": 0.004},
 	},

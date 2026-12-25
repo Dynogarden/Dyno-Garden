@@ -127,19 +127,38 @@ func fetch(d: Dino, ball: Decor) -> void:
 	if n >= P.ROUNDS[1] or d.data.rest < Tune.SLEEPY_AT + 8.0 or n >= P.ROUNDS[0] and randf() < 0.25:   # (all played out)
 		_rounds[d.data.id] = 0
 		Game.say("%s brought it back, and flopped down, all played out. 😮‍💨" % d.data.name)
-		garden.float_text(d, "phew!", Color("#7fb8f0"))
-		d._crouch_goal = 0.8
-		if await d._wait(job, 3.2):
+		if await _flop(d, job):
 			d._done(job, 4.0)
 		return
 	Game.say(["%s brought it back! Throw it again? 🎾", "%s is back with the ball. Again! Again! 🎾", "%s dropped the ball at your feet, tail going like mad. 🎾"][(n - 1) % 3] % d.data.name)
 	await _again(d, job, ball)
 
 
-## Waiting for you to throw it: bowing, hopping, looking from you to the ball.
+## All played out: down flat on its tummy with a thump, puffing away, slower
+## and slower, until its chin's on the grass.
+func _flop(d: Dino, job: int) -> bool:
+	d._happy = 0.0
+	d.strike({"flop": 1.0, "head": -0.12, "wings": 0.6})
+	if not await d._wait(job, 0.35):
+		return false
+	Sfx.play("thud", 1.3)
+	garden.color_puff(d.position + Vector3(0, 0.1, 0), Color("#f3ead2"), 6)
+	for i in 5:   # (puff, puff… puff…)
+		d.strike({"flop": 1.0, "head": -0.16 + 0.03 * i})
+		if not await d._wait(job, 0.24 + 0.07 * i):
+			return false
+		d.strike({"flop": 1.0, "head": 0.06 + 0.04 * i})
+		if not await d._wait(job, 0.24 + 0.07 * i):
+			return false
+	d.strike({"flop": 1.0, "head": 0.34, "tilt": 0.5})
+	d._next_blink = d._t + 0.3
+	return await d._wait(job, 1.6)
+
+
+## Waiting for you to throw it: bowing, hopping, holding up a paw, looking from
+## you to the ball.
 func _again(d: Dino, job: int, ball) -> void:
 	d.set_meta("again", true)
-	garden.float_text(d, "again!", Color("#ffd166"))
 	var left: float = Tune.POUNCE.WAITS
 	var k := 0
 	while left > 0.0:
@@ -149,13 +168,15 @@ func _again(d: Dino, job: int, ball) -> void:
 		else:
 			d._face_toward(garden.camera_position())
 		d._crouch_goal = 1.0 if k % 2 == 0 else 0.0
-		if k % 2 == 1:
+		d.strike({"rear": 0.42, "paws": 1.0, "head": 0.1, "wings": 0.8} if k % 4 == 3 else {})   # (please?)
+		if k % 4 == 1:
 			d.hop(2.6)
 		k += 1
 		left -= 0.9
 		if not await d._wait(job, 0.9):
 			return   # (off after it again, or called away: thrown() has it from here)
 	d.remove_meta("again")
+	d.strike({})
 	d._happy = 0.0
 	d._crouch_goal = 0.0
 	d._face_toward(garden.camera_position())
@@ -174,13 +195,15 @@ func _let_go(d: Dino) -> void:
 	d._hold_goal = 0.0
 
 
-## Chases it for a moment, thinks better of it, and looks at you.
+## Chases it for a moment, thinks better of it, sits down and looks at you.
 func what_now(d: Dino, ball: Decor) -> void:
 	var P: Dictionary = Tune.POUNCE
 	var job := d._start_job("what_now")
-	garden.float_text(d, "!", Color("#ffd166"))
-	if not await d._wait(job, randf_range(0.15, 0.5)):
+	d.strike({"head": -0.28, "wings": 0.7})   # (up goes its head: what was that?)
+	d.hop(1.6)
+	if not await d._wait(job, randf_range(0.3, 0.55)):
 		return
+	d.strike({})
 	var left := randf_range(P.FOR_A_BIT[0], P.FOR_A_BIT[1])
 	while left > 0.0 and is_instance_valid(ball) and d.position.distance_to(ball.position) > 1.3:
 		_head_for(d, ball, Tune.IDLE.RUN_SPEED * 0.9)
@@ -195,13 +218,23 @@ func what_now(d: Dino, ball: Decor) -> void:
 	d._face_toward(garden.camera_position())
 	if not await d._wait(job, 0.9):
 		return
-	d._tilt_goal = [1.0, -1.0].pick_random()
-	garden.float_text(d, ["…what now?", "…?", "…and?"].pick_random(), Color("#cfc8da"))
+	var side: float = [1.0, -1.0].pick_random()
+	d.strike({"sit": 1.0, "pitch": 0.3, "head": 0.22})   # so. Down it sits, and looks at you…
+	if not await d._wait(job, 0.7):
+		return
+	d.strike({"sit": 1.0, "pitch": 0.3, "head": 0.16, "tilt": 1.7 * side})   # …head on one side…
+	d._tilt_goal = side
 	garden.nature._tell(d, "%s ran after the ball for a bit. Now %s's just looking at you. 👀" % [d.data.name, d.data.name])
 	d._next_blink = d._t + 0.6
-	if not await d._wait(job, randf_range(2.0, 3.0)):
+	if not await d._wait(job, randf_range(1.1, 1.6)):
+		return
+	d.strike({"sit": 1.0, "pitch": 0.3, "head": 0.16, "tilt": -1.7 * side})   # …and on the other
+	d._tilt_goal = -side
+	d._next_blink = d._t + 0.5
+	if not await d._wait(job, randf_range(1.0, 1.5)):
 		return
 	d._tilt_goal = 0.0
+	d.strike({})
 	Game.live(d.data, "ball")
 	if randf() < 0.4 and is_instance_valid(ball) and ball.is_inside_tree() and not ball.has_meta("held") and ball.user == null:   # (oh, all right)
 		play_ball(d, ball)
@@ -318,8 +351,11 @@ func _pounce_on_ball(d: Dino, job: int, ball: Decor) -> bool:
 	if randf() < Tune.POUNCE.MISSES:   # it squirts out from under its feet
 		var dir := (ball.position - d.position) * Vector3(1, 0, 1)
 		ball.kick(dir.normalized().rotated(Vector3.UP, randf_range(-0.7, 0.7)) * randf_range(2.6, 3.6), 1.6)
-		garden.float_text(d, "!", Color("#ffd166"))
-		await d._wait(job, 0.3)
+		d.strike({"head": 0.5})   # (looks under itself: where did it go?)
+		if await d._wait(job, 0.45):
+			d.strike({"head": -0.22})
+			if await d._wait(job, 0.25):
+				d.strike({})
 		return false
 	ball.stop()
 	Sfx.play("pop", 1.2)
@@ -403,20 +439,21 @@ func stalk(d: Dino, o: Dino, noticed := randf() < Tune.POUNCE.NOTICED) -> void:
 	var ojob := o._start_job("pounced")
 	o.hop(3.4)
 	o._face_toward(d.position)
-	garden.float_text(o, "!!", Color("#ff8fa3"))
+	o.strike({"wings": 1.0, "head": -0.3, "paws": 1.0})   # (all four feet off the ground)
 	Sfx.play("eek", 0.9)
 	d._happy = 2.0
-	if not await d._wait(job, 0.6) or not is_instance_valid(o) or not o._alive(ojob):
+	var still_there := await d._wait(job, 0.6)
+	if is_instance_valid(o) and o._alive(ojob):
+		o.strike({})
+	if not still_there or not is_instance_valid(o) or not o._alive(ojob):
 		if is_instance_valid(o):
 			o._done(ojob)
 		d._done(job)
 		return
 	if o.data.lean("bossy") > 0.5 or o.data.friendship(d.data) < 5.0 and randf() < 0.5 or o.data.rest < 30.0:
-		garden.float_text(o, "hmph!", Color("#ff8fa3"))
 		o.data.befriend(d.data, -1.0)
-		o._face_goal = o._face + 2.4
+		_huff(o, ojob)
 		garden.nature._tell(d, "%s pounced on %s, who did not think it was funny. 😾" % [d.data.name, o.data.name])
-		o._done(ojob, 4.0)
 		d._done(job, 2.0)
 		return
 	garden.nature._tell(d, "Pounce! %s got %s! 🐾" % [d.data.name, o.data.name])
@@ -428,6 +465,29 @@ func stalk(d: Dino, o: Dino, noticed := randf() < Tune.POUNCE.NOTICED) -> void:
 	d._done(job, 2.0)
 	if o.data.lean("playful") > 0.2 and randf() < Tune.POUNCE.THEN_TAG:
 		o.play_with(d)   # right, you're it!
+
+
+## Not funny. It stamps, turns its back with its nose in the air, and has one
+## cross look over its shoulder.
+func _huff(o: Dino, job: int) -> void:
+	o._happy = 0.0
+	o._sulk = maxf(o._sulk, 4.0)
+	o._shake_no = 0.7
+	if not await o._wait(job, 0.7):
+		return
+	var from := o._face
+	o.hop(1.2)
+	Sfx.play("thud", 1.5)
+	o._face_goal = from + 2.5
+	o.strike({"pitch": 0.16, "head": -0.3}, true)
+	if not await o._wait(job, 1.7):
+		return
+	o._face_goal = from + 1.3
+	if not await o._wait(job, 0.8):
+		return
+	o._face_goal = from + 2.5
+	if await o._wait(job, 0.9):
+		o._done(job, 3.0)
 
 
 func _still(d: Dino, o: Dino) -> bool:
