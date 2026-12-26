@@ -271,28 +271,178 @@ for i0 in range(0, nz-1, CH):
         if len(a) == 0: continue
         t = np.stack([a, a+nx, a+1, a+1, a+nx, a+nx+1], 1).ravel(); u, inv = np.unique(t, return_inverse=True)
         meshes.append((f"Land_{i0//CH}_{j0//CH}", V[u], VN[u], UV[u], inv))
-for q, k in enumerate(ground+["falls", "sea", "lagoon_home"]):
-    runs = [E[k]["line"]]
-    if k in ("sea", "lagoon_home"):                          # (up the beach at its end)
-        p = runs[0]; runs = [p[p[:, 1] > .12]]
-    if k == "bridge":
-        p = runs[0]; runs = [p[p[:, 0] < -2.6*M], p[p[:, 0] > 9.6*M]]
-    if k == "shore":                                         # (from the edge of the float it leaves)
-        runs = [runs[0][int((FLOAT-.4)/STEP):]]
-    if k == "falls":
-        p = runs[0]; runs = [p[:np.nonzero(p[:, 1] < .12)[0][0]+3]]
-    if k == "wall":                                          # (the planks stand where it climbs)
-        p = runs[0]; a, b = out[k]["does"][1][1:]; s_ = np.arange(len(p))*STEP; runs = [p[s_ <= a+.3], p[s_ >= b-.1]]
-    for r_i, p in enumerate(runs):
-        t = np.gradient(p, axis=0); f = t[:, [0, 2]]/np.maximum(np.linalg.norm(t[:, [0, 2]], axis=1, keepdims=True), 1e-6)
-        side = np.stack([-f[:, 1], 0*f[:, 0], f[:, 0]], 1); nrm = np.cross(side, t); nrm /= np.linalg.norm(nrm, axis=1, keepdims=True); nrm *= np.sign(nrm[:, 1:2]+1e-9)
-        half = (WIDE/2+.35)*M; along = np.arange(len(p))*STEP; P3, N3, U3 = [], [], []
-        for o in (-half, 0, half):
-            P3.append(p+side*o+np.array([0, .02+q*.004, 0])); N3.append(nrm); U3.append(np.stack([np.full(len(p), o), along], 1))
-        n = len(p); a = np.arange(n-1); tri = []
-        for c in (0, 1):
-            A, B = a+c*n, a+(c+1)*n; tri.append(np.stack([A, A+1, B, B, A+1, B+1], 1).ravel())
-        meshes.append((f"Track_{k if k not in ('sea', 'lagoon_home') else 'shore'}_{q}{r_i}", np.vstack(P3), np.vstack(N3), np.vstack(U3), np.concatenate(tri)))
+# The Waterfall Slide: a ribbon of its own (raceway_falls.gdshader).
+p = E["falls"]["line"]; p = p[:np.nonzero(p[:, 1] < .12)[0][0]+3]
+t = np.gradient(p, axis=0); f = t[:, [0, 2]]/np.maximum(np.linalg.norm(t[:, [0, 2]], axis=1, keepdims=True), 1e-6)
+side = np.stack([-f[:, 1], 0*f[:, 0], f[:, 0]], 1); nrm = np.cross(side, t); nrm /= np.linalg.norm(nrm, axis=1, keepdims=True); nrm *= np.sign(nrm[:, 1:2]+1e-9)
+half = (WIDE/2+.35)*M; n = len(p); a = np.arange(n-1); tri = [np.stack([A, A+1, B, B, A+1, B+1], 1).ravel() for A, B in ((a, a+n), (a+n, a+2*n))]
+meshes.append(("Track_falls_0", np.vstack([p+side*o+np.array([0, .05, 0]) for o in (-half, 0, half)]), np.vstack([nrm]*3), np.vstack([np.stack([np.full(n, o), np.arange(n)*STEP], 1) for o in (-half, 0, half)]), np.concatenate(tri)))
+
+# ---- The roads: every one that's run on, drawn as one shape ----
+# Where roads meet each other, a turntable or the stadium's floor, the corners
+# between them are rounded off (ROUND), a kerb runs only round the outside of it
+# all, and one road's color melts into the next one's. All in meters.
+ROUND = 3.2                                                  # how round the corners between two roads are
+KERB = .35*M                                                 # the kerb, just outside the lanes
+HALF = WIDE/2*M+KERB
+DISC = 5.2                                                   # the turntables (raceway.gd WIDE)
+runs = []                                                    # {"id", "p": its line, "s": meters along, "kind": which color, "ends": how it starts and stops}
+def leg(id, p, s, first, last): runs.append({"id": id, "p": p, "s": s, "kind": "shore" if id in ("shore", "sea", "lagoon_home") else E[id]["skill"], "ends": (first, last)})
+def land_at(P):
+    x, z = (P[:, 0]/M+W)/CELL, (P[:, 1]/M+H)/CELL; i, j = x.astype(int), z.astype(int); x, z = x-i, z-j
+    return ((h[j, i]*(1-x)+h[j, i+1]*x)*(1-z)+(h[j+1, i]*(1-x)+h[j+1, i+1]*x)*z)*M
+def upto(p, a, b):
+    """The part of a line from a to b meters along it, ending exactly there."""
+    s = np.arange(len(p))*STEP; u = np.concatenate([[a], s[(s > a+.1) & (s < b-.1)], [b]]); return np.stack([np.interp(u, s, p[:, c]) for c in range(3)], 1), u
+for k in ground+["sea", "lagoon_home"]:
+    p = E[k]["line"]; s_ = np.arange(len(p))*STEP
+    if E[k]["to"] == "stadium":                              # (on under the edge of the stadium's round floor)
+        f = p[-1]-p[-6]; f[1] = 0; f /= np.linalg.norm(f); p = np.vstack([p, p[-1]+f*np.arange(1, 6)[:, None]*STEP]); s_ = np.arange(len(p))*STEP
+    if k in ("sea", "lagoon_home"): u = np.nonzero(p[:, 1] > .12)[0][0]+2; leg(k, p[u:], s_[u:], "brush", "")   # (up the beach at its end)
+    elif k == "bridge":                                      # (in under its first and last planks: bake_raceway.gd _bridge)
+        u = np.linspace(0, s_[-1], 2000); f = np.stack([np.interp(u, s_, p[:, c]) for c in range(3)], 1); gap = u[f[:, 1]-land_at(f[:, [0, 2]]) > .6]
+        leg(k, *upto(p, 0, gap[0]-1.5), "", "flat"); leg(k, *upto(p, gap[-1]+2.35, s_[-7]), "flat", "brush")
+    elif k == "shore": u = int((FLOAT-.4)/STEP); leg(k, p[u:], s_[u:], "flat", "")   # (from the edge of the float it leaves)
+    elif k == "wall": a, b = out[k]["does"][1][1:]; q, u = upto(p, 0, a); f = q[-2]-q[-4]; f[1] = 0; f /= np.linalg.norm(f); on = np.arange(1, 5)[:, None]*STEP; leg(k, np.vstack([q, q[-1]+f*on]), np.concatenate([u, a+on[:, 0]]), "", "flat"); leg(k, *upto(p, b-.1, s_[-1]), "flat", "")   # (in under the foot of the wall, and on from its top)
+    else: leg(k, p, s_, "", "")
+rounds = [(E[z]["line"][-1], DISC) for z in ("meadow", "quarry")]+[(np.array([0, M, 0]), 7.05)]
+for q in runs:
+    p = q["p"]; n = 8*(len(p)-1)+1; u = np.linspace(0, len(p)-1, n); q["fine"] = np.stack([np.interp(u, np.arange(len(p)), p[:, c]) for c in range(3)], 1)
+    q["tree"] = cKDTree(q["fine"][:, [0, 2]])
+    a, b = p[0]-p[2], p[-1]-p[-3]; q["out"] = [(e, w[[0, 2]], (d/np.hypot(d[0], d[2]))[[0, 2]]) for e, w, d in ((q["ends"][0], p[0], a), (q["ends"][1], p[-1], b)) if e]
+def near(P):
+    """How far each spot is from each road's middle, and how high that road is there."""
+    d, y = [], []
+    for q in runs:
+        a, i = q["tree"].query(P); d.append(a); y.append(q["fine"][i, 1])
+    return np.array(d), np.array(y)
+def edge_of(P, d):
+    """How far each spot is outside each road (minus: inside it)."""
+    o = d-HALF
+    for i, q in enumerate(runs):
+        for e, w, f in q["out"]: o[i] = np.maximum(o[i], (P-w)@f)
+    return o
+def outside(P, d=None):                                      # …and outside all of them, turntables and the stadium too
+    d = near(P)[0] if d is None else d
+    return np.min(np.vstack([edge_of(P, d)]+[np.hypot(P[:, 0]-c[0], P[:, 1]-c[2])-r_ for c, r_ in rounds]), 0)
+G_ = .25; gx_, gz_ = np.arange(-W*M, W*M, G_), np.arange(-H*M, H*M, G_); GX, GZ = np.meshgrid(gx_, gz_); GP = np.c_[GX.ravel(), GZ.ravel()]
+def cuts(F, level, wanted=None):
+    """Where F crosses a level, as short pieces (marching squares)."""
+    F = F-level; F = np.where(F == 0, 1e-9, F); a, b, c, d = F[:-1, :-1], F[:-1, 1:], F[1:, 1:], F[1:, :-1]
+    some = (np.minimum(np.minimum(a, b), np.minimum(c, d)) < 0) & (np.maximum(np.maximum(a, b), np.maximum(c, d)) > 0); segs = []
+    for i, j in zip(*np.nonzero(some)):
+        v = [F[i, j], F[i, j+1], F[i+1, j+1], F[i+1, j]]; q = [(gx_[j], gz_[i]), (gx_[j+1], gz_[i]), (gx_[j+1], gz_[i+1]), (gx_[j], gz_[i+1])]; hit = []
+        for m in range(4):
+            u, w = v[m], v[(m+1) % 4]
+            if u*w < 0: t = u/(u-w); hit.append((q[m][0]+(q[(m+1) % 4][0]-q[m][0])*t, q[m][1]+(q[(m+1) % 4][1]-q[m][1])*t))
+        for m in range(0, len(hit)-1, 2): segs.append((hit[m], hit[m+1]))
+    return segs
+D0 = outside(GP).reshape(GX.shape)
+rim = np.array(cuts(D0, ROUND)); rim = np.concatenate([rim[:, 0]*(1-t)+rim[:, 1]*t for t in (0, .25, .5, .75)]); rim = cKDTree(rim)
+def rounded(P, d=None): return np.where((o := outside(P, d)) < ROUND, ROUND-rim.query(P)[0], o)   # the same with its corners rounded
+def tips(P):
+    """Ends that stop on open ground wear out into it, round and a little wavy."""
+    o = np.full(len(P), -99.0)
+    for q in runs:
+        for e, w, f in q["out"]:
+            if e != "brush": continue
+            v = P-w; a, x = v@f, v@np.array([-f[1], f[0]]); here_ = (np.abs(x) < HALF+1) & (a > -4) & (a < 4)
+            tip = .2+.3*np.sin(x*1.9+w[0])+.14*np.sin(x*4.3+w[1]*2)-.13*x*x
+            o = np.where(here_, np.maximum(o, a-tip), o)
+    return o
+kinds = np.array([{"run": 0, "power": 1, "shore": 2}[q["kind"]] for q in runs])
+def paint_at(P, d=None, y=None):
+    """Color (how much power, how much shore) and height, melting from road to road."""
+    if d is None: d, y = near(P)
+    w = (d+2.0)**-4*np.clip(1-(edge_of(P, d)-1)/3, 0, 1)+1e-12*(d+1)**-4; w /= w.sum(0)
+    return w[kinds == 1].sum(0), w[kinds == 2].sum(0), (w*y).sum(0)
+parts = []                                                   # (name, points, uvs, colors, triangles)
+def lay(name, P, y, uv, col_, tri): parts.append((name, np.stack([P[:, 0], y, P[:, 1]], 1), uv, col_, tri))
+# The lanes: a ribbon for each road, finer where it meets something. Its last
+# color says how much of it is open road (dashes and brush strokes fade out in the joins).
+for r_i, q in enumerate(runs):
+    p = q["p"]; t = np.gradient(p, axis=0)[:, [0, 2]]; t /= np.linalg.norm(t, axis=1, keepdims=True); side = np.stack([-t[:, 1], t[:, 0]], 1); n = len(p)
+    if q["ends"][0] == "brush": q["cut"] = (9, n)
+    elif q["ends"][1] == "brush": q["cut"] = (0, n-9)
+    else: q["cut"] = (0, n)
+    X9 = np.linspace(-HALF, HALF, 9); P = (p[:, None, [0, 2]]+side[:, None]*X9[None, :, None]).reshape(-1, 2); d, y = near(P)
+    o = np.delete(edge_of(P, d), [i for i, w in enumerate(runs) if w["id"] == q["id"]], 0).min(0); o = np.minimum(o, np.min([np.hypot(P[:, 0]-c[0], P[:, 1]-c[2])-r_ for c, r_ in rounds], 0))
+    free = np.clip(o.reshape(n, 9).min(1)/2.6, 0, 1); free = np.minimum(free, np.clip(1+rounded(P, d).reshape(n, 9)[:, [0, 8]].min(1)/.5, 0, 1))   # (and where a tight bend is rounded off)
+    free = gaussian_filter(free, 1.0, mode="nearest"); free[free > .985] = 1
+    for w, f in [(w, f) for e, w, f in q["out"] if e == "brush"]: free = np.minimum(free, np.clip((-((p[:, [0, 2]]-w)@f)-2.6)/2.4, 0, 1))
+    free = free*free*(3-2*free); pw, sh2, yy = paint_at(P, d, y); own = np.repeat(p[:, 1], 9); f9 = np.repeat(free, 9); yy = np.where(f9 >= 1, own, np.maximum(yy, own)); tight = free < 1
+    if q["id"] == "wall": tight |= np.min([np.abs(q["s"]-w) for w in out["wall"]["does"][1][1:]], 0) < 4; g = land_at(P); yy = np.where(np.repeat(tight, 9) & (g < yy+.6), np.maximum(yy, g+.01), yy)   # (over the ground swelling at the wall's foot)
+    C4 = np.stack([pw, sh2, np.zeros_like(pw), f9], 1); uv = np.stack([np.tile(X9, n), np.repeat(q["s"], 9)], 1); tri = []
+    for i in range(q["cut"][0], q["cut"][1]-1):
+        cols = [0, 4, 8] if not (tight[i] or tight[i+1]) else list(range(9))
+        for a, b in zip(cols, cols[1:]): A, B = i*9+a, i*9+b; tri += [A, A+9, B, B, A+9, B+9]
+    lay("Road", P, yy+.02, uv, C4, np.array(tri))
+# The rounded corners and the brushed ends: whatever the ribbons leave open.
+F0 = rounded(GP).reshape(GX.shape); T0 = tips(GP).reshape(GX.shape); F1 = np.maximum(F0, T0)
+def covered(q, P=GP):                                             # (how far each spot is outside a ribbon; 9: past where it's cut off)
+    d, i = cKDTree(q["p"][:, [0, 2]]).query(P); a, b = q["cut"]
+    return np.where(((i <= a) & (a > 0)) | ((i >= b-1) & (b < len(q["p"]))), 9, d-HALF)
+bare = np.min([covered(q) for q in runs], 0).reshape(GX.shape)
+want = (F1 < G_*1.5) & ((bare > -.6) | (T0 > -6)) & ~np.any([np.hypot(GX-c[0], GZ-c[2]) < r_-1.2 for c, r_ in rounds], 0)
+used, pts2, tri = {}, [], []
+def vert(x, z):
+    k = (round(x, 4), round(z, 4))
+    if k not in used: used[k] = len(pts2); pts2.append((x, z))
+    return used[k]
+for i, j in zip(*np.nonzero(want[:-1, :-1] | want[1:, 1:] | want[:-1, 1:] | want[1:, :-1])):
+    v = [F1[i, j], F1[i, j+1], F1[i+1, j+1], F1[i+1, j]]; q = [(gx_[j], gz_[i]), (gx_[j+1], gz_[i]), (gx_[j+1], gz_[i+1]), (gx_[j], gz_[i+1])]; poly = []
+    if min(v) >= 0 or max(bare[i, j], bare[i, j+1], bare[i+1, j], bare[i+1, j+1]) < -.7 : continue
+    for m in range(4):
+        a, b = v[m], v[(m+1) % 4]
+        if a < 0: poly.append(q[m])
+        if a*b < 0: t = a/(a-b); poly.append((q[m][0]+(q[(m+1) % 4][0]-q[m][0])*t, q[m][1]+(q[(m+1) % 4][1]-q[m][1])*t))
+    ids = [vert(*c) for c in poly]
+    for m in range(1, len(ids)-1): tri += [ids[0], ids[m], ids[m+1]]
+P = np.array(pts2); under = np.min([covered(q, P) for q in runs], 0); pw, sh2, yy = paint_at(P); yy = np.maximum(yy+.014, land_at(P)+.02)-.12*np.clip(-under/.6, 0, 1)   # (dipping in under the ribbons)
+lay("Road", P, yy, np.zeros((len(P), 2)), np.stack([pw, sh2, 0*pw, 0*pw], 1), np.array(tri))
+# The kerb: once round the outside, but not over a turntable, the stadium or an open end.
+segs = cuts(F0, 0.0); ends_ = {}
+for a, b in segs:
+    for u, v in ((a, b), (b, a)): ends_.setdefault((round(u[0], 3), round(u[1], 3)), []).append((round(v[0], 3), round(v[1], 3)))
+seen, chains = set(), []
+for first in sorted(ends_, key=lambda k: len(ends_[k])):
+    if first in seen: continue
+    line_, at = [first], first; seen.add(first)
+    while (nxt := [q for q in ends_[at] if q not in seen]): at = nxt[0]; seen.add(at); line_.append(at)
+    chains.append((np.array(line_), len(line_) > 3 and first in ends_[at]))
+for line_, loop in chains:
+    if len(line_) < 12: continue
+    if loop: line_ = np.vstack([line_, line_[:1]])
+    s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line_, axis=0), axis=1))]); n = int(s_[-1]/.325)+1; u = np.linspace(0, s_[-1], n); c = np.stack([np.interp(u, s_, line_[:, i]) for i in (0, 1)], 1)
+    c = np.stack([gaussian_filter(c[:-1, i], 1.2, mode="wrap") if loop else gaussian_filter(c[:, i], 1.2, mode="nearest") for i in (0, 1)], 1); c = np.vstack([c, c[:1]]) if loop else c
+    keep = np.all([np.hypot(c[:, 0]-m[0], c[:, 1]-m[2]) > r_-.3 for m, r_ in rounds], 0)
+    for q in runs:
+        for e, w, f in q["out"]:
+            v = c-w; a = v@f; x = np.abs(v@np.array([-f[1], f[0]])); keep &= ~((x < HALF-.12) & (a > -.35) & (a < .6)) & ~((x < HALF+.6) & (a > (-2.4 if e == "brush" else .05)) & (a < 1.2))
+    stop = np.nonzero(np.diff(np.concatenate([[0], keep.astype(int), [0]])))[0].reshape(-1, 2)
+    if loop and len(stop) > 1 and keep[0] and keep[-1]: a, b = stop[-1], stop[0]; stop = stop[1:-1]; pieces = [np.vstack([c[a[0]:-1], c[b[0]:b[1]]])]
+    else: pieces = []
+    for p in pieces+[c[a:b] for a, b in stop]:
+        if len(p) < 5: continue
+        s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); s_ *= max(1, round(s_[-1]/2.6))*2.6/s_[-1]
+        e = .05; g = np.stack([rounded(p+[e, 0])-rounded(p-[e, 0]), rounded(p+[0, e])-rounded(p-[0, e])], 1); g = np.stack([gaussian_filter(g[:, i], 1.5, mode="nearest") for i in (0, 1)], 1); g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
+        both = np.vstack([p, p-g*KERB]); d, y = near(both); pw, sh2, yy = paint_at(both, d, y); yy = np.maximum(yy+.034, land_at(both)+.035)
+        n = len(p); block = np.floor((s_+1.3)/2.6)*2.6; mid = p[np.clip(np.searchsorted(s_, block), 0, n-1)]; own = kinds[np.argmin(near(mid)[0], 0)]; own = np.tile(own, 2)
+        i = np.arange(n-1); tri = np.stack([i, i+1, i+n, i+n, i+1, i+n+1], 1).ravel()
+        lay("Kerb", both, yy, np.stack([np.repeat([1.0, 0.0], n), np.tile(s_, 2)], 1), np.stack([own == 1, own == 2, 0*own, 0*own+1], 1).astype(float), tri)
+# (joined up into a few pieces by where they are, so only what's in view is drawn)
+for name in ("Road", "Kerb"):
+    bins = {}
+    for _, v, uv, c4, t in (q for q in parts if q[0] == name):
+        t = t.reshape(-1, 3); m = v[t].mean(1); where = (m[:, 0] > -8).astype(int)+2*(m[:, 2] > 2).astype(int)
+        for b in np.unique(where): u, inv = np.unique(t[where == b], return_inverse=True); bins.setdefault(b, []).append((v[u], uv[u], c4[u], inv.ravel()))
+    for b, q in bins.items():
+        at = np.cumsum([0]+[len(w[0]) for w in q]); v, t = np.vstack([w[0] for w in q]), np.concatenate([w[3]+a for w, a in zip(q, at)])
+        f = np.cross(v[t[1::3]]-v[t[0::3]], v[t[2::3]]-v[t[0::3]]); f *= np.sign(f[:, 1:2]+1e-9); nn = np.zeros_like(v)
+        for m in range(3): np.add.at(nn, t[m::3], f)
+        nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9); nn[nn[:, 1] < .2] = [0, 1, 0]
+        meshes.append((f"{name}_{b}", v, nn, np.vstack([w[1] for w in q]), t, np.vstack([w[2] for w in q])))
+
 buf = bytearray(); views, acc, gm, nodes = [], [], [], []
 def add(a, comp, typ, target, mm=False):
     while len(buf) % 4: buf.append(0)
@@ -300,10 +450,10 @@ def add(a, comp, typ, target, mm=False):
     d = {"bufferView": len(views)-1, "componentType": comp, "count": len(a), "type": typ}
     if mm: d["min"], d["max"] = a.min(0).tolist(), a.max(0).tolist()
     acc.append(d); return len(acc)-1
-for name, v, n, uv, t in meshes:
+for name, v, n, uv, t, *c4 in meshes:
     f = np.cross(v[t[1::3]]-v[t[0::3]], v[t[2::3]]-v[t[0::3]]); up = np.sum(f*n[t[0::3]], 1) < 0   # (every triangle faces the way its normals do)
     t = t.reshape(-1, 3).copy(); t[up] = t[up][:, ::-1]
-    gm.append({"name": name, "primitives": [{"attributes": {"POSITION": add(v.astype("<f4"), 5126, "VEC3", 34962, True), "NORMAL": add(n.astype("<f4"), 5126, "VEC3", 34962), "TEXCOORD_0": add(uv.astype("<f4"), 5126, "VEC2", 34962)},
+    gm.append({"name": name, "primitives": [{"attributes": {"POSITION": add(v.astype("<f4"), 5126, "VEC3", 34962, True), "NORMAL": add(n.astype("<f4"), 5126, "VEC3", 34962), "TEXCOORD_0": add(uv.astype("<f4"), 5126, "VEC2", 34962), **({"COLOR_0": add(c4[0].astype("<f4"), 5126, "VEC4", 34962)} if c4 else {})},
                                              "indices": add(t.ravel().astype("<u4"), 5125, "SCALAR", 34963)}]}); nodes.append({"name": name, "mesh": len(gm)-1})
 while len(buf) % 4: buf.append(0)
 js = json.dumps({"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": list(range(len(nodes)))}], "nodes": nodes, "meshes": gm, "accessors": acc, "bufferViews": views, "buffers": [{"byteLength": len(buf)}]}, separators=(",", ":")).encode()

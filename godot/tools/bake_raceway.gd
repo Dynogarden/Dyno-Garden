@@ -401,7 +401,7 @@ func _bridge() -> void:
 	var n := int((b - a) / 0.42)
 	for i in n + 1:
 		var s := lerpf(a, b, float(i) / n)
-		box(Vector3(7.7, 0.16, 0.34), Color("#b98350") if i % 2 else Color("#cb9660"), on("bridge", s) + Vector3.DOWN * 0.06, Vector3(0, yaw("bridge", s), sin(i * 1.7) * 0.02))
+		box(Vector3(7.7, 0.16, 0.34), Color("#b98350") if i % 2 else Color("#cb9660"), on("bridge", s) + Vector3.DOWN * 0.025, Vector3(0, yaw("bridge", s), sin(i * 1.7) * 0.02))
 		for side in [-3.95, 3.95]:
 			if i % 5 == 0:
 				rod(0.09, 1.5, Color("#8a5f3c"), beside("bridge", s, side) + Vector3.UP * 0.7, Vector3.ZERO, -1.0, 8)

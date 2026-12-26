@@ -1138,18 +1138,17 @@ const CURL := {"TURN": 0.9, "OUT": 0.22, "DROP": 0.40, "PIVOT_Y": -0.25,
 	"TAIL_DOWN": -0.95,
 	"WING_FOLD": 0.75}     # the wings fold back along the body (radians)   # ...and lies down flat (it normally tilts up)
 
-# The shape of a grown blob (scripts/grown.gd; make_models.py's GROWN, same
-# numbers: keep them in step). In m on a baby at its full size.
+# The shape of a grown blob (scripts/grown.gd). Its measurements are make_models.py's
+# GROWN; HEAD and CHIN are the same numbers there: keep them in step.
 const GROWN := {
-	"LEG": 0.045, "NECK": 0.085, "LONG": 0.25, "WIDE": 1.10,   # longer legs, neck and body; a wider body
-	"HEAD": 0.93, "HEAD_AT": [0.90, 0.36],   # its head is this much smaller, round here (height, forward)
-	"HIP": 0.30, "THICK": 1.13,              # how high its legs join, how much thicker they are
-	"TAIL": [1.34, 0.085, 0.16], "TAIL_TO": [0.31, -0.41], "BALL": 1.22,   # tail: longer, sagging, thicker; where its tip is (up, forward); the ball
-	"CHIN": 0.1365,                          # asleep, its head comes down this much further
+	"HEAD": 0.95,                            # the whole model is drawn this much smaller, so its head is too
+	"CHIN": 0.1131,                          # asleep, its head comes down this much further
 	"BABY": [0.3, 1.0, 0.6],                 # a baby starts to stretch out this far through childhood … until, and by then this much of the way
 	"SECONDS": 2.5,                          # growing up, it stretches out all the way in this long
-	"EAT": {"HEAD": 0.66, "BOW": 0.33, "FEET": 0.42},   # bending down to the grass (EATING.POSE's names)
-	"BACK": 1.3, "TOP": 0.87,                # its body reaches this much further back than a baby's; a baby's height, as a share of the box round all its shapes
+	"EAT": {"HEAD": 0.66, "BOW": 0.315, "FEET": 0.38},   # bending down to the grass (EATING.POSE's names)
+	"LINE": 0.14,                            # its ink line sits this far behind it (m; other dinos: Look.DINO_LINE_PUSH)
+	"WIDE": 1.10, "BACK": 1.3,               # its body reaches this much further out, and back, than a baby's
+	"TOP": 0.87,                             # a baby's height, as a share of the box round all its shapes
 }
 
 # ---- Species ----
@@ -1900,7 +1899,7 @@ const CUPS := {
 			"meet": [["I've planned my breathing.", ""], ["You're four seconds early. Good.", "%s writes that down."], ["I timed my nap. Twelve minutes, exactly.", ""],
 				["You beat Burr. I've seen the numbers.", "%s has seen them many times."], ["Today I run a perfect race.", "%s checks the stopwatch. Then checks it again."]],
 			"fond": [["No stopwatch today. …Maybe a small one.", ""]],
-			"won": [["0.04 seconds. I'd like those back.", ""], ["Interesting. I'll need a new chart.", "%s is almost smiling. Almost."], ["Wear a sweatband. It saves 0.2 seconds.", "It does not."],
+			"won": [["{gap}", ""], ["Interesting. I'll need a new chart.", "%s is almost smiling. Almost."], ["Wear a sweatband. It saves 0.2 seconds.", "It does not."],
 				["Again. For science.", "%s's tail gives a very small wag."], ["My time was… oh. I forgot to press it.", "%s was having too much fun."]],
 			"again": [["No idea how fast that was. Wasn't it great?", ""], ["I've been timing how long I smile. It's going up.", ""]],
 			"lost": [["As calculated.", "%s does a tiny victory hop when she thinks you aren't looking."], ["Your start was better than mine. I noticed.", ""]],

@@ -476,48 +476,241 @@ def add_swing_keys(body, species):
             key.data[v.index].co = move(v.co, frill_weight(v.co))
 
 
-# The grown blob (from its concept, concepts/grown_blob): a blob that grew up
-# without a specialty. Its "grown" shape makes the back longer and sturdier and
-# lifts the head on a bit of neck, with the tail longer, curving up, and little
-# pale nubs along its end. The head itself only moves, so faces, glasses and
-# hats stay as they are: the whole model is drawn "head" as big instead. The
-# game moves the legs, wings, eyes and tail ball the same way (scripts/grown.gd
-# and Tune.GROWN, same numbers: keep them in step).
-GROWN = {"leg": 0.045, "neck": 0.085, "long": 0.25, "wide": 1.10, "head": 0.93, "head_at": (0.90, 0.36),
-         "chin": 0.1365,                    # asleep, its head comes down this much further
-         "tail": (1.34, 0.085, 0.16),       # how much longer, how far it sags on the way, how much thicker
-         "nubs": ((0.30, 0.046), (0.55, 0.054), (0.78, 0.060)),   # along the tail: where, radius
-         # freckles down its back: x, how far back (both grown), radius
-         "freckles": ((0.0, 0.24, 0.058), (0.125, 0.13, 0.046), (-0.125, 0.13, 0.046), (0.15, 0.33, 0.042), (-0.15, 0.33, 0.042),
-                      (0.04, 0.43, 0.032), (0.235, 0.235, 0.030), (-0.235, 0.235, 0.030))}
+# The grown blob ("Big kid", the owner's pick from concepts/blob_growing_up): a
+# blob that grew up without a specialty. It's sculpted on its own from these
+# numbers, and the baby's skin, legs, tail and clothes carry it as their "grown"
+# shape: every point goes to the matching spot on that sculpture. The head itself
+# only moves, so faces, glasses and hats stay as they are: the whole model is
+# drawn "head" as big instead (Tune.GROWN.HEAD, the same number). Where the legs,
+# wings, face and tail ball go is written to models/grown.json for the game
+# (scripts/grown.gd). In m as it stands in the end (so after that "head" scaling).
+GROWN = {"head": 0.95, "head_goes": (-0.08, 0.17),   # its size, and how far it moves (y, z)
+         "chin": 0.1131,                    # asleep, its head comes down this much further (Tune.GROWN.CHIN)
+         # the lumps of the baby's body, and what each becomes: middle, radii
+         "lumps": ((((0, 0.10, 0.49), (0.28, 0.39, 0.245)), ((0, 0.12, 0.60), (0.30, 0.43, 0.26))),
+                   (((0, -0.10, 0.64), (0.19, 0.20, 0.17)), ((0, -0.17, 0.70), (0.215, 0.26, 0.23))),
+                   (((0, -0.31, 0.50), (0.19, 0.23, 0.25)), ((0, -0.35, 0.61), (0.205, 0.22, 0.27))),
+                   (((0, -0.36, 0.68), (0.16, 0.22, 0.16)), ((0, -0.40, 0.82), (0.170, 0.20, 0.18))),
+                   (((0, -0.38, 0.86), (0.16, 0.21, 0.16)), ((0, -0.44, 0.98), (0.155, 0.19, 0.17)))),
+         "more": (((0, 0.28, 0.66), (0.26, 0.28, 0.24)),),   # its rounded behind
+         "under": ((((0, -0.22, 0.30), (0.14, 0.14, 0.20)), ((0, -0.25, 0.43), (0.14, 0.15, 0.16))),   # (these melt into the rest)
+                   (((0, 0.34, 0.30), (0.14, 0.13, 0.18)), ((0, 0.38, 0.45), (0.15, 0.15, 0.16)))),
+         "legs": {"F": (0.215, -0.24), "B": (0.235, 0.36)}, "hip": 0.40,
+         "leg": (0.155, 0.108, 0.132),      # round the thigh, the ankle, the foot
+         "haunch": {"F": (0.80, (0.14, 0.16, 0.20)), "B": (0.78, (0.16, 0.21, 0.23))},   # how far out, radii
+         "tail": ((0, 0.46, 0.64), (0, 1.06, 0.90), (0, 0.06, -0.14), (0.20, 0.145, 0.10, 0.065, 0.040)),   # from, to, how its middle bends, radii
+         "ball": 0.118, "shoulder": (-0.09, 0.84),
+         # freckles down its back: x, how far back, radius
+         "freckles": ((0.000, 0.05, 0.056), (0.135, 0.12, 0.048), (-0.125, 0.16, 0.054), (0.020, 0.25, 0.046),
+                      (-0.240, 0.06, 0.034), (0.245, 0.03, 0.036), (0.170, 0.25, 0.032))}
+TAIL_AT = (0.0, 0.33, 0.62, 0.86, 1.0)   # where along a tail its radii are (dino_tail)
+SKINS = []      # while a blob is built: [(its points, how they lie, where they go), ...] of the body and each leg
 
 
 def grown_move():
-    """How far the head goes (y, z)."""
+    """How far the head goes (on the model, before it's drawn "head" as big)."""
+    y, z = GROWN["head_goes"]
+    at = Vector((0, -0.42, 1.05))
+    return (at + Vector((0, y, z))) / GROWN["head"] - at
+
+
+def grown_lumps():
+    """The lumps a blob is made of: [((middle, radii), (grown middle, radii)), ...], head and all."""
+    G, out = GROWN, []
+    for a, b in G["lumps"] + G["under"]:
+        out.append(((Vector(a[0]), Vector(a[1])), (Vector(b[0]), Vector(b[1]))))
+    for k, (x, y) in BABY["legs"].items():
+        hx, hy = G["legs"][k[0]]
+        far, r = G["haunch"][k[0]]
+        out.append(((Vector((x * 0.93, y, BABY["hip_z"] + 0.07)), Vector(BABY["haunch"])),
+                    (Vector((math.copysign(hx, x) * far, hy, G["hip"] + r[2] * 0.42)), Vector(r))))
+    go = grown_move()
+    for k in ("skull", "dome", "nape", "snout", "jaw"):
+        c, r = face(CUTE_HEAD[k], "run_dino")
+        out.append(((Vector(c), Vector(r)), ((Vector(c) + go) * G["head"], Vector(r) * G["head"])))
+    return out
+
+
+def grown_sculpture():
+    """The grown blob's body, sculpted on its own (at the model's scale)."""
     G = GROWN
-    return Vector((0, -((G["head_at"][1] + G["long"] * 0.5) / G["head"] - G["head_at"][1]),
-                   (G["head_at"][0] + G["leg"] + G["neck"]) / G["head"] - G["head_at"][0]))
+    m = meta_object("GrownBody", resolution=BABY["res"])
+    for _a, (c, r) in grown_lumps()[:len(G["lumps"])]:
+        ellipsoid(m, tuple(c), tuple(r))
+    for c, r in G["more"]:
+        ellipsoid(m, c, r)
+    rest = grown_lumps()[len(G["lumps"]) + len(G["under"]):]
+    for i, (_a, (c, r)) in enumerate(rest):
+        k = (None,) * 4 + ("skull", "dome", "nape", "snout", "jaw")
+        ellipsoid(m, tuple(c), tuple(r), stiffness=1.7 if i < 4 else HEAD_BLEND.get(k[i], 2.0))
+    o = to_mesh(m, "GrownBody")
+    for v in o.data.vertices:
+        v.co = v.co / G["head"]
+    return o
 
 
-def grown_at(p):
-    """Where a point on the blob goes once it's grown."""
-    G, S = GROWN, smoothstep
-    up, fwd = p.z, -p.y
-    t = max(0.0, min(1.0, (0.12 - fwd) / 0.38))
-    t += (t * t * (3 - 2 * t) - t) * 0.6
-    f2 = fwd - G["long"] * t * (1 - S(0.68, 0.92, up)) + G["long"] * 0.5
-    u2 = up + G["leg"] * S(0.05, 0.28, up) + G["neck"] * S(0.60, 0.88, up) * (S(-0.12, 0.12, fwd) if up < 0.8 else 1.0)
-    q = Vector((p.x * (1 + (G["wide"] - 1) * (1 - S(0.60, 0.84, up))), -f2, u2)) / G["head"]
-    w = max(S(0.78, 0.92, up), S(0.42, 0.58, fwd) * S(0.66, 0.76, up))   # (the head, muzzle and all)
-    return q.lerp(p + grown_move(), w)
+def grown_leg(back):
+    """One of its legs, from the hip: thick at the thigh, narrowing to the ankle, on a round foot."""
+    top, ankle, foot = GROWN["leg"]
+    h = GROWN["hip"]
+    top *= 1.1 if back else 1.0
+    fz = foot * 0.80
+    m = meta_object("GrownLeg")
+    chain(m, [((0, 0, 0.04), top), ((0, -0.012 if back else 0.008, -h * 0.42), top * 0.45 + ankle * 0.55), ((0, 0.004, -h + fz + 0.03), ankle)])
+    ellipsoid(m, (0, -0.014, -h + fz), (foot, foot * 1.20, fz))
+    o = to_mesh(m, "GrownLeg")
+    paint(o, solid((0, 0, 0)))
+    add_toes(o, (foot, foot * 1.20, fz), h, y=-0.014)
+    for v in o.data.vertices:
+        v.co = v.co / GROWN["head"]
+    return o
 
 
-def grown_asleep(p, w):
-    """Where it goes once it's grown and curled up asleep (w: how much of the head's move it makes)."""
+def tree_of(pts, faces):
+    return BVHTree.FromPolygons([tuple(p) for p in pts], faces)
+
+
+def settle(mesh, guess, target, which, times=12):
+    """Lays the points `which` of a mesh, near `guess` already, onto a sculpture, evenly."""
+    tree = tree_of([v.co for v in target.data.vertices], [tuple(f.vertices) for f in target.data.polygons])
+    nbrs = {i: [] for i in which}
+    for e in mesh.edges:
+        a, b = e.vertices
+        if a in nbrs and b in nbrs:
+            nbrs[a].append(b)
+            nbrs[b].append(a)
+    off = {}
+    for i in which:
+        p, n = guess[i], mesh.vertices[i].normal
+        hits = [q for q in (tree.ray_cast(p, n, 0.16), tree.ray_cast(p, -n, 0.16)) if q[0] is not None and q[1].dot(n) > 0.2]
+        q = min(hits, key=lambda q: q[3])[0] if hits else tree.find_nearest(p)[0]
+        off[i] = q - p
+    for _ in range(times):
+        off = {i: off[i] * 0.5 + sum((off[j] for j in nb), Vector()) / len(nb) * 0.5 if nb else off[i] for i, nb in nbrs.items()}
+    return {i: tree.find_nearest(guess[i] + off[i])[0] for i in which}
+
+
+def grown_skin(body):
+    """Where each point of the baby's body goes."""
+    lumps = grown_lumps()
+    k, go = GROWN["head"], grown_move()
+    guess = []
+    for v in body.data.vertices:   # with the lumps it's nearest to
+        at, all_ = Vector(), 0.0
+        for (c, r), (c2, r2) in lumps:
+            d = v.co - c
+            w = 1.0 / (0.12 + (d.x / r.x) ** 2 + (d.y / r.y) ** 2 + (d.z / r.z) ** 2) ** 4
+            at += (c2 + Vector((d.x * r2.x / r.x, d.y * r2.y / r.y, d.z * r2.z / r.z))) * w
+            all_ += w
+        guess.append(at / all_ / k)
+    whole = grown_sculpture()
+    lies = settle(body.data, guess, whole, range(len(guess)))
+    bpy.data.objects.remove(whole, do_unlink=True)
+    out = []
+    for i, v in enumerate(body.data.vertices):
+        up, fwd = v.co.z, -v.co.y
+        w = max(smoothstep(0.82, 0.96, up), smoothstep(0.42, 0.58, fwd) * smoothstep(0.66, 0.76, up))   # (the head, muzzle and all)
+        out.append(lies[i].lerp(v.co + go, w))
+    return out
+
+
+def grown_leg_skin(leg, back):
+    """The same for a leg's points, from its hip: the skin onto the skin, each toe onto its toe."""
+    target = grown_leg(back)
+    red = lambda o: [i for i, c in enumerate(o.data.color_attributes["Col"].data) if c.color[0] > 0.5]
+    toes, to = red(leg), red(target)
+    assert len(toes) == len(to)
+    h, h2 = BABY["hip_z"], GROWN["hip"] / GROWN["head"]
+    r, r2 = BABY["leg_r"], GROWN["leg"][1] / GROWN["head"]
+    guess = [Vector((v.co.x * r2 / r, v.co.y * r2 / r, v.co.z * (h2 / h if v.co.z < 0 else 1.3))) for v in leg.data.vertices]
+    skin = sorted(set(range(len(guess))) - set(toes))
+    lies = settle(leg.data, guess, target, skin)
+    for i, j in zip(toes, to):
+        lies[i] = target.data.vertices[j].co.copy()
+    bpy.data.objects.remove(target, do_unlink=True)
+    return [lies[i] for i in range(len(guess))]
+
+
+def way_out(trees, p):
+    """How far p is outside all of these skins (minus: inside one), and which way is out."""
+    best = (9.0, Vector())
+    for t in trees:
+        at, n, _i, d = t.find_nearest(p)
+        q = d if (p - at).dot(n) >= 0 else -d
+        if q < best[0]:
+            best = (q, n if d < 1e-5 else (p - at).normalized() * (1 if q >= 0 else -1))
+    return best
+
+
+def learn_growing(body, legs):
+    """Works out how a blob's skin grows, for its clothes to go by (grown_cloth)."""
+    SKINS.clear()
+    faces = lambda o: [tuple(f.vertices) for f in o.data.polygons]
+    SKINS.append(([v.co.copy() for v in body.data.vertices], faces(body), grown_skin(body)))
+    for leg in legs:
+        k = leg.name[3:]
+        hip = Vector((*BABY["legs"][k], BABY["hip_z"]))
+        x, y = GROWN["legs"][k[0]]
+        hip2 = Vector((math.copysign(x, hip.x), y, GROWN["hip"])) / GROWN["head"]
+        SKINS.append(([v.co + hip for v in leg.data.vertices], faces(leg), [q + hip2 for q in grown_leg_skin(leg, k[0] == "B")]))
+
+
+def grown_cloth(obj, off, leg=0):
+    """Where the points of something it wears go once it's grown: along with the
+    skin near them, evenly, and no closer to it than they were. off: from the
+    object's own points to the model's; leg: the one (in SKINS) a trouser leg is on."""
+    pts = [v.co + off for v in obj.data.vertices]
+    near = {}
+    for i in {0, leg}:
+        a, f, b = SKINS[i]
+        kd = KDTree(len(a))
+        for j, q in enumerate(a):
+            kd.insert(q, j)
+        kd.balance()
+        near[i] = (kd, [y - x for x, y in zip(a, b)], tree_of(a, f), tree_of(b, f))
+
+    def on_leg(p):   # (its trouser leg goes over onto the body at the top)
+        return 1.0 - smoothstep(BABY["hip_z"] - 0.02, BABY["hip_z"] + 0.14, p.z) if leg else 0.0
+
+    def moved(p, i):
+        kd, by, _w, _n = near[i]
+        go, all_ = Vector(), 0.0
+        for _co, j, d in kd.find_n(p, 24):
+            w = 1.0 / (0.02 + d) ** 2
+            go += by[j] * w
+            all_ += w
+        return go / all_
+    go = [moved(p, leg).lerp(moved(p, 0), 1.0 - on_leg(p)) for p in pts]
+    nbrs = [[] for _ in pts]
+    for e in obj.data.edges:
+        x, y = e.vertices
+        nbrs[x].append(y)
+        nbrs[y].append(x)
+
+    def even(ds, times):
+        for _ in range(times):
+            ds = [d * 0.4 + sum((ds[j] for j in nb), Vector()) * (0.6 / len(nb)) if nb else d for d, nb in zip(ds, nbrs)]
+        return ds
+    loose = obj.name[4:] in ("swim_ring", "tutu")   # (round its legs as well)
+    round_ = [(tree_of(a, f), tree_of(b, f)) for a, f, b in SKINS] if loose else []
+    go = even(go, 10)
+    for times in ((40, 30, 20, 12, 6) if loose else (6, 2, 0)):   # (off the skin, as far as it was on the baby)
+        push = []
+        for p, d in zip(pts, go):
+            i = leg if on_leg(p) > 0.5 else 0
+            far = min(way_out([w for w, _n in round_] or [near[i][2]], p)[0], 0.07)
+            now, n = way_out([n for _w, n in round_] or [near[i][3]], p + d)
+            push.append(n * min(far - now, 0.06) if far > 0.0 and now < far else Vector())
+        go = [d + q for d, q in zip(go, even(push, times))]
+    return [p + d for p, d in zip(pts, go)]
+
+
+def grown_asleep(g, w):
+    """Where a point that's at g once it's grown goes, curled up asleep (w: how much of the head's move it makes)."""
     global CURL
     was, m = CURL, grown_move()
     CURL = dict(CURL, pivot_y=CURL["pivot_y"] + m.y, drop=CURL["drop"] + GROWN["chin"])
-    out = curled(grown_at(p), 0.0, w)
+    out = curled(g, 0.0, w)
     CURL = was
     return out
 
@@ -527,19 +720,33 @@ def add_grown_keys(body):
     y0, z0, ny, nz, lo, hi = CURL["plane"]
     a = body.shape_key_add(name="grown", from_mix=False)
     b = body.shape_key_add(name="grown_curl", from_mix=False)
-    for v in body.data.vertices:
+    for v, g in zip(body.data.vertices, SKINS[0][2]):
         p = v.co.copy()
         w = smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz)
-        g = grown_at(p)
         a.data[v.index].co = g
-        b.data[v.index].co = p + (grown_asleep(p, w) - g) - (curled(p) - p)
+        b.data[v.index].co = p + (grown_asleep(g, w) - g) - (curled(p) - p)
+
+
+def add_grown_leg_keys(legs):
+    """The legs' own "grown" shape, and the trouser legs' on them."""
+    for i, (leg, (_a, _f, b)) in enumerate(zip(legs, SKINS[1:]), 1):
+        hip = Vector((*BABY["legs"][leg.name[3:]], BABY["hip_z"]))
+        x, y = GROWN["legs"][leg.name[3]]
+        hip2 = Vector((math.copysign(x, hip.x), y, GROWN["hip"])) / GROWN["head"]
+        for o in [leg] + [c for c in leg.children if c.type == "MESH"]:
+            off = o.matrix_world.translation - hip
+            if not o.data.shape_keys:
+                o.shape_key_add(name="Basis", from_mix=False)
+            key = o.shape_key_add(name="grown", from_mix=False)
+            for j, q in enumerate(b if o is leg else grown_cloth(o, off + hip, i)):
+                key.data[j].co = q - hip2 - off
 
 
 def grown_freckles(body):
     """The freckles only a grown blob has: kept in the skin's alpha (1: none), shown by toon_dino.gdshader."""
     col = body.data.color_attributes["Col"]
-    at = [grown_at(v.co) * GROWN["head"] for v in body.data.vertices]
-    top = [i for i, v in enumerate(body.data.vertices) if v.normal.z > 0.1 and 0.45 < at[i].z < 0.95]
+    at = [q * GROWN["head"] for q in SKINS[0][2]]
+    top = [i for i, v in enumerate(body.data.vertices) if v.normal.z > 0.1 and 0.55 < at[i].z < 1.05 and at[i].y > -0.15]
     spots = []
     for x, back, r in GROWN["freckles"]:
         i = min(top, key=lambda i: (at[i].x - x) ** 2 + (at[i].y - back) ** 2)
@@ -556,41 +763,60 @@ def grown_tail_at(p):
     ax = Vector(BABY["tail_tip"]) - Vector(BABY["tail_base"])
     L = ax.length
     ax.normalize()
-    longer, sag, thick = GROWN["tail"]
+    a, b, bend, radii = GROWN["tail"]
+    to, bend = Vector(b) - Vector(a), Vector(bend)
     t = p.dot(ax) / L
-    mid = ax * L * t
-    goes = mid * longer - Vector((0, -ax.z, ax.y)) * sag * math.sin(math.pi * min(1.0, t)) if t > 0 else mid
-    return (goes + (p - mid) * (1 + thick * smoothstep(0.0, 0.5, t))) / GROWN["head"]
+    side = p - ax * (L * t)
+    s = max(0.0, min(1.0, t))
+
+    def thick(rs):
+        for (t0, r0), (t1, r1) in zip(zip(TAIL_AT, rs), list(zip(TAIL_AT, rs))[1:]):
+            if s <= t1:
+                return r0 + (r1 - r0) * (s - t0) / (t1 - t0)
+    k = thick(radii) / thick(BABY["tail_r"])
+    run = (to + bend * math.pi * math.cos(math.pi * s)).normalized()
+    mid = to * s + bend * math.sin(math.pi * s) + run * ((t - s) * L * k)
+    up = side.dot(Vector((0, -ax.z, ax.y)))
+    return (mid + (Vector((side.x, 0, 0)) + Vector((0, -run.z, run.y)) * up) * k) / GROWN["head"]
 
 
 def grown_tail(tail):
-    """The tail's own "grown" shape (from its base), and the nubs, tucked away inside it until then."""
-    G = GROWN
-    ax = Vector(BABY["tail_tip"]) - Vector(BABY["tail_base"])
-    L = ax.length
-    ax.normalize()
-    n = Vector((0, -ax.z, ax.y))
-    bm = bmesh.new()
-    bm.from_mesh(tail.data)
-    col = bm.verts.layers.float_color.get("Col")
-    to = {v: grown_tail_at(v.co) for v in bm.verts}
-    for t, r in G["nubs"]:
-        c = grown_tail_at(ax * L * t) + n * (0.150 + (0.050 - 0.150) * t) * 1.12 / G["head"]
-        for v in bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1.0)["verts"]:
-            q = v.co.copy()
-            v.co = ax * L * t * 0.9 + q * 0.008
-            v[col] = ACCENT + (1.0,)
-            to[v] = c + q * r / G["head"]
-            for f in v.link_faces:
-                f.smooth = True
-    bm.verts.index_update()
-    where = {v.index: q for v, q in to.items()}
-    bm.to_mesh(tail.data)
-    bm.free()
+    """The tail's own "grown" shape (from its base)."""
     tail.shape_key_add(name="Basis", from_mix=False)
     key = tail.shape_key_add(name="grown", from_mix=False)
-    for i, q in where.items():
-        key.data[i].co = q
+    for v in tail.data.vertices:
+        key.data[v.index].co = grown_tail_at(v.co)
+
+
+def write_grown(wings):
+    """models/grown.json: how far the parts that aren't skin go, for the game (in
+    the models' own axes). wings: (where a wing joins the baby, and the grown one)."""
+    k = GROWN["head"]
+    a, b, bend, _r = GROWN["tail"]
+    to, bend = Vector(b) - Vector(a), Vector(bend)
+    last = (to - (to * TAIL_AT[3] + bend * math.sin(math.pi * TAIL_AT[3]))).normalized()
+    g = lambda q: [round(q.x, 4), round(q.z, 4), round(-q.y, 4)]
+    out = {"head": g(grown_move()), "tail": g(Vector(a) / k - Vector(BABY["tail_base"])),
+           "ball": g((to + last * GROWN["ball"] * 0.6) / k),   # (from where the tail joins)
+           "ball_size": round(GROWN["ball"] / k / BABY["tail_ball"], 4),
+           "hips": [BABY["hip_z"], round(GROWN["hip"] / k, 4)]}
+    for n, (x, y) in BABY["legs"].items():
+        x2, y2 = GROWN["legs"][n[0]]
+        out["Leg" + n] = g(Vector((math.copysign(x2, x), y2, GROWN["hip"])) / k - Vector((x, y, BABY["hip_z"])))
+    d = wings[1] - wings[0]
+    for s, n in ((-1, "WingL"), (1, "WingR")):
+        out[n] = g(Vector((abs(wings[1].x) * s - abs(wings[0].x) * s, d.y, d.z)))
+    json.dump(out, open(os.path.join(OUT, "grown.json"), "w", newline="\n"), indent=1, sort_keys=True)
+
+
+def grown_wing_roots(body):
+    """Where the right wing joins, on the baby and once it's grown."""
+    out = []
+    for pts, (y, z), k in ((SKINS[0][0], BABY["shoulder"], 1.0), (SKINS[0][2], GROWN["shoulder"], GROWN["head"])):
+        t = tree_of(pts, SKINS[0][1])
+        hit, n, _i, _d = t.ray_cast(Vector((0.9, y / k, z / k)), Vector((-1, 0, 0)))
+        out.append(hit - n * 0.025)
+    return out
 
 
 def heart_object(name, location, size):
@@ -1779,6 +2005,9 @@ def build_dino(species):
         bare = to_mesh(m)
         bpy.context.view_layer.update()
         FRILL = BVHTree.FromObject(bare, bpy.context.evaluated_depsgraph_get())
+    if species == "blob":
+        legs = [p for p in parts if p.name.startswith("Leg")]
+        learn_growing(body, legs)
     gear = build_accessories(body, species, bare or body)
     if bare:
         bpy.data.objects.remove(bare, do_unlink=True)
@@ -1791,8 +2020,10 @@ def build_dino(species):
     add_swing_keys(body, species)
     if species == "blob":
         add_grown_keys(body)
+        add_grown_leg_keys(legs)
         grown_freckles(body)
         grown_tail(tail)
+        write_grown(grown_wing_roots(body))
     for g in gear:
         if g.parent:   # (trouser legs: they ride on the leg)
             continue
@@ -2112,12 +2343,14 @@ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
         if kb.name == "grown_curl" and nap == 0.0:
             continue
         k = obj.shape_key_add(name=kb.name, from_mix=False)
+        if kb.name == "grown":
+            at = grown_cloth(obj, loc)
         for v in obj.data.vertices:
             w = v.co + loc
             if kb.name == "grown":
-                k.data[v.index].co = grown_at(w) - loc
+                k.data[v.index].co = at[v.index] - loc
             elif kb.name == "grown_curl":
-                k.data[v.index].co = v.co + (grown_asleep(w, head_part(w)) - grown_at(w)) - (curled(w, 0.0, nap) - w)
+                k.data[v.index].co = v.co + (grown_asleep(at[v.index], head_part(w)) - at[v.index]) - (curled(w, 0.0, nap) - w)
             elif kb.name == "curl":
                 k.data[v.index].co = curled(w, 0.0, nap) - loc
             elif kb.name in moves:

@@ -262,23 +262,27 @@ use their own save (`test_save.json`), never your real one.
 
 ## The grown blob, and toes
 
-A blob that grows up without a specialty has a shape of its own (`Tune.GROWN`,
-`scripts/grown.gd`; the drafts are in `concepts/grown_blob/`): a longer, sturdier
-body, a bit of neck, thicker legs, a longer tail curving up with a bigger ball
-and three pale nubs, and freckles down its back.
+A blob that grows up without a specialty has a shape of its own: the "Big kid"
+(draft A of `concepts/blob_growing_up/`, the owner's pick), sculpted from the baby
+rather than stretched. A rounded back, a chest and a bit of neck, longer legs that
+taper, a tail curving up to a bigger ball, and freckles down its back.
 
 - Babies stretch toward it from about a third of the way through childhood, up
   to `BABY[2]` of the way, less the more they lean toward an evolution
   (`DinoData.grown`). Growing up, they stretch out the rest in `SECONDS`.
-- The skin, tail and clothes carry it as the "grown" shape key (plus
-  "grown_curl" for sleeping), made by make_models.py's `grown_at` and `GROWN`
-  (same numbers as `Tune.GROWN`: keep them in step). `Grown.place` moves the
-  parts that aren't skin: legs, wings, eyes, mouths, tail ball.
+- The shape is make_models.py's `GROWN` (each lump of the baby and where it ends
+  up). The skin, legs, tail and clothes carry it as the "grown" shape key (plus
+  "grown_curl" for sleeping). Clothes go along with the skin near them, evened out
+  and never closer to it than on the baby (`grown_cloth`).
+- Where the parts that aren't skin go (head, legs, wings, tail ball) is written to
+  `models/grown.json` along with the model and read by `scripts/grown.gd`. `HEAD`
+  and `CHIN` in `Tune.GROWN` are the same numbers as make_models.py's.
 - The head only moves, it never changes shape, so faces, hats and glasses fit as
   they are (`Gear.grow`; make_models.py's `HEADWEAR` lists what gets no key: add
   new things worn on the head there). The whole model is drawn `HEAD` as big.
 - The freckles are in the skin's alpha, shown by toon_dino.gdshader's `grown`.
-- After changing the shape: rebuild the blob, its dragon parts and the crowd.
+- After changing the shape: rebuild the blob, its dragon parts and the crowd, in
+  that order, and check it eating (`Tune.GROWN.EAT`), asleep and in a bout.
 
 Every dino but the swim dino has three little toes on each foot, in its tummy's
 color, babies too (`TOES`, `add_toes` in make_models.py: part of the leg's mesh, so
@@ -1027,7 +1031,7 @@ From `concepts/run_swim_rivals`: **Burr** (Run: small, scruffy, can't stand stil
 and **Nettle** (Swim: a pirate captain whose eyepatch swaps eyes race by race) sit
 beside Bramble and Thistle under Rivals. Beat one in all five of their races and the
 **Top rivals** level (`"toprival"`) opens for that event: **Teasel** (Run: a track star
-who times everything) and **Sundew** (Swim: fast asleep, a frog on her lily pad hat).
+who times everything; `{gap}` in a line is the race's real gap, `Cups.gap_words`) and **Sundew** (Swim: fast asleep, a frog on her lily pad hat).
 Everyone is in `Tune.CUPS.CAST` (name, colors, look, what they open in the shop:
 nose bandage, eyepatch, sweatband, lily pad hat, each at race 3) and says their
 `RIVAL_LINES`. After race 5 each shows another side (`Tune.LOOKS` "REVEAL",
@@ -1457,6 +1461,14 @@ to the stadium or on to the next area by one of two ways:
   (`_barrier_at`, `clear_of`). The lagoon's turntable is a bigger float
   (`FLOAT`, in both make_raceway.py and raceway.gd). After changing a road,
   look at every way in and out of its turntables, outside lanes too.
+- The roads are one shape (make_raceway.py "The roads"), not strips laid over each
+  other: corners where roads meet are rounded off (`ROUND`), one kerb runs round
+  the outside of it all (`raceway_kerb.gdshader`), colors melt from road to road
+  and the lanes' dashes fade out where they meet (`raceway_track.gdshader`; the
+  vertex colors say how much). Roads run in under the stadium's round floor, the
+  bridge's first and last planks and the climbing wall, and wear out softly where
+  they stop on open ground ("brush"). All measured from network.json's lines,
+  which the dinos follow.
 - The sea is Sunny Shores' water (`Tune.GARDENS.beach.water`, `Raceway.WATER`)
   in the gardens' style, made light enough for races: the gardens find their
   foam from the scene's depth, too slow for a whole sea on a phone, so here

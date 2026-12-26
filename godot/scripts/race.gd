@@ -917,6 +917,17 @@ func _exit_tree() -> void:
 	Game.hold_saves = false
 
 
+## How far behind you the next one in was (a rival race has just the two of you), in words.
+func _gap_words() -> String:
+	var them: Array = _racers.filter(func(r): return not r.player)
+	them.sort_custom(func(a, b): return a.place < b.place)
+	if them.is_empty():
+		return ""
+	if them[0].time > 0.0:
+		return Cups.gap_words(them[0].time - _time)
+	return Cups.gap_words(floorf(_t - _player_done_at), true)
+
+
 func _finish() -> void:
 	Game.hold_saves = false
 	_state = "done"
@@ -1005,7 +1016,7 @@ func _finish() -> void:
 	if _says:   # the rival has something to say about it
 		_says.reparent(_result_panel.col, false)
 		_result_panel.col.move_child(_says, 0)
-		_says.say(Cups.rival_says(Cups.rival_id(level_id, event_id), ("again" if _says.who.fond else "won") if place == 0 else "lost", tier if place == 0 else _rng.randi_range(0, 9)))
+		_says.say(Cups.rival_says(Cups.rival_id(level_id, event_id), ("again" if _says.who.fond else "won") if place == 0 else "lost", tier if place == 0 else _rng.randi_range(0, 9), _gap_words() if place == 0 else ""))
 		_says.run(true)
 		_says.who.mode = "stand" if place == 0 else "cheer"
 		if place == 0 and _says.who.data.look != "" and not _says.who.fond and Cups.likes(_says.who.data.look, player):

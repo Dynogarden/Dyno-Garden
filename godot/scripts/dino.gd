@@ -393,7 +393,7 @@ func apply_size() -> void:
 			Gear.set_shape(_gear, k, _shape.get(k, 0.0))
 	# Legs: long for runners, stubby flippers for swimmers, thick for power.
 	var thick := 1.0 + 0.22 * power + 0.3 * swim
-	var leg_scale := Vector3(thick, 1.0 + 0.45 * run - 0.3 * swim, thick) * Grown.legs(_grown)
+	var leg_scale := Vector3(thick, 1.0 + 0.45 * run - 0.3 * swim, thick)
 	for leg in LEGS:
 		_reshape(leg, leg_scale)
 	_shape_lift = 0.3 * (0.45 * run - 0.3 * swim)
@@ -438,7 +438,7 @@ func _show_grown() -> void:
 	Grown.shape(_body_mesh, "grown", _grown)
 	Grown.shape(_body_mesh, "grown_curl", _grown * _curl)
 	for mi in _skin:
-		Look.param(mi, "grown", _grown)
+		Grown.skin(mi, _grown)
 	Gear.grow(_gear, _grown, _curl, _curl_cfg)
 	for k in Tune.GROWN.EAT:
 		_eat_cfg[k] = lerpf(Tune.EATING.POSE[k], Tune.GROWN.EAT[k], _grown)

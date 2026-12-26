@@ -180,12 +180,10 @@ func setup(d: DinoData) -> void:
 	_grown = d.grown()
 	if _grown > 0.0:   # a grown blob's own shape (like dino.gd's _show_grown)
 		_model.scale *= lerpf(1.0, Tune.GROWN.HEAD, _grown)
-		for leg in LEGS:
-			_rest[leg] = _rest[leg] * Transform3D(Basis.from_scale(Grown.legs(_grown)), Vector3.ZERO)
 		_moved = Grown.place(_parts, _rest.duplicate(), _rest, _grown)
 		Grown.shape(body, "grown", _grown)
 		for mi in _skin:
-			Look.param(mi, "grown", _grown)
+			Grown.skin(mi, _grown)
 		Gear.grow(_gear, _grown, 0.0, {"now": true})
 		for n in ["TailBall", "TailHeart"]:
 			if _parts.has(n):
@@ -450,6 +448,7 @@ func reach(head := 0.0, lean := 0.0) -> float:
 
 
 func _gather_points() -> void:
+	var ahead := Grown.move() * _grown   # (a grown blob: its head is what reaches furthest)
 	for mi in Look.meshes(_model):
 		if not mi.visible or not mi.mesh or mi.name.begins_with("Tail") or mi.name.begins_with("Wing"):
 			continue
@@ -462,7 +461,7 @@ func _gather_points() -> void:
 		for i in range(0, vs.size(), 5):   # (every fifth point is plenty)
 			var p := at * vs[i]
 			_point_w.append(_head_weight(p))
-			_points.append(p.lerp(Grown.at(p), _grown) if _grown > 0.0 and mi.find_blend_shape_by_name("grown") >= 0 else p)
+			_points.append(p + ahead * _point_w[-1])
 
 
 func _swing_pivot() -> Vector3:   # (model space; Blender's (x, y, z) = (x, -z, y))

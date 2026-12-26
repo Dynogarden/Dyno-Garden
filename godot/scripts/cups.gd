@@ -364,9 +364,22 @@ static func likes(id: String, d: DinoData) -> bool:
 
 ## What a rival says ("meet", "fond", "won": you beat them, "again", "lost"),
 ## and what they're doing meanwhile: [words, "" or a description].
-static func rival_says(id: String, how: String, tier: int) -> Array:
+## gap: how far behind you they were, in Teasel's words (gap_words).
+static func rival_says(id: String, how: String, tier: int, gap := "") -> Array:
 	var said: Array = Tune.CUPS.RIVAL_LINES[id][how]
-	return said[tier % said.size()].map(func(line): return _named(line, id))
+	return said[tier % said.size()].map(func(line): return _named(line.replace("{gap}", gap), id))
+
+
+## How much a race was won by, the way Teasel puts it: the real time between you,
+## as the results show it. over: they hadn't come in yet, so it's more than this.
+static func gap_words(secs: float, over := false) -> String:
+	var tenths := roundi(secs * 10.0)
+	if tenths <= 0:
+		return "Less than a tenth of a second. I'd like that back."
+	var n := "%d" % (tenths / 10) if tenths % 10 == 0 else "%.1f" % (tenths / 10.0)
+	if over:
+		return "More than %s seconds. I'd like those back." % n
+	return "%s second%s. I'd like %s back." % [n, "" if tenths == 10 else "s", "that" if tenths == 10 else "those"]
 
 
 ## …and the news when their races open.

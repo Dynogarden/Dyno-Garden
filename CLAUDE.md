@@ -326,8 +326,8 @@ logs "already in use" and exits.
   sketch (`scripts/lawn.gd`, `Tune.LAWN`; rerun `tools/bake_lawn.gd` after
   changing the land). Every dino is built on the baby model, made from the
   owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`, in make_models.py): a grown blob is the same model
-  stretched into its own shape (longer body, neck, nubs on its tail, freckles:
-  `Tune.GROWN`, `scripts/grown.gd`, README "The grown blob, and toes"; `blob.glb`); the triceratops is the baby with the power hint
+  grown into its own shape (rounded back, longer tapering legs, freckles:
+  make_models.py `GROWN`, `scripts/grown.gd`, README "The grown blob, and toes"; `blob.glb`); the triceratops is the baby with the power hint
   built in plus a frill and horns (`TRIKE`). The blob (babies too)
   and triceratops wear the run dino's head, the owner's favorite face
   (`CUTE_HEAD` / `CUTE_FACE` in make_models.py: its pieces moved down to the
@@ -1275,6 +1275,12 @@ addresses, keys, or other people's material, in files or in messages.
   shadows (it could change the look: show them before and after first).
 - Rivals show themselves in front of the Stadium when their race is picked or
   pointed at; locked ones only as a shadow (README "Rivals at the Stadium").
+- The grown blob is draft A, "Big kid", of `concepts/blob_growing_up/` (README "The
+  grown blob, and toes"). The same folder has a tidied baby the owner hasn't decided
+  on: today's baby stays until they do.
+- Flyno stays as it is: the owner found the "Little dragon" drafts in
+  `concepts/flyno_dragon/` (longer legs, tucked waist) too tall. If it comes up again,
+  keep it about today's height.
 - Second evolutions, saved for later (`concepts/trike_evolutions/`; the owner
   may change the designs first, so don't build them until they say so): the
   triceratops leans toward Swim, Fly, Run or Power, or a mix, by what it trains

@@ -9,7 +9,7 @@ then `godot --headless --path godot --import`. One mesh per kind, all its parts
 joined. Vertex colors are the dinos' own masks (red pale, green speckles, blue
 accent), all three for black (the eyes). UV: x = wing (how far out along
 it, + right, - left), y = how much it turns with the head."""
-import bpy, os, math
+import bpy, os, math, json
 from mathutils import Vector
 MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
 # triangles for each kind of part
@@ -24,23 +24,20 @@ M = {"__file__": _tool, "__name__": "models"}
 exec(compile(_src[:-len("main()")], _tool, "exec"), M)
 
 
+GO = json.load(open(os.path.join(MODELS, "grown.json")))   # (written along with the blob)
+goes = lambda n: Vector((GO[n][0], -GO[n][2], GO[n][1]))
+
+
 def grow(o, n, me):
-    """A blob's part, grown (me: its points, in place)."""
+    """A blob's part, grown (me: its points, in place). Its own "grown" shape is already on."""
     at = o.matrix_world.translation
     k = 1.0
-    if n.startswith("Leg"):
-        k = Vector((1.13, 1.13, (at.z + M["GROWN"]["leg"]) / at.z)) / M["GROWN"]["head"]
     if n == "TailBall":
-        tail = o.parent
-        i = max(range(len(tail.data.vertices)), key=lambda i: tail.data.vertices[i].co.z)   # (its tip)
-        to = tail.matrix_world @ tail.data.shape_keys.key_blocks["grown"].data[i].co
-        go = M["grown_at"](tail.matrix_world.translation) - tail.matrix_world.translation + to - tail.matrix_world @ tail.data.vertices[i].co
-        k = 1.31
+        go, k = goes("tail") + goes("ball") - (at - o.parent.matrix_world.translation), GO["ball_size"]
     else:
-        go = M["grown_at"](at) - at
+        go = goes("tail" if n == "Tail" else n if n.startswith("Leg") else n[:5] if n.startswith("Wing") else "head")
     for v in me.vertices:
-        d = v.co - at
-        v.co = at + go + (Vector((d.x * k.x, d.y * k.y, d.z * k.z)) if isinstance(k, Vector) else d * k)
+        v.co = at + go + (v.co - at) * k
 
 
 for o in list(bpy.data.objects):
@@ -61,7 +58,7 @@ for kind in KINDS:
     bpy.context.view_layer.update()
     eyes = [o.matrix_world.translation for o, n in keep if n.startswith("Eye")]
     if kind == "blob":
-        eyes = [M["grown_at"](p) * M["GROWN"]["head"] for p in eyes]
+        eyes = [(p + goes("head")) * M["GROWN"]["head"] for p in eyes]
     ez = sum(p.z for p in eyes) / len(eyes)
     ey = sum(p.y for p in eyes) / len(eyes)
     parts = []

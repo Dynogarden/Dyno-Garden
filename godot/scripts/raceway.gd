@@ -291,26 +291,24 @@ func build() -> void:
 	grass.set_shader_parameter("use_texture", true)
 	grass.set_shader_parameter("albedo_tex", load(DIR + "land.webp"))
 	grass.set_shader_parameter("shadow_strength", 0.24)
-	var tracks := {}
-	for k in ["run", "power", "shore"]:
-		var m := ShaderMaterial.new()
-		m.shader = load("res://shaders/raceway_track.gdshader")
-		m.set_shader_parameter("half_wide", float(net().wide) * 0.5)
-		m.set_shader_parameter("brush", load(DIR + "ripples.png"))
-		m.set_shader_parameter("kerb", {"run": Color("#5fcf8d"), "power": Color("#f27d7a"), "shore": Color("#6cc7ea")}[k])
-		m.set_shader_parameter("surface", {"run": SURFACE.run, "power": SURFACE.power, "shore": Color("#f3cf92")}[k])
-		tracks[k] = m
+	var road := ShaderMaterial.new()   # (all the roads are one shape: make_raceway.py "The roads")
+	road.shader = load("res://shaders/raceway_track.gdshader")
+	road.set_shader_parameter("half_wide", float(net().wide) * 0.5)
+	road.set_shader_parameter("brush", load(DIR + "ripples.png"))
+	var kerb := ShaderMaterial.new()
+	kerb.shader = load("res://shaders/raceway_kerb.gdshader")
+	for q in [["run", SURFACE.run, "#5fcf8d"], ["power", SURFACE.power, "#f27d7a"], ["shore", Color("#f3cf92"), "#6cc7ea"]]:
+		road.set_shader_parameter(q[0], q[1])
+		kerb.set_shader_parameter(q[0], Color(q[2]))
 	var slide := ShaderMaterial.new()
 	slide.shader = load("res://shaders/raceway_falls.gdshader")
 	slide.set_shader_parameter("half_wide", float(net().wide) * 0.5)
 	slide.set_shader_parameter("water", (WATER.deep as Color).lerp(WATER.shallow, 0.35))
-	tracks["swim"] = slide
+	slide.set_shader_parameter("foot", _slide_foot())   # (where along it the water is, for the froth)
 	for mi in Look.meshes(land):
-		if mi.name.begins_with("Track_"):
-			var id := String(mi.name).trim_prefix("Track_").rsplit("_", true, 1)[0]
-			mi.material_override = tracks["shore" if id == "shore" else net().edges[id].skill]
-			if id == "falls":   # (where along it the water is, for the froth)
-				slide.set_shader_parameter("foot", _slide_foot())
+		var flat: ShaderMaterial = {"Track": slide, "Road": road, "Kerb": kerb}.get(String(mi.name).get_slice("_", 0))
+		if flat:
+			mi.material_override = flat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			mi.material_override = grass
