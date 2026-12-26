@@ -235,6 +235,75 @@ func ahead(s: float) -> Vector3:
 	return d.normalized() if d.length() > 0.001 else Vector3.FORWARD
 
 
+# ---- Flying off the top of the Waterfall Slide (Tune.RACEWAY.LEAP) ----
+
+## The leap over the falls at `s`: where it starts and where it comes down (m
+## along the course), or nothing if there's none there.
+func leap_at(s: float) -> Vector2:
+	var i := piece_at(s)
+	if course.is_empty() or course[i] != "falls":
+		return Vector2.ZERO
+	var l := _leap_span()
+	var out := Vector2(_starts[i] + l.x, _starts[i] + l.y)
+	return out if s >= out.x and s < out.y else Vector2.ZERO
+
+
+## The same along the Slide itself: from its lip to a little past its foot.
+static var _leap := Vector2.ZERO
+
+static func _leap_span() -> Vector2:
+	if _leap == Vector2.ZERO:
+		var pts: Array = net().edges.falls.pts
+		var lip := 0
+		while pts[lip + 1][1] > pts[0][1] - 0.5:
+			lip += 1
+		_leap = Vector2(lip * float(net().step), _slide_foot() + float(Tune.RACEWAY.LEAP.RUN_OUT))
+	return _leap
+
+
+## The spot on the course a leaping dino is above: over the ground it goes at an
+## even pace, though the falls themselves are steep.
+func under(s: float) -> float:
+	var l := leap_at(s)
+	if l == Vector2.ZERO:
+		return s
+	if _leap_flat.is_empty():   # (how far over the ground, every quarter meter)
+		var p := _flat(l.x)
+		var far := 0.0
+		var at := l.x
+		while at < l.y:
+			var q := _flat(at)
+			far += Vector2(q.x - p.x, q.z - p.z).length()
+			_leap_flat.append(far)
+			p = q
+			at += 0.25
+	var want := _leap_flat[-1] * (s - l.x) / (l.y - l.x)
+	var i := clampi(_leap_flat.bsearch(want), 1, _leap_flat.size() - 1)
+	return l.x + 0.25 * (i - 1 + clampf(inverse_lerp(_leap_flat[i - 1], _leap_flat[i], want), 0.0, 1.0))
+
+static var _leap_flat := PackedFloat32Array()
+
+
+## Where a leaping dino is: springing off the top, then gliding down to the water.
+func leap(s: float, side := 0.0) -> Vector3:
+	var l := leap_at(s)
+	var p := spot(under(s), side)
+	if l == Vector2.ZERO:
+		return p
+	var L: Dictionary = Tune.RACEWAY.LEAP
+	var u := (s - l.x) / (l.y - l.x)
+	var up := sin(minf(u / float(L.UP_BY), 1.0) * PI) if u < float(L.UP_BY) else 0.0
+	p.y = lerpf(_flat(l.x).y, _flat(l.y).y, smoothstep(0.04, 1.03, u)) + float(L.UP) * up
+	return p
+
+
+## How steeply it's flying there (radians, up is positive).
+func leap_slope(s: float) -> float:
+	var a := leap(s - 0.4)
+	var b := leap(s + 0.4)
+	return atan2(b.y - a.y, maxf(0.05, Vector2(b.x - a.x, b.z - a.z).length()))
+
+
 ## How steep it is there (radians, up is positive).
 func slope(s: float) -> float:
 	var a := spot(clampf(s - 0.7, 0.0, length))

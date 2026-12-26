@@ -141,9 +141,7 @@ static func unlocked(kind: String) -> bool:
 ## How to get an item you don't own yet.
 static func where_from(it: String) -> String:
 	if Tune.ACCESSORIES[kind_of(it)].get("prize", false):
-		for k: String in Tune.CUPS.JACKETS:
-			if Tune.CUPS.JACKETS[k] == color_id_of(it):
-				return "Win the %s cup to earn the %s one." % [Cups.cup_name(k), color_label(it)]
+		return "%s to earn the %s one." % [Cups.jacket_from(color_id_of(it)), color_label(it)]
 	return "No %s yet. New colors turn up in the Shop." % label(it)
 
 

@@ -63,6 +63,7 @@ var _cam: Camera3D
 var _cam_pos := Vector3.ZERO
 var _cam_look := Vector3.ZERO
 var _heading := Vector3.FORWARD # which way the camera faces along the course
+var _soar := 0.0               # how much it's the view for flying off the falls…
 var _drop := 0.0               # how much it looks down a waterfall…
 var _low := 0.0                # …or ducks under the cave's roof (0 to 1)
 var _new := 6                  # frames until everything's in its place (covered till then)
@@ -192,7 +193,7 @@ func _build_racers() -> void:
 			"air": 0.0, "jump_mid": -99.0, "trip": 0.0, "burst": 0.0, "pause": 0.0,
 			"ring_press": -99.0, "ring_at": -99.0, "ring_hit": -1.0, "oomph": false, "spent": false,
 			"move": Tune.SPECIALS[d.species], "charge": 0.0, "special": 0.0, "special_s": 0.0, "gone": 0.0, "uses": 0, "moves": f.player or level_id != "beginner",
-			"time": -1.0, "beat0": -1.0, "last_beat": -1, "streak": 0, "glide": 0.0, "glide_t": 0.0, "turn": 0.0,
+			"time": -1.0, "beat0": -1.0, "last_beat": -1, "streak": 0, "glide": 0.0, "glide_t": 0.0, "grace": -1.0, "turn": 0.0,
 		}
 		_racers.append(r)
 	for leg in _legs:
@@ -218,6 +219,13 @@ func _leg_at(s: float) -> String:
 ## What racers do there: "run", "swim", "fly", "shove", "climb", "dash".
 func _does(s: float) -> String:
 	return way.does(clampf(s, 0.0, _len - 0.01))
+
+
+## What this one does there: as _does, but over the top of the Waterfall Slide
+## a dino with any Fly at all takes wing ("soar") instead of swimming down.
+func _doing(r: Dictionary) -> String:
+	var what := _does(r.pos)
+	return "soar" if what == "swim" and r.data.stats.get("fly", 0) > 0 and way.leap_at(r.pos) != Vector2.ZERO else what
 
 
 # ---- Running the race ----
@@ -348,7 +356,7 @@ func _step(delta: float) -> void:
 				r.winded = false
 		var leg := _leg_at(r.pos)
 		var v: float = (_len - _from) / _secs * r.speeds[leg] / _norm[leg] * r.form * r.pace
-		var doing := _does(r.pos)
+		var doing := _doing(r)
 		if doing != r.doing:
 			_changed(r, doing)
 		if doing == "shove" and r.ball:   # running up to it (Power's in this and in the shove)
@@ -385,6 +393,7 @@ func _step(delta: float) -> void:
 		match doing:
 			"run": _hurdles(r, was, v)
 			"fly": _ring_dash(r, was, v)
+			"soar": r.glide_t = Tune.RACE_SKILL.BEAT_S if r.streak > 0 else 0.0   # (its streak carries it down: no faster, no slower than swimming it)
 			"swim", "climb": _strokes(r)
 			"shove": _shove(r, v)
 		if r.pos >= _len:
@@ -671,7 +680,7 @@ func _strokes(r: Dictionary) -> void:
 			else:
 				lost = true
 				_flash("Off the beat…", Color("#c9c9c9"))
-		elif r.streak > 0 and (beat - r.last_beat) * sk.BEAT_S > sk.BEAT_S + sk.BEAT_WINDOW_S:
+		elif r.streak > 0 and _t > r.grace and (beat - r.last_beat) * sk.BEAT_S > sk.BEAT_S + sk.BEAT_WINDOW_S:
 			lost = true   # let a beat go by
 	elif idx > r.last_beat and off >= 0.0:
 		# Rivals (and --auto) on each beat: on it, or not.
@@ -758,8 +767,19 @@ class BeatRing extends Control:
 func _changed(r: Dictionary, doing: String) -> void:
 	var was: String = r.doing
 	r.doing = doing
+	var kept: int = r.streak if doing == "soar" or was == "soar" else 0
 	r.beat0 = -1.0   # (the first stroke or hold finds its own beat)
 	r.streak = 0
+	if doing == "soar":
+		r.streak = kept
+		if r.player:
+			Sfx.play("whoosh")
+	elif was == "soar" and doing == "swim":   # (down again, its streak still going)
+		r.beat0 = _t + Tune.RACE_SKILL.BEAT_S * randf_range(0.5, 1.5)
+		r.last_beat = floori(_stroke_now(r)) if r.player else -1
+		r.streak = kept
+		r.grace = _t + Tune.RACE_SKILL.BEAT_S * 1.5   # (time to find the beat again)
+		_splash(r.node.position)   # (twice the splash: it's come a long way)
 	r.spent = false
 	r.oomph = false
 	if doing == "shove":
@@ -885,14 +905,16 @@ func _shove(r: Dictionary, v: float) -> void:
 func _mode_for(r: Dictionary) -> String:
 	if r.place >= 0:
 		return "cheer" if r.place == 0 else "stand"
-	return {"swim": "swim", "fly": "fly", "shove": "push" if r.ball else "run", "climb": "climb"}.get(_does(r.pos), "run")
+	return {"swim": "swim", "fly": "fly", "shove": "push" if r.ball else "run", "climb": "climb", "soar": "fly"}.get(_doing(r), "run")
 
 
 func _place_all(delta: float) -> void:
 	for r in _racers:
 		var n: Racer = r.node
-		n.position = way.spot(r.pos, _side(r.lane))
-		var a := way.ahead(clampf(r.pos, 0.0, _len))
+		var soars: bool = r.doing == "soar"
+		n.soaring = soars
+		n.position = way.leap(r.pos, _side(r.lane)) if soars else way.spot(r.pos, _side(r.lane))
+		var a := way.ahead(clampf(way.under(r.pos) if soars else r.pos, 0.0, _len))
 		n.rotation.y = atan2(a.x, a.z)
 		if r.place >= 0 and r.pos >= _len + (0.0 if r.ball else 2.9):   # (past the line: round to face you)
 			r.turn = move_toward(r.turn, 1.0, delta * 1.4)
@@ -900,7 +922,7 @@ func _place_all(delta: float) -> void:
 			n.rotation.y = lerp_angle(n.rotation.y, atan2(you.x, you.z), smoothstep(0.0, 1.0, r.turn))
 		var tip := 0.0   # (nose up or down the slope it's on)
 		if r.pos < _len and n.mode != "climb":
-			tip = -clampf(way.slope(r.pos), -1.1, 0.9) * 0.85
+			tip = -clampf(way.leap_slope(r.pos), -0.7, 0.6) * 0.7 if soars else -clampf(way.slope(r.pos), -1.1, 0.9) * 0.85
 		n.rotation.x = lerp_angle(n.rotation.x, tip, minf(1.0, delta * 8.0))
 		if r.ball:
 			var was: float = r.ball_s
@@ -1005,10 +1027,10 @@ func _finish() -> void:
 			lines.append({"news": "🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label]})
 		if tier == 4 and first:
 			lines.append({"news": _give_prize(Cups.prize(level_id, event_id))})
-			var coat := Cups.jacket(level_id, event_id)
-			if coat != "":
-				Game.wardrobe.append(coat)
-				lines.append({"news": "🏆 And %s, in your wardrobe!" % Cups.a_jacket(coat)})
+		var coat := Cups.give_jacket(Cups.key(level_id, event_id)) if tier == 4 else ""
+		if coat != "":
+			lines.append({"news": coat})
+		if tier == 4 and first:
 			for k in Cups.all_open(player):
 				if not k in had:
 					var l := Cups.level(k.get_slice("_", 0))
@@ -1187,8 +1209,18 @@ func _cam_goal() -> Array:
 		look = p + Vector3.UP * (0.75 - down)
 		pos.y = maxf(pos.y, Raceway.ground(pos) + 1.2)
 		return [pos, look]
+	# Flying off the falls: beside it, from out over the sea, and back behind it
+	# by the time it lands.
+	var l := way.leap_at(me.pos) if me.place < 0 and me.doing == "soar" else Vector2.ZERO
+	var beside: bool = l != Vector2.ZERO and me.pos < lerpf(l.x, l.y, Tune.RACEWAY.LEAP.CAMERA.TILL)
+	_soar = move_toward(_soar, 1.0 if beside else 0.0, get_process_delta_time() / float(Tune.RACEWAY.LEAP.CAMERA.SWING_S))
+	if _soar > 0.0:
+		var L: Dictionary = Tune.RACEWAY.LEAP.CAMERA
+		var u := smoothstep(0.0, 1.0, _soar)
+		pos = pos.lerp(p - _heading * L.BACK + side * L.SIDE + Vector3.UP * L.UP, u)
+		look = look.lerp(p + _heading * L.AHEAD + Vector3.UP * 0.5, u)
 	var drop := 0.0
-	if me.place < 0:   # (a little before it starts, till a little after)
+	if me.place < 0 and me.data.stats.get("fly", 0) == 0:   # (a little before it starts, till a little after)
 		for o in [-9.0, -7.0, -5.0, -3.0, -1.5, 0.0, 1.5, 3.0]:   # (the cliff's behind it for a while)
 			drop = maxf(drop, smoothstep(0.5, 0.9, -way.slope(me.pos + o)))
 	_drop = move_toward(_drop, drop, 0.045)
@@ -1254,7 +1286,7 @@ func _snap_camera() -> void:
 
 func _follow_camera(delta: float) -> void:
 	var me := _me()
-	_heading = _heading.slerp(way.ahead(clampf(me.pos + 1.5, 0.0, _len)), minf(1.0, delta * 3.2)).normalized()
+	_heading = _heading.slerp(way.ahead(clampf((way.under(me.pos) if me.doing == "soar" else me.pos) + 1.5, 0.0, _len)), minf(1.0, delta * 3.2)).normalized()
 	var g := _cam_goal()
 	var k := minf(1.0, delta * (3.0 if me.place < 0 else 1.5))
 	_cam_pos = _cam_pos.lerp(g[0], minf(1.0, delta * 7.0) if me.place < 0 else k)
@@ -1855,7 +1887,7 @@ func _update_ui() -> void:
 	_boost.text = "Winded…" if me.winded else "Boost" + Screen.key_hint("Space")
 	var act := ""
 	if _state == "racing" and me.place < 0:
-		match _does(me.pos):
+		match _doing(me):
 			"run": act = "Jump" + Screen.key_hint("↑")
 			"fly": act = "Dash" + Screen.key_hint("↑")
 			"swim": act = "Stroke" + Screen.key_hint("↑") + (" ×%d" % me.streak if me.streak >= 2 else "")
@@ -1863,7 +1895,7 @@ func _update_ui() -> void:
 			"shove": act = "Oomph!" + Screen.key_hint("↑") if me.ball else ""
 	_act.visible = act != ""
 	_ripple.visible = _ripple.visible and act.begins_with("Stroke")
-	if not _does(me.pos) in ["swim", "climb"]:
+	if not _doing(me) in ["swim", "climb"]:
 		Ui.set_meter(_act, 1.0, Ui.hot(Ui.PEACH))
 	_act.text = act
 	_move.visible = _state == "racing" and me.place < 0

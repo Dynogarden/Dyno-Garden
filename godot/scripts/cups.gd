@@ -194,11 +194,37 @@ static func prize(level_id: String, event_id: String) -> Dictionary:
 	return Tune.CUPS.PRIZES.get(key(level_id, event_id), {})
 
 
-## The champion's jacket a cup gives ("" if it has none, or you've got it).
-static func jacket(level_id: String, event_id: String) -> String:
-	var cid: String = Tune.CUPS.JACKETS.get(key(level_id, event_id), "")
-	var it := Gear.item("champion_jacket", cid)
-	return "" if cid == "" or Game.wardrobe.has(it) else it
+## The champion's jacket winning a contest gives next ("expert_run",
+## "colosseum_champion"…): "" if it has none, or you've got all of its colors.
+static func jacket(k: String) -> String:
+	for cid in Tune.CUPS.JACKETS.get(k, []):
+		var it := Gear.item("champion_jacket", cid)
+		if not Game.wardrobe.has(it):
+			return it
+	return ""
+
+
+## Won it: the jacket goes in the wardrobe (never straight onto the dino).
+## Returns the news, or "" if there's none to give.
+static func give_jacket(k: String) -> String:
+	var it := jacket(k)
+	if it == "":
+		return ""
+	Game.wardrobe.append(it)
+	return "🏆 And %s, in your wardrobe!%s" % [a_jacket(it), " Win again for another color." if jacket(k) != "" else ""]
+
+
+## How to win a color of it.
+static func jacket_from(cid: String) -> String:
+	for k: String in Tune.CUPS.JACKETS:
+		if cid in Tune.CUPS.JACKETS[k]:
+			var e := k.get_slice("_", 1)
+			if k == "colosseum_champion":
+				return "Clear the Colosseum's Champion tier"
+			if level(k.get_slice("_", 0)).has("rival"):
+				return "Beat %s in all five races" % rival_name(k.get_slice("_", 0), e)
+			return "Win the Grand Tour" if k == "grand_mixed" else "Win the %s cup" % cup_name(k)
+	return ""
 
 
 ## "an orange champion's jacket"
@@ -212,11 +238,11 @@ static func cup_name(k: String) -> String:
 	return "%s %s" % [level(k.get_slice("_", 0)).label, Tune.CUPS.EVENTS[k.get_slice("_", 1)].label]
 
 
-## Jackets for cups won before there were any.
+## Jackets for contests won before they gave one: the first color of each.
 static func late_jackets(all: Array) -> void:
 	for k: String in Tune.CUPS.JACKETS:
-		var it := jacket(k.get_slice("_", 0), k.get_slice("_", 1))
-		if it != "" and all.any(func(d): return int(d.cups.get(k, 0)) >= 5):
+		var it := Gear.item("champion_jacket", Tune.CUPS.JACKETS[k][0])
+		if not Game.wardrobe.has(it) and all.any(func(d): return int(d.cups.get(k, 0)) >= 5):
 			Game.wardrobe.append(it)
 
 

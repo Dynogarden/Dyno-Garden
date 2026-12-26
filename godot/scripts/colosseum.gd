@@ -417,6 +417,10 @@ func _finish(winner: Dictionary, how: String) -> void:
 			lines.append({"news": "🎉 %s cleared the %s %s tier!" % [player.name, t.icon, t.label]})
 			if first_clear:
 				lines.append({"news": _give_prize(C.PRIZES.get(t.id, {}))})
+			var coat := Cups.give_jacket(key)
+			if coat != "":
+				lines.append({"news": coat})
+			if first_clear:
 				if tier + 1 < C.TIERS.size():
 					var nt: Dictionary = C.TIERS[tier + 1]
 					lines.append({"news": "The %s %s tier is open!" % [nt.icon, nt.label]})

@@ -584,6 +584,8 @@ logs "already in use" and exits.
   dropped the crates). Each race's own way is dressed when it's set
   (`Raceway.dress_route`): flags, balloons, running arrows and name signs,
   plus the "Next" sign on screen (`HudParts.Next`, `race._tell_next`).
+  Racers with any Fly leap off the top of the Waterfall Slide and glide down;
+  Fly 0 swims down it (`race._doing` "soar", `Tune.RACEWAY.LEAP`).
   The draft is in `concepts/tracks/`. Test
   `--race=grand,mixed,1 --go --auto --stats=300`, `--race=custom,free,0`.
   Renaming: tap the name or pencil on the dino card (`card.rename`,
@@ -1295,7 +1297,9 @@ addresses, keys, or other people's material, in files or in messages.
 
 - Outfits (README "Outfits", `tools/outfits.py`, `Tune.ACCESSORIES`): overalls,
   raincoat, hero cape, tutu, swim ring, puffer vest, island shirt, and the champion's
-  jacket, which is only ever won: a color per cup (`Tune.CUPS.JACKETS`).
+  jacket, which is only ever won, and only in the toughest contests, so it lives up to its name
+  (the owner's wish): Expert cups, Top rivals, Grand Tour, the Colosseum's Champion
+  tier (`Tune.CUPS.JACKETS`).
 - Decor of the Beach, Frosty Field and Temple (`tools/decor_models.py`: low poly
   with a tad more detail, the owner's wish) and what dinos do with it (README
   "Pastimes", `scripts/pastimes.gd`, `Tune.PASTIMES`): sandcastle, snowman, igloo,

@@ -282,6 +282,11 @@ func warm() -> void:
 		get_tree().create_timer(0.4).timeout.connect(ghost.queue_free)
 
 
+## Flying off the top of the Waterfall Slide (Tune.RACEWAY.LEAP).
+var soaring := false
+var _soar_k := 0.0
+
+
 ## A little hop (over a log, at the start).
 func hop() -> void:
 	if _hop <= 0.0:
@@ -557,6 +562,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_rush_tick(delta)
 	_hop = maxf(0.0, _hop - delta * 2.4)
+	_soar_k = move_toward(_soar_k, 1.0 if soaring else 0.0, delta / (0.9 if soaring else 0.25))
 	lunge = maxf(0.0, lunge - delta * 3.0)
 	trip = maxf(0.0, trip - delta * 1.5)
 	_blink = maxf(0.0, _blink - delta)
@@ -709,6 +715,8 @@ func _process(delta: float) -> void:
 			a = 0.9 if front else -0.7   # legs tucked
 		if gliding > 0.0:
 			a = lerpf(a, 0.9 if not front else 0.5, gliding)
+		if _soar_k > 0.0:   # (tucked back, out of the wind)
+			a = lerpf(a, 0.9 if not front else 0.5, minf(1.0, _soar_k * 2.0))
 		if sliding > 0.0:
 			a = lerpf(a, -1.2 if front else 1.2, sliding)
 		if _roll_turn > 0.0:   # (tucked in)
@@ -733,6 +741,10 @@ func _process(delta: float) -> void:
 	if gliding > 0.0:   # Sky Glide: three big, easy beats, then it rides them, wings wide
 		flap = lerpf(flap, _beat.x, gliding)
 		feather = _beat.y * gliding
+	if _soar_k > 0.0:   # off the waterfall: a few hard beats, then wings held out wide
+		var W: Array = Tune.RACEWAY.LEAP.WINGS_AT
+		var holds := smoothstep(W[0], W[1], float(data.stats.get("fly", 0))) * smoothstep(0.55, 1.0, _soar_k)
+		flap = lerpf(flap, Gait.spread(data) + sin(_t * 3.2) * 0.06, holds)
 	flap = lerpf(flap, 0.6 + sin(_t * 36.0) * 0.25, startled)
 	flap = lerpf(flap, 0.55 + sin(_t * 3.0) * 0.08, ps.wings)
 	for w in _wings:

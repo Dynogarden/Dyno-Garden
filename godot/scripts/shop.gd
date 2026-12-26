@@ -149,7 +149,7 @@ func _wear_stock() -> Array:
 	var out := [{"head": "In today", "timer": true}]
 	for e in Game.shop_gear():
 		var id: String = e.it
-		if not Tune.ACCESSORIES.has(Gear.kind_of(id)):
+		if not Tune.ACCESSORIES.has(Gear.kind_of(id)) or Tune.ACCESSORIES[Gear.kind_of(id)].get("prize", false):   # (prizes are never for sale)
 			continue
 		var info: Dictionary = Tune.ACCESSORIES[Gear.kind_of(id)]
 		var shade := Gear.color_label(id)

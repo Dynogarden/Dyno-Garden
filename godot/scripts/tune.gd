@@ -1016,8 +1016,8 @@ const ACCESSORIES := {
 		"cloth": true, "over": true, "garden": "frost", "about": "Like wearing a very small duvet."},
 	"island_shirt": {"default": "lagoon", "looks": {"lagoon": {"label": "lagoon blue", "main": "#3fb8c4"}}, "label": "Island shirt", "icon": "🌺", "slot": "body", "price": 220, "trim": "#fffaf0", "part": "#ff7d9c", "part_else": "#fff3c4", "pattern": 6,
 		"cloth": true, "over": true, "garden": "beach", "side_view": true, "about": "Flowers all over. On holiday, permanently."},
-	# Never sold: each color is the prize for a cup (Tune.CUPS.JACKETS).
-	"champion_jacket": {"default": "blue", "label": "Champion's jacket", "icon": "🏆", "slot": "body", "price": 400, "trim": "#f6efdf", "part": "#f2b92f", "part_else": "#fffaf0", "prize": true,
+	# Never sold (so no price): each color is won in one of the toughest contests (Tune.CUPS.JACKETS).
+	"champion_jacket": {"default": "blue", "label": "Champion's jacket", "icon": "🏆", "slot": "body", "trim": "#f6efdf", "part": "#f2b92f", "part_else": "#fffaf0", "prize": true,
 		"cloth": true, "over": true, "side_view": true, "about": "A gold star on each side. You can't buy one: you win it."},
 	"hero_cape": {"default": "red", "label": "Hero cape", "icon": "🦸", "slot": "back", "price": 250, "trim": "#f2b92f", "trim_else": "#fffaf0",
 		"cloth": true, "flutters": true, "view": Vector3(0.8, 0.55, -0.7), "about": "It streams out behind when they run. Whoosh!"},
@@ -1692,6 +1692,16 @@ const COLOSSEUM := {
 # Raceway island (scripts/raceway.gd), where races are run.
 const RACEWAY := {
 	"HOVER": 1.1,                # flying racers go this high over their path (m)
+	# Off the top of the Waterfall Slide: a dino with any Fly at all glides down
+	# (one with none swims down it).
+	"LEAP": {
+		"RUN_OUT": 7.0,          # it comes down this far past the foot of the falls (m along the course)
+		"UP": 1.5,               # a spring off the top, this high (m)…
+		"UP_BY": 0.42,           # …over this share of the way
+		"CAMERA": {"BACK": 3.4, "SIDE": -7.6, "UP": 1.7, "AHEAD": 0.6,   # from out over the sea, so you see the falls and its wings…
+			"TILL": 0.62, "SWING_S": 0.6},   # …till this far across; how long it takes to swing round (s)
+		"WINGS_AT": [8.0, 45.0],  # Fly where it glides on held-out wings; below, it flaps for all it's worth
+	},
 	"FOAM": 0.15,                # foam round whatever's in the water: this much wider than it (m)
 	"MIST": 9.0,                 # puffs of spray per metre where the Waterfall Slide lands (the gardens' falls: Tune.SPRAY.PER_M)
 	"FLAG_EVERY": 7.0,           # flags (or balloons) down both sides of a race's way, this far apart (m)
@@ -1807,12 +1817,14 @@ const CUPS := {
 		"grand_mixed": {"egg": {"finish": "jewel", "mix": true, "two_tone": true}, "fruit": {"heart": 5}},
 		"intermediate_mixed": {"egg": {"finish": "jewel", "mix": true, "two_tone": true}, "fruit": {"heart": 3}},
 	},
-	# The champion's jacket each cup gives the first time anyone wins it: a
-	# color each, all twelve.
+	# The champion's jacket, in all twelve colors, comes only from the toughest
+	# contests there are: a win in a cup's fifth race, or clearing the
+	# Colosseum's Champion tier. The two hardest have three colors each, one
+	# per win.
 	"JACKETS": {
-		"beginner_run": "lightGreen", "beginner_swim": "blue", "beginner_fly": "purple", "beginner_power": "red",
-		"intermediate_mixed": "teal", "toprival_run": "forestGreen", "toprival_swim": "white",
-		"expert_run": "orange", "expert_swim": "pink", "expert_fly": "yellow", "expert_power": "brown", "grand_mixed": "black",
+		"expert_run": ["orange"], "expert_swim": ["pink"], "expert_fly": ["yellow"], "expert_power": ["brown"],
+		"toprival_run": ["forestGreen"], "toprival_swim": ["white"],
+		"grand_mixed": ["black", "teal", "lightGreen"], "colosseum_champion": ["red", "blue", "purple"],
 	},
 	# Rivals by event (style decides how they boost). At the last race of the
 	# Intermediate cups they're the event's own kind of dino.

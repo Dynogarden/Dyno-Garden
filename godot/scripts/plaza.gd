@@ -563,6 +563,9 @@ func _fill() -> void:
 			var open := Colosseum.tier_open(d, i)
 			var best := Colosseum.best(d, i)
 			var note := "Rivals' Power %d to %d" % [t.scales[0], t.scales[4]] if open else "🔒 Clear %s first" % Tune.COLOSSEUM.TIERS[i - 1].label
+			var coat := Cups.jacket("colosseum_" + String(t.id))
+			if open and coat != "":
+				note += " · 🎁 " + Cups.a_jacket(coat)
 			grid.add_child(_ticket(t.label, note, open, i == tier, best, best if best < 5 else -1, func(_n):
 				tier = i
 				_fill()))
@@ -629,8 +632,9 @@ func _fill() -> void:
 		var note: String = "🔒 " + Cups.why_locked(lv.id, ev).trim_suffix(" to open it.")
 		if open:
 			note = "Race %d of 5 · %s" % [race_n + 1, Raceway.title(Cups.course(lv.id, ev, race_n))] if picked else ("Cup won! 🏆" if won >= 5 else "%d of 5 won" % won)
-			if picked and race_n == 4 and won < 5 and not Cups.prize(lv.id, ev).is_empty():
-				note += " · 🎁 " + Cups.prize_text(Cups.prize(lv.id, ev), Cups.jacket(lv.id, ev))
+			var prize := Cups.prize_text(Cups.prize(lv.id, ev) if won < 5 else {}, Cups.jacket(Cups.key(lv.id, ev)))
+			if picked and race_n == 4 and prize != "":
+				note += " · 🎁 " + prize
 		var ticket := _ticket(Tune.CUPS.EVENTS[ev].label if not lv.has("rival") else "%s · %s" % [Cups.rival_name(lv.id, ev), Tune.CUPS.EVENTS[ev].label], note, open, picked, won, race_n if picked else -1, func(n: int):
 			event_id = ev
 			race_n = clampi(n, 0, _next_race()) if n >= 0 else _next_race()

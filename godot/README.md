@@ -747,10 +747,14 @@ with the snail shell). The first pictures are in `concepts/body_wear/`.
   alpha says how loose it is. `Gear.flutter` streams it out while its dino runs or
   flies; it lies down with a sleeping dino (`settle`).
 - The island shirt's flowers are the gear shader's `pattern` 6, by the shirt's UVs.
-- The champion's jacket is never sold (`prize`): each color belongs to a cup
-  (`Tune.CUPS.JACKETS`, `Cups.jacket`) and goes in the wardrobe the first time
-  anyone wins it. Cups won before there were jackets count too
-  (`Cups.late_jackets`, when a save is opened).
+- The champion's jacket is never sold (`prize`, no price) and comes only from the
+  toughest contests (`Tune.CUPS.JACKETS`, `Cups.give_jacket`): the fifth race of
+  each Expert cup, both Top rivals, the Grand Tour, and the Colosseum's Champion
+  tier. The last two have three colors each, one per win; a win skips colors
+  you already have. The plaza's tickets show the next one. It goes in the
+  wardrobe, never straight onto the dino. Contests won before they gave one count
+  too (`Cups.late_jackets`, when a save is opened), and jackets from when the
+  Beginner cups gave them stay yours.
 
 Test: `--wardrobe=body --wear=overalls:blue`.
 
@@ -1482,6 +1486,13 @@ to the stadium or on to the next area by one of two ways:
   (`raceway_falls.gdshader`) with the gardens' spray at its foot
   (`Look.mist`, `Tune.RACEWAY.MIST`; thinner, as the camera goes through it).
   Performance comes first here: time any change to it against the old one.
+- Off the top of the Waterfall Slide, a racer with any Fly at all takes wing and
+  glides down to the water ("soar": `race._doing`, `Raceway.leap`,
+  `Tune.RACEWAY.LEAP`); one with Fly 0 swims down the falls. It's only for show:
+  the leap covers the same stretch of course at swimming speed, a stroke streak
+  carries over it, and after landing there's a beat and a half to find the rhythm
+  again. Under Fly 45 or so it flaps all the way instead of gliding. The camera
+  swings out over the sea and is back behind the dino before it lands.
 - Changing the island: `python godot/tools/make_raceway.py` (the track network
   at the top, the land and its paint), then
   `godot --headless --path godot --import` and
