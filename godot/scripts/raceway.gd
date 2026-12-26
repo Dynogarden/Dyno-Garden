@@ -296,6 +296,8 @@ func build() -> void:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/raceway_track.gdshader")
 		m.set_shader_parameter("half_wide", float(net().wide) * 0.5)
+		m.set_shader_parameter("brush", load(DIR + "ripples.png"))
+		m.set_shader_parameter("kerb", {"run": Color("#5fcf8d"), "power": Color("#f27d7a"), "shore": Color("#6cc7ea")}[k])
 		m.set_shader_parameter("surface", {"run": SURFACE.run, "power": SURFACE.power, "shore": Color("#f3cf92")}[k])
 		tracks[k] = m
 	var slide := ShaderMaterial.new()
@@ -493,21 +495,10 @@ func _build_hoops() -> void:
 			h.position = _on(id, s) + Vector3.UP * (Tune.RACEWAY.HOVER + 0.75)
 			h.rotation.y = _yaw_at(id, s)
 			var r: float = Tune.RACEWAY.HOOP * (0.94 if id == "canyon" else 1.0)
-			var t := TorusMesh.new()
-			t.inner_radius = r - 0.2
-			t.outer_radius = r + 0.2
-			t.rings = 40
-			t.ring_segments = 8
-			_mesh(h, t, Vector3.ZERO, Color("#ff9d5c") if id == "canyon" else GOLD).rotation.x = PI * 0.5
-			var ball := SphereMesh.new()
-			ball.radius = 0.29
-			ball.height = 0.58
-			ball.radial_segments = 10
-			ball.rings = 5
-			for k in 8:
-				var a := TAU * k / 8.0
-				_mesh(h, ball, Vector3(cos(a), sin(a), 0) * r, Color.WHITE, 0.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			Look.fuse(h)
+			var mi := MeshInstance3D.new()
+			mi.mesh = RaceShapes.hoop(r, 0.21, Color("#ff9d5c") if id == "canyon" else Color("#ffcb45"))
+			mi.material_override = Look.scenery(LINE)
+			h.add_child(mi)
 			_hoops["%s:%d" % [id, i]] = h
 
 
@@ -552,12 +543,10 @@ func _build_turntables() -> void:
 			g.position = _on(w, s)
 			g.position.y = maxf(at.y, ground(g.position))
 			g.rotation.y = _yaw_at(w, s)
-			var post := CylinderMesh.new()
-			post.top_radius = 0.17
-			post.bottom_radius = 0.17
-			post.height = 1.4
-			for q in [-1.0, 1.0]:
-				_mesh(g, post, Vector3(q * 3.4, 0.7, 0), Color.WHITE)
+			var posts := MeshInstance3D.new()
+			posts.mesh = RaceShapes.barrier()
+			posts.material_override = Look.scenery(LINE)
+			g.add_child(posts)
 			var bar := BoxMesh.new()
 			bar.size = Vector3(0.62, 0.46, 0.16)
 			for k in 11:
@@ -695,24 +684,9 @@ func dress_route() -> void:
 					continue   # (down a cliff)
 				poles.append([p, Color.WHITE])
 				cloths.append([p, c if i % 2 == 0 else GOLD, atan2(a.x, a.z)])
-	var pole := CylinderMesh.new()
-	pole.top_radius = 0.07
-	pole.bottom_radius = 0.07
-	pole.height = 2.5
-	pole.radial_segments = 8
-	pole.rings = 1
-	_many(_route, pole, poles, Vector3(0, 1.25, 0))
-	var cloth := PrismMesh.new()
-	cloth.size = Vector3(0.95, 1.35, 0.07)
-	cloth.left_to_right = 0.5
-	_many(_route, cloth, cloths, Vector3(0, 1.98, 0), true)
-	var disc := CylinderMesh.new()
-	disc.top_radius = 0.42
-	disc.bottom_radius = 0.5
-	disc.height = 0.34
-	disc.radial_segments = 14
-	disc.rings = 1
-	_many(_route, disc, floats, Vector3(0, 0.08, 0))
+	_many(_route, RaceShapes.flagpole(), poles, Vector3.ZERO)
+	_many(_route, RaceShapes.pennant(), cloths, Vector3(0, 1.90, 0), true)
+	_many(_route, RaceShapes.float_ring(), floats, Vector3.ZERO)
 	var round_them := PackedVector3Array()
 	for q in floats:
 		round_them.append(Vector3(q[0].x, 0.5, q[0].z))
@@ -721,18 +695,7 @@ func dress_route() -> void:
 	_mist.emitting = _mist.visible
 	_balloons = Node3D.new()
 	_route.add_child(_balloons)
-	var ball := SphereMesh.new()
-	ball.radius = 0.62
-	ball.height = 1.42
-	ball.radial_segments = 14
-	ball.rings = 7
-	_many(_balloons, ball, balloons, Vector3.ZERO)
-	var knot := CylinderMesh.new()
-	knot.top_radius = 0.02
-	knot.bottom_radius = 0.13
-	knot.height = 0.2
-	knot.radial_segments = 8
-	_many(_balloons, knot, balloons, Vector3(0, -0.78, 0))
+	_many(_balloons, RaceShapes.balloon(), balloons, Vector3.ZERO)
 	for k in range(1, course.size()):
 		_arrows_at(k)
 		_sign(k)
@@ -751,14 +714,17 @@ func _many(parent: Node3D, mesh: Mesh, spots: Array, up: Vector3, pennant := fal
 		var b := Basis.IDENTITY
 		var at: Vector3 = spots[i][0] + up
 		if pennant:   # (pointing back from the pole, the way the wind of the race blows it)
-			b = Basis(Vector3.UP, spots[i][2] - PI * 0.5 + 0.35) * Basis(Vector3.BACK, PI * 0.5)
-			at += b * Vector3(0, 0.7, 0)
+			b = Basis(Vector3.UP, spots[i][2] - PI * 0.5 + 0.35 + PI)
+			at += b * Vector3(0.05, 0, 0)
 		mm.set_instance_transform(i, Transform3D(b, at))
 		mm.set_instance_color(i, spots[i][1])
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (lots of little ones: easier on phones)
 	mi.material_override = Look.scenery(LINE)
+	if pennant:   # (cloth: bright from every side)
+		mi.material_override = mi.material_override.duplicate()
+		mi.material_override.set_shader_parameter("shadow_strength", 0.10)
 	parent.add_child(mi)
 
 

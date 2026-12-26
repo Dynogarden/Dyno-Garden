@@ -958,17 +958,14 @@ func _finish() -> void:
 		Sfx.play("coin")
 		tags.append(["coins", "+%d" % coins, Ui.hot(Ui.LEMON)])
 	# Exp: the race's stats, plus Stamina.
-	var rc := Tune.RACE
-	for leg in _legs:
-		var n: int = (rc.STAT_EXP if leg == _main_skill() else 1) + (rc.WIN_STAT_EXP if place == 0 else 0)
-		Game.train(player, leg, n)
-		tags.append(HudParts.exp_tag(leg, n))
-	Game.train(player, "stamina", rc.STAMINA_EXP)
+	var gets := _exp(place == 0)
+	for stat in gets:
+		Game.train(player, stat, gets[stat])
+		tags.append(HudParts.exp_tag(stat, gets[stat]))
 	for what in ["race", "won"] if place == 0 else ["race"]:
 		var grew := Game.live(player, what)
 		if grew != "":
 			lines.append({"news": grew})
-	tags.append(HudParts.exp_tag("stamina", rc.STAMINA_EXP))
 	lines.append({"tags": tags})
 	var granted := Wishes.did(player, "race")
 	if granted != "":
@@ -1052,6 +1049,20 @@ func _unmask() -> void:
 			tw.tween_callback(func(): r.node.fond = true)
 
 
+## What a racer learns from this course: stat -> exp sections (the race's most used first).
+func _exp(won: bool) -> Dictionary:
+	var rc := Tune.RACE
+	var out := {}
+	for leg in _legs:
+		out[leg] = 0
+	for id in pieces:
+		out[Raceway.net().edges[id].skill] += int(rc.PIECE_EXP)
+	if won:
+		out[_main_skill()] += int(rc.WIN_STAT_EXP)
+	out["stamina"] = maxi(int(rc.STAMINA_LEAST), ceili(pieces.size() * float(rc.STAMINA_EXP)))
+	return out
+
+
 ## The skill this race is mostly about: its cup's, or the one used most.
 func _main_skill() -> String:
 	var own: String = Tune.CUPS.EVENTS[event_id].get("stat", "")
@@ -1076,12 +1087,13 @@ func _family_results() -> Array:
 			continue
 		d.change("rest", -Tune.RACE.REST_COST)
 		d.change("fullness", -Tune.RACE.FULLNESS_COST)
-		d.train(_main_skill(), Tune.RACE.STAT_EXP)
-		d.train("stamina", 1)
+		var gets := _exp(r.place == 0)
+		for stat in gets:
+			d.train(stat, gets[stat])
 		d.live("race")
 		player.befriend(d, Tune.RACEWAY.FAMILY_FRIENDS)
 	if guests.size() < _racers.size() - 1:
-		out.append("Your dinos trained a little, and they're better friends for it. 💛" if not guests.is_empty() else "Everyone trained a little, and they're better friends for it. 💛")
+		out.append("Your dinos trained too, and they're better friends for it. 💛" if not guests.is_empty() else "Everyone trained, and they're better friends for it. 💛")
 	else:
 		out.append("%s had a great time racing %s! 💌" % [player.name, " and ".join([", ".join(guests.slice(0, -1)), guests[-1]]) if guests.size() > 1 else guests[0]])
 	return out

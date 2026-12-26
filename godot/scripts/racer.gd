@@ -60,6 +60,8 @@ var _act_hard := 1.0
 var _head := 0.0          # the head's angle on the neck now (+ = nose down)
 var _lean := 0.0
 var _swing_cfg: Dictionary = Tune.HEAD_SWING
+var _grown := 0.0           # how far it has a grown blob's shape (Tune.GROWN)…
+var _moved := {}            # …and how far that moved each part
 var _gear: Array[MeshInstance3D] = []
 var _streaming := 0.0       # how much a cape streams out behind it
 # Flying fast (through a ring): Tune.RACE_SKILL.RUSH.
@@ -175,6 +177,19 @@ func setup(d: DinoData) -> void:
 			_wings.assign(["WingL_dragon", "WingR_dragon"])
 			for n in _wings:
 				_rest[n] = _rest[n] * Transform3D(Basis.from_scale(Vector3.ONE * dragon.wing_size), Vector3.ZERO)
+	_grown = d.grown()
+	if _grown > 0.0:   # a grown blob's own shape (like dino.gd's _show_grown)
+		_model.scale *= lerpf(1.0, Tune.GROWN.HEAD, _grown)
+		for leg in LEGS:
+			_rest[leg] = _rest[leg] * Transform3D(Basis.from_scale(Grown.legs(_grown)), Vector3.ZERO)
+		_moved = Grown.place(_parts, _rest.duplicate(), _rest, _grown)
+		Grown.shape(body, "grown", _grown)
+		for mi in _skin:
+			Look.param(mi, "grown", _grown)
+		Gear.grow(_gear, _grown, 0.0, {"now": true})
+		for n in ["TailBall", "TailHeart"]:
+			if _parts.has(n):
+				_parts[n].transform = _rest[n]
 	_sweat = _label("💦", 48)
 	_sweat.position = Vector3(0.45, 1.6, 0)
 	_zzz = _label("💤", 56)
@@ -446,8 +461,8 @@ func _gather_points() -> void:
 		var vs: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		for i in range(0, vs.size(), 5):   # (every fifth point is plenty)
 			var p := at * vs[i]
-			_points.append(p)
 			_point_w.append(_head_weight(p))
+			_points.append(p.lerp(Grown.at(p), _grown) if _grown > 0.0 and mi.find_blend_shape_by_name("grown") >= 0 else p)
 
 
 func _swing_pivot() -> Vector3:   # (model space; Blender's (x, y, z) = (x, -z, y))
@@ -775,7 +790,10 @@ func _set_part(n: String, rot: Basis) -> void:
 		var r: Transform3D = _rest[n]
 		var t := Transform3D(r.basis * rot, r.origin)
 		if _head != 0.0 and not n.begins_with("Leg") and n != "Tail":
+			var by: Vector3 = _moved.get(n, Vector3.ZERO)   # (a grown blob's parts turn as they would on a baby, further along)
+			t.origin -= by
 			t = _with_head(t)
+			t.origin += by
 		_parts[n].transform = t
 
 

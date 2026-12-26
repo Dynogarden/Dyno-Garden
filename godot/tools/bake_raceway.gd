@@ -70,14 +70,21 @@ func put(m: Mesh, at: Transform3D, c: Color, flip := false) -> void:
 	for q: Vector3 in a[Mesh.ARRAY_VERTEX]:
 		g.v.append(t * q)
 		g.c.append(c)
+	if a[Mesh.ARRAY_COLOR] != null:   # (painted already: race_shapes.gd)
+		for i in a[Mesh.ARRAY_COLOR].size():
+			g.c[base + i] = a[Mesh.ARRAY_COLOR][i] * c
 	for q: Vector3 in a[Mesh.ARRAY_NORMAL]:
 		g.n.append((nb * q).normalized() * (-1.0 if flip else 1.0))
-	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var idx := PackedInt32Array(range(a[Mesh.ARRAY_VERTEX].size())) if a[Mesh.ARRAY_INDEX] == null else PackedInt32Array(a[Mesh.ARRAY_INDEX])
 	for i in range(0, idx.size(), 3):
 		if flip:
 			g.i.append_array([base + idx[i], base + idx[i + 2], base + idx[i + 1]])
 		else:
 			g.i.append_array([base + idx[i], base + idx[i + 1], base + idx[i + 2]])
+
+
+func shape(faces: Array, at: Vector3, rot := Vector3.ZERO, round_off := true) -> void:
+	put(RaceShapes.mesh(faces, round_off), tf(at, rot), Color.WHITE)
 
 
 func tf(at: Vector3, rot := Vector3.ZERO) -> Transform3D:
@@ -208,9 +215,12 @@ func _stadium() -> void:
 func _arch(at: Vector3, turn: float, c: Color, half: float, tall: float) -> void:
 	here = Transform3D(Basis(Vector3.UP, turn), at)
 	for s in [-1.0, 1.0]:
-		for k in 7:
-			rod(0.3, tall / 7.0, c if k % 2 == 0 else Color.WHITE, Vector3(s * half, tall * (k + 0.5) / 7.0, 0))
-		ball(0.5, GOLD, Vector3(s * half, tall + 0.3, 0))
+		var bands := []
+		for k in 8:
+			bands.append([tall * k / 7.0, 0.32 - 0.008 * k, c if k % 2 == 0 else Color("#fffdf6")])
+		shape(RaceShapes.lathe(bands, 8), Vector3(s * half, 0, 0))
+		shape(RaceShapes.lathe([[-0.05, 0.62, Color("#6f7f95")], [0.22, 0.62, Color("#8b9bb0")], [0.36, 0.40, Color("#8b9bb0")]], 8), Vector3(s * half, 0, 0))
+		shape(RaceShapes.lathe([[-0.22, 0.34, GOLD.darkened(0.12)], [-0.05, 0.52, GOLD], [0.30, 0.52, GOLD.lightened(0.35)], [0.58, 0.24, GOLD.lightened(0.35)]], 8), Vector3(s * half, tall + 0.2, 0))
 		var post := here * Vector3(s * half, 0, 0)
 		if ground(post) < -0.2:
 			foam.append(Vector3(post.x, 0.3, post.z))
@@ -220,6 +230,12 @@ func _arch(at: Vector3, turn: float, c: Color, half: float, tall: float) -> void
 		for j in 2:
 			if (i + j) % 2:
 				box(Vector3(w / 12.0, 0.65, 0.36), INK, Vector3((i - 5.5) * w / 12.0, tall - 0.925 + j * 0.65, 0))
+	for i in 9:   # bunting under it
+		var x := (i - 4) * (w - 1.0) / 9.0
+		var y := tall - 1.27
+		var p := (w - 1.0) / 9.0 * 0.46
+		var cc: Color = c if i % 2 == 0 else GOLD
+		shape([[[Vector3(x - p, y, 0.05), Vector3(x + p, y, 0.05), Vector3(x, y - 0.62, 0.05)], cc], [[Vector3(x + p, y, -0.05), Vector3(x - p, y, -0.05), Vector3(x, y - 0.62, -0.05)], cc.darkened(0.1)]], Vector3.ZERO)
 	here = Transform3D.IDENTITY
 
 
@@ -246,9 +262,9 @@ func _run_things() -> void:
 		for s in net.edges[id].get("logs", []):
 			group = "Logs_" + id
 			here = tf(on(id, s), Vector3(0, yaw(id, s), 0))
-			rod(0.2, 7.3, Color("#a9714a"), Vector3(0, 0.2, 0), Vector3(0, 0, PI * 0.5))
-			for e in [-1.0, 1.0]:
-				rod(0.15, 0.04, Color("#e6c193"), Vector3(e * 3.66, 0.2, 0), Vector3(0, 0, PI * 0.5))
+			shape(RaceShapes.trunk(0.24, 7.3), Vector3(0, 0.2, 0))
+			group = "Moss_Plain"
+			shape(RaceShapes.moss(0.24), Vector3(0, 0.2, 0))
 			here = Transform3D.IDENTITY
 
 
@@ -264,9 +280,15 @@ func _power_things() -> void:
 	group = "Wall"
 	var deep := Vector2(top.x - foot.x, top.z - foot.z).length() + 1.2
 	here = tf(foot, Vector3(0, atan2(top.x - foot.x, top.z - foot.z), 0))   # (its face at the foot of the climb)
-	box(Vector3(9.2, tall + 0.04, deep), Color("#d98f63"), Vector3(0, tall * 0.5, deep * 0.5))
-	for k in 5:
-		box(Vector3(9.24, 0.07, 0.1), Color("#b56f47"), Vector3(0, tall * (k + 0.5) / 5.0, 0.0))
+	box(Vector3(9.2, tall + 0.04, deep), Color("#a5633f"), Vector3(0, tall * 0.5, deep * 0.5))
+	for k in 6:   # (courses of blocks, each its own shade)
+		var n := 6
+		for i in n + 1:
+			var x0 := clampf((i - 0.5 * (k % 2)) * 9.2 / n - 4.6, -4.6, 4.6)
+			var x1 := clampf((i + 1 - 0.5 * (k % 2)) * 9.2 / n - 4.6, -4.6, 4.6)
+			if x1 - x0 > 0.1:
+				var cc := Color("#dd9468").lerp(Color("#c97f57"), fposmod(sin(i * 12.9 + k * 7.7) * 43.7, 1.0))
+				box(Vector3(x1 - x0 - 0.09, tall / 6.0 - 0.09, 0.12), cc, Vector3((x0 + x1) * 0.5, tall * (k + 0.5) / 6.0, 0.0))
 	box(Vector3(9.5, 0.3, 0.5), Color("#fff1dd"), Vector3(0, tall, 0.1))
 	for i in 6:
 		for j in 9:
@@ -274,11 +296,14 @@ func _power_things() -> void:
 				Vector3(-3.6 + j * 0.9 + rng.randf_range(-0.2, 0.2), 0.45 + i * (tall - 0.9) / 5.0, -0.08), 1.0, 8)
 	here = Transform3D.IDENTITY
 	group = "Rubble"
+	var lumps := RandomNumberGenerator.new()
+	lumps.seed = 5
 	for i in 34:
 		var s := fr("quarry", rng.randf())
 		var p := beside("quarry", s, (1.0 if i % 2 else -1.0) * rng.randf_range(4.8, 7.2), true)
 		if p.y > 5.0 and clear_of(p, "quarry", 5.3) and p.distance_to(on("quarry", INF)) > 6.6:
-			ball(rng.randf_range(0.4, 0.95), Color("#d9b79a").lerp(Color("#c79d86"), rng.randf()), p + Vector3.UP * 0.15, 0.8, 10)
+			var big := rng.randf_range(0.4, 0.95)
+			shape(RaceShapes.boulder(big, Color("#d9b79a").lerp(Color("#c79d86"), rng.randf()), lumps), p)
 
 
 # ---- The cave ----
@@ -413,7 +438,10 @@ func _sky_things() -> void:
 		if p.y < 5.0:
 			continue
 		group = "Windmills"
-		rod(0.55, 5.0, Color("#fff8ee"), p + Vector3.UP * 2.5, Vector3.ZERO, 0.3)
+		var cream := Color("#fff6e4")
+		shape(RaceShapes.lathe([[0.0, 0.80, Color("#b9a58e")], [0.35, 0.74, cream], [1.7, 0.62, Color("#f4989a")], [1.95, 0.60, cream], [4.5, 0.40, Color("#e2685e")], [4.62, 0.62, Color("#f0796c")], [5.5, 0.05, Color("#f0796c")]], 8, 0.07), p)
+		shape(RaceShapes.block(Vector3(0.55, 0.95, 0.12), Vector3(0, 0.8, 0.70), Color("#8e5c3c")), p, Vector3.ZERO, false)
+		shape(RaceShapes.block(Vector3(0.34, 0.4, 0.12), Vector3(0, 3.0, 0.48), Color("#7fb7d6")), p, Vector3.ZERO, false)
 		k += 1
 		group = "Blades%d" % k
 		pivots[group] = p + Vector3(0, 5.0, 0.5)
@@ -440,14 +468,15 @@ func _water_things() -> void:
 				if p.y < -0.15 and clear_of(Vector3(p.x, 0.0, p.z), q[0]):
 					p.y = 0.0
 					foam.append(Vector3(p.x, 0.46, p.z))
-					rod(0.46, 0.42, Color.WHITE, p + Vector3.UP * 0.1)
-					rod(0.4, 1.05, Color("#ff7a68") if i % 2 else GOLD, p + Vector3.UP * 0.75, Vector3.ZERO, 0.13)
+					shape(RaceShapes.buoy(Color("#ff7a68") if i % 2 else Color("#ffc94a")), p, Vector3(0, i * 0.7, 0))
 	group = "Lilies"
 	for i in 26:
 		var p := beside("lagoon", fr("lagoon", rng.randf_range(0.08, 0.92)), (1.0 if i % 2 else -1.0) * rng.randf_range(5.3, 7.4), true)
 		if p.y < -0.3:
 			var wide := rng.randf_range(0.6, 1.1)
 			foam.append(Vector3(p.x, wide, p.z))
-			rod(wide, 0.12, Color("#6cc96a"), Vector3(p.x, 0.07, p.z), Vector3.ZERO, -1.0, 16)
+			shape(RaceShapes.pad(wide, i * 1.9), Vector3(p.x, 0.02, p.z))
 			if i % 3 == 0:
-				ball(0.4, Color("#ffb3d6"), Vector3(p.x, 0.38, p.z), 0.8, 10)
+				group = "Lotus_Plain"
+				shape(RaceShapes.lotus(0.58, Color("#ff9ccb")), Vector3(p.x, 0.10, p.z))
+				group = "Lilies"

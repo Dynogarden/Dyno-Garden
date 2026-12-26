@@ -37,18 +37,20 @@ static var _heads := {}   # models/naps.json: the round shapes of each species' 
 
 ## Gets neckwear ready to go under its dino's head when it sleeps
 ## (shaders/under_head.gdshaderinc). model: which 3D model it's on.
-static func _ready_to_nap(mi: MeshInstance3D, model: String, curl: Dictionary) -> void:
+static func _ready_to_nap(mi: MeshInstance3D, model: String, curl: Dictionary, again := false) -> void:   # (again: its dino has grown)
 	if _heads.is_empty():
 		_heads = JSON.parse_string(FileAccess.get_file_as_string("res://models/naps.json"))
 	if not _heads.has(model):   # (the triceratops: its frill covers more, so the model's own sleeping shape tucks the cloth in under it, make_models.py tuck_under)
 		mi.remove_meta("naps")
 		return
 	var own := Look.own(mi)
-	own.next_pass = Look.neck_outline(2.6)
+	if not again:
+		own.next_pass = Look.neck_outline(2.6)
+	var up: Vector3 = Grown.move() * float(curl.get("GROWN", 0.0))   # (a grown blob's head)
 	var at := PackedVector3Array()
 	var size := PackedVector3Array()
 	for q in _heads[model]:
-		at.append(Vector3(q[0], q[1], q[2]))
+		at.append(Vector3(q[0], q[1], q[2]) + up)
 		size.append(Vector3(q[3], q[4], q[5]))
 	while at.size() < 6:
 		at.append(Vector3.ZERO)
@@ -61,8 +63,30 @@ static func _ready_to_nap(mi: MeshInstance3D, model: String, curl: Dictionary) -
 		m.set_shader_parameter("nap_count", _heads[model].size())
 		m.set_shader_parameter("nap_center", at)
 		m.set_shader_parameter("nap_size", size)
-		m.set_shader_parameter("nap", 0.0)
-	mi.set_meta("naps", 0.0)
+		if not again:
+			m.set_shader_parameter("nap", 0.0)
+	if not again:
+		mi.set_meta("naps", 0.0)
+
+
+## On a blob: everything it wears, for how far grown (0 to 1) and curled up it
+## is. Clothes stretch with the body; what's on its head just goes along.
+## `fresh` (its curl): it has only just grown, or got dressed.
+static func grow(meshes: Array[MeshInstance3D], g: float, curled: float, fresh := {}) -> void:
+	var up := Grown.move() * g - Vector3(0, Tune.GROWN.CHIN * g * curled, 0)
+	for mi in meshes:
+		if not mi.mesh:
+			continue
+		if mi.find_blend_shape_by_name("grown") >= 0:
+			if not fresh.is_empty():
+				Grown.shape(mi, "grown", g)
+			Grown.shape(mi, "grown_curl", g * curled)
+			if not fresh.is_empty() and mi.has_meta("naps"):
+				_ready_to_nap(mi, "blob", fresh, true)
+		elif mi.name.begins_with("Acc_") and not mi.get_parent().name.begins_with("Leg"):   # (trouser legs go with the legs)
+			if not mi.has_meta("sits"):
+				mi.set_meta("sits", mi.position)
+			mi.position = mi.get_meta("sits") + up
 
 
 ## How deep asleep (0 to 1) the dino wearing these is.

@@ -48,7 +48,7 @@ var _pinch := {}                     # two fingers on the garden: {"a", "b" (fin
 var _clouds: Array[Node3D] = []
 var daylight: Daylight
 var _floaters: Array[MeshInstance3D] = []   # Neon Night's floating shapes
-var picked_item: Node3D = null   # a tapped tree / bush / decoration: 📦 and ⟲ ⟳ act on it until you tap the grass
+var picked_item: Node3D = null   # a tapped tree / bush / decoration: its buttons are out until you tap the grass
 var _props: Array = []   # the land's own props (palms, crystals, pillars...): {"meshes", "box": AABB, "f": fade}
 var colosseum: Colosseum
 var _sun: DirectionalLight3D
@@ -789,6 +789,10 @@ func _update_camera(delta: float) -> void:
 		_clamp_target()
 		look = _target
 		pos = _target + _orbit(_yaw, _pitch, _dist)
+		if hud.decorating:   # (the lawn comes up from behind the strip)
+			var down := camera.global_transform.basis.y * hud.deco.lift() * 0.6 * 2.0 * _dist * tan(deg_to_rad(camera.fov) * 0.5) / maxf(Screen.size().y, 1.0)
+			look -= down
+			pos -= down
 	var k := 1.0 - exp(-lerpf(c.SMOOTH, c.SMOOTH_FLYING, _soar) * delta)
 	_cam_pos = _cam_pos.lerp(pos, k)
 	_cam_look = _cam_look.lerp(look, k)
@@ -1410,8 +1414,8 @@ func spot_problem(p: Vector3, r: float, except: Node3D = null) -> String:
 	return ""
 
 
-## The shop or "Your things": the item follows the pointer until you tap
-## where it goes (Escape or right-click keeps it in your things).
+# ---- Placing and moving things ----
+
 ## The decoration (or tree) being placed or held right now, if any.
 func held_item() -> Node3D:
 	if not _placing.is_empty():
@@ -1438,8 +1442,8 @@ func _tap_picks() -> bool:
 
 
 ## Picks a tree, bush or decoration (tapped, or just moved): it lifts a
-## little and 📦 Put away and ⟲ ⟳ show for it, on every screen (on a phone
-## that's how you store or turn things). Tapping the grass lets go.
+## little and its buttons come up beside it (Turn, Move, Another, Put away:
+## scripts/decorate.gd). Tapping the grass lets go.
 func pick_item(node: Node3D) -> void:
 	if picked_item == node:
 		return
@@ -1459,7 +1463,7 @@ func unpick_item() -> void:
 	hud.show_picked(false)
 
 
-## 📦 tapped while something is picked.
+## Put away, for what's picked.
 func put_away_picked() -> void:
 	if picked_item and is_instance_valid(picked_item):
 		var node := picked_item
@@ -1468,9 +1472,26 @@ func put_away_picked() -> void:
 		put_away(node)
 
 
+## Move, for what's picked: it's in hand until you tap its new spot.
+func move_picked() -> void:
+	if not picked_item or not is_instance_valid(picked_item):
+		return
+	var node := picked_item
+	unpick_item()
+	if focus:
+		zoom_out()
+	_get_off(node)
+	node.set_lifted(true)
+	_placing = {"node": node, "entry": node.entry, "moving": true, "from": node.position, "from_rot": _turn_of(node)}
+	hud.done_placing()
+	if not Screen.touch:
+		_place_follow(get_viewport().get_mouse_position())
+
+
 ## Turns a decoration (or tree) on the spot; its turn is saved ("rot").
 ## (A fence piece doesn't turn: "rot" says which way it runs on its own.)
 func turn_item(node: Node3D, by: float) -> void:
+	_remember_turn(node)
 	if node is Decor and node.is_fence():
 		node.entry["rot"] = snappedf(wrapf(float(node.entry.get("rot", 0.0)) + by, -PI, PI), 0.001)
 		return
@@ -1479,7 +1500,43 @@ func turn_item(node: Node3D, by: float) -> void:
 	_own(node)
 
 
-func start_placing(entry: Dictionary) -> void:
+func _turn_of(node: Node3D) -> float:
+	return float(node.entry.get("rot", 0.0)) if node is Decor and node.is_fence() else node.rotation.y
+
+
+## Your put-away things of this kind, oldest first (one in hand counts: it's
+## yours to place until it's down).
+func stored(id: String) -> Array:
+	return Game.storage.filter(func(e): return e.id == id)
+
+
+## Takes one from an array: this very one, not one that only looks like it.
+static func _take_from(list: Array, e: Dictionary) -> void:
+	for i in list.size():
+		if is_same(list[i], e):
+			list.remove_at(i)
+			return
+
+
+## Decorate: one of these in hand, from your things or (none left) a new one,
+## which is only paid for when it's put down. `rot`: turned like the last one;
+## `at`: where it shows until you point somewhere. False: can't have one.
+func take_in_hand(id: String, rot := INF, at := Vector3.INF) -> bool:
+	if not hud.decorating:
+		hud.toggle_tray("decorate")
+	var mine := stored(id)
+	if mine.is_empty() and (Tune.DECOR[id].get("scenery", false) or not hud._can_pay(int(Tune.DECOR[id].price))):
+		return false
+	var e: Dictionary = mine[0] if not mine.is_empty() else {"id": id}
+	if rot != INF:
+		e["rot"] = rot
+	start_placing(e, mine.is_empty(), at)
+	return true
+
+
+## The thing follows the pointer until you tap where it goes (Escape or
+## right-click: never mind). `buy`: it's paid for when it goes down.
+func start_placing(entry: Dictionary, buy := false, at := Vector3.INF) -> void:
 	cancel_placing()
 	unpick_item()
 	if focus:
@@ -1488,83 +1545,246 @@ func start_placing(entry: Dictionary) -> void:
 	entry.z = _target.z + 2.0
 	var node := _add_item(entry)
 	node.set_lifted(true)
-	_placing = {"node": node, "entry": entry}
-	hud.show_put_away(true)
+	_placing = {"node": node, "entry": entry, "buy": buy}
+	hud.done_placing()
+	if at != Vector3.INF:
+		_show_at(at)
+		return
 	if entry.id == "fence":
-		Game.say("Tap or drag to where the fence should go: it snaps to a grid and joins the pieces next to it. ⟲ ⟳ turns a piece on its own. (📦 keeps it for later.)")
+		Game.say("%s where the fence should go: it snaps to a grid and joins the pieces next to it." % ("Tap" if Screen.touch else "Click"))
 	else:
-		Game.say("Tap or drag to where the %s should go. Turn it with ⟲ ⟳, two fingers, Q / E or the mouse wheel. (📦 keeps it for later.)" % Tune.DECOR[entry.id].label.to_lower())
-	_place_follow(Screen.size() * Vector2(0.5, 0.55) if Screen.touch else get_viewport().get_mouse_position())
+		Game.say("%s where the %s should go." % ["Tap" if Screen.touch else "Click", Tune.DECOR[entry.id].label.to_lower()])
+	_place_follow(hud.open_space().get_center() if Screen.touch else get_viewport().get_mouse_position())
 
 
+## Nothing in hand any more: back where it was, or back in your things.
 func cancel_placing() -> void:
 	if _placing.is_empty():
 		return
-	var node: Node3D = _placing.node
+	var was := _placing
+	var node: Node3D = was.node
 	_placing = {}
-	put_away(node)
+	if was.get("moving", false):
+		node.move_to(was.from)
+		turn_to(node, was.from_rot)
+		_set_down(node)
+		pick_item(node)
+	else:
+		_lift_out(node)
+	hud.done_placing()
+
+
+func turn_to(node: Node3D, rot: float) -> void:
+	node.entry["rot"] = rot
+	if not (node is Decor and node.is_fence()):
+		node.rotation.y = rot
+
+
+func _set_down(node: Node3D) -> void:
+	node.set_lifted(false)
+	FruitLook.set_tint(node, Color.WHITE)
 
 
 func _place_follow(screen: Vector2) -> void:
+	_show_at(ground_point(screen))
+
+
+func _show_at(p: Vector3) -> void:
 	var node: Node3D = _placing.node
-	var p := ground_point(screen)
 	node.move_to(p)
 	FruitLook.set_tint(node, Color.WHITE if spot_ok(node.position, node.radius(), node) else Color(1.0, 0.55, 0.55))
 
 
 func _place_here(screen: Vector2) -> void:
 	var node: Node3D = _placing.node
-	if hud.over_put_away(screen):
-		cancel_placing()
-		return
+	if hud.deco.covers(screen):
+		return   # (let go over the bar: still in hand)
 	_place_follow(screen)
 	var why := spot_problem(node.position, node.radius(), node)
 	if why != "":
 		Sfx.play("no")
 		Game.say(why)
 		return
+	var was := _placing
+	var e: Dictionary = node.entry
+	var id: String = e.id
+	if was.get("moving", false):
+		_placing = {}
+		_set_down(node)
+		_own(node)
+		_remember({"do": "move", "entry": e, "from": was.from, "rot": was.from_rot})
+		Sfx.play("pop")
+		pick_item(node)
+		hud.done_placing()
+		return
+	var price := int(Tune.DECOR[id].get("price", 0)) if was.get("buy", false) else 0
+	if price > 0 and not hud._can_pay(price):
+		return
 	_placing = {}
-	node.set_lifted(false)
-	FruitLook.set_tint(node, Color.WHITE)
-	Game.decor.append(node.entry)
+	_set_down(node)
+	_take_from(Game.storage, e)
+	Game.decor.append(e)
+	_remember({"do": "place", "entry": e, "paid": price})
+	if price > 0:
+		Game.add_coins(-price)
 	Sfx.play("pop")
-	hud.show_put_away(false)
-	match Tune.DECOR[node.entry.id].get("toy", ""):
-		"ball":
-			Game.say("Placed the ball! Tap it to kick it, or hold it and fling it: the dinos will chase it. 🏐")
-		"bounce", "run", "castle", "snowman", "igloo", "sled", "lounge", "statue":
-			Game.say("Placed the %s! Tap it to send your dino over (they'll use it on their own too). 🎉" % Tune.DECOR[node.entry.id].label.to_lower())
-		_:
-			var it: String = Tune.DECOR[node.entry.id].label.to_lower()
-			Game.say(("Placed the %s! To move or turn it later, open Decorate. 🏡" if _just_to_look_at(node) else "Placed the %s! Tap it to turn it or put it away, hold it to move it. 🏡") % it)
-	hud.done_placing()
 	nature.placed(node)
 	for d in dinos:
 		Wishes.did(d.data, "decor")
+	# Another of the same goes in hand, if there is one or you can buy it.
+	var step := node.position - (was.last as Vector3) if was.has("last") else Vector3.ZERO
+	if hud.decorating and (not stored(id).is_empty() or (not Tune.DECOR[id].get("scenery", false) and Game.coins >= int(Tune.DECOR[id].price))):
+		var at := _beside(node, step) if Screen.touch else node.position
+		take_in_hand(id, float(e.get("rot", 0.0)), at)
+		_placing["last"] = node.position
+		FruitLook.set_tint(_placing.node, Color.WHITE)   # (not "no room": you haven't pointed anywhere yet)
+		if not was.has("last"):
+			Game.say("Placed the %s! Place another, or press Done." % Tune.DECOR[id].label.to_lower())
+		return
+	match Tune.DECOR[id].get("toy", ""):
+		"ball":
+			Game.say("Placed the ball! Tap it to kick it, or hold it and fling it: the dinos will chase it. 🏐")
+		"bounce", "run", "castle", "snowman", "igloo", "sled", "lounge", "statue":
+			Game.say("Placed the %s! Tap it to send your dino over (they'll use it on their own too). 🎉" % Tune.DECOR[id].label.to_lower())
+		_:
+			Game.say("Placed the %s! That was the last one. 🏡" % Tune.DECOR[id].label.to_lower())
+	hud.done_placing()
 
 
-## Takes an item out of the garden and keeps it in "Your things".
-func put_away(node: Node3D) -> void:
-	_own(node)
+## Where the next one waits on a touch screen (there's no pointer to follow):
+## a step further the way you're going, or beside the last one where there's room.
+func _beside(node: Node3D, step: Vector3) -> Vector3:
+	var far: float = Tune.FENCE.CELL if node is Decor and node.is_fence() else node.radius() * 2.0 * float(Tune.PLACING.OVERLAP) + 0.4
+	var ways := [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]
+	if step.length() > 0.1:
+		ways.push_front(step.normalized())
+	var view := hud.open_space().grow(-20.0)
+	for w: Vector3 in ways:
+		var p := node.position + w * far
+		if spot_ok(p, node.radius(), node) and view.has_point(camera.unproject_position(p)):
+			return p
+	return node.position
+
+
+## Whatever dino is on it gets off (or wakes up).
+func _get_off(node: Node3D) -> void:
+	if node is Decor and node.user and is_instance_valid(node.user):
+		if node.user.is_asleep():
+			node.user.wake(true)
+		else:   # (off it, whatever it was doing there)
+			node.user.cancel()
+
+
+## Takes a thing out of the garden: only its entry is left.
+func _lift_out(node: Node3D) -> void:
 	_solid_dirty = true
-	Game.decor.erase(node.entry)
+	_get_off(node)
 	if node is Plant:
 		node.save_state()
 		plants.erase(node)
 	else:
-		if node.user and is_instance_valid(node.user):
-			if node.user.is_asleep():
-				node.user.wake(true)
-			else:   # (off it, whatever it was doing there)
-				node.user.cancel()
 		decor.erase(node)
 	node.entry.erase("x")
 	node.entry.erase("z")
-	Game.storage.append(node.entry)
 	node.queue_free()
+
+
+## Takes an item out of the garden and keeps it in "My things". (`from`:
+## where it stood, if it was dragged off.)
+func put_away(node: Node3D, from := Vector3.INF) -> void:
+	_own(node)
+	_remember({"do": "away", "entry": node.entry, "from": node.position if from == Vector3.INF else from})
+	_take_from(Game.decor, node.entry)
+	_lift_out(node)
+	Game.storage.append(node.entry)
 	hud.show_put_away(false)
 	Sfx.play("pop")
-	Game.say("Put the %s away in 📦 Your things." % Tune.DECOR[node.entry.id].label.to_lower())
+	Game.say("Put the %s away. It's in Decorate, under My things." % Tune.DECOR[node.entry.id].label.to_lower())
+	hud.done_placing()
+
+
+# ---- Undo (while Decorate is open) ----
+
+const UNDO_MAX := 50
+var _undo: Array[Dictionary] = []   # what you did, latest last: {"do", "entry"} and how it was before
+
+
+func _remember(what: Dictionary) -> void:
+	if not hud.decorating:
+		return
+	_undo.append(what)
+	if _undo.size() > UNDO_MAX:
+		_undo.pop_front()
+
+
+## Turning goes on for a while: it's one thing to undo until there's a pause.
+func _remember_turn(node: Node3D) -> void:
+	if _placing.get("node") == node or node.has_meta("held"):
+		return
+	var now := Time.get_ticks_msec()
+	if not _undo.is_empty() and _undo[-1].do == "turn" and is_same(_undo[-1].entry, node.entry) and now - int(_undo[-1].at) < 900:
+		_undo[-1].at = now
+		return
+	_remember({"do": "turn", "entry": node.entry, "rot": _turn_of(node), "at": now})
+
+
+func forget_undo() -> void:
+	_undo.clear()
+
+
+func can_undo() -> bool:
+	return not _undo.is_empty() or _placing.get("moving", false)
+
+
+## Takes back the last thing placed, moved, turned or put away.
+func undo() -> void:
+	if _placing.get("moving", false):   # (still in hand: just put it back)
+		cancel_placing()
+		Sfx.play("pop")
+		return
+	if _undo.is_empty() or _touch.get("mode", "") == "move_item":
+		return
+	var hand := _placing
+	var hand_at: Vector3 = hand.node.position if not hand.is_empty() else Vector3.INF
+	cancel_placing()
+	unpick_item()
+	var was: Dictionary = _undo.pop_back()
+	var e: Dictionary = was.entry
+	var what: String = Tune.DECOR[e.id].label.to_lower()
+	var node: Node3D = null
+	for it in items():
+		if is_same(it.entry, e):
+			node = it
+	match was.do:
+		"place" when node:
+			_take_from(Game.decor, e)
+			_lift_out(node)
+			if int(was.paid) > 0:
+				Game.add_coins(int(was.paid))
+				Game.say("Took the %s back. You have your %d coins again." % [what, was.paid])
+			else:
+				Game.storage.append(e)
+				Game.say("The %s is back in My things." % what)
+		"move" when node:
+			_get_off(node)
+			node.move_to(was.from)
+			turn_to(node, was.rot)
+			Game.say("The %s is back where it was." % what)
+		"turn" when node:
+			turn_to(node, was.rot)
+			Game.say("Turned the %s back." % what)
+		"away":
+			_take_from(Game.storage, e)
+			e["x"] = snappedf(was.from.x, 0.01)
+			e["z"] = snappedf(was.from.z, 0.01)
+			Game.decor.append(e)
+			_add_item(e)
+			Game.say("The %s is back in the garden." % what)
+	Sfx.play("pop")
+	if not hand.is_empty():   # (and what you were placing is still in hand)
+		take_in_hand(hand.entry.id, float(hand.entry.get("rot", 0.0)), hand_at)
+		if hand.has("last"):
+			_placing["last"] = hand.last
 	hud.done_placing()
 
 
@@ -2745,6 +2965,8 @@ func _pick(screen: Vector2) -> Dictionary:
 		var rank: int = Tune.TOUCH.PICK_RANK.get(kind, 9)
 		if kind == "decor" and body.get_parent() is Decor and body.get_parent().toy() == "ball" and (best.kind != "dino" or body.get_parent().user):
 			rank = 0   # (the ball in front of a dino, or in its mouth: it's the ball you're after)
+		if hud.decorating and kind in ["plant", "decor"]:   # (it's the things you're after, even with a dino in front)
+			rank = 1 if kind == "decor" and body.get_parent() is Decor and body.get_parent().info.get("tiny", false) else 0
 		if rank < best_rank:
 			best_rank = rank
 			best = {"kind": kind, "node": body.get_parent(), "screen": screen}
@@ -2799,6 +3021,8 @@ func _set_glow(node: Variant, on: bool) -> void:
 
 
 func _hover_text(p: Dictionary) -> String:
+	if hud.decorating and p.kind in ["plant", "decor"]:
+		return "%s · click to turn, move or put away" % Tune.DECOR[p.node.entry.id].label
 	var who := chosen.data.name if chosen else ""
 	match p.kind:
 		"dino":
@@ -2971,6 +3195,8 @@ func _start_pinch(a: int, pa: Vector2, b: int, pb: Vector2) -> void:
 	second.merge({"start": pb, "at": Time.get_ticks_msec(), "mode": "pending"})
 	taps.append(second)
 	_target_v = Vector2.ZERO
+	if not _placing.is_empty():
+		_placing["down"] = false   # (not a tap: it isn't put down when the fingers lift)
 	_pinch = {"a": a, "b": b, "pa": pa, "pb": pb, "item": item, "taps": taps, "moved": 0.0, "at": Time.get_ticks_msec()}
 
 
@@ -3014,11 +3240,25 @@ func _pinch_move(i: int, pos: Vector2) -> void:
 		return
 	var twist := wrapf((nb - na).angle() - (pb - pa).angle(), -PI, PI)
 	var item: Node3D = _pinch.item
+	var d0 := pa.distance_to(pb)
+	var d1 := na.distance_to(nb)
+	var slide := ((na + nb) - (pa + pb)) * 0.5
+	if item and is_instance_valid(item) and _pinch.get("does", "") == "":   # a twist turns the thing; spreading or sliding moves the view
+		_pinch["twist"] = _pinch.get("twist", 0.0) + twist * d1 * 0.5
+		_pinch["slide"] = _pinch.get("slide", Vector2.ZERO) + slide
+		_pinch["spread"] = _pinch.get("spread", 0.0) + d1 - d0
+		if absf(_pinch.twist) > 12.0:
+			_pinch["does"] = "turn"
+		elif _pinch.slide.length() > 16.0 or absf(_pinch.spread) > 24.0:
+			_pinch["does"] = "view"
 	if item and is_instance_valid(item):
-		turn_item(item, -twist)
+		if _pinch.get("does", "") == "turn":
+			turn_item(item, -twist)
+		elif _pinch.get("does", "") == "view" and not focus:
+			_slide_view(slide)
+			if d0 > 10.0 and d1 > 10.0:
+				zoom_view(d0 / d1)
 	else:
-		var d0 := pa.distance_to(pb)
-		var d1 := na.distance_to(nb)
 		if d0 > 10.0 and d1 > 10.0:
 			zoom_view(d0 / d1)
 		turn_view(twist)
@@ -3083,16 +3323,22 @@ func _motion(pos: Vector2, rel: Vector2) -> void:
 		"pan":
 			if focus:
 				zoom_out()
-			var per_px := 2.0 * _cam_pos.distance_to(_cam_look) * tan(deg_to_rad(camera.fov) * 0.5) / get_viewport().get_visible_rect().size.y
-			var dz := per_px / maxf(0.35, sin(_pitch))
-			var move := -_cam_right() * rel.x * per_px + _cam_forward() * rel.y * dz
-			_target += move
+			var move := _slide_view(rel)
 			var dt := maxf(get_process_delta_time(), 0.001)
 			_target_v = Vector2(move.x, move.z) / dt
 		"fruit", "tray_fruit":
 			var ghost: Node3D = _touch.get("ghost", _touch.get("node"))
 			if ghost:
 				ghost.global_position = ground_point(pos) + Vector3(0, 0.6, 0)
+
+
+## Slides the view along with a finger (or two). Returns how far it went.
+func _slide_view(rel: Vector2) -> Vector3:
+	var per_px := 2.0 * _cam_pos.distance_to(_cam_look) * tan(deg_to_rad(camera.fov) * 0.5) / get_viewport().get_visible_rect().size.y
+	var dz := per_px / maxf(0.35, sin(_pitch))
+	var move := -_cam_right() * rel.x * per_px + _cam_forward() * rel.y * dz
+	_target += move
+	return move
 
 
 func _release(pos: Vector2) -> void:
@@ -3135,7 +3381,7 @@ func _drop_item(t: Dictionary, pos: Vector2) -> void:
 	FruitLook.set_tint(node, Color.WHITE)
 	hud.show_put_away(false)
 	if hud.over_put_away(pos):
-		put_away(node)
+		put_away(node, t.from)
 		return
 	if node is Decor and node.toy() == "ball":   # a ball is flung with the pointer's last speed
 		if not GardenMap.on_ground(node.position, 0.4) or GardenMap.in_water(node.position, 0.25):
@@ -3159,11 +3405,12 @@ func _drop_item(t: Dictionary, pos: Vector2) -> void:
 	if why == "":
 		Sfx.play("pop")
 		_own(node)
+		_remember({"do": "move", "entry": node.entry, "from": t.from, "rot": t.from_rot})
 	else:
 		node.move_to(t.from)
 		Sfx.play("no")
 		Game.say(why.split(" Try")[0] + " It went back where it was. 🌱")
-	pick_item(node)   # (still picked: 📦 and ⟲ ⟳ are right there)
+	pick_item(node)   # (still picked: its buttons are right there)
 
 
 func _tap(t: Dictionary) -> void:
@@ -3243,7 +3490,7 @@ func _tap(t: Dictionary) -> void:
 				else:
 					Game.say("%s isn't sleepy yet. (Hold things to move them.)" % chosen.data.name)
 			else:
-				Game.say("%s · 📦 puts it away, ⟲ ⟳ turn it, hold it to move it. Tap the grass when you're done." % dc.info.label)
+				Game.say("%s · hold it to move it, or use its buttons. Tap the grass when you're done." % dc.info.label)
 		_:
 			unpick_item()
 			if focus:
@@ -3264,11 +3511,8 @@ func _update_touch(_delta: float) -> void:
 				var node: Node3D = _touch.node
 				if node is Decor and node.toy() == "ball":
 					node.taken()
-				elif node is Decor and node.user and is_instance_valid(node.user):
-					if node.user.is_asleep():
-						node.user.wake(true)
-					else:   # (off it, whatever it was doing there)
-						node.user.cancel()
+				else:
+					_get_off(node)
 				if picked_item != node:
 					unpick_item()
 				else:
@@ -3277,6 +3521,7 @@ func _update_touch(_delta: float) -> void:
 					hud.show_picked(false)
 				_touch.mode = "move_item"
 				_touch["from"] = node.position
+				_touch["from_rot"] = _turn_of(node)
 				# Keep it where it is under the pointer (you grab it by its middle, not its base).
 				_touch["grab_off"] = node.position - ground_point(_touch.start)
 				_touch.grab_off.y = 0.0

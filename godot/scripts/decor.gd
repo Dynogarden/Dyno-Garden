@@ -31,6 +31,7 @@ var _dip := 0.0
 var _cloud: Node3D        # ...and its cloud, which puffs out as the mat dips
 var _orbit: Node3D        # little stars drifting round it
 var _halo: MeshInstance3D
+var _night := 0.0
 var _flick := randf() * 10.0
 # Parts that move on the things in pastimes.gd (decor_models.py names them)
 var flat_goal := 0.0      # sandcastle: 1 squashed flat, 0 standing
@@ -367,8 +368,7 @@ func _add_glow() -> void:
 	# The light sits inside the paper: it mustn't light the paper itself
 	# (that bleached it to the halo's color, so it looked hollow).
 	for mi in Look.meshes(_model):
-		if String(mi.name).begins_with("Glow"):
-			mi.layers = 1 << 9
+		mi.layers = 1 << 9   # (none of it: the wood and marble round it bleached too)
 	_light.light_cull_mask = ~(1 << 9)
 	_model.add_child(_light)
 	_halo = MeshInstance3D.new()
@@ -525,6 +525,15 @@ func _process(delta: float) -> void:
 		var night: float = 1.0 + Tune.DAY.LANTERN_BOOST * Daylight.lantern   # brighter after dark
 		_light.light_energy = Look.light(Tune.LANTERN.ENERGY * f * night)
 		_halo.scale = Vector3.ONE * (0.95 + 0.05 * f) * (1.0 + 0.25 * Daylight.lantern)
+		var cam := get_viewport().get_camera_3d()   # (behind the lantern, whichever side you look from, so it never veils it)
+		if cam:
+			_halo.global_position = _light.global_position + (_light.global_position - cam.global_position).normalized() * 0.6
+		if absf(Daylight.lantern - _night) > 0.03:   # its own light leaves it alone, so after dark it shines a little itself
+			_night = Daylight.lantern
+			for mi in Look.meshes(_model):
+				var n := String(mi.name)
+				if mi != _halo and not n.begins_with("Neon"):
+					Look.param(mi, "emit", lerpf(0.55, 1.0, _night) if n.begins_with("Glow") else 0.5 * _night)
 	if info.get("music", false):
 		_groove()
 	if _lifted:

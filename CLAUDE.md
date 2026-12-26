@@ -322,8 +322,9 @@ logs "already in use" and exits.
   patches of green with blades along their far edges, from the owner's grass
   sketch (`scripts/lawn.gd`, `Tune.LAWN`; rerun `tools/bake_lawn.gd` after
   changing the land). Every dino is built on the baby model, made from the
-  owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`, in make_models.py): a grown blob is the same model, just
-  bigger (`blob.glb`); the triceratops is the baby with the power hint
+  owner's baby paintover + 3D mock-up (`paintover_refs/Baby_*.png`; `BABY`, in make_models.py): a grown blob is the same model
+  stretched into its own shape (longer body, neck, nubs on its tail, freckles:
+  `Tune.GROWN`, `scripts/grown.gd`, README "The grown blob, and toes"; `blob.glb`); the triceratops is the baby with the power hint
   built in plus a frill and horns (`TRIKE`). The blob (babies too)
   and triceratops wear the run dino's head, the owner's favorite face
   (`CUTE_HEAD` / `CUTE_FACE` in make_models.py: its pieces moved down to the
@@ -447,7 +448,8 @@ logs "already in use" and exits.
   (`DinoData.fortune`, `fortunes`, `lives`; a reborn dino draws anew). Dino outlines sit a little back in depth
   (`Look.DINO_LINE_PUSH`) so parts meeting don't draw black creases. Dye
   fruit (`scripts/dye.gd`, `Tune.DYE` / `DYE_BUZZ`; burps, hiccups, glitter
-  sneezes, zoomies then a crash nap, shimmer, tummy aches). Bramble: a 5% smaller
+  sneezes, zoomies then a crash nap, shimmer, tummy aches). Every dino but the swim dino has three little toes per foot (`add_toes`).
+  Bramble: a 5% smaller
   triceratops (a small blob leaning to Power as a baby) in pale brown with a `Frown` part and a plain gold bandana
   (`Tune.CUPS.BRAMBLE`), a baby in the Beginner Power cup, then ⚔️ Rival
   races (level "rival"). Bandanas are solid; dots / stripes / gingham are
@@ -486,14 +488,14 @@ logs "already in use" and exits.
   fighters are spaced by `Racer.reach` so they never overlap. Dinos keep personal space (`Tune.PERSONAL_SPACE`,
   `_keep_apart`, two circles per body). Decor turns while placed or held
   (Q / E, wheel, ⟲ ⟳; `Tune.DECOR_TURN`). Tapping a tree, bush or decoration
-  picks it (`garden.pick_item`, it glows): 📦 Put away and ⟲ ⟳ show for it
-  until you tap the grass (how phones store and turn things); but one a dino can
+  picks it (`garden.pick_item`, it glows): Turn, Move, Another and Put away come up
+  beside it until you tap the grass; but one a dino can
   use (trees, toys, nests) just sends your dino over, unless Decorate is open.
   Holding it moves and picks it any time. Things that are only to look at (not `Decor.used`) can be picked, hovered or moved only while Decorate is open. With the camera on a dino, Q / E always turn the camera. Neon
   accessories swell on the beat (`Tune.GEAR_PULSE`); the headphones' colored
   shells glow, not the speaker faces. The lantern, fence and nest have a
   version per garden (`<id>_<garden>.glb`, make_models.py
-  `build_themed_decor`: tiki torch / snow lantern / brazier / neon orb;
+  `build_themed_decor`: lanterns in `tools/lantern_models.py`;
   driftwood-and-rope / log / marble balustrade / neon-tube fences; rattan,
   knitted, marble-and-cushion and beanbag nests; `--only=themed`; the
   lantern's light per garden in `Tune.LANTERN.THEMES`). Fences are grid
@@ -572,7 +574,7 @@ logs "already in use" and exits.
   Levels: Beginner, Rival, Intermediate, Expert, Grand Tour and "custom"
   (Your own: flip the turntables on the map; `Game.minigames.raceway`). Land
   and network: `tools/make_raceway.py`, then `tools/bake_raceway.gd`
-  (`models/raceway/`). Racers are `pos` meters along the course; five in a
+  (`models/raceway/`); its props are built by `scripts/race_shapes.gd`. Racers are `pos` meters along the course; five in a
   race. Power stretches push a ball into a goal (`race._goal`; the owner
   dropped the crates). Each race's own way is dressed when it's set
   (`Raceway.dress_route`): flags, balloons, running arrows and name signs,
@@ -612,10 +614,10 @@ logs "already in use" and exits.
   Neon glow lights its surroundings (`scripts/glow.gd`,
   `shaders/glow_light.gdshaderinc` in every lit shader, `Tune.NEON.LIGHT`;
   glow spots from make_models.py `glow_points` → `models/glows.json`;
-  README "Neon Night"; test `--noglow`). 🪴 Decorate (by 🛒 Shop):
-  your things plus every decoration, unowned ones marked 🛒 with their
-  price (`hud._fill_decorate` / `_fill_catalog`, `decorating`); the neon
-  palm is sold in Neon Night's set. Garden-themed decor per garden
+  README "Neon Night"; test `--noglow`). Decorate (`scripts/decorate.gd`; README
+  "Decorate"): a slim strip along the bottom with tabs, the same piece staying in
+  hand to place several (paid for as each goes down), buttons beside a tapped
+  thing, and Undo; the owner likes it as drafted (`concepts/decorate_menu/`). Garden-themed decor per garden
   (`Tune.DECOR` "garden", make_models.py `DECO_PROPS`). Cliff layers roll
   softly, grass hangs over the rim in rounded tongues, and streams run in a bed
   between stones before pouring over (`LAYERS`, `CHANNEL`, README). The Beach is
@@ -1221,6 +1223,9 @@ addresses, keys, or other people's material, in files or in messages.
 
 ## Open threads
 
+- "How to play" clips: they show older looks (dinos without toes, old lanterns and
+  race props). The owner wants them re-recorded once, after all the visual and
+  gameplay changes are done, not after each one (`tools/make_howto.py`).
 - Sleeping bandanas and scarves: the owner still finds them awkward, and set it
   aside for later. Two drafts of them turning with the head are in
   `concepts/sleepy_scarves/` (A: a small turn, B: a bigger one; `draft.patch`

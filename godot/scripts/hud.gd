@@ -8,6 +8,7 @@ extends CanvasLayer
 
 const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
 
+const Decorate := preload("res://scripts/decorate.gd")
 const WHEELS := ["main", "dinos", "food", "gardens", "settings"]   # what the round menu shows; anything else is a tray
 
 var garden: Node
@@ -38,10 +39,9 @@ var _gains := {}               # training notes, bottom left: "dinoId:stat" -> i
 var _hand: TextureRect
 var _hint: Label
 var _start_over_armed := 0.0
-var _turn_box: HBoxContainer
 var _card_parked: Dino = null   # the dino whose bottom card stepped aside for an open tray or wheel
-var _shop_set := ""                    # which garden's things the shop shows
-var decorating := false               # 🪴 Decorate is on: its tray comes back after each thing placed or put away
+var decorating := false               # 🪴 Decorate is on (its strip and buttons: `deco`)
+var deco: Decorate                     # (scripts/decorate.gd)
 var _shop_btn: Button
 var _deco_btn: Button
 var _help_btn: Button
@@ -88,7 +88,7 @@ func setup(g: Node) -> void:
 	_others_btn.pressed.connect(open_wheel.bind("dinos"))
 	_root.add_child(_others_btn)
 
-	# "Put away": shown while you hold or place a tree or decoration.
+	# "Put away": where to drop a tree or decoration you're holding.
 	_put_away = PanelContainer.new()
 	_put_away.size = Vector2(150, 84)
 	_put_away.visible = false
@@ -108,23 +108,6 @@ func setup(g: Node) -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_put_away)
-	_put_away.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed and garden.picked_item:
-			garden.put_away_picked())
-	# ⟲ ⟳: hold to turn what's being placed (beside it).
-	_turn_box = HBoxContainer.new()
-	_turn_box.add_theme_constant_override("separation", 8)
-	_turn_box.visible = false
-	for b in [["⟲", 1], ["⟳", -1]]:
-		var tb := Ui.dot(b[0], 60)
-		tb.set_meta("quiet", true)
-		tb.tooltip_text = "Hold to turn it (or Q / E, or the mouse wheel)"
-		var dir: int = b[1]
-		tb.button_down.connect(func(): garden.item_turn = -dir)
-		tb.button_up.connect(func(): garden.item_turn = 0)
-		Screen.multi_touch(tb)   # (a second finger can turn what the first is holding)
-		_turn_box.add_child(tb)
-	_root.add_child(_turn_box)
 	Game.coins_changed.connect(_update_coins)
 
 	# The tray (shop, decorations, games…), just above the strip. Taller than
@@ -159,6 +142,8 @@ func setup(g: Node) -> void:
 	# The frame, with the strip's buttons and the menu button on it.
 	frame = HudParts.Frame.new()
 	_root.add_child(frame)
+	deco = Decorate.new(garden)
+	_root.add_child(deco)
 	_root.add_child(_bar)
 	_root.add_child(wheel)
 	# Camera buttons (the keys, mouse and fingers do the same): on the strip,
@@ -227,8 +212,13 @@ func toggle_tray(id: String) -> void:
 	decorating = id == "decorate"
 	_lesson = -1
 	_drop_scenery()
-	if id == "decorate":
-		_shop_set = ""   # (opens on this garden's things)
+	if decorating:   # (a strip of its own, not the tray)
+		if garden.focus:
+			garden.zoom_out()
+		garden.forget_undo()
+		deco.open()
+		_tray.visible = false
+		return
 	_fill_tray(id)
 	_tray_scroll.scroll_vertical = 0
 	_tray.visible = true
@@ -242,6 +232,9 @@ func _drop_scenery() -> void:
 
 func close_tray() -> void:
 	_found = {}
+	if decorating:
+		garden.cancel_placing()
+		garden.forget_undo()
 	_tray_open = ""
 	decorating = false
 	_drop_scenery()
@@ -252,7 +245,9 @@ func close_tray() -> void:
 ## Back out of whatever's open, one step at a time: Esc and the strip's
 ## Back button. True if there was something to back out of.
 func back_out() -> bool:
-	if wheel.is_open():
+	if not garden._placing.is_empty():
+		garden.cancel_placing()
+	elif wheel.is_open():
 		wheel.back()
 	elif _tray_open == "help" and _lesson >= 0:
 		_open_lesson(-1)
@@ -585,7 +580,7 @@ func _update_chip() -> void:
 func _strip_words() -> Array:
 	var none := ["", ""]
 	if not garden._placing.is_empty():
-		return [["x", "Cancel"], none]
+		return [["back", "Done"] if decorating and not garden._placing.get("moving", false) else ["x", "Cancel"], none]
 	if wheel.is_open():
 		var go: String = {"main": "Open", "dinos": "Visit", "food": "Feed", "gardens": "Go", "settings": "Pick"}[wheel.level]
 		return [["back", "Close" if wheel.level == "main" else "Back"], none if wheel.pointing_at().is_empty() else ["go", go]]
@@ -660,7 +655,7 @@ func _fill_tray(id: String) -> void:
 	_clear_tray()
 	match id:
 		"decorate":
-			_fill_decorate()
+			deco.refresh()
 		"games":
 			_fill_games(garden.chosen)
 		"saves":
@@ -874,78 +869,7 @@ func _fill_lesson() -> void:
 
 const GARDEN_COLORS := {"orchard": Ui.MINT, "beach": Ui.LEMON, "frost": Ui.BLUE, "hero": Ui.PEACH, "neon": Ui.PURPLE}
 
-# ---- Decorating ----
-
-## The Decorate tray: everything you've put away (tap to place one) and
-## every decoration there is, each garden's set a tap away: ones you have are
-## placed from your things, ones you don't show their price and are bought
-## right here. Decorating stays on: after you place something or put it away
-## the tray comes back, until Done.
-func _fill_decorate() -> void:
-	_tray_box.add_child(_title("Decorate"))
-	_tray_box.add_child(Ui.note("Tap anything in the garden to turn it or put it away. Hold it to pick it up and move it."))
-	_fill_things()
-	_fill_catalog()
-
-
-## What's put away, by kind: id -> its entries (oldest first).
-func _stored_by_id() -> Dictionary:
-	var out := {}
-	for e in Game.storage:
-		if Tune.DECOR.has(e.id):
-			if not out.has(e.id):
-				out[e.id] = []
-			out[e.id].append(e)
-	return out
-
-
-## Your things: one tile per kind you've put away, tap to place one.
-func _fill_things() -> void:
-	var mine := _stored_by_id()
-	if mine.is_empty():
-		return
-	var row := _shelf("Your things")
-	for id in mine:
-		var b := Ui.tile(Ui.thing_pic(id, Game.garden_id), Tune.DECOR[id].label, {"tag": "Place", "count": "×%d" % mine[id].size(), "color": Ui.PINK, "w": 100.0})
-		b.pressed.connect(_place_stored.bind(mine[id][0]))
-		row.add_child(b)
-
-
-## Each garden's set of decorations (this garden's at first, the others a
-## tap away) and the everyday ones: a tile for each, placed from your things
-## if you have one (×N), else bought with a tap.
-func _fill_catalog() -> void:
-	if _shop_set == "" or not Tune.GARDENS.has(_shop_set):
-		_shop_set = Game.garden_id
-	var here := _tray_open
-	var sets := []
-	for gid in Tune.GARDEN_ORDER:
-		sets.append([gid, String(Tune.GARDENS[gid].label).get_slice(" ", 0), GARDEN_COLORS.get(gid, Ui.MINT)])
-	_tray_box.add_child(_tab_row(sets, _shop_set, func(g: String):
-		_shop_set = g
-		_fill_tray(here), 13))
-	var mine := _stored_by_id()
-	var shelves := [["For %s%s" % ["the " if Tune.GARDENS[_shop_set].get("the", false) else "", Tune.GARDENS[_shop_set].label], func(info): return info.get("garden", "") == _shop_set, GARDEN_COLORS.get(_shop_set, Ui.MINT)],
-		["For anywhere", func(info): return not info.has("garden"), Ui.MINT]]
-	for q in shelves:
-		var ids := Tune.DECOR.keys().filter(func(id): return q[1].call(Tune.DECOR[id]))
-		if ids.is_empty():
-			continue
-		var row := _shelf(q[0])
-		for id in ids:
-			var info: Dictionary = Tune.DECOR[id]
-			var have: Array = mine.get(id, [])
-			var opts := {"tip": info.about, "color": q[2], "w": 100.0}
-			if have.is_empty():
-				opts["price"] = int(info.price)
-				opts["off"] = Game.coins < int(info.price)
-			else:
-				opts["tag"] = "Place"
-				opts["count"] = "×%d" % have.size()
-			var b := Ui.tile(Ui.thing_pic(id, Game.garden_id), info.label, opts)
-			b.pressed.connect(_buy.bind(id) if have.is_empty() else _place_stored.bind(have[0]))
-			row.add_child(b)
-
+# ---- Decorating (scripts/decorate.gd) ----
 
 ## Enough coins? If not, it says so.
 func _can_pay(price: int) -> bool:
@@ -1022,50 +946,28 @@ func _fill_games(who: Dino) -> void:
 		int(Tune.MINIGAMES.SECONDS), "Hold a finger where %s should go." % d.name if Screen.touch else "Steer %s with WASD, or point with the mouse." % d.name]))
 
 
-func _buy(id: String) -> void:
-	var price: int = Tune.DECOR[id].price
-	if not _can_pay(price):
-		return
-	Game.add_coins(-price)
-	Sfx.play("pop")
-	var keep := _tray_open == "decorate"
-	close_tray()
-	decorating = keep
-	garden.start_placing({"id": id})
-
-
-func _place_stored(e: Dictionary) -> void:
-	Game.storage.erase(e)
-	var keep := _tray_open == "decorate"
-	close_tray()
-	decorating = keep
-	garden.start_placing(e)
-
-
-## Something was just placed or put away: while decorating, the Decorate
-## tray comes back (or shows what's changed).
-func done_placing() -> void:
+## Takes one of your put-away things straight out to place it (the Shop's
+## "Place it now").
+func place_now(id: String) -> void:
 	if not decorating:
-		return
-	if _tray_open == "":
 		toggle_tray("decorate")
-	elif _tray_open == "decorate":
-		_fill_tray("decorate")
+	garden.take_in_hand(id)
 
 
+## Something was just placed or put away.
+func done_placing() -> void:
+	if decorating:
+		deco.refresh()
+
+
+## The Put away corner, while you hold something.
 func show_put_away(on: bool) -> void:
 	_put_away.visible = on
-	_put_away.mouse_filter = Control.MOUSE_FILTER_IGNORE   # (dragged onto, not tapped, while holding)
-	_turn_box.visible = on and garden.held_item() != null and not garden._placing.is_empty()
-	if not on:
-		garden.item_turn = 0
 
 
-## Something tapped in the garden is picked: 📦 (tap to put it away) and ⟲ ⟳.
+## Something tapped in the garden is picked: its buttons come up beside it.
 func show_picked(on: bool) -> void:
-	_put_away.visible = on
-	_put_away.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
-	_turn_box.visible = on
+	deco.show_picked(on)
 
 
 ## The hint by the pointer (empty hides it).
@@ -1095,7 +997,7 @@ func over_panel(screen: Vector2) -> bool:
 	for c: Control in [_tray, _chip, _left, _right, _wheel_btn, _cam_pad]:
 		if c.is_visible_in_tree() and c.get_global_rect().has_point(screen):
 			return true
-	return wheel.is_open() and wheel._has_point(screen - wheel.position)
+	return deco.covers(screen) or wheel.is_open() and wheel._has_point(screen - wheel.position)
 
 
 func over_put_away(screen: Vector2) -> bool:
@@ -1289,16 +1191,19 @@ func _layout() -> void:
 			open.size.x = minf(ring.position.x, _chip.position.x) - open.position.x
 	_open = open
 
-	# 📦 and ⟲ ⟳ in the open space's bottom right corner.
+	# 📦 in the open space's bottom right corner.
 	var br := Vector2(open.end.x - m, _bottom)
 	if not tall and _wheel_btn.visible:
 		br.x = minf(br.x, _wheel_btn.position.x - 12.0)
 	_put_away.position = br - _put_away.size
-	_turn_box.size = Vector2.ZERO
-	_turn_box.position = Vector2(_put_away.position.x - 10.0 - _turn_box.size.x, br.y - _turn_box.size.y - 18.0)
 	_toast_bottom = _bottom
 	if _put_away.visible and tall:
 		_toast_bottom = _put_away.position.y - 4.0
+	# Decorate's strip, or the bar for what's in hand.
+	var deco_h := deco.fit(open, _bottom + 3.0, decorating, _put_away.visible)
+	if deco_h > 0.0:
+		_open.size.y -= deco_h
+		_toast_bottom = _bottom - deco_h
 	# The open tray: as wide as fits, as tall as its contents up to the room there is.
 	if _tray.visible:
 		# With a dino zoomed in on, it keeps the dino in view: at the side
@@ -1353,7 +1258,7 @@ var _laid_ago := 0
 
 func _process(delta: float) -> void:
 	var now := [Screen.size(), _tray_open, wheel.visible, wheel.is_open(), card.visible, card.dino, card._slide, card.size, garden.chosen, garden.focus,
-		garden._placing.is_empty(), garden.dinos.size(), garden.arrived, _cam_open, _put_away.visible, _put_away.size, _turn_box.visible, frame.tongue(),
+		garden._placing.is_empty(), garden.dinos.size(), garden.arrived, _cam_open, _put_away.visible, _put_away.size, decorating, deco._row.get_combined_minimum_size(), frame.tongue(),
 		_tray_box.get_combined_minimum_size() if _tray.visible else Vector2.ZERO, wheel.level, wheel.pointing_at().is_empty() if wheel.is_open() else true]
 	_laid_ago += 1
 	if now != _laid or _laid_ago >= LOOK_AGAIN or wheel.is_open():

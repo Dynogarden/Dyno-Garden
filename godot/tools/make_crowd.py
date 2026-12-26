@@ -17,6 +17,32 @@ BUDGET = {"Body": 430, "Leg": 34, "TailBall": 36, "Tail": 60, "Wing": 56, "Horn"
 WINGS = {"flyno": "big"}
 KINDS = ("blob", "triceratops", "flyno", "run_dino", "swim_dino")
 
+# The blobs in the stands are grown ones: make_models.py knows where that puts things.
+_tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "make_models.py")
+_src = open(_tool, encoding="utf-8").read().rstrip()
+M = {"__file__": _tool, "__name__": "models"}
+exec(compile(_src[:-len("main()")], _tool, "exec"), M)
+
+
+def grow(o, n, me):
+    """A blob's part, grown (me: its points, in place)."""
+    at = o.matrix_world.translation
+    k = 1.0
+    if n.startswith("Leg"):
+        k = Vector((1.13, 1.13, (at.z + M["GROWN"]["leg"]) / at.z)) / M["GROWN"]["head"]
+    if n == "TailBall":
+        tail = o.parent
+        i = max(range(len(tail.data.vertices)), key=lambda i: tail.data.vertices[i].co.z)   # (its tip)
+        to = tail.matrix_world @ tail.data.shape_keys.key_blocks["grown"].data[i].co
+        go = M["grown_at"](tail.matrix_world.translation) - tail.matrix_world.translation + to - tail.matrix_world @ tail.data.vertices[i].co
+        k = 1.31
+    else:
+        go = M["grown_at"](at) - at
+    for v in me.vertices:
+        d = v.co - at
+        v.co = at + go + (Vector((d.x * k.x, d.y * k.y, d.z * k.z)) if isinstance(k, Vector) else d * k)
+
+
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 made = []
@@ -34,15 +60,31 @@ for kind in KINDS:
         keep.append((o, n))
     bpy.context.view_layer.update()
     eyes = [o.matrix_world.translation for o, n in keep if n.startswith("Eye")]
+    if kind == "blob":
+        eyes = [M["grown_at"](p) * M["GROWN"]["head"] for p in eyes]
     ez = sum(p.z for p in eyes) / len(eyes)
     ey = sum(p.y for p in eyes) / len(eyes)
     parts = []
     for o, n in keep:
         if o.data.shape_keys:   # (as it stands, not curled up or swinging)
-            o.shape_key_clear()
+            for kb in o.data.shape_keys.key_blocks:
+                kb.value = 1.0 if kb.name == "grown" else 0.0
         dg = bpy.context.evaluated_depsgraph_get()
         me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), depsgraph=dg)
         me.transform(o.matrix_world)
+        if kind == "blob":
+            if n != "Body":
+                grow(o, n, me)
+            for v in me.vertices:
+                v.co *= M["GROWN"]["head"]
+        if n.startswith("Leg"):   # (no toes: too small to see from the track)
+            bm = M["bmesh"].new()
+            bm.from_mesh(me)
+            tint = bm.verts.layers.float_color.active or bm.verts.layers.color.active
+            loop_tint = bm.loops.layers.float_color.active or bm.loops.layers.color.active
+            M["bmesh"].ops.delete(bm, geom=[v for v in bm.verts if (v[tint][0] if tint else v.link_loops[0][loop_tint][0]) > 0.5], context="VERTS")
+            bm.to_mesh(me)
+            bm.free()
         c = bpy.data.objects.new("c_" + n, me)
         bpy.context.scene.collection.objects.link(c)
         want = next(v for k, v in BUDGET.items() if n.startswith(k))

@@ -319,6 +319,20 @@ func size() -> float:
 	return build + minf(Tune.LIFE.GROWS_MOST, years() * Tune.LIFE.GROWS)   # (grown dinos grow a little with age)
 
 
+## How far it has stretched out into a grown blob's shape (0 to 1,
+## Tune.GROWN). Only blobs do; a baby less, the more it leans toward becoming something else.
+func grown() -> float:
+	if species != "blob" or look != "":
+		return 0.0
+	if not baby:
+		return 1.0
+	var B: Array = Tune.GROWN.BABY
+	var lean := 0.0
+	for w in shape_weights().values():
+		lean = maxf(lean, w)
+	return smoothstep(B[0], B[1], grow) * float(B[2]) * maxf(0.0, 1.0 - lean)
+
+
 ## Moves growing up along by some seconds of childhood. True once grown.
 func grow_by(seconds: float, fast: bool) -> bool:
 	var childhood: float = (Tune.EVOLVE.FAST_CHILDHOOD_MIN if fast else Tune.EVOLVE.CHILDHOOD_MIN) * 60.0

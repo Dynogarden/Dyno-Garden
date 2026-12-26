@@ -3,7 +3,8 @@
 // red = the cream parts (chest, belly, horns) that take the tummy color,
 // green = darker speckles, blue = the pale blue parts (wings, tail ball, tail
 // heart) that take the accent color; red and blue together = the pink heart. Each dino sets its own colors
-// (uniforms, so every dino shares one material).
+// (uniforms, so every dino shares one material). What alpha leaves out: the
+// freckles only a grown blob has.
 shader_type spatial;
 render_mode cull_back;
 #include "res://shaders/dither_fade.gdshaderinc"
@@ -13,6 +14,7 @@ uniform vec4 tummy_color : source_color = vec4(0.94, 0.92, 0.85, 1.0);
 uniform vec4 accent_color : source_color = vec4(0.84, 0.93, 0.99, 1.0);
 uniform vec4 heart_color : source_color = vec4(0.97, 0.52, 0.70, 1.0);
 uniform float flash = 0.0;          // a pink glow when petted (0 to 1)
+uniform float grown = 0.0;          // how far a blob has its grown shape: freckles come in down its back (Tune.GROWN)
 uniform float finish = 0.0;         // 0 plain, 1 shiny (a glossy gleam), 2 jewel (glassy, sparkling)
 
 uniform float shadow_strength = 0.28;        // how much darker the shadow band is
@@ -46,7 +48,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL);
 	float pale = smoothstep(0.4, 0.6, mask.r);
 	float accent = smoothstep(0.4, 0.6, mask.b);
-	float speck = smoothstep(0.4, 0.6, mask.g) * (1.0 - pale);
+	float speck = smoothstep(0.4, 0.6, max(mask.g, (1.0 - mask.a) * grown)) * (1.0 - pale);
 	vec3 c = mix(main_color.rgb, tummy_color.rgb, pale);
 	c = mix(c, accent_color.rgb, accent);
 	c = mix(c, heart_color.rgb, pale * accent);   // red + blue: the tail's pink heart

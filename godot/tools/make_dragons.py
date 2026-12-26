@@ -515,6 +515,15 @@ def dragon(species, look):
             r = 0.012 + 0.040 * math.sin(math.pi * t) ** 0.8
             pts.append((cen + (up * -math.sin(an) + out * math.cos(an)) * 0.105, r))
         tube("TailTip", pts, STAR, troot)
+    if species == "blob":   # (what's along its tail follows the grown one's curve: scripts/grown.gd)
+        for o in descendants(root):
+            if o.type == "MESH" and o.name.startswith("TailSpines"):
+                bpy.context.view_layer.update()
+                off = o.matrix_world.translation - Vector(BABY["tail_base"])
+                o.shape_key_add(name="Basis", from_mix=False)
+                key = o.shape_key_add(name="grown", from_mix=False)
+                for v in o.data.vertices:
+                    key.data[v.index].co = grown_tail_at(v.co + off) - off
     # What sits on the body moves with it: its shape keys, copied over.
     for o in descendants(root):
         if o.type == "MESH" and o.name.startswith("Dg"):

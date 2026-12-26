@@ -476,6 +476,123 @@ def add_swing_keys(body, species):
             key.data[v.index].co = move(v.co, frill_weight(v.co))
 
 
+# The grown blob (from its concept, concepts/grown_blob): a blob that grew up
+# without a specialty. Its "grown" shape makes the back longer and sturdier and
+# lifts the head on a bit of neck, with the tail longer, curving up, and little
+# pale nubs along its end. The head itself only moves, so faces, glasses and
+# hats stay as they are: the whole model is drawn "head" as big instead. The
+# game moves the legs, wings, eyes and tail ball the same way (scripts/grown.gd
+# and Tune.GROWN, same numbers: keep them in step).
+GROWN = {"leg": 0.045, "neck": 0.085, "long": 0.25, "wide": 1.10, "head": 0.93, "head_at": (0.90, 0.36),
+         "chin": 0.1365,                    # asleep, its head comes down this much further
+         "tail": (1.34, 0.085, 0.16),       # how much longer, how far it sags on the way, how much thicker
+         "nubs": ((0.30, 0.046), (0.55, 0.054), (0.78, 0.060)),   # along the tail: where, radius
+         # freckles down its back: x, how far back (both grown), radius
+         "freckles": ((0.0, 0.24, 0.058), (0.125, 0.13, 0.046), (-0.125, 0.13, 0.046), (0.15, 0.33, 0.042), (-0.15, 0.33, 0.042),
+                      (0.04, 0.43, 0.032), (0.235, 0.235, 0.030), (-0.235, 0.235, 0.030))}
+
+
+def grown_move():
+    """How far the head goes (y, z)."""
+    G = GROWN
+    return Vector((0, -((G["head_at"][1] + G["long"] * 0.5) / G["head"] - G["head_at"][1]),
+                   (G["head_at"][0] + G["leg"] + G["neck"]) / G["head"] - G["head_at"][0]))
+
+
+def grown_at(p):
+    """Where a point on the blob goes once it's grown."""
+    G, S = GROWN, smoothstep
+    up, fwd = p.z, -p.y
+    t = max(0.0, min(1.0, (0.12 - fwd) / 0.38))
+    t += (t * t * (3 - 2 * t) - t) * 0.6
+    f2 = fwd - G["long"] * t * (1 - S(0.68, 0.92, up)) + G["long"] * 0.5
+    u2 = up + G["leg"] * S(0.05, 0.28, up) + G["neck"] * S(0.60, 0.88, up) * (S(-0.12, 0.12, fwd) if up < 0.8 else 1.0)
+    q = Vector((p.x * (1 + (G["wide"] - 1) * (1 - S(0.60, 0.84, up))), -f2, u2)) / G["head"]
+    w = max(S(0.78, 0.92, up), S(0.42, 0.58, fwd) * S(0.66, 0.76, up))   # (the head, muzzle and all)
+    return q.lerp(p + grown_move(), w)
+
+
+def grown_asleep(p, w):
+    """Where it goes once it's grown and curled up asleep (w: how much of the head's move it makes)."""
+    global CURL
+    was, m = CURL, grown_move()
+    CURL = dict(CURL, pivot_y=CURL["pivot_y"] + m.y, drop=CURL["drop"] + GROWN["chin"])
+    out = curled(grown_at(p), 0.0, w)
+    CURL = was
+    return out
+
+
+def add_grown_keys(body):
+    """"grown", and "grown_curl": what that changes about curling up."""
+    y0, z0, ny, nz, lo, hi = CURL["plane"]
+    a = body.shape_key_add(name="grown", from_mix=False)
+    b = body.shape_key_add(name="grown_curl", from_mix=False)
+    for v in body.data.vertices:
+        p = v.co.copy()
+        w = smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz)
+        g = grown_at(p)
+        a.data[v.index].co = g
+        b.data[v.index].co = p + (grown_asleep(p, w) - g) - (curled(p) - p)
+
+
+def grown_freckles(body):
+    """The freckles only a grown blob has: kept in the skin's alpha (1: none), shown by toon_dino.gdshader."""
+    col = body.data.color_attributes["Col"]
+    at = [grown_at(v.co) * GROWN["head"] for v in body.data.vertices]
+    top = [i for i, v in enumerate(body.data.vertices) if v.normal.z > 0.1 and 0.45 < at[i].z < 0.95]
+    spots = []
+    for x, back, r in GROWN["freckles"]:
+        i = min(top, key=lambda i: (at[i].x - x) ** 2 + (at[i].y - back) ** 2)
+        spots.append((at[i], r))
+    for i, p in enumerate(at):
+        k = max(ramp(r - (p - c).length) for c, r in spots)
+        if k > 0.0:
+            c = col.data[i].color
+            col.data[i].color = (c[0], c[1], c[2], 1.0 - k)
+
+
+def grown_tail_at(p):
+    """The same for a point on the tail, from where the tail joins."""
+    ax = Vector(BABY["tail_tip"]) - Vector(BABY["tail_base"])
+    L = ax.length
+    ax.normalize()
+    longer, sag, thick = GROWN["tail"]
+    t = p.dot(ax) / L
+    mid = ax * L * t
+    goes = mid * longer - Vector((0, -ax.z, ax.y)) * sag * math.sin(math.pi * min(1.0, t)) if t > 0 else mid
+    return (goes + (p - mid) * (1 + thick * smoothstep(0.0, 0.5, t))) / GROWN["head"]
+
+
+def grown_tail(tail):
+    """The tail's own "grown" shape (from its base), and the nubs, tucked away inside it until then."""
+    G = GROWN
+    ax = Vector(BABY["tail_tip"]) - Vector(BABY["tail_base"])
+    L = ax.length
+    ax.normalize()
+    n = Vector((0, -ax.z, ax.y))
+    bm = bmesh.new()
+    bm.from_mesh(tail.data)
+    col = bm.verts.layers.float_color.get("Col")
+    to = {v: grown_tail_at(v.co) for v in bm.verts}
+    for t, r in G["nubs"]:
+        c = grown_tail_at(ax * L * t) + n * (0.150 + (0.050 - 0.150) * t) * 1.12 / G["head"]
+        for v in bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1.0)["verts"]:
+            q = v.co.copy()
+            v.co = ax * L * t * 0.9 + q * 0.008
+            v[col] = ACCENT + (1.0,)
+            to[v] = c + q * r / G["head"]
+            for f in v.link_faces:
+                f.smooth = True
+    bm.verts.index_update()
+    where = {v.index: q for v, q in to.items()}
+    bm.to_mesh(tail.data)
+    bm.free()
+    tail.shape_key_add(name="Basis", from_mix=False)
+    key = tail.shape_key_add(name="grown", from_mix=False)
+    for i, q in where.items():
+        key.data[i].co = q
+
+
 def heart_object(name, location, size):
     """A puffy pillow heart standing in the XZ plane (its face toward -Y,
     the front), painted with R + B both on: the shader's pink heart."""
@@ -764,7 +881,37 @@ def dino_body(species):
     return body
 
 
-def dino_leg(name, hip, species="blob"):
+# Three little toes on the front of each foot, in the tummy's color (every dino
+# but the swim dino; the owner's wish). For a blob's foot, in m: how far round
+# the foot the outer ones sit (radians), how high, radii (across, up, along).
+TOES = {"around": 0.62, "up": 0.050, "size": (0.036, 0.040, 0.030), "for": 0.115}
+
+
+def add_toes(leg, foot, h, color=(1.0, 0.0, 0.0), y=-0.008):
+    """foot: its radii; h: how far the ground is below the hip; y: the foot's middle.
+    Part of the leg's own mesh, so they cost nothing extra to draw."""
+    k = foot[0] / TOES["for"]
+    skin = BVHTree.FromObject(leg, bpy.context.evaluated_depsgraph_get())
+    bm = bmesh.new()
+    bm.from_mesh(leg.data)
+    col = bm.verts.layers.float_color.get("Col")
+    for a in (-TOES["around"], 0.0, TOES["around"]):
+        d = Vector((math.sin(a), -math.cos(a), 0))
+        c = Vector((0, y, -h + TOES["up"] * k))
+        hit = skin.ray_cast(c + d * 0.5, -d)[0] or c + d * foot[1]
+        made = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=7, radius=1.0)["verts"]
+        turn = Matrix.Rotation(-a * 0.6, 3, "Z")
+        for v in made:
+            q = Vector((v.co.x * TOES["size"][0], v.co.y * TOES["size"][2], v.co.z * TOES["size"][1])) * k
+            v.co = hit - d * 0.006 * k + turn @ q
+            v[col] = color + (1.0,)
+        for f in {f for v in made for f in v.link_faces}:
+            f.smooth = True
+    bm.to_mesh(leg.data)
+    bm.free()
+
+
+def dino_leg(name, hip, species="blob", toes=True):
     """A fat stubby column with a round bottom."""
     BABY = frame_of(species)
     m = meta_object(name, location=hip)
@@ -775,6 +922,8 @@ def dino_leg(name, hip, species="blob"):
     leg = to_mesh(m)
     paint(leg, solid((0, 0, 0)))
     material(leg, "Skin")
+    if toes:
+        add_toes(leg, BABY["foot"], h)
     return leg
 
 
@@ -1465,7 +1614,7 @@ def swim_body():
     return body
 
 
-def run_leg(name, hip):
+def run_leg(name, hip, toes=True):
     """A big strong leg: a round thigh, a thick shin and a long foot."""
     S = RUN
     m = meta_object(name, location=hip)
@@ -1477,6 +1626,8 @@ def run_leg(name, hip):
     leg = to_mesh(m)
     paint(leg, solid((0, 0, 0)))
     material(leg, "Skin")
+    if toes:
+        add_toes(leg, S["foot"], h, y=-0.05)
     return leg
 
 
@@ -1638,6 +1789,10 @@ def build_dino(species):
         fly_crest(body)
     add_curl_key(body)   # last: raycasts onto the body see the evaluated mesh
     add_swing_keys(body, species)
+    if species == "blob":
+        add_grown_keys(body)
+        grown_freckles(body)
+        grown_tail(tail)
     for g in gear:
         if g.parent:   # (trouser legs: they ride on the leg)
             continue
@@ -1950,13 +2105,20 @@ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
                     k.data[v.index].co = v.co + (kb.data[i].co - basis.data[i].co)
         del obj["rigid"]
         return
+    on_head = obj.name.startswith("Acc_") and obj.name[4:] in HEADWEAR
     for kb in keys.key_blocks:
-        if kb.name == "Basis":
+        if kb.name == "Basis" or kb.name in ("grown", "grown_curl") and on_head:   # (the head only moves: the game moves these along, gear.gd)
+            continue
+        if kb.name == "grown_curl" and nap == 0.0:
             continue
         k = obj.shape_key_add(name=kb.name, from_mix=False)
         for v in obj.data.vertices:
             w = v.co + loc
-            if kb.name == "curl":
+            if kb.name == "grown":
+                k.data[v.index].co = grown_at(w) - loc
+            elif kb.name == "grown_curl":
+                k.data[v.index].co = v.co + (grown_asleep(w, head_part(w)) - grown_at(w)) - (curled(w, 0.0, nap) - w)
+            elif kb.name == "curl":
                 k.data[v.index].co = curled(w, 0.0, nap) - loc
             elif kb.name in moves:
                 k.data[v.index].co = moves[kb.name](w) - loc
@@ -1965,6 +2127,10 @@ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
                 k.data[v.index].co = v.co + (kb.data[i].co - basis.data[i].co)
         if kb.name == "curl" and tuck:
             tuck_under(obj, k, body)
+
+
+HEADWEAR = ("party_hat", "winter_hat", "earmuffs", "headphones", "sweatband", "lily_pad", "eyepatch", "nose_bandage",
+            "swim_goggles", "pilot_goggles", "sunglasses", "shutter_shades", "slick_shades", "round_glasses")
 
 
 def drop_still_keys(obj, least=0.002):
@@ -5373,25 +5539,6 @@ def build_rock():
     export(root, "rock.glb")
 
 
-def _build_paper_lantern():
-    clear_scene()
-    root = empty("Decor", (0, 0, 0))
-    m = meta_object("Post", resolution=0.02)
-    chain(m, [((0, 0, 0), 0.06), ((0, 0, 1.25), 0.05)])
-    chain(m, [((0, 0, 1.2), 0.035), ((0.3, 0, 1.25), 0.03)])
-    post = to_mesh(m)
-    paint(post, lambda p, n: vary((0.62, 0.44, 0.30), p, 0.1) + (1.0,))
-    material(post, "Scenery")
-    parent_keep(post, root)
-    lm = meta_object("Glow_Lantern", resolution=0.015)
-    ellipsoid(lm, (0.3, 0, 1.0), (0.13, 0.13, 0.16))
-    lan = to_mesh(lm)
-    paint(lan, solid((1.0, 0.74, 0.40)))   # warm paper
-    material(lan, "Scenery")
-    parent_keep(lan, root)
-    export(root, "lantern.glb")
-
-
 # The cozy nest (the owner's reference picture): a low golden hay bed with
 # a jagged straw edge, darker straw strokes, loose straws on top and little
 # clover leaves poking out round the rim.
@@ -5710,65 +5857,15 @@ def _flame(bm, col, base, size):
                lambda p, z0=z0, top=top: (1.0, 0.92 - 0.42 * max(0.0, min(1.0, (p.z - z0) / top)), 0.45 - 0.25 * max(0.0, min(1.0, (p.z - z0) / top))), 12)
 
 
-def lantern_parts(theme):
-    """The lantern for each garden; "Glow_…" is what shines (Tune.LANTERN.THEMES: its light)."""
-    if theme == "beach":   # a tiki torch
-        bamboo = lambda p: vary((0.84, 0.70, 0.42), p, 0.08, 3.0)
-        def pole(bm, col):
-            _lathe(bm, col, (0, 0, 0), [(0.0, 0.055), (1.14, 0.05)], bamboo, 12)
-            for z in (0.28, 0.56, 0.84):   # bamboo joints
-                _colored(bm, col, (0.66, 0.52, 0.28), lambda z=z: add_torus(bm, Vector((0, 0, z)), Vector((0, 0, 1)), 0.053, 0.014, 14, 6))
-            _lathe(bm, col, (0, 0, 1.08), [(0.0, 0.06), (0.08, 0.09), (0.2, 0.115), (0.24, 0.11)],
-                   lambda p: vary((0.56, 0.38, 0.22), p, 0.15, 9.0), 14)   # the woven cup
-        def flame(bm, col):
-            _flame(bm, col, (0, 0, 1.27), 0.085)
-        return [_bm_part("Post", pole), _bm_part("Glow_Flame", flame)]
-    if theme == "frost":   # a stone snow lantern with a glowing window
-        stone = lambda p: vary((0.70, 0.72, 0.77), p, 0.06, 4.0)
-        snow = (0.97, 0.98, 1.0)
-        def body(bm, col):
-            _lathe(bm, col, (0, 0, 0), [(0.0, 0.22), (0.1, 0.2), (0.14, 0.11)], stone, 8)
-            _dbox(bm, col, (0, 0, 0.45), (0.12, 0.12, 0.64), stone)
-            _dbox(bm, col, (0, 0, 0.80), (0.30, 0.30, 0.06), stone)
-            _lathe(bm, col, (0, 0, 1.08), [(0.0, 0.30), (0.05, 0.3), (0.2, 0.06), (0.24, 0.03)], stone, 6)
-            _lathe(bm, col, (0, 0, 1.12), [(0.0, 0.27), (0.04, 0.26), (0.17, 0.05), (0.22, 0.02)], snow, 6)   # snow on the roof
-        def light(bm, col):
-            _dbox(bm, col, (0, 0, 0.95), (0.24, 0.24, 0.24), (1.0, 0.88, 0.62))
-        def frame(bm, col):
-            for c in ((0.12, 0.12), (-0.12, 0.12), (0.12, -0.12), (-0.12, -0.12)):
-                _dbox(bm, col, (c[0], c[1], 0.95), (0.05, 0.05, 0.27), stone)
-        return [_bm_part("Post", body, False), _bm_part("Frame", frame, False), _bm_part("Glow_Window", light, False)]
-    if theme == "hero":   # a bronze brazier on a marble column
-        def column(bm, col):
-            column_bm(bm, col, Vector((0, 0, 0)), 0.52, 0.11)
-        def bowl(bm, col):
-            _lathe(bm, col, (0, 0, 0.92), [(0.0, 0.07), (0.05, 0.18), (0.14, 0.28), (0.19, 0.31), (0.21, 0.29)],
-                   lambda p: vary((0.80, 0.56, 0.28), p, 0.08, 2.0), 18)
-        def flame(bm, col):
-            _flame(bm, col, (0, 0, 1.08), 0.14)
-        return [_bm_part("Post", column, False), _bm_part("Bowl", bowl), _bm_part("Glow_Fire", flame)]
-    if theme == "neon":   # a lamp post with a glowing orb in a ring
-        dark = lambda p: vary((0.20, 0.15, 0.34), p, 0.05, 2.0)
-        def post(bm, col):
-            _dbox(bm, col, (0, 0, 0.06), (0.22, 0.22, 0.12), dark)
-            _dbox(bm, col, (0, 0, 0.66), (0.07, 0.07, 1.24), dark)
-            _dbox(bm, col, (0.15, 0, 1.26), (0.34, 0.06, 0.06), dark)
-            _dbox(bm, col, (0.3, 0, 1.19), (0.03, 0.03, 0.14), dark)
-        def orb(bm, col):
-            _colored(bm, col, (1.0, 0.78, 0.96), lambda: add_ball(bm, Vector((0.3, 0, 1.0)), Vector((0, 0, 1)), 0.12))
-        def ring(bm, col):
-            _ring_bm(bm, col, Vector((0.3, 0, 1.0)), Vector((0, 1, 0)), 0.19, 0.022, NEON_CYAN)
-        return [_bm_part("Post", post, False), _bm_part("Neon_Orb", orb), _bm_part("Neon_Ring", ring)]
-
-
 def build_lantern(theme="orchard"):
-    if theme == "orchard":
-        return _build_paper_lantern()
+    """A garden's lantern (tools/lantern_models.py); "Glow_…" is what shines (Tune.LANTERN.THEMES: its light)."""
+    decor_models()   # (finds the tools folder)
+    import lantern_models
     clear_scene()
     root = empty("Decor", (0, 0, 0))
-    for o in lantern_parts(theme):
+    for o in lantern_models.ALL[theme](globals()):
         parent_keep(o, root)
-    export(root, "lantern_%s.glb" % theme)
+    export(root, "lantern.glb" if theme == "orchard" else "lantern_%s.glb" % theme)
 
 
 def nest_parts(theme):

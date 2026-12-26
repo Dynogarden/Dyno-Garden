@@ -141,7 +141,7 @@ func _photograph(d: DinoData, again: SubViewport = null) -> SubViewport:
 			own.next_pass.set_shader_parameter("width", float(own.next_pass.get_shader_parameter("width")) * (BOLD * 0.6 if small else BOLD))
 	who.rotation.y = Tune.LOOKS[d.look].FACES if d.look != "" else 0.5
 	var k := d.size()
-	var h: float = {"swim_dino": 1.37, "run_dino": 1.3, "triceratops": 1.32}.get(d.species, 1.22) * k
+	var h: float = ({"swim_dino": 1.37, "run_dino": 1.3, "triceratops": 1.32}.get(d.species, 1.22) + 0.14 * d.grown()) * k
 	var cam := Camera3D.new()
 	cam.fov = 25.0 if d.species == "triceratops" else 22.0
 	vp.add_child(cam)

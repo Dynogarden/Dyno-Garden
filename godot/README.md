@@ -260,6 +260,32 @@ use their own save (`test_save.json`), never your real one.
 - `art/`: the owner's 2D drawings the 3D game uses (card pieces, buttons,
   hand, clouds, fruit icons), copied by `python godot/tools/sync_art.py`.
 
+## The grown blob, and toes
+
+A blob that grows up without a specialty has a shape of its own (`Tune.GROWN`,
+`scripts/grown.gd`; the drafts are in `concepts/grown_blob/`): a longer, sturdier
+body, a bit of neck, thicker legs, a longer tail curving up with a bigger ball
+and three pale nubs, and freckles down its back.
+
+- Babies stretch toward it from about a third of the way through childhood, up
+  to `BABY[2]` of the way, less the more they lean toward an evolution
+  (`DinoData.grown`). Growing up, they stretch out the rest in `SECONDS`.
+- The skin, tail and clothes carry it as the "grown" shape key (plus
+  "grown_curl" for sleeping), made by make_models.py's `grown_at` and `GROWN`
+  (same numbers as `Tune.GROWN`: keep them in step). `Grown.place` moves the
+  parts that aren't skin: legs, wings, eyes, mouths, tail ball.
+- The head only moves, it never changes shape, so faces, hats and glasses fit as
+  they are (`Gear.grow`; make_models.py's `HEADWEAR` lists what gets no key: add
+  new things worn on the head there). The whole model is drawn `HEAD` as big.
+- The freckles are in the skin's alpha, shown by toon_dino.gdshader's `grown`.
+- After changing the shape: rebuild the blob, its dragon parts and the crowd.
+
+Every dino but the swim dino has three little toes on each foot, in its tummy's
+color, babies too (`TOES`, `add_toes` in make_models.py: part of the leg's mesh, so
+they cost nothing extra to draw). The run dino's are on its big feet; Thistle's
+are pale like his wings; Burr's and Teasel's are inside their socks and shoes. The
+crowd has none (too small to see).
+
 ## Testing from the command line
 
 `godot --path godot -- --shot=$env:TEMP/a.png --wait=3` saves a screenshot and
@@ -545,6 +571,10 @@ the bridge), `--pet`, `--debug` (prints dino 0's state), `--hover=dino|plant|dec
   (`Tune.CURL.WING_FOLD`).
 - Nests (`NEST`): a hay bed with a jagged straw edge, loose straws and
   clover leaves; the old one is in `backups/nest_before_straw/`.
+- Each garden's lantern is modeled in `tools/lantern_models.py`, in the style of
+  the other decor: an apple on a branch, a bamboo torch with a shell, a snowy
+  stone lamp, a fire bowl on a column, a ringed neon planet (drafts:
+  `concepts/lanterns/`). Rebuild with `--only=themed` or `--only=lantern`.
 - Lanterns glow (`Tune.LANTERN`): a warm light on the grass and nearby
   dinos, a soft halo and a candle flicker. The cartoon shaders light lamps
   softly (no hard edge like the sun's).
@@ -647,6 +677,12 @@ gives a prize. Test: `--bramble[=baby] --focus=0`, `--race=rival,power,0`.
   sides the same stamina, set by the bout's level).
 - Best times started over with the new speeds (`Cups.time_key` "b2_"); the
   old ones stay in the save, unseen.
+
+- Exp from a race goes by its course (`RACE.PIECE_EXP`, `race._exp`): 2 for each
+  piece of track in that piece's stat, +1 in the race's own stat for winning, and
+  Stamina for half the pieces (at least 2). Timed with evenly matched rivals, a
+  win pays about 27 a minute at every length (7 in 15 s … 21 in 48 s), near a
+  treadmill's 30. In family races every dino of yours gets its share.
 
 ## Special moves
 
@@ -1119,11 +1155,11 @@ pushed into the water or into a tree. Test: `--crowd` piles every dino on
 one spot and prints how far apart they are each second.
 
 Decorations turn while you place or hold them: Q / E, the mouse wheel, or
-the ⟲ ⟳ buttons beside 📦 (`turn_item`, `Tune.DECOR_TURN`). The turn is
+the ⟲ ⟳ buttons: a tap is one step, holding turns smoothly (`turn_item`, `Tune.DECOR_TURN`). The turn is
 saved with it (`rot`). Test: `--place=lantern --spin=90 --hold`. While the
 camera's with a dino, Q / E and the wheel are always the camera's
 (`garden.turning_item`). Tapping a tree, toy or nest just sends your dino to
-it; it's only picked (📦 ⟲ ⟳) with Decorate open or no dino chosen
+it; it's only picked (its buttons come up) with Decorate open or no dino chosen
 (`_tap_picks`). Holding any item still moves it and leaves it picked, any time.
 
 Each garden has its own things in the shop (`Tune.DECOR` "garden"; the
@@ -1138,14 +1174,29 @@ Beach's, Frosty Field's and Temple's are modeled in `tools/decor_models.py`
 make_models.py.
 "low" decor is short, so it's only picked by tapping it.
 
-🪴 Decorate (top left, by Shop): 📦 Your
-things (put-away things by kind, ×N, tap to place one) and every
-decoration by garden set (`hud._fill_catalog`): ones you have show green ("📦 ×N · place", plus a small
-"🛒 +1" to buy another), ones you don't are marked 🛒 with their price and
-bought right there (faded while you can't afford them). Decorating stays
-on: after placing or putting something away the tray comes back
-(`hud.decorating`, `done_placing`) until ✓ Done. Neon Night sells the
-neon palm (`DECO_PROPS` "neon_palm"), Sunny Shores the palm tree.
+### Decorate
+
+`scripts/decorate.gd` (the screen) and garden.gd "Placing and moving things" and
+"Undo"; from the draft in `concepts/decorate_menu/`.
+
+- A slim strip along the bottom, so the garden stays in view (the camera lifts
+  the lawn above it: `deco.lift`). Tabs: My things (what's put away), Plants,
+  Toys, Cozy and Specials (each garden's own, this garden's first);
+  `Decorate.things` sorts them from Tune.DECOR, so new decor finds its tab by
+  itself. One row to swipe (or wheel, or the arrows with a mouse). On a phone held
+  sideways the tabs sit beside the row.
+- Pick one and it stays in hand (`garden.take_in_hand`): tap to put down as many
+  as you like while the strip shrinks to a bar saying how many are left. Your own go
+  first; after that each is paid for as it's put down, so Done or Esc costs
+  nothing. What's in hand stays in `Game.storage` until it's down, so closing the
+  game never loses it. On touch screens the next one waits a step further along
+  (`_beside`). Two fingers twist it, or slide and pinch the view.
+- Tap a thing and its buttons come up beside it: Turn (tap for a step, hold to
+  turn), Move, Another (not for the garden's own scenery) and Put away. They're the
+  same outside Decorate, for a thing that was held and moved. While Decorate is open
+  a decoration wins the tap over a dino in front of it (`_pick`).
+- Undo (or Ctrl + Z) takes back placing (with your coins), moving, turning and
+  putting away, up to `UNDO_MAX` steps, until Decorate closes.
 
 ## Cliffs, waterfalls and the open beach
 
@@ -1355,6 +1406,11 @@ to the stadium or on to the next area by one of two ways:
   `_goal`; `Raceway.shoves`, one stretch on into the next is one long push):
   through the quarry, down Goal Rush into the net at the finish, and to the
   foot of the climbing wall.
+- The props (cones, buoys, flags, arches, hoops, barriers) and the brushed
+  strokes and curbs of the tracks are in the gardens' style: `scripts/race_shapes.gd`
+  builds them with their bands and shade painted in, so each stays one cheap piece
+  (`tools/bake_raceway.gd` saves the ones that always stand there: rerun it after
+  changing them). Drafts: `concepts/race_props/`.
 - Finding the way: only this race's route is dressed (`dress_route`): flags in
   each piece's color down both sides (on floats in the water, balloons where it
   flies; `FLAG_EVERY`), arrows running into each new piece and a sign with its

@@ -289,11 +289,11 @@ func _buy_track(gid: String) -> void:
 
 ## Off to the garden to put one down.
 func _place() -> void:
-	var mine := _mine(_item().get("place", ""))
-	if mine.is_empty():
+	var id: String = _item().get("place", "")
+	if _mine(id).is_empty():
 		return
 	leave.emit()
-	garden.hud._place_stored(mine[0])
+	garden.hud.place_now(id)
 
 
 # ---- The list ----

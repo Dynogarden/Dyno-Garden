@@ -32,7 +32,7 @@ const LESSONS := [
 		["Push your ball all the way into the goal.", "Press ⬆ just before you reach it, when the arrow shows over it, for a mighty shove.", "Too soon, and that shove has no oomph."]],
 	["ring", "The Colosseum", Ui.PEACH, 55, ["Bonk the other dino out of the ring.", "Out of puff? Tap Power nap, then tap as fast as you can to rest up."],
 		["Bonk the other dino out of the ring.", "Out of puff? Press Space for a power nap, then keep tapping it to rest up."]],
-	["decorate", "Decorate", Ui.MINT, 50, ["Buy things in the Shop with your coins.", "Open Decorate to place, move and turn them.", "Drop something on Put away to keep it for later."]],
+	["decorate", "Decorate", Ui.MINT, 50, ["Buy things in the Shop with your coins.", "Open Decorate, pick something and tap where it goes. It stays in your hand, so you can place a few.", "Tap a thing in the garden to turn it, move it or put it away. Undo takes back a mistake."]],
 	["eggs", "Eggs", Ui.PURPLE, 44, ["Buy an egg in the Shop, or let two grown-up friends lay one.", "Tap it, tap it, tap it! It hatches sooner."]],
 ]
 

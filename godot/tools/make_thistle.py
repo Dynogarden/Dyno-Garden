@@ -403,11 +403,12 @@ def build_thistle():
     body = dino_body("flyno")
     parts = [body]
     for k, (x, y) in F["legs"].items():
-        leg = dino_leg("Leg" + k, (x, y, F["hip_z"]), "flyno")
+        leg = dino_leg("Leg" + k, (x, y, F["hip_z"]), "flyno", toes=False)
         bpy.context.view_layer.update()
         for attr in list(leg.data.color_attributes):
             leg.data.color_attributes.remove(attr)
         paint(leg, lambda p, n: (ramp((0.19 - p.z) * 0.8), 0.0, 0.0, 1.0))   # dark lower legs
+        add_toes(leg, F["foot"], F["hip_z"], ACCENT)   # (pale, like his wings)
         parts.append(leg)
         cuff("Paint_Cuff" + k, leg, 0.175 - F["hip_z"], F["leg_r"] + 0.012)
     parts.append(rival_tail(spec))

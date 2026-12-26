@@ -1138,6 +1138,20 @@ const CURL := {"TURN": 0.9, "OUT": 0.22, "DROP": 0.40, "PIVOT_Y": -0.25,
 	"TAIL_DOWN": -0.95,
 	"WING_FOLD": 0.75}     # the wings fold back along the body (radians)   # ...and lies down flat (it normally tilts up)
 
+# The shape of a grown blob (scripts/grown.gd; make_models.py's GROWN, same
+# numbers: keep them in step). In m on a baby at its full size.
+const GROWN := {
+	"LEG": 0.045, "NECK": 0.085, "LONG": 0.25, "WIDE": 1.10,   # longer legs, neck and body; a wider body
+	"HEAD": 0.93, "HEAD_AT": [0.90, 0.36],   # its head is this much smaller, round here (height, forward)
+	"HIP": 0.30, "THICK": 1.13,              # how high its legs join, how much thicker they are
+	"TAIL": [1.34, 0.085, 0.16], "TAIL_TO": [0.31, -0.41], "BALL": 1.22,   # tail: longer, sagging, thicker; where its tip is (up, forward); the ball
+	"CHIN": 0.1365,                          # asleep, its head comes down this much further
+	"BABY": [0.3, 1.0, 0.6],                 # a baby starts to stretch out this far through childhood … until, and by then this much of the way
+	"SECONDS": 2.5,                          # growing up, it stretches out all the way in this long
+	"EAT": {"HEAD": 0.66, "BOW": 0.33, "FEET": 0.42},   # bending down to the grass (EATING.POSE's names)
+	"BACK": 1.3, "TOP": 0.87,                # its body reaches this much further back than a baby's; a baby's height, as a share of the box round all its shapes
+}
+
 # ---- Species ----
 # scale: how big the model shows; speed: walk speed multiplier.
 const SPECIES := {
@@ -1146,7 +1160,7 @@ const SPECIES := {
 	# mouth: where fruit goes (height, forward, before scaling); curl: its
 	# own sleepy curl (CURL's names; make_models.py's CURLS, same numbers).
 	# Every model is built on the baby (the owner's baby paintover): a grown
-	# blob is the same model as its babies, just bigger; the triceratops adds
+	# blob is the same model, stretched out (GROWN); the triceratops adds
 	# its frill and horns. The run dino and swim dino have their own models
 	# from the owner's drawings, and Flyno from the owner's concept
 	# (flyno_teal.psd: feather crest, angel wings, puffball tail).
@@ -1480,9 +1494,10 @@ const RACE := {
 	"MIN_FULLNESS": 15.0,        # too hungry to race below this
 	"REST_COST": 5.0,            # what a race costs
 	"FULLNESS_COST": 8.0,
-	"STAT_EXP": 2,               # exp sections in the race's stat for taking part...
-	"WIN_STAT_EXP": 1,           # ...plus this for winning
-	"STAMINA_EXP": 2,            # racing builds Stamina too
+	# Exp goes by the way it takes, so long races are worth their time (the owner's idea).
+	"PIECE_EXP": 2,              # exp sections for each piece of the course, in that piece's stat...
+	"WIN_STAT_EXP": 1,           # ...plus this in the race's own stat for winning
+	"STAMINA_EXP": 0.5, "STAMINA_LEAST": 2,   # Stamina for each piece, and at least
 	"PLACE_COINS": [1.0, 0.5, 0.25, 0.1],   # share of the race's coins by place
 	"LANE_W": 2.4,               # meters between lanes
 	"LINGER": 5.0,               # seconds after you finish before the rest are placed

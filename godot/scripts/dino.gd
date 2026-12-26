@@ -36,6 +36,9 @@ var _dragon: Dragon                    # the dragon parts it has grown (dragonfr
 var _next_smoke := 0.0                 # when it might next hiccup smoke or sneeze a flame
 var _wings: Array[String] = []         # the wing parts shown now
 var _shape := {}                       # hint shapes shown now (power, run, swim, fly)
+var _curl_own: Dictionary = Tune.CURL     # (…before it grew, a blob: Grown.curl)
+var _grown := 0.0                         # how far it's stretched out into a grown blob now (DinoData.grown)
+var _moved := {}                          # …and how far that has moved each part
 var _curl_cfg: Dictionary = Tune.CURL     # its species' sleepy curl (Tune.CURL + Tune.SPECIES curl)
 var _shape_lift := 0.0                 # longer or shorter legs raise or lower the body
 var _cocoon: MeshInstance3D
@@ -198,9 +201,15 @@ func _build_model() -> void:
 		_rest[node.name] = node.transform
 		_base_rest[node.name] = node.transform
 	_body_mesh = _parts.get("Body") as MeshInstance3D
+	_grown = data.grown()
 	_measure_footprint()
 	_curl_cfg = Tune.CURL.duplicate()
 	_curl_cfg.merge(Tune.SPECIES.get(data.species, {}).get("curl", {}), true)
+	_curl_own = _curl_cfg
+	_grown = data.grown()
+	_moved = {}
+	if data.species == "blob":
+		_curl_cfg = Grown.curl(_curl_own, _grown)
 	var sp: Dictionary = Tune.SPECIES.get(data.species, {})
 	_swing_cfg = Tune.HEAD_SWING.duplicate()
 	_swing_cfg.merge(sp.get("swing", {}), true)
@@ -245,6 +254,9 @@ func _measure_footprint() -> void:
 	_foot_half_w = box.size.x * 0.5
 	_foot_front = box.end.z
 	_foot_back = box.position.z
+	if data.species == "blob":   # (that box has room for its grown shape)
+		_foot_half_w *= lerpf(1.0 / Tune.GROWN.WIDE, 1.0, _grown)
+		_foot_back *= lerpf(1.0 / Tune.GROWN.BACK, 1.0, _grown)
 
 
 ## Its personal space: two circles along its body (chest and rump), as
@@ -317,6 +329,8 @@ func dress() -> void:
 			set_fade(f)
 	Gear.set_shape(_gear, "curl", _curl)
 	Gear.nap(_gear, _curl)
+	if data.species == "blob":
+		Gear.grow(_gear, _grown, _curl, _curl_cfg)
 	if _shape:
 		for k in _shape:
 			Gear.set_shape(_gear, k, _shape[k])
@@ -365,7 +379,7 @@ func apply_colors() -> void:
 ## Fly has reached; hint shapes lean the body toward an evolution.
 func apply_size() -> void:
 	var sp: Dictionary = Tune.SPECIES.get(data.species, {})
-	_model.scale = Vector3.ONE * sp.get("scale", 1.0) * data.size()
+	_model.scale = Vector3.ONE * sp.get("scale", 1.0) * data.size() * lerpf(1.0, Tune.GROWN.HEAD, _grown)
 	_shape = data.shape_weights()
 	var power: float = _shape.get("power", 0.0)
 	var run: float = _shape.get("run", 0.0)
@@ -379,7 +393,7 @@ func apply_size() -> void:
 			Gear.set_shape(_gear, k, _shape.get(k, 0.0))
 	# Legs: long for runners, stubby flippers for swimmers, thick for power.
 	var thick := 1.0 + 0.22 * power + 0.3 * swim
-	var leg_scale := Vector3(thick, 1.0 + 0.45 * run - 0.3 * swim, thick)
+	var leg_scale := Vector3(thick, 1.0 + 0.45 * run - 0.3 * swim, thick) * Grown.legs(_grown)
 	for leg in LEGS:
 		_reshape(leg, leg_scale)
 	_shape_lift = 0.3 * (0.45 * run - 0.3 * swim)
@@ -412,6 +426,23 @@ func apply_size() -> void:
 		_wings.assign(["WingL_dragon", "WingR_dragon"])
 		for n in _wings:
 			_reshape(n, Vector3.ONE * _dragon.wing_size)
+	if data.species == "blob":
+		_show_grown()
+
+
+## A blob, as far grown as it is (Tune.GROWN): its skin, its parts, what it
+## wears, and how it bends down to eat and curls up.
+func _show_grown() -> void:
+	_curl_cfg = Grown.curl(_curl_own, _grown)
+	_moved = Grown.place(_parts, _base_rest, _rest, _grown)
+	Grown.shape(_body_mesh, "grown", _grown)
+	Grown.shape(_body_mesh, "grown_curl", _grown * _curl)
+	for mi in _skin:
+		Look.param(mi, "grown", _grown)
+	Gear.grow(_gear, _grown, _curl, _curl_cfg)
+	for k in Tune.GROWN.EAT:
+		_eat_cfg[k] = lerpf(Tune.EATING.POSE[k], Tune.GROWN.EAT[k], _grown)
+	_measure_footprint()
 
 
 func _reshape(n: String, s: Vector3) -> void:
@@ -448,7 +479,7 @@ func is_free() -> bool:
 
 ## Where its mouth is (for fruit and bites), in world space.
 func mouth_point() -> Vector3:
-	return _model.global_transform * _turned(_mouth(), _head)
+	return _model.global_transform * (_turned(_mouth(), _head) + Grown.move() * _grown)
 
 
 ## The mouth on the standing model (before scaling).
@@ -473,7 +504,7 @@ func _hands_point() -> Vector3:
 func bite_reach() -> float:
 	if has_hands():
 		return 0.95 * _model.scale.x
-	var p := _bowed(_turned(_mouth(), _eat_cfg.HEAD), _eat_cfg.BOW)
+	var p := _bowed(_turned(_mouth(), _eat_cfg.HEAD) + Grown.move() * _grown, _eat_cfg.BOW)
 	return (p.z + float(_eat_cfg.PAST)) * _model.scale.x
 
 
@@ -496,6 +527,10 @@ func _process(delta: float) -> void:
 		_think()
 	_dye_tick(delta)
 	_dragon_tick()
+	var to := data.grown()
+	if absf(to - _grown) > 0.01 or _grown != to and to == 1.0:   # just grown up: it stretches out
+		_grown = move_toward(_grown, to, delta / Tune.GROWN.SECONDS)
+		apply_size()
 	_animate(delta)
 	if _held_fruit and is_instance_valid(_held_fruit):
 		match _fruit_in:
@@ -792,6 +827,10 @@ func _animate(delta: float) -> void:
 			_body_mesh.set_blend_shape_value(ci, _curl)
 	Gear.set_shape(_gear, "curl", _curl)
 	Gear.nap(_gear, _curl)
+	if _grown > 0.0 and _curl != _curl_grown:
+		_curl_grown = _curl
+		Grown.shape(_body_mesh, "grown_curl", _grown * _curl)
+		Gear.grow(_gear, _grown, _curl)
 	for h in ["HornL", "HornR", "HornNose"]:
 		if _parts.has(h):
 			_set_part(h, Basis())
@@ -856,7 +895,7 @@ func _tail_ball(delta: float, wag: float) -> void:
 			var cam: Vector3 = garden.camera_position()
 			var dir := cam - heart.global_position
 			var yaw := atan2(dir.x, dir.z)
-			var base_scale: Vector3 = _base_rest["TailHeart"].basis.get_scale()
+			var base_scale: Vector3 = _rest["TailHeart"].basis.get_scale()
 			heart.global_basis = Basis(Vector3.UP, yaw) * Basis.from_scale(base_scale * _model.scale.x * k)
 
 
@@ -928,6 +967,8 @@ func _pose_body(s: float) -> void:
 	_pivot.position += Vector3(0, feet * sin(rear), feet * (1.0 - cos(rear)))
 
 
+var _curl_grown := -1.0   # the curl its grown shape is set for
+
 func _show_head() -> void:
 	if _head == _head_shown:
 		return
@@ -950,8 +991,9 @@ func _set_part(n: String, rot: Basis) -> void:
 	if _curl > 0.001 and not n.begins_with("Leg") and n != "Tail":
 		t = _curled(t)
 	elif _head != 0.0 and not n.begins_with("Leg") and n != "Tail":
-		var w := _head_weight(t.origin)
-		t = Transform3D(Basis(Vector3.RIGHT, _head * w) * t.basis, _turned(t.origin, _head))
+		var by: Vector3 = _moved.get(n, Vector3.ZERO)   # (a grown blob's parts turn as they would on a baby, further along)
+		var w := _head_weight(t.origin - by)
+		t = Transform3D(Basis(Vector3.RIGHT, _head * w) * t.basis, _turned(t.origin - by, _head) + by)
 	_parts[n].transform = t
 
 
@@ -1213,7 +1255,8 @@ func gesture(pose: Dictionary, seconds: float) -> void:
 
 ## How tall it stands, in the garden (m).
 func height() -> float:
-	return (_body_mesh.transform * _body_mesh.mesh.get_aabb()).end.y * _model.scale.x if _body_mesh and _body_mesh.mesh else 1.3
+	var fits: float = lerpf(Tune.GROWN.TOP, 1.0, _grown) if data.species == "blob" else 1.0   # (the box has room for its grown shape)
+	return (_body_mesh.transform * _body_mesh.mesh.get_aabb()).end.y * _model.scale.x * fits if _body_mesh and _body_mesh.mesh else 1.3
 
 
 func _alive(job: int) -> bool:
@@ -2106,7 +2149,7 @@ func nose() -> float:
 		for v: Vector3 in _body_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 			front = maxf(front, (_body_mesh.transform * v).z)
 		_noses[kind] = front
-	return float(_noses.get(kind, _foot_front)) * _model.scale.x
+	return (float(_noses.get(kind, _foot_front)) + Grown.move().z * _grown) * _model.scale.x
 
 
 ## Joins a huddle (garden.huddle): walks to its place in the circle and

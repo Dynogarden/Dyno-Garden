@@ -173,7 +173,7 @@ class Base:
         if species == "run_dino":
             self.body = run_body()
             for k, hip in RUN["legs"].items():
-                self.legs["Leg" + k] = run_leg("Leg" + k, hip)
+                self.legs["Leg" + k] = run_leg("Leg" + k, hip, toes=False)   # (they wear socks and shoes)
             for k, sh in RUN["arms"].items():
                 self.legs["Leg" + k] = run_arm("Leg" + k, sh)
         else:
