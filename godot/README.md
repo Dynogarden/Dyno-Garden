@@ -760,7 +760,10 @@ sleepy, always cheerful, shy or bold eyes, and a little v or ^, a smile, a
 frown, a squiggle or a wonky mouth. Most dinos with no strong leaning look the
 way dinos always have (round eyes, no mouth: the owner's wish); the more one
 trait stands out, the likelier a face that goes with it. About 4 in 10 are
-plain. Mouths stay short and low, just above the underside of the snout (`MOUTH_H`;
+plain. The sleepy, shy and bold eyes are the standard slim eye with its
+top under a small lid, never a wider eye (the owner's wish; `LIDS` in
+make_faces.py; the drafts, with little brows, wide eyes and lashes for later, are
+in `concepts/standard_eyes/`). Mouths stay short and low, just above the underside of the snout (`MOUTH_H`;
 the swim dino's a little higher): the owner found wide ones uncanny. A frown turns into a smile while it's petted or cheering; the >~<
 and sulking faces take the mouth's place. A dino keeps its face when it evolves
 or is reborn, and one from before

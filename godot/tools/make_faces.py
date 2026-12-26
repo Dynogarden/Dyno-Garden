@@ -17,15 +17,14 @@ assert src.endswith("main()")
 __file__ = TOOL
 exec(compile(src[:-len("main()")], TOOL, "exec"))
 
-# Eyes cut off by a lid: where the lid crosses (m above the eye's middle), its
-# tilt (degrees; + its outer end hangs down, - its inner end), how big the eye
-# is (across, up), the lid's line (thickness, how far past the eye it goes in
-# front, behind). They're rounder than the usual eye, or there'd be hardly
-# anything left under the lid.
+# Eyes with a lid: the usual eye, just as slim (the owner found wider ones didn't
+# belong), its top tucked under a small lid. Where the lid crosses (m above the
+# eye's middle), its tilt (degrees; + its outer end hangs down, - its inner end),
+# the lid's line (thickness, how far past the eye it goes in front, behind).
 LIDS = {
-    "Sleepy": {"at": 0.004, "tilt": 7, "big": (1.42, 0.94), "line": 0.0120, "front": 0.004, "back": 0.012},
-    "Shy": {"at": 0.020, "tilt": 27, "big": (1.32, 0.96), "line": 0.0100, "front": 0.002, "back": 0.010},
-    "Brave": {"at": 0.026, "tilt": -29, "big": (1.46, 1.08), "line": 0.0150, "front": 0.007, "back": 0.014},
+    "Sleepy": {"at": 0.014, "tilt": 7, "line": 0.0100, "front": 0.003, "back": 0.012},
+    "Shy": {"at": 0.032, "tilt": 30, "line": 0.0085, "front": 0.000, "back": 0.009},
+    "Brave": {"at": 0.030, "tilt": -32, "line": 0.0110, "front": 0.007, "back": 0.004},
 }
 # Mouths: [degrees round the face from the front, height] by u (-1 to 1), thickness.
 MOUTHS = {
@@ -82,11 +81,9 @@ def eye_line(eye, s, body, pts, r, big, name):
 
 def lidded(eye, side, s, body, kind, k, root):
     L = LIDS[kind]
-    big, a, h = L["big"], math.radians(L["tilt"]), L["at"] * k
+    a, h = math.radians(L["tilt"]), L["at"] * k
     bm = bmesh.new()
     bm.from_mesh(eye.data)
-    for v in bm.verts:
-        v.co = rounder(v.co, big)
     cut = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, h), plane_no=(0, math.sin(a), math.cos(a)), clear_outer=True)
     ys = [v.co.y for v in cut["geom_cut"] if isinstance(v, bmesh.types.BMVert)]
     bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if len(e.link_faces) == 1])
@@ -96,7 +93,7 @@ def lidded(eye, side, s, body, kind, k, root):
         y = y0 + (y1 - y0) * i / 14
         bow = 0.010 * k * math.sin(math.pi * i / 14)   # (a lid's curved, not a ruler)
         pts.append((y, h - math.tan(a) * y + bow))
-    lid = eye_line(eye, s, body, pts, L["line"] * k, big, "Lid")
+    lid = eye_line(eye, s, body, pts, L["line"] * k, (1.0, 1.0), "Lid")
     bm.from_mesh(lid.data)
     bpy.data.objects.remove(lid, do_unlink=True)
     put_eye("Eye" + kind + side, bm, eye, root)

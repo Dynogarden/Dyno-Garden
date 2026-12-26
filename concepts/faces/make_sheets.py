@@ -12,7 +12,7 @@ HAND = next(f for f in sorted(os.listdir(FONTS)) if "aegu" in f.lower() and f.en
 title = lambda n: ImageFont.truetype(os.path.join(FONTS, "title.ttf"), n)
 hand = lambda n: ImageFont.truetype(os.path.join(FONTS, HAND), n)
 SKIN = {"blob": "#8fd0c0", "triceratops": "#e9a7a0", "flyno": "#b7a0dc", "run_dino": "#93c98d", "swim_dino": "#8fbbe0"}
-EYES = [("round", "Round (as now)"), ("sleepy", "Sleepy"), ("cheerful", "Cheerful"), ("shy", "Shy"), ("brave", "Brave")]
+EYES = [("round", "Round (as now)"), ("sleepy", "Sleepy"), ("cheerful", "Cheerful"), ("shy", "Shy"), ("brave", "Bold")]
 MOUTHS = [("vee", "Little v"), ("caret", "Upside-down v"), ("smile", "Smile"), ("frown", "Frown"), ("squiggle", "Squiggle"), ("wobbly", "Wonky")]
 # A few to show what each kind of dino tends to hatch with.
 KINDS = [("Outgoing", "#f2b84b", [("cheerful", "vee"), ("cheerful", "smile"), ("round", "vee")]),

@@ -1243,7 +1243,8 @@ addresses, keys, or other people's material, in files or in messages.
   `concepts/bronto_lift/`.
 - Faces and starting eggs (README "Faces, and the two starting eggs",
   `scripts/dino_face.gd`, `Tune.FACES`, `tools/make_faces.py`: rerun after
-  changing a dino's head). The owner's rules: short mouths, never wide ones, and
+  changing a dino's head). The owner's rules: short mouths, never wide ones; special
+  eyes built on the standard slim eye, never wider (`concepts/standard_eyes/`); and
   a dino with no strong leaning keeps the plain round-eyed, mouthless face.
 - Personality (README "Personality", `scripts/nature.gd`, `Tune.NATURE`): raising
   shapes it, babies take after their parents, and each trait has habits, moments
