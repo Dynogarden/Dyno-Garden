@@ -1,7 +1,7 @@
 """Raceway island, where races are run (scripts/raceway.gd). Lays out the track
 network (network.json: every piece of track, its skill, its length and where it
 goes) and shapes and paints the island: land.glb (the ground in chunks, and a
-ribbon per piece of track), land.webp and sea.webp. Then run bake_raceway.gd,
+ribbon per piece of track), land.webp, and shore.png and ripples.png for the sea. Then run bake_raceway.gd,
 which builds what stands on it. The shapes here are in the map's own units; what
 the game reads is in meters (M a unit).
 Run: python godot/tools/make_raceway.py"""
@@ -181,21 +181,25 @@ paint("#f1c58d", hard(12.2, 12.0, np.hypot(xb, zb)))
 img = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8))
 img.save(os.path.join(HERE, "land.webp"), quality=90, method=6)
 
-# ---- The sea's paint: foam at the shore, pale shallows, deeper blue ----
-s = 13; sw, sh_ = int(2*W*s), int(2*H*s)
+# ---- The sea: two little pictures its shader reads (raceway_sea.gdshader) ----
+# shore.png: how far the land is, (meters + 1) / 11.
+s = 6; sw, sh_ = int(2*W*s), int(2*H*s)
 hs = np.asarray(Image.fromarray(h.astype(np.float32)).resize((sw, sh_), Image.BICUBIC))
-d = distance_transform_edt(hs < 0)/s
-xs, zs = np.meshgrid(np.linspace(-W, W, sw), np.linspace(-H, H, sh_)); nn = noise(xs, zs, .8, 11)
-col = np.zeros((sh_, sw, 3), np.float32); one = np.ones((sh_, sw), np.float32)
-paint("#35b4dc", one); paint("#4cc6e4", hard(9, 7.6, d+nn*2)); paint("#72dcea", hard(4.6, 4, d+nn*1.4)); paint("#a5eef0", hard(1.9, 1.6, d+nn*.6))
-paint("#ffffff", hard(.62, .5, d+nn*.25)); paint("#ffffff", hard(.16, .08, np.abs(d+nn*.5-1.5))*.85)
-edge_fade = np.minimum(np.minimum(xs+W, W-xs), np.minimum(zs+H, H-zs)); paint("#35b4dc", hard(5, 0, edge_fade))
-img = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)); dr = ImageDraw.Draw(img)
-for _ in range(420):                                      # little wave strokes
-    x, z = rng.uniform(-W+3, W-3), rng.uniform(-H+3, H-3); i, j = int((z+H)*s), int((x+W)*s)
-    if d[i, j] > 2.4:
-        l = rng.uniform(.7, 1.8); dr.arc([(x-l+W)*s, (z-.5+H)*s, (x+l+W)*s, (z+.7+H)*s], 200, 340, fill="#c9f4fb", width=2)
-img.save(os.path.join(HERE, "sea.webp"), quality=88, method=6)
+d = np.where(hs < 0, distance_transform_edt(hs < 0), -distance_transform_edt(hs >= 0))/s
+Image.fromarray((np.clip((d+1)/11, 0, 1)*255+.5).astype(np.uint8)).save(os.path.join(HERE, "shore.png"), optimize=True)
+# ripples.png: a tile of bent dashes like the gardens' (water_toon.gdshaderinc
+# "streaks"). Red: how far inside a dash (0.5 is its edge), green: when it shows.
+TILE, CELLS = 512, 16; px = TILE//CELLS; dice = np.random.default_rng(4)
+tile = np.zeros((TILE, TILE, 3), np.float32); g = (np.arange(px)+.5)/px-.5; fx, fy = np.meshgrid(g, g)
+for r_ in range(CELLS):
+    shift, row = int(dice.integers(0, TILE)), np.zeros((px, TILE, 3), np.float32)
+    for c_ in range(CELLS):
+        a, b = dice.random(2); x = fx+(b-.5)*.3; y = fy+.12*np.sin(x*5+a*6)+(a-.5)*.25
+        if b >= .35: row[:, c_*px:(c_+1)*px, 0] = np.clip(.5+(1-np.hypot(x/(.26+.18*a), y/.11))*.5, 0, 1)
+        row[:, c_*px:(c_+1)*px, 1] = a
+    tile[r_*px:(r_+1)*px] = np.roll(row, shift, 1)
+Image.fromarray((tile*255+.5).astype(np.uint8)).save(os.path.join(HERE, "ripples.png"), optimize=True)
+rng.bit_generator.advance(996)   # (the throws the painted sea before this one used, so every tree stays where it was)
 
 # ---- What stands where ----
 ends = np.vstack([E[z]["pts"][-1:, :2] for z in ZONES]); allp = np.vstack([e["pts"][:, :2] for e in E.values()]+[ends+4*np.array([np.cos(a), np.sin(a)]) for a in np.linspace(0, 6, 12)]); tree = cKDTree(allp)

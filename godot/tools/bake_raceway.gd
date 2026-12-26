@@ -14,6 +14,7 @@ const M := 1.1
 var net := {}
 var groups := {}                 # name -> {"v", "n", "c", "i"}
 var pivots := {}                 # name -> where that piece's middle is
+var foam := PackedVector3Array()  # everything standing in the water: (x, how big round, z), for the foam round it
 var group := ""                  # the piece being built
 var here := Transform3D.IDENTITY # shapes are placed within this
 
@@ -48,6 +49,7 @@ func _initialize() -> void:
 		top.add_child(mi)
 		mi.owner = top
 		tris += g.i.size() / 3
+	top.set_meta("foam", foam)
 	var pack := PackedScene.new()
 	pack.pack(top)
 	print("saved: ", error_string(ResourceSaver.save(pack, DIR + "sets.scn", ResourceSaver.FLAG_COMPRESS)), ", %d pieces, %dk triangles" % [groups.size(), tris / 1000])
@@ -209,6 +211,9 @@ func _arch(at: Vector3, turn: float, c: Color, half: float, tall: float) -> void
 		for k in 7:
 			rod(0.3, tall / 7.0, c if k % 2 == 0 else Color.WHITE, Vector3(s * half, tall * (k + 0.5) / 7.0, 0))
 		ball(0.5, GOLD, Vector3(s * half, tall + 0.3, 0))
+		var post := here * Vector3(s * half, 0, 0)
+		if ground(post) < -0.2:
+			foam.append(Vector3(post.x, 0.3, post.z))
 	var w := half * 2.0 + 0.5
 	box(Vector3(w, 1.3, 0.3), Color.WHITE, Vector3(0, tall - 0.6, 0))
 	for i in 12:
@@ -434,22 +439,15 @@ func _water_things() -> void:
 				var p := beside(q[0], s, side, true)
 				if p.y < -0.15 and clear_of(Vector3(p.x, 0.0, p.z), q[0]):
 					p.y = 0.0
+					foam.append(Vector3(p.x, 0.46, p.z))
 					rod(0.46, 0.42, Color.WHITE, p + Vector3.UP * 0.1)
 					rod(0.4, 1.05, Color("#ff7a68") if i % 2 else GOLD, p + Vector3.UP * 0.75, Vector3.ZERO, 0.13)
 	group = "Lilies"
 	for i in 26:
 		var p := beside("lagoon", fr("lagoon", rng.randf_range(0.08, 0.92)), (1.0 if i % 2 else -1.0) * rng.randf_range(5.3, 7.4), true)
 		if p.y < -0.3:
-			rod(rng.randf_range(0.6, 1.1), 0.12, Color("#6cc96a"), Vector3(p.x, 0.07, p.z), Vector3.ZERO, -1.0, 16)
+			var wide := rng.randf_range(0.6, 1.1)
+			foam.append(Vector3(p.x, wide, p.z))
+			rod(wide, 0.12, Color("#6cc96a"), Vector3(p.x, 0.07, p.z), Vector3.ZERO, -1.0, 16)
 			if i % 3 == 0:
 				ball(0.4, Color("#ffb3d6"), Vector3(p.x, 0.38, p.z), 0.8, 10)
-	group = "Splash_Plain"
-	var falls: Array = net.edges.falls.pts
-	var foot := 0.0
-	for i in falls.size():
-		if falls[i][1] < 0.3:
-			foot = i * net.step
-			break
-	for i in 11:
-		var side := (i - 5) * 0.82
-		_cloud(beside("falls", foot + 0.8, side) * Vector3(1, 0, 1) + Vector3.UP * 0.05, 0.55 + 0.12 * (i % 2))

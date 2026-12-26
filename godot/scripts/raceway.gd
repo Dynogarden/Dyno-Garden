@@ -16,12 +16,16 @@ const WAYS := {"meadow": ["wall", "cave"], "quarry": ["clouds", "bridge"], "clif
 const SKILLS := {"run": Color("#35c27a"), "power": Color("#f0606a"), "fly": Color("#a45fe0"), "swim": Color("#2aa6e6")}
 const SURFACE := {"run": Color("#e9bd86"), "power": Color("#d98f63")}
 const GOLD := Color("#ffd23f")
+static var WATER: Dictionary = Tune.GARDENS.beach.water   # the sea is Sunny Shores' water
 const LINE := 1.87               # the ink lines here (their own width, so they can thin out from high above)
 const DISC := 0.2                # how high the turntables stand…
+const FOAM_Y := 0.03             # how high foam lies on the water
 const WIDE := 5.2                # …how big they are…
 const FLOAT := 6.2               # …and the lagoon's, a float with room for the outside lanes (make_raceway.py too)
 
 static var _net := {}
+static var _disc: ArrayMesh
+static var _foam_mat: ShaderMaterial
 static var _lines := {}          # piece -> its points…
 static var _longs := {}          # …and its length (m)
 
@@ -43,6 +47,8 @@ var yours: Array = []            # your dinos who aren't racing (front seats)
 var _hill: Array[MeshInstance3D] = []   # the cave's hill: fades while you're inside
 var _hill_f := 0.0
 var inside := false              # you're in the cave
+var _foams: Array = []           # the foam round each swimmer (swimmers)
+var _mist: GPUParticles3D        # the spray where the Waterfall Slide lands
 var _trees: Array = []           # [node, how wide, its fade now]
 var _route: Node3D                # flags, balloons, arrows and signs along this race's way
 var _balloons: Node3D
@@ -286,17 +292,23 @@ func build() -> void:
 	grass.set_shader_parameter("albedo_tex", load(DIR + "land.webp"))
 	grass.set_shader_parameter("shadow_strength", 0.24)
 	var tracks := {}
-	for k in ["run", "power", "shore", "swim"]:
+	for k in ["run", "power", "shore"]:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/raceway_track.gdshader")
 		m.set_shader_parameter("half_wide", float(net().wide) * 0.5)
-		m.set_shader_parameter("surface", {"run": SURFACE.run, "power": SURFACE.power, "shore": Color("#f3cf92"), "swim": Color("#59c8ee")}[k])
-		m.set_shader_parameter("water", 1.0 if k == "swim" else 0.0)
+		m.set_shader_parameter("surface", {"run": SURFACE.run, "power": SURFACE.power, "shore": Color("#f3cf92")}[k])
 		tracks[k] = m
+	var slide := ShaderMaterial.new()
+	slide.shader = load("res://shaders/raceway_falls.gdshader")
+	slide.set_shader_parameter("half_wide", float(net().wide) * 0.5)
+	slide.set_shader_parameter("water", (WATER.deep as Color).lerp(WATER.shallow, 0.35))
+	tracks["swim"] = slide
 	for mi in Look.meshes(land):
 		if mi.name.begins_with("Track_"):
 			var id := String(mi.name).trim_prefix("Track_").rsplit("_", true, 1)[0]
 			mi.material_override = tracks["shore" if id == "shore" else net().edges[id].skill]
+			if id == "falls":   # (where along it the water is, for the froth)
+				slide.set_shader_parameter("foot", _slide_foot())
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			mi.material_override = grass
@@ -306,11 +318,11 @@ func build() -> void:
 	for mi in Look.meshes(sets):
 		var n := String(mi.name)
 		mi.material_override = Look.glowing(LINE) if n.ends_with("_Glow") else Look.scenery(0.0 if n.ends_with("_Plain") else LINE)
-		if n.begins_with("Clouds") or n.begins_with("Splash") or n.begins_with("Floor"):
+		if n.begins_with("Clouds") or n.begins_with("Floor"):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if n.begins_with("CaveInside"):   # (shade inside)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-		if n.begins_with("Clouds") or n.begins_with("Splash"):
+		if n.begins_with("Clouds"):
 			Look.param(mi, "shadow_strength", 0.12)
 		if n.begins_with("CaveHill"):
 			_hill.append(mi)
@@ -318,6 +330,8 @@ func build() -> void:
 			_blades.append(mi)
 		elif n.begins_with("Start_") or n.begins_with("Gate_"):
 			_arches[n] = mi
+	_foam_round(sets.get_meta("foam", PackedVector3Array()))
+	_mist_at_the_foot()
 	for p in net().props:
 		var tree: Node3D = load("res://models/%s.glb" % {"palm": "palm_tree"}.get(p[0], p[0])).instantiate()
 		add_child(tree)
@@ -353,7 +367,10 @@ func _fill_stands() -> void:
 func _sea() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/raceway_sea.gdshader")
-	m.set_shader_parameter("paint", load(DIR + "sea.webp"))
+	m.set_shader_parameter("shore_map", load(DIR + "shore.png"))
+	m.set_shader_parameter("ripples", load(DIR + "ripples.png"))
+	for k in WATER:
+		m.set_shader_parameter(k, WATER[k])
 	for q in [[Vector2(165.0, 125.4), 0.0, m], [Vector2(1600, 1600), -0.4, null]]:
 		var pl := PlaneMesh.new()
 		pl.size = q[0]
@@ -366,9 +383,95 @@ func _sea() -> void:
 		else:
 			var flat := StandardMaterial3D.new()
 			flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			flat.albedo_color = Color("#35b4dc")
+			flat.albedo_color = WATER.deep
 			mi.material_override = flat
 		add_child(mi)
+
+
+## Foam round everything that stands or floats in the water, like the gardens'
+## (there it's found from the scene's depth, too slow for a whole sea on a
+## phone): solid white discs under it all, their edges lapping
+## (raceway_foam.gdshader). `spots`: (x, how big round the thing is, z).
+func _foam_round(spots: PackedVector3Array, parent: Node3D = self) -> void:
+	if spots.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _foam_disc()
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		var r: float = spots[i].y + Tune.RACEWAY.FOAM
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(r, 1.0, r)), Vector3(spots[i].x, FOAM_Y, spots[i].z)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = _foam_look()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+## A flat disc, 1 round; its edge is marked (UV.x 1) so the shader can move it.
+static func _foam_disc() -> ArrayMesh:
+	if not _disc:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 28
+		for i in n:
+			for q in [[0.0, 0.0], [TAU * i / n, 1.0], [TAU * (i + 1) / n, 1.0]]:
+				st.set_uv(Vector2(q[1], q[0]))
+				st.add_vertex(Vector3(cos(q[0]), 0, sin(q[0])) * q[1])
+		_disc = st.commit()
+	return _disc
+
+
+static func _foam_look() -> ShaderMaterial:
+	if not _foam_mat:
+		_foam_mat = ShaderMaterial.new()
+		_foam_mat.shader = load("res://shaders/raceway_foam.gdshader")
+	return _foam_mat
+
+
+## The foam round the racers, wherever they're swimming in the sea.
+func swimmers(racers: Array) -> void:
+	while _foams.size() < racers.size():
+		var mi := MeshInstance3D.new()
+		mi.mesh = _foam_disc()
+		mi.material_override = _foam_look()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		_foams.append(mi)
+	for i in _foams.size():
+		var r = racers[i] if i < racers.size() else null
+		_foams[i].visible = r != null and r.doing == "swim" and r.node.position.y < 0.35
+		if _foams[i].visible:
+			var k: float = Tune.SPECIES[r.data.species].scale
+			_foams[i].position = Vector3(r.node.position.x, FOAM_Y, r.node.position.z)
+			_foams[i].rotation.y = r.node.rotation.y
+			_foams[i].scale = Vector3(0.56, 1.0, 0.76) * Vector3(k, 1.0, k)
+
+
+## How far along the Waterfall Slide the sea is (m).
+static func _slide_foot() -> float:
+	var pts: Array = net().edges.falls.pts
+	for i in pts.size():
+		if pts[i][1] < 0.1:
+			return i * float(net().step)
+	return INF
+
+
+## Spray and mist where the slide lands, the gardens' own (Look.mist) but
+## thinner: dinos swim right through it, close to the camera.
+func _mist_at_the_foot() -> void:
+	var s := _slide_foot()
+	var a := _ahead_on("falls", s)
+	_mist = Look.mist(float(net().wide), Tune.RACEWAY.MIST)
+	_mist.position = _on("falls", s) * Vector3(1, 0, 1) + a * 0.5
+	_mist.rotation.y = atan2(a.x, a.z)
+	add_child(_mist)
+	var froth := PackedVector3Array()   # (and froth in uneven clumps along its foot)
+	for i in 13:
+		var p := _on("falls", s + 1.1 + 0.35 * sin(i * 2.4)) + Vector3(-a.z, 0, a.x) * (i - 6) * 0.68
+		froth.append(Vector3(p.x, 0.55 + 0.25 * sin(i * 4.1), p.z))
+	_foam_round(froth)
 
 
 func _mesh(p: Node3D, m: Mesh, at: Vector3, c: Color, line := LINE) -> MeshInstance3D:
@@ -424,6 +527,8 @@ func _build_turntables() -> void:
 		var wide := FLOAT if z == "lagoon" else WIDE
 		disc.top_radius = wide
 		disc.bottom_radius = wide
+		if z == "lagoon":
+			_foam_round(PackedVector3Array([Vector3(at.x, wide, at.z)]))
 		var rim := _mesh(self, disc, at + Vector3.UP * (DISC - 0.17), Color.WHITE)
 		var top := disc.duplicate()
 		top.top_radius = wide - 0.45
@@ -608,6 +713,12 @@ func dress_route() -> void:
 	disc.radial_segments = 14
 	disc.rings = 1
 	_many(_route, disc, floats, Vector3(0, 0.08, 0))
+	var round_them := PackedVector3Array()
+	for q in floats:
+		round_them.append(Vector3(q[0].x, 0.5, q[0].z))
+	_foam_round(round_them, _route)
+	_mist.visible = "falls" in course
+	_mist.emitting = _mist.visible
 	_balloons = Node3D.new()
 	_route.add_child(_balloons)
 	var ball := SphereMesh.new()

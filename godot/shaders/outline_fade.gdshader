@@ -20,6 +20,9 @@ void vertex() {
 		clip.xy += dir * width * ink_scale(-view.z) * (VIEWPORT_SIZE.y / 720.0) * 2.0 / VIEWPORT_SIZE.y * clip.w;
 	}
 	POSITION = clip;
+	if (IN_SHADOW_PASS) {   // the line casts no shadow: it threw odd patches onto the thing it goes round
+		POSITION = vec4(2.0, 2.0, 2.0, 1.0);
+	}
 }
 
 void fragment() {

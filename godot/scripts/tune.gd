@@ -1666,6 +1666,8 @@ const COLOSSEUM := {
 # Raceway island (scripts/raceway.gd), where races are run.
 const RACEWAY := {
 	"HOVER": 1.1,                # flying racers go this high over their path (m)
+	"FOAM": 0.15,                # foam round whatever's in the water: this much wider than it (m)
+	"MIST": 9.0,                 # puffs of spray per metre where the Waterfall Slide lands (the gardens' falls: Tune.SPRAY.PER_M)
 	"FLAG_EVERY": 7.0,           # flags (or balloons) down both sides of a race's way, this far apart (m)
 	"NEXT_S": 4.5,               # the "Next" sign comes up this long before a new piece (s)
 	"HOOP": 4.6,                 # the hoops' size (m from the middle)

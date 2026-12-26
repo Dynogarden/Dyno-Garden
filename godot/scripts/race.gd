@@ -279,6 +279,7 @@ func _process(delta: float) -> void:
 	if _cue and _cue_t <= 0.0:
 		_cue.text = ""
 	_place_all(delta)
+	way.swimmers(_racers)
 	_follow_camera(delta)
 	_update_ui()
 	var us := _me()
@@ -1516,7 +1517,7 @@ func _build_ui(theme: Theme) -> void:
 	_root.add_child(_cue)
 
 	_cover = ColorRect.new()
-	_cover.color = Color("#35b4dc")
+	_cover.color = Raceway.WATER.deep
 	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_cover)

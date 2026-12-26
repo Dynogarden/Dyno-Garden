@@ -610,13 +610,13 @@ TRIKE = {
     # not a plate behind the head but the face itself flaring up, out and
     # back into big soft lobes: one on top, one down each side by the cheek.
     "face": ((0, -0.50, 1.04), (0.25, 0.22)),   # the ring where it leaves the face: center, radii (x, z)
-    "rim": ((0, 1.02), 0.27, -0.17),            # its edge between lobes: center (x, z), how far out, y
+    "rim": ((0, 1.02), 0.27, -0.23),            # its edge between lobes: center (x, z), how far out, y
     # Lobes: angle round the head (degrees, 90 = up), half its width, then at
     # its middle: how far out, and y (bigger = swept further back).
-    "lobes": ((90, 47, 0.50, 0.02), (0, 45, 0.45, 0.17), (180, 45, 0.45, 0.17)),
+    "lobes": ((90, 47, 0.50, -0.04), (0, 45, 0.45, 0.11), (180, 45, 0.45, 0.11)),   # (all the way round 0.06 shorter than first drawn, so its round edge stops just short of the wings)
     "bulge": (0.05, 0.10),                      # (at the sides, on top) it curves up and out on the way (a dome, not a straight cone)
     "thick": (0.066, 0.058),                    # at the face, at the edge
-    "wings": {"shoulder": (0.08, 0.67), "wing_up": (0.60, 0.55, 0.58)},   # further back and lower, out from under the frill
+    "wings": {"shoulder": (0.14, 0.66), "wing_up": (0.60, 0.55, 0.58), "lean": 8},   # a little further back and lower than the blob's, tipped back 8 degrees: just clear of the frill, flapping or not
     "horns": (("HornL", (-0.14, -0.65, 1.8), (-0.14, -0.63, 1.0), (-0.03, -0.05, 0.28), 0.078),   # standing up straight
               ("HornR", (0.14, -0.65, 1.8), (0.14, -0.63, 1.0), (0.03, -0.05, 0.28), 0.078),
               ("HornNose", (0, -0.86, 1.5), (0, -0.83, 0.9), (0, -0.09, 0.14), 0.052)),
@@ -911,11 +911,11 @@ def carried(p, A, B):
     return sum((B[i] * w[i] for i in range(n)), Vector((0.0, 0.0))) / total
 
 
-def wing_place(stage, loop, s, k):
+def wing_place(stage, loop, s, k, lean=0.0):
     """A function putting a point of a stage's outline in space (from where
     the wing joins), on its outer (h = 1) or inner (-1) face."""
     turn, grow = WING_PERCH[stage]
-    a, px = math.radians(turn), WING_PX * grow * k
+    a, px = math.radians(turn - lean), WING_PX * grow * k   # (lean: tipped back, degrees)
     up = Vector((s * 0.52, 0.0, 0.86)).normalized()
     back = Vector((s * 0.16, 1.0, 0.0))
     back = (back - up * back.dot(up)).normalized()
@@ -971,7 +971,7 @@ def dino_wings(side, body, spec=None):
             row += 1
         vs, _e, fs, *_ = delaunay_2d_cdt(pts, [], [list(range(len(A)))], 1, 1e-5)
         n = len(A)
-        here = wing_place(stage, A, s, k)
+        here = wing_place(stage, A, s, k, spec.get("lean", 0.0))
         bm = bmesh.new()
         top = [bm.verts.new(here(p, 1, q < n)) for q, p in enumerate(vs)]
         bot = [bm.verts.new(here(p, -1, q < n)) for q, p in enumerate(vs)]
@@ -984,7 +984,7 @@ def dino_wings(side, body, spec=None):
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         wing = bm_object("Wing%s_%s" % (side, stage), bm)
         if B:
-            there = wing_place(WING_STAGE_NAMES[i + 1], B, s, k)
+            there = wing_place(WING_STAGE_NAMES[i + 1], B, s, k, spec.get("lean", 0.0))
             moved = [B[q] if q < n else carried(p, A, B) for q, p in enumerate(vs)]
             wing.shape_key_add(name="Basis", from_mix=False)
             key = wing.shape_key_add(name="grow", from_mix=False)

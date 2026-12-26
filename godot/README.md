@@ -910,6 +910,11 @@ stones round water, bridges, cliffs, the raceway's trees), so the eye finds
 what matters. The little dino pictures (`portraits.gd`) have bolder lines
 (`BOLD`), to match the menus.
 
+The line is the model drawn again, a bit fatter, so it must never cast a shadow
+itself: it once threw odd hard patches onto the dino it goes round (cheeks,
+flanks, necks), worst in the Colosseum. The outline shaders step aside while the
+sun's shadows are drawn (`IN_SHADOW_PASS`); do the same in any new one.
+
 ## How to play
 
 The ? under Shop and Decorate (the owner wants it right there, not in a menu;
@@ -1175,7 +1180,11 @@ the frill is the face itself flaring up, out and back into three big soft
 lobes (one on top, one beside each cheek), not a plate behind the head.
 make_models.py `TRIKE` ("face", "rim", "lobes", "bulge") and `frill()`; its
 horns stand up straighter, its eyes sit a little lower (`TRIKE_FACE`) and its
-wings further back (`TRIKE["wings"]`). The whole frill turns with the head
+wings a little further back and tipped back 8 degrees (`TRIKE["wings"]`).
+The owner wants two things kept: the round outline of the frill, and the wings
+well forward. The wings must never poke into the frill, so if they ever do,
+bring the frill's whole edge in ("rim" and every lobe's y by the same amount)
+rather than flattening the side lobes or moving the wings back. The whole frill turns with the head
 (`frill_weight`), and neckwear and the sweater are fitted to the body without
 the frill. The old plate is in `backups/triceratops_plate_frill.glb`. After
 changing it, rerun `make_dragons.py -- --only=triceratops` too.
@@ -1360,6 +1369,19 @@ to the stadium or on to the next area by one of two ways:
   (`_barrier_at`, `clear_of`). The lagoon's turntable is a bigger float
   (`FLOAT`, in both make_raceway.py and raceway.gd). After changing a road,
   look at every way in and out of its turntables, outside lanes too.
+- The sea is Sunny Shores' water (`Tune.GARDENS.beach.water`, `Raceway.WATER`)
+  in the gardens' style, made light enough for races: the gardens find their
+  foam from the scene's depth, too slow for a whole sea on a phone, so here
+  `shaders/raceway_sea.gdshader` reads how far the shore is and the ripples'
+  shapes from two little pictures (`shore.png`, `ripples.png`, made by
+  make_raceway.py). Foam round buoys, lily pads, flag floats, posts and
+  swimmers is solid white discs with lapping edges (`_foam_round`,
+  `swimmers`, `raceway_foam.gdshader`, `Tune.RACEWAY.FOAM`); what stands in
+  the water for good is listed by bake_raceway.gd (sets.scn's "foam"). The
+  Waterfall Slide is a garden waterfall you can swim down
+  (`raceway_falls.gdshader`) with the gardens' spray at its foot
+  (`Look.mist`, `Tune.RACEWAY.MIST`; thinner, as the camera goes through it).
+  Performance comes first here: time any change to it against the old one.
 - Changing the island: `python godot/tools/make_raceway.py` (the track network
   at the top, the land and its paint), then
   `godot --headless --path godot --import` and

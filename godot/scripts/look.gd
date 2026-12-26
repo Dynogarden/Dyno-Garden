@@ -257,6 +257,51 @@ static func contact_shadow(radius: float, strength := Tune.SHADOW.STRENGTH) -> M
 	return mi
 
 
+## White spray and a soft cloud of mist, for where a waterfall lands
+## (Tune.SPRAY). `per_m`: puffs per metre of its width.
+static func mist(width: float, per_m: float = Tune.SPRAY.PER_M) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = int(per_m * width)
+	p.lifetime = Tune.SPRAY.LIFE
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(width * 0.5, 0.05, 0.4)
+	pm.direction = Vector3(0, 1, 0.4)
+	pm.spread = 35.0
+	pm.initial_velocity_min = 1.0
+	pm.initial_velocity_max = 2.4
+	pm.gravity = Vector3(0, -3.0, 0)
+	pm.scale_min = Tune.SPRAY.SIZE.x
+	pm.scale_max = Tune.SPRAY.SIZE.y
+	var curve := CurveTexture.new()
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.4))
+	cv.add_point(Vector2(0.3, 1.0))
+	cv.add_point(Vector2(1, 0.0))
+	curve.curve = cv
+	pm.scale_curve = curve
+	p.process_material = pm
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.45, 0.45) * Tune.SPRAY.PUFF
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.render_priority = 2
+	var g := GradientTexture2D.new()
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.95))
+	grad.set_color(1, Color(1, 1, 1, 0.0))
+	g.gradient = grad
+	mat.albedo_texture = g
+	quad.material = mat
+	p.draw_pass_1 = quad
+	return p
+
+
 static func water() -> ShaderMaterial:
 	if not _cache.has("water"):
 		var m := ShaderMaterial.new()
