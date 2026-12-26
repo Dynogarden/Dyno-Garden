@@ -1,8 +1,8 @@
 class_name Plaza
 extends Node3D
-## The race plaza: a sunny square with
-## the Stadium's checkered gate on one side and the Colosseum's columns on
-## the other, a golden egg in between, and your dinos hanging about. Pick a
+## The race plaza: a garden square of pale marble among cherry trees, with
+## the Stadium's archway on one side and the Colosseum's porch on
+## the other, a golden egg's fountain in between, and your dinos hanging about. Pick a
 ## gate, then a cup (or a tier), and Enter. Your chosen dino stands in front;
 ## the round buttons beside its name (or ↑ ↓, W S) swap it for another;
 ## ← → (A D) go along the cups, one level after the next, and 1 to 5 pick one
@@ -73,7 +73,8 @@ func setup(g: Node, gate: String, cup := "") -> void:
 	sun.rotation_degrees = Vector3(-46, -30, 0)
 	sun.light_energy = Look.light(0.9)
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60.0
+	sun.directional_shadow_max_distance = 36.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # (one drawing of the shadows, not four)
 	add_child(sun)
 	_build()
 	_build_ui()
@@ -120,87 +121,37 @@ func _next_race() -> int:
 
 # ---- The square ----
 
-func _mesh(p: Node3D, m: Mesh, at: Vector3, col: Color, line := 2.6) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	mi.material_override = Look.flat(col, line)
-	mi.position = at
-	p.add_child(mi)
-	return mi
-
-
-func _box(p: Node3D, s: Vector3, at: Vector3, col: Color, line := 2.6) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = s
-	return _mesh(p, b, at, col, line)
-
-
-func _drum(p: Node3D, r0: float, r1: float, h: float, at: Vector3, col: Color, line := 2.6) -> MeshInstance3D:
-	var c := CylinderMesh.new()
-	c.bottom_radius = r0
-	c.top_radius = r1
-	c.height = h
-	c.radial_segments = 32
-	c.rings = 1
-	return _mesh(p, c, at, col, line)
-
-
-func _orb(p: Node3D, r: float, at: Vector3, col: Color, squash := 1.0, line := 2.6) -> MeshInstance3D:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = 2.0 * r * squash
-	s.radial_segments = 28
-	s.rings = 14
-	return _mesh(p, s, at, col, line)
-
-
-func _wedge(p: Node3D, s: Vector3, at: Vector3, col: Color, line := 2.6) -> MeshInstance3D:
-	var m := PrismMesh.new()
-	m.size = s
-	return _mesh(p, m, at, col, line)
-
-
+## The garden square, ready-made (tools/bake_plaza.gd): a few big painted pieces, so
+## phones draw it in no time. Only where the gates stand depends on the screen.
 func _build() -> void:
 	if _set:
 		_set.queue_free()
 	_set = Node3D.new()
 	add_child(_set)
-	var v := _set
 	var gx := 4.6 if _wide else 3.0
-	# Clouds, hills, sand.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	for i in 7:
-		for k in 3:
-			_orb(v, rng.randf_range(1.4, 2.5), Vector3(-24.0 + i * 8.0 + k * 1.9, 13.5 + (i % 3) * 3.4 + sin(k * 2.0) * 0.5, -34), Color.WHITE, 0.75, 0.0)
-	for i in 8:
-		_orb(v, 7.5, Vector3(-28 + i * 8.0, -3.4 + (i % 2) * 1.0, -24), [Color("#a5e6a0"), Color("#8fdc9a")][i % 2], 1.0, 2.0)
-	_drum(v, 40, 40, 0.4, Vector3(0, -0.22, 0), Color("#f7dfae"), 0.0)
-	# Rings on the ground, like a big target.
-	for q in [[6.2, Ui.PINK], [5.2, Color("#fff6ea")], [4.2, Ui.BLUE], [3.1, Color("#fff6ea")], [2.0, Ui.PURPLE]]:
-		_drum(v, q[0], q[0], 0.06 + (6.5 - q[0]) * 0.006, Vector3(0, 0, 2.6), q[1], 2.0 if q[0] > 6.0 else 0.0)
-	_stadium_gate(v, gx)
-	_colosseum_gate(v, gx)
-	# The golden egg on its stand.
-	_drum(v, 1.25, 1.1, 0.5, Vector3(0, 0.25, -4.2), Color("#fff6ea"))
-	_drum(v, 0.8, 0.9, 0.9, Vector3(0, 0.9, -4.2), Ui.PURPLE)
-	_orb(v, 0.95, Vector3(0, 2.5, -4.2), Color("#ffd23f"), 1.28)
-	for q in [[-0.4, 2.8, 0.2], [0.35, 2.2, 0.25], [0.15, 3.1, 0.16], [-0.3, 2.0, 0.15]]:
-		_orb(v, q[2], Vector3(q[0], q[1], -3.42), Color("#fff3b8"), 1.0, 0.0)
-	# Bunting from post to post.
-	var cols := [Ui.PINK, Ui.BLUE, Color("#ffd23f"), Ui.PURPLE, Ui.MINT, Ui.PEACH]
-	for side in [-1.0, 1.0]:
-		var p0 := Vector3(side * (gx - 1.9), 4.9, -2.2)
-		var p1 := Vector3(0, 4.3, -4.0)
-		for i in 9:
-			var t := (i + 0.5) / 9.0
-			_wedge(v, Vector3(0.4, 0.46, 0.05), p0.lerp(p1, t) - Vector3(0, sin(t * PI) * 0.7, 0), cols[i % 6], 2.2).rotation.z = PI
-	for q in [[-gx - 4.2, -4.5, "peach_tree"], [gx + 4.4, -4.8, "apple_tree"]]:
-		var m: Node3D = load("res://models/%s.glb" % q[2]).instantiate()
-		Look.dress_plant(m, 2.4)
-		m.position = Vector3(q[0], 0, q[1])
-		m.scale = Vector3.ONE * 1.25
-		v.add_child(m)
+	var all: Node3D = load("res://models/plaza/square.scn").instantiate()
+	_set.add_child(all)
+	for id in ["Set", "Stadium", "Colosseum", "Egg", "Back", "Lawn"]:
+		var mi: MeshInstance3D = all.get_node(id)
+		mi.material_override = Lawn.look() if id == "Lawn" else Look.scenery(0.0)
+		if id in ["Set", "Back", "Lawn"]:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var k := 1.0 if _wide else 0.78   # (phones held upright: smaller and closer together, so both fit)
+	var at := gx if _wide else 2.55
+	for q in [["Stadium", -1.0], ["Colosseum", 1.0]]:
+		var gate: Node3D = all.get_node(q[0])
+		gate.transform = Transform3D(Basis(Vector3.UP, -0.3 * q[1]).scaled(Vector3.ONE * k), Vector3(q[1] * at, 0, -2.6))
+	# (An unseen screen behind the porch's columns: its back wall lies in one calm shade.)
+	var veil := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(4.2, 2.6)
+	veil.mesh = quad
+	veil.position = Vector3(0, 1.75, -0.12)
+	veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	all.get_node("Colosseum").add_child(veil)
+	(all.get_node("Egg") as Node3D).transform = Transform3D(Basis.from_scale(Vector3.ONE * (1.0 if _wide else 0.72)), Vector3(0, 0, -4.4 if _wide else -4.8))
+	_plants(all.get_meta("plants"))
+	_petals()
 	_met.clear()
 	_rival = ""
 	_rival_name = Label3D.new()
@@ -213,48 +164,42 @@ func _build() -> void:
 	_rival_name.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_rival_name.no_depth_test = true
 	_rival_name.visible = false
-	v.add_child(_rival_name)
-	_gate_at = {"stadium": Vector3(-gx, 5.6, -2.6), "colosseum": Vector3(gx, 5.9, -2.6)}
+	_set.add_child(_rival_name)
+	_gate_at = {"stadium": Vector3(-at, 5.6 * k + 0.2, -2.6), "colosseum": Vector3(at, 5.6 * k + 0.2, -2.6)}
 	_gather(gx)
 
 
-## The Stadium: striped posts and a checkered banner.
-func _stadium_gate(v: Node3D, gx: float) -> void:
-	var a := Node3D.new()
-	a.position = Vector3(-gx, 0, -2.6)
-	a.rotation.y = 0.3
-	v.add_child(a)
-	_box(a, Vector3(3.6, 4.2, 0.4), Vector3(0, 2.1, -0.75), Color("#57cf8e"))
-	_box(a, Vector3(2.3, 3.0, 0.42), Vector3(0, 1.5, -0.7), Color("#2b2533"))
-	for k in 5:
-		_box(a, Vector3(2.25 - k * 0.32, 0.1, 0.1), Vector3(0, 0.12 + k * 0.34, -0.44), [Color("#ffcf8f"), Color.WHITE][k % 2], 0.0)
-	for s in [-1.0, 1.0]:
-		for k in 7:
-			_drum(a, 0.34, 0.34, 0.66, Vector3(s * 1.72, 0.33 + k * 0.66, 0), [Ui.BLUE, Color.WHITE][k % 2])
-		_orb(a, 0.46, Vector3(s * 1.72, 4.95, 0), Color("#ffd23f"))
-	_box(a, Vector3(4.02, 1.005, 0.18), Vector3(0, 4.165, 0.31), Color.WHITE, 2.6)
-	for r in 3:
-		for c in 12:
-			if (r + c) % 2:
-				_box(a, Vector3(0.335, 0.335, 0.2), Vector3(-1.84 + c * 0.335, 4.5 - r * 0.335, 0.32), Color("#2b2533"), 0.0)
+## The cherry trees: the gardens' own models, one batch for each kind.
+func _plants(all: Dictionary) -> void:
+	for kind: String in all:
+		var grove := Look.grove(kind, all[kind], Tune.PLAZA.BLOSSOM.get(kind, ""))
+		_set.add_child(grove)
 
 
-## The Colosseum: steps, columns and a golden roof.
-func _colosseum_gate(v: Node3D, gx: float) -> void:
-	var b := Node3D.new()
-	b.position = Vector3(gx, 0, -2.6)
-	b.rotation.y = -0.3
-	v.add_child(b)
-	for k in 3:
-		_box(b, Vector3(5.0 - k * 0.4, 0.2, 2.4 - k * 0.4), Vector3(0, 0.1 + k * 0.2, 0), [Color("#e2d0a6"), Color("#efdfba")][k % 2])
-	_box(b, Vector3(3.8, 3.6, 0.4), Vector3(0, 2.3, -0.75), Color("#e98a6b"))
-	_box(b, Vector3(1.7, 2.6, 0.42), Vector3(0, 1.8, -0.7), Color("#2b2533"))
-	for x in [-1.75, -1.1, 1.1, 1.75]:
-		_drum(b, 0.27, 0.23, 3.3, Vector3(x, 2.2, 0.1), Color("#fff6e2"))
-		_box(b, Vector3(0.66, 0.18, 0.66), Vector3(x, 3.9, 0.1), Color("#f3e3bd"))
-	_box(b, Vector3(4.5, 0.5, 1.3), Vector3(0, 4.25, 0), Color("#f3e3bd"))
-	_wedge(b, Vector3(4.8, 1.0, 1.3), Vector3(0, 5.0, 0), Color("#ffd23f"))
-	_orb(b, 0.3, Vector3(0, 5.0, 0.66), Ui.PINK)
+## Petals drifting down (shaders/petals.gdshader moves them).
+func _petals() -> void:
+	var P: Dictionary = Tune.PLAZA
+	var leaf := RaceShapes.mesh([[[Vector3(0, 0, -0.09), Vector3(0.055, 0, 0), Vector3(0, 0, 0.09), Vector3(-0.055, 0, 0)], Color.WHITE]], false)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.use_colors = true
+	mm.mesh = leaf
+	mm.instance_count = P.PETALS
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(rng.randf_range(-10, 10), 0, rng.randf_range(-9, 5))))
+		mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
+		mm.set_instance_color(i, [Color("#ffc4d6"), Color("#ffdbe6"), Color("#ffa9c4")][i % 3])
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/petals.gdshader")
+	var fall := MultiMeshInstance3D.new()
+	fall.multimesh = mm
+	fall.material_override = m
+	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fall.custom_aabb = AABB(Vector3(-13, -1, -11), Vector3(26, 9, 18))
+	_set.add_child(fall)
 
 
 # ---- Who's here ----
@@ -360,7 +305,9 @@ func _process(delta: float) -> void:
 		_me.rotation.y = lerp_angle(_me.rotation.y, PI - to * 0.55, 1.0 - exp(-7.0 * delta))
 		_me.position.y = 0.05 + sin(_hop * PI) * 0.7
 	# The camera frames the square in the room above the tickets.
-	_cam.fov = 38.0 if _wide else 43.0
+	_cam.fov = 43.0
+	if _wide:   # (a squarish window, like a tablet's, sees wider, so both gates fit)
+		_cam.fov = clampf(rad_to_deg(atan(tan(deg_to_rad(19.0)) * 1.42 * sz.y / sz.x)) * 2.0, 38.0, 49.0)
 	var from := Vector3(_look * 0.8, 3.7, 14.2) if _wide else Vector3(_look * 0.4, 4.4, 17.5)
 	var at := Vector3(_look * 0.5, 2.35, 0) if _wide else Vector3(_look * 0.25, 2.6, 0)
 	var room := _frame.inside()

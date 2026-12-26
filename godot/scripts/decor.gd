@@ -81,6 +81,10 @@ func setup(e: Dictionary) -> void:
 		rotation.y = 0.0   # (its "rot" only says which way a lone piece runs)
 		_make_rails()
 	Look.dress(_model, float(info.get("line", 2.5)) if used(info) else 0.0, info.get("smooth_line", false))
+	if info.has("line_push"):   # (Tune.DECOR "line_push": a line round the outside only)
+		for mi in Look.meshes(_model):
+			if mi.name == "InkLine":
+				mi.material_override = Look.outline_behind(float(info.get("line", 2.5)), info.line_push)
 	if not info.has("garden") and not _themed and not info.get("no_snow", false):   # (a garden's own things are made for it already)
 		Look.garden_dress(_model)
 	if info.has("snow"):   # (powdered with snow in any garden)

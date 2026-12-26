@@ -1,9 +1,10 @@
 class_name Colosseum
 extends Node3D
 ## 🏛️ The Colosseum: bonking (the prototype's Bonk Ring).
-## Two dinos stand on a round mat and clash head to head; the harder bonk
+## Two dinos stand on a round dock in a koi pond and clash head to head; the harder bonk
 ## pushes the meeting point toward the other's edge. Pushed to the edge, a
-## dino teeters, and it's out if it loses the next clash too. Bonking uses
+## dino teeters, and it's out if it loses the next clash too: it lands on the
+## dock's lower ring, never in the water. Bonking uses
 ## stamina: out of it, a dino pushes on softly or takes a power nap (yours:
 ## tap 💤 or Space to curl up, then mash to refill). A tier is five bouts in a
 ## row against Tune.COLOSSEUM.LINEUP (Bramble last); lose once and the run
@@ -44,7 +45,8 @@ var _bottom: HudParts.Sheet               # what's happening, and the buttons
 
 const C := Tune.COLOSSEUM
 const B := Tune.BONK
-const MAT_Y := 0.26           # the top of the mat
+const MAT_Y := 0.26           # the top of the dock…
+const LOW_Y := -0.16          # …and its lower ring, where a dino out of the ring lands (tools/bake_arena.gd)
 
 
 func setup(d: DinoData, t: int, theme: Theme) -> void:
@@ -140,7 +142,7 @@ func _load_bout(b: int, note := "") -> void:
 		f.node.position = Vector3(_place_of(f), MAT_Y, 0)
 	var t: Dictionary = C.TIERS[tier]
 	_title.text = "%s tier · bout %d of 5" % [t.label, b + 1]
-	_say("%s vs %s (%s). Bonk them out of the ring! 🤼%s" % [player.name, rd.name, C.LINEUP[b][3], note])
+	_say("%s vs %s (%s). Bonk them down to the lower deck! 🤼%s" % [player.name, rd.name, C.LINEUP[b][3], note])
 	_next = ""
 	_go.text = "Start bout"
 	_go.disabled = false
@@ -378,9 +380,9 @@ func _finish(winner: Dictionary, how: String) -> void:
 	winner.node.show_heart(true)
 	var lines := []
 	if how == "out":
-		# (The loser has landed on the sand past the edge, seeing stars.)
+		# (The loser has landed on the lower ring, seeing stars.)
 		loser.node.dazed = 2.5
-		lines.append(("%s nudged the sleepy %s right out of the ring!" if loser.napping > 0 else "%s bonked %s right out of the ring!") % [winner.data.name, loser.data.name])
+		lines.append(("%s nudged the sleepy %s down to the lower deck!" if loser.napping > 0 else "%s bonked %s down to the lower deck!") % [winner.data.name, loser.data.name])
 	else:
 		loser.node.mode = "stand"
 		lines.append("Time! %s wins by holding more of the ring." % winner.data.name)
@@ -557,10 +559,10 @@ func _knock(f: Dictionary, hard: float, out: bool) -> void:
 	_slide(f, x, secs)
 	var tw: Tween = f.node.create_tween()
 	if out:
-		tw.tween_property(f.node, "position:y", 0.0, secs).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(f.node, "position:y", LOW_Y, secs).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	else:
 		tw.tween_interval(secs)
-	tw.tween_callback(func(): _dust(Vector3(x, 0.05 if out else MAT_Y + 0.05, 0), 4 + int(hard * 4.0)))
+	tw.tween_callback(func(): _dust(Vector3(x, (LOW_Y if out else MAT_Y) + 0.05, 0), 4 + int(hard * 4.0)))
 
 
 ## The hit itself: a 💥 pops where the heads meet (bigger for a big bonk).
@@ -643,8 +645,9 @@ func _draw_cards() -> void:
 
 func _build_arena() -> void:
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -25, 0)
-	sun.light_energy = Look.light(1.05)
+	sun.rotation_degrees = Vector3(-50, -30, 0)
+	sun.light_energy = Look.light(0.88)
+	sun.light_color = Color("#fff6e8")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # (one drawing of the shadows, not four)
@@ -654,43 +657,74 @@ func _build_arena() -> void:
 	_cam.far = 300.0
 	add_child(_cam)
 	_cam.make_current()
-	# Sand floor, and the round clay mat with a white rim.
-	_cyl(22.0, 0.4, Vector3(0, -0.2, 0), Color("#ecd9a8"), 0.0)
-	_cyl(C.RING_R + 0.18, 0.22, Vector3(0, 0.08, 0), Color("#f7f1e3"))
-	_cyl(C.RING_R, 0.26, Vector3(0, 0.12, 0), Color("#d9876a"), 0.0)
-	_cyl(C.RING_R * 0.12, 0.27, Vector3(0, 0.125, 0), Color("#f2b38f"), 0.0)   # the middle mark
-	# Stepped stone stands round the back, with dinos watching, and arches on top.
-	var rows := 5
-	var segs := 30
-	var seats := []
-	for row in rows:
-		var r := 11.0 + row * 1.5
-		var y := 0.55 + row * 1.0
-		for i in segs:
-			var a := lerpf(-1.9, 1.9, (i + 0.5) / segs)
-			var w := r * (3.8 / segs) * 1.04
-			var b := _box(Vector3(w, 1.0, 1.5), Vector3(sin(a) * r, y - 0.5 + 0.5, -cos(a) * r), Color("#e2d6bd") if row % 2 == 0 else Color("#cfc0a1"), 1.5)
-			b.rotation.y = -a
-			if row < rows - 1 and _rng.randf() < Tune.CROWD.COLOSSEUM:   # someone watching
-				seats.append({"at": Vector3(sin(a) * r, y + 0.5, -cos(a) * r), "turn": -a, "block": 0, "front": row == 0})
+	# The dock in its koi pond, ready-made (tools/bake_arena.gd): a few big pieces, so phones draw it in no time.
+	var pond: Node3D = load("res://models/arena/pond.scn").instantiate()
+	add_child(pond)
+	var lit := Look.flat(Color("#ffd27a"))
+	lit.set_shader_parameter("emit", 0.9)
+	for q in [["Set", Look.scenery(0.0)], ["Lawn", Lawn.look()], ["Glow", lit]]:
+		var mi: MeshInstance3D = pond.get_node(q[0])
+		mi.material_override = q[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_water(pond)
+	_koi(pond)
+	_plants(pond)
+	var seats: Array = pond.get_meta("seats").filter(func(s): return s.sure or _rng.randf() < Tune.CROWD.COLOSSEUM)
 	_crowd = Crowd.new()
 	add_child(_crowd)
-	_crowd.fill(seats, Cups.family(player))
+	_crowd.fill(seats.map(func(s): return s.duplicate()), Cups.family(player))
 	_crowd.excited = Tune.CROWD.IDLE
 	_crowd.watch(Vector3(0, 0.8, 0))
-	var top_r := 11.0 + rows * 1.5 + 0.2
-	var top_y := 0.55 + rows * 1.0
-	for i in 16:
-		var a := lerpf(-1.85, 1.85, i / 15.0)
-		_cyl(0.32, 3.2, Vector3(sin(a) * top_r, top_y + 1.6, -cos(a) * top_r), Color("#f3ecdc"), 1.5)
-		if i < 15:
-			var a2 := lerpf(-1.85, 1.85, (i + 0.5) / 15.0)
-			var lin := _box(Vector3(top_r * 3.7 / 15.0 * 1.05, 0.45, 0.7), Vector3(sin(a2) * top_r, top_y + 3.3, -cos(a2) * top_r), Color("#f3ecdc"), 1.5)
-			lin.rotation.y = -a2
-			if i % 3 == 1:   # a banner hanging between the columns
-				var flag := _box(Vector3(0.7, 1.4, 0.05), Vector3(sin(a2) * (top_r - 0.4), top_y + 2.4, -cos(a2) * (top_r - 0.4)), [Color("#e8665f"), Color("#7fb6e8"), Color("#ffd166")][i % 3], 1.2)
-				flag.rotation.y = -a2
-	Look.fuse(self)   # (190 blocks of stone: far too many for a phone to draw one by one)
+
+
+func _water(pond: Node3D) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/pond_water.gdshader")
+	m.set_shader_parameter("shore_map", pond.get_meta("shore"))
+	m.set_shader_parameter("ripples", load("res://models/raceway/ripples.png"))
+	var box: Rect2 = pond.get_meta("map")
+	m.set_shader_parameter("map_box", Vector4(box.position.x, box.position.y, box.size.x, box.size.y))
+	var flat := PlaneMesh.new()
+	flat.size = Vector2(70, 50)
+	var w := MeshInstance3D.new()
+	w.mesh = flat
+	w.material_override = m
+	w.position.y = pond.get_meta("water_y")
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(w)
+
+
+## The trees and bushes behind: the gardens' own models, one batch for each kind.
+func _plants(pond: Node3D) -> void:
+	var all: Dictionary = pond.get_meta("plants")
+	for kind: String in all:
+		add_child(Look.grove(kind, all[kind], C.BLOSSOM.get(kind, "")))
+
+
+## The koi: one batch, each swimming round its own oval (shaders/koi.gdshader).
+func _koi(pond: Node3D) -> void:
+	var model: MeshInstance3D = pond.get_node("Koi")
+	var K: Array = C.KOI
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.use_colors = true   # (all white: see Crowd.fill)
+	mm.mesh = model.mesh
+	mm.instance_count = K.size()
+	for i in K.size():
+		var q: Array = K[i]
+		mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * q[4]), Vector3(q[0], float(pond.get_meta("water_y")) + 0.02, q[1])))
+		mm.set_instance_custom_data(i, Color(q[2], q[3], _rng.randf(), C.KOI_SPEED / (TAU * (absf(q[2]) + q[3]) * 0.5) * signf(q[5])))
+		mm.set_instance_color(i, Color.WHITE)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/koi.gdshader")
+	var fish := MultiMeshInstance3D.new()
+	fish.multimesh = mm
+	fish.material_override = m
+	fish.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fish.custom_aabb = AABB(Vector3(-14, -2, -12), Vector3(28, 3, 26))
+	add_child(fish)
+	model.queue_free()
 
 
 func _mesh(m: Mesh, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3D:
@@ -700,21 +734,6 @@ func _mesh(m: Mesh, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3D:
 	mi.position = pos
 	add_child(mi)
 	return mi
-
-
-func _box(size: Vector3, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = size
-	return _mesh(b, pos, color, line)
-
-
-func _cyl(r: float, h: float, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3D:
-	var c := CylinderMesh.new()
-	c.top_radius = r
-	c.bottom_radius = r
-	c.height = h
-	c.radial_segments = 48
-	return _mesh(c, pos, color, line)
 
 
 func _sphere(r: float, pos: Vector3, color: Color, line := 2.0) -> MeshInstance3D:

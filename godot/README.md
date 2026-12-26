@@ -1094,6 +1094,8 @@ to send yours. Bought ones and the gardens' own work the same.
 - **Sandcastle** (`castle`): pats it into shape, or pounces on it (playful and
   bossy ones more), looks guilty, and builds it again.
 - **Snowman**: bonks its head off (it hops back on) or sits with it.
+  His ink line sits behind him (`Tune.DECOR` "line_push", `Look.outline_behind`), so it
+  only goes round the outside: round each eye, cheek and button it looked uncanny.
 - **Igloo**: peekaboo from the door, or a nap inside (tired dinos use it like a
   nest). They crawl through the tunnel (`_duck`), and walks go round it.
 - **Sled**: a ride in circles, as wide as there's room for (`LOOPS`).
@@ -1313,6 +1315,26 @@ countdown (`_step_clear`): it can't walk through things in a game, so it used to
 Test: `--game=star|fish|balloon|boulder` starts one with the first dino
 (or `--focus=N`); `--auto` steers it toward the nearest thing.
 
+## The plaza
+
+`scripts/plaza.gd`'s square is ready-made by `tools/bake_plaza.gd` into
+`models/plaza/square.scn` (rerun it after changing the script): Temple Terrace's
+marble, blue and gold among cherry trees.
+
+- The Stadium: an archway onto the track with a checkered band, a star in a laurel,
+  pennants, and its round outer wall behind. The Colosseum: a temple porch with a golden
+  burst in the gable, its two-story round wall behind, and the bouts' koi pond through the
+  door. Between them the golden egg's fountain.
+- The soft shade in corners, under ledges and beneath the trees is worked out while
+  baking and painted into the pieces (`_mesh`, `_open`), so it costs nothing to draw.
+  Marble is kept a shade darker than it should look: in full light, white loses its detail.
+- Six pieces (`Set`, `Lawn`, `Back`, `Stadium`, `Colosseum`, `Egg`): the game puts the
+  gates where the screen has room. Trees are the gardens' own models in batches
+  (`Look.grove`, also round the koi pond), pink by `Tune.PLAZA.BLOSSOM`; petals drift down
+  by `shaders/petals.gdshader` (`Tune.PLAZA.PETALS`).
+- About 390 drawing steps with six dinos in it (970 before). No ink lines: it's scenery.
+- Drafts: `concepts/calm_arenas/`. Test: `--plaza=stadium|colosseum[,LEVEL_EVENT]`.
+
 ## 🏛️ The Colosseum
 
 Bonking, mostly Power (`scripts/colosseum.gd`,
@@ -1342,7 +1364,8 @@ The bonk (`Tune.BONK`, `racer.gd` `wind_up` / `bonk` / `knock`): both rear
 their heads back, charge in and swing them down, freeze a blink as it lands
 (💥), then the loser's head snaps back and it's knocked off its feet, >~<,
 landing with a squash and dust (`colosseum._send_back`). An even clash bounces
-both; out of the ring, it flies onto the sand; a napping dino is just nudged.
+both; out of the ring, it lands on the dock's lower ring (`LOW_Y`), never in
+the water; a napping dino is just nudged.
 They never overlap: `Racer.reach` measures how far each model (with what it's
 wearing) sticks out in front in each pose, and they're placed by that. Only
 the head moves: every dino's body and accessories have two shape keys,
@@ -1351,6 +1374,15 @@ the head moves: every dino's body and accessories have two shape keys,
 `Tune.SPECIES` "swing": keep them in step); eyes and horns follow
 (`_with_head`). To watch it frame by frame, add
 `--write-movie FOLDER/f.png --fixed-fps 30` before the `--`.
+
+Where bouts are held: a round dock in a koi pond, with a lower ring all round it
+to land on (the owner's idea), the crowd on grassy banks and big lily pads. All
+of it is made ahead by `tools/bake_arena.gd` into `models/arena/pond.scn`, a few
+painted pieces (the trees and bushes behind are the gardens' own models, drawn in
+batches). Rerun it after changing the dock. If `RING_R`, `MAT_Y` or `LOW_Y` change, change them there too.
+The water (`shaders/pond_water.gdshader`) has the Orchard's blues but costs
+little: how far the shore is comes ready-made. The koi (`Tune.COLOSSEUM.KOI`,
+`shaders/koi.gdshader`) are one batch and swim round their ovals by themselves.
 
 Test: `--colosseum=TIER[,BOUT]` (0 Beginner … 3 Champion; BOUT 0–4), with
 `--go` to start, `--auto` to nap and mash for you, `--fast=3` and

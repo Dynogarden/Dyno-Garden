@@ -174,6 +174,37 @@ static func flat(color: Color, line := 0.0) -> ShaderMaterial:
 	return m
 
 
+## Many of one garden plant (its .glb's name), standing at `where`, drawn as one batch
+## without ink or shadows; `leaf` recolors its leaves ("#8a5c6a": a cherry tree in bloom).
+static func grove(kind: String, where: Array, leaf := "") -> MultiMeshInstance3D:
+	var model: Node3D = load("res://models/%s.glb" % kind).instantiate()
+	var whole := SurfaceTool.new()
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		whole.append_from(mi.mesh, 0, mi.transform)
+	model.free()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true   # (all white: see Crowd.fill)
+	mm.mesh = whole.commit()
+	mm.instance_count = where.size()
+	for i in where.size():
+		mm.set_instance_transform(i, where[i])
+		mm.set_instance_color(i, Color.WHITE)
+	var m: ShaderMaterial = scenery(0.0)
+	if leaf != "":
+		m = m.duplicate()
+		var c := Color(leaf)
+		if RenderingServer.get_current_rendering_method() != "gl_compatibility":   # (off the web, light adds up differently: brighter here, to look the same)
+			c = Color(c.r * 1.8, c.g * 1.8, c.b * 1.8)
+		m.set_shader_parameter("leaf_tint", c)
+		m.set_shader_parameter("leaf_amount", 0.88)
+	var out := MultiMeshInstance3D.new()
+	out.multimesh = mm
+	out.material_override = m
+	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return out
+
+
 ## Fuses the plain shapes right under `parent` (made with flat()) into one
 ## mesh per color and line. They look just the same, but the phone draws one
 ## thing instead of a hundred. For things that don't move on their own.
@@ -452,12 +483,18 @@ static func dress_plant(root: Node, line := 3.0) -> void:
 	dress(root, line, true)
 	for mi in meshes(root):
 		if mi.name == "InkLine" and mi.get_parent().name != "Trunk":
-			var key := "crown%.2f" % line
-			if not _cache.has(key):
-				var m: ShaderMaterial = outline(line).duplicate()
-				m.set_shader_parameter("depth_push", Tune.INK.CROWN_PUSH)
-				_cache[key] = m
-			mi.material_override = _cache[key]
+			mi.material_override = outline_behind(line, Tune.INK.CROWN_PUSH)
+
+
+## An ink line that sits `push` metres behind the thing it goes round: it shows round
+## the outside, not round every small piece (a snowman's eyes, buttons and cheeks).
+static func outline_behind(line: float, push: float) -> ShaderMaterial:
+	var key := "behind%.2f_%.2f" % [line, push]
+	if not _cache.has(key):
+		var m: ShaderMaterial = outline(line).duplicate()
+		m.set_shader_parameter("depth_push", push)
+		_cache[key] = m
+	return _cache[key]
 
 
 static var _smoothed := {}

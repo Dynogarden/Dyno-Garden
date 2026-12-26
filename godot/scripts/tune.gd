@@ -319,7 +319,7 @@ const DECOR := {
 	"deck_chair": {"label": "Deck chair", "price": 120, "toy": "lounge", "smooth_line": true, "icon": "🪑", "radius": 0.85, "low": true, "garden": "beach", "about": "A striped sling and a pillow. Dinos put their feet up in it. Tap it to send yours."},
 	"starfish": {"label": "Starfish", "price": 30, "icon": "⭐", "radius": 0.45, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A coral starfish with pale spots."},
 	"seashell": {"label": "Seashell", "price": 30, "icon": "🐚", "radius": 0.4, "walk_over": true, "low": true, "line": 1.6, "garden": "beach", "about": "A scallop shell."},
-	"snowman": {"label": "Snowman", "price": 120, "toy": "snowman", "smooth_line": true, "icon": "⛄", "radius": 0.62, "garden": "frost", "about": "Two fat snowballs, a scarf and a bobble hat. Dinos think he's wonderful company. Tap it to send yours."},
+	"snowman": {"label": "Snowman", "price": 120, "toy": "snowman", "smooth_line": true, "line_push": 0.65, "icon": "⛄", "radius": 0.62, "garden": "frost", "about": "Two fat snowballs, a scarf and a bobble hat. Dinos think he's wonderful company. Tap it to send yours."},
 	"snowy_pine": {"label": "Snowy pine", "price": 150, "icon": "🌲", "radius": 1.5, "garden": "frost", "model": "pine_tree", "snow": 1.0, "smooth_line": true, "about": "A big pine under powdery snow, wherever you plant it."},
 	"ice_crystals": {"label": "Ice crystals", "price": 90, "icon": "🧊", "radius": 0.55, "low": true, "garden": "frost", "about": "Tall blue crystals growing out of the snow."},
 	"sled": {"label": "Sled", "price": 110, "toy": "sled", "smooth_line": true, "icon": "🛷", "radius": 0.85, "low": true, "garden": "frost", "about": "A red sled with curly runners. Dinos hop on for a ride. Tap it to send yours."},
@@ -353,7 +353,7 @@ const DECOR := {
 	"scn_shell": {"label": "Seashell", "icon": "🐚", "radius": 0.4, "scenery": true, "garden": "scenery", "walk_over": true, "tiny": true, "low": true},
 	"scn_snow_pine": {"label": "Snowy pine", "icon": "🌲", "radius": 1.5, "scenery": true, "garden": "scenery",   # (the owner's two pines, powdered with snow like the other trees there; little: which pieces are the small one)
 		"model": "pine_tree", "snow": 1.0, "smooth_line": true, "little": {"model": "little_pine", "radius": 0.9, "pieces": ["S1_snow_pine", "S3_snow_pine"]}},
-	"scn_snowman": {"label": "Snowman", "toy": "snowman", "smooth_line": true, "icon": "⛄", "radius": 0.6, "scenery": true, "garden": "scenery"},
+	"scn_snowman": {"label": "Snowman", "toy": "snowman", "smooth_line": true, "line_push": 0.65, "icon": "⛄", "radius": 0.6, "scenery": true, "garden": "scenery"},
 	"scn_ice": {"label": "Ice crystals", "icon": "🧊", "radius": 0.6, "scenery": true, "garden": "scenery", "low": true},
 	"scn_pillar": {"label": "Greek pillar", "icon": "🏛️", "radius": 0.6, "scenery": true, "garden": "scenery"},
 	"scn_broken_pillar": {"label": "Broken pillar", "toy": "statue", "smooth_line": true, "low": true, "icon": "🏛️", "radius": 0.8, "scenery": true, "garden": "scenery"},
@@ -1611,6 +1611,12 @@ const LOOKS := {
 }
 const HEAD_SWING := {"PIVOT": [-0.12, 0.74], "PLANE": [-0.10, 0.82, -0.406, 0.914, -0.12, 0.12], "A": 0.4, "B": 0.4}
 
+# 🌸 The race plaza's garden square (tools/bake_plaza.gd).
+const PLAZA := {
+	"BLOSSOM": {"peach_tree": "#8a5c6a", "apple_tree": "#8f4a62"},   # its trees in two pinks (a leaf's light doubles this)
+	"PETALS": 44,               # drifting down at once
+}
+
 const COLOSSEUM := {
 	"TIERS": [   # scales: the rivals' Power in each bout; coins: a win's coins
 		{"id": "beginner", "label": "Beginner", "icon": "🥉", "scales": [6, 14, 26, 42, 62], "coins": [40, 55, 70, 90, 120]},
@@ -1665,7 +1671,13 @@ const COLOSSEUM := {
 	"GAP": 0.38,                # between clashes each stands this far (m) from where they meet
 	"STEP_BACK": 0.14,          # …and steps back this much more to wind up
 	"KNOCK_PAST": 0.3,          # a knocked-back dino flies up to this much farther, then steps in again
-	"OUT_PAST": 0.75,           # out of the ring: it lands this far past the edge
+	"OUT_PAST": 1.05,           # out of the ring: it lands this far past the edge, on the lower ring
+	# The koi: each swims round its own oval. [its middle x, z, half its width, half its depth (m), size, way round (1 or -1)]
+	"BLOSSOM": {"peach_tree": "#8a5c6a"},   # trees behind the pond in pink (a leaf's light doubles this)
+	"KOI_SPEED": 0.55,          # m a second
+	"KOI": [[0, 0.2, 6.9, 5.2, 0.9, 1], [0, 0.3, 6.2, 4.6, 0.8, 1], [0, 0.3, 7.3, 5.6, 0.95, -1], [0, 0.2, 6.0, 4.7, 0.75, -1],
+		[0, 0.3, 6.5, 4.9, 0.85, 1], [0, 0.2, 7.1, 5.5, 0.8, -1], [-3.4, 5.6, 1.5, 0.7, 0.8, 1], [3.4, 5.8, 1.5, 0.7, 0.85, -1],
+		[0, 5.2, 1.0, 0.55, 0.75, 1], [-6.9, 1.0, 0.8, 1.7, 0.75, 1], [6.9, 0.8, 0.8, 1.6, 0.8, -1]],
 	"MIN_FULLNESS": 15.0,
 	"REST_COST": 6.0,           # what a bout costs
 	"FULLNESS_COST": 8.0,

@@ -17,6 +17,16 @@ var _mown := ""                 # what they're keeping clear of, last time
 var _look_s := 0.0
 
 
+## The lawn's painted patches of green for other places (the Colosseum's banks).
+static func look() -> ShaderMaterial:
+	var T := Tune.LAWN
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/lawn_ground.gdshader")
+	for q in [["strokes", T.STROKES], ["field", load("res://models/lawn/field.res")], ["field_size", 30.0], ["levels", T.LEVELS], ["soft", T.SOFT], ["light_mul", T.LIGHT], ["dark_mul", T.DARK], ["deep_mul", T.DEEP]]:
+		m.set_shader_parameter(q[0], q[1])
+	return m
+
+
 static func here() -> bool:
 	return Game.garden_id in Tune.LAWN.GARDENS and ResourceLoader.exists(DIR + Game.garden_id + ".scn")
 

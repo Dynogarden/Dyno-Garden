@@ -295,7 +295,10 @@ logs "already in use" and exits.
   Gardens, Settings, Colosseum, Stadium) opens over the live garden without
   covering it: the owner asked to pick things, like food for a dino, while
   still in the garden, so don't put menus in front of it. Stadium and
-  Colosseum go to the plaza (`scripts/plaza.gd`), a 3D race hub. Buttons tap
+  Colosseum go to the plaza (`scripts/plaza.gd`), a 3D race hub. It's a
+  garden square: Temple Terrace's marble, blue and gold among cherry trees (the owner's
+  pick), ready-made by `tools/bake_plaza.gd` (README "The plaza"; drafts:
+  `concepts/calm_arenas/`). Buttons tap
   by themselves (`Sfx._hear`). Test `--wheel=food,1`, `--plaza=stadium`.
   The owner wants every screen in this style: build new ones from `Ui`
   (`tile`, `pill`, `shell`, `words`, `meter_button`) and `HudParts` (results and other cards over the game: `HudParts.Sheet`). Decor
@@ -485,7 +488,9 @@ logs "already in use" and exits.
   --auto`. Clashes are a head-swing bonk and a knockback (`Tune.BONK`,
   `racer.gd` `wind_up` / `bonk` / `knock`; the head turns by the `swing_a` /
   `swing_b` shape keys, make_models.py `SWING` = `Tune.HEAD_SWING`), and
-  fighters are spaced by `Racer.reach` so they never overlap. Dinos keep personal space (`Tune.PERSONAL_SPACE`,
+  fighters are spaced by `Racer.reach` so they never overlap. Bouts are on a dock in a koi
+  pond (`tools/bake_arena.gd`); a loser lands on its lower ring, never in the water (the
+  owner's wish). Dinos keep personal space (`Tune.PERSONAL_SPACE`,
   `_keep_apart`, two circles per body). Decor turns while placed or held
   (Q / E, wheel, ⟲ ⟳; `Tune.DECOR_TURN`). Tapping a tree, bush or decoration
   picks it (`garden.pick_item`, it glows): Turn, Move, Another and Put away come up
