@@ -6,7 +6,8 @@ extends Node3D
 ## all of it; tap one part to practise just that; tap the mat for a friendly
 ## bout with a friend. Dinos also come and use it by themselves. Real
 ## training: exp in the stats it uses (Tune.PRACTICE). Where it lies in each
-## garden: PRACTICE.SPOTS. Test: --practice=lap|swim|fly|power|spar.
+## garden: PRACTICE.SPOTS. What it's made of, a set per garden:
+## tools/bake_practice.gd (run it again after changing SPOTS or LANE). Test: --practice=lap|swim|fly|power|spar.
 
 const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
 
@@ -22,7 +23,6 @@ var garden: Node
 var mid := Vector3.ZERO       # the middle of the loop
 var half := 5.2               # half a straight's length…
 var bend := 3.4               # …and the bends' radius
-var _look: Dictionary         # this garden's colors
 var _bag: Node3D
 var _bag_a := 0.0             # how far the bag's swung (radians), and how fast
 var _bag_v := 0.0
@@ -51,7 +51,6 @@ func setup(g: Node) -> void:
 	mid = Vector3(s.at.x, 0, s.at.y)
 	half = s.half
 	bend = s.bend
-	_look = Tune.PRACTICE.LOOKS[Game.garden_id]
 	position = mid
 	_build()
 
@@ -120,63 +119,6 @@ func _mat_r() -> float:
 	return minf(bend - Tune.PRACTICE.LANE * 0.5 - 0.25, 1.9)
 
 
-func _mesh(p: Node3D, m: Mesh, where: Vector3, col: Color, line := 2.4) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = m
-	mi.material_override = Look.flat(col, line)
-	mi.position = where
-	if _look.get("emit", 0.0) > 0.0 and col != _look.lane:
-		Look.param(mi, "emit", _look.emit)
-	p.add_child(mi)
-	return mi
-
-
-func _rod(p: Node3D, r: float, h: float, where: Vector3, col: Color, line := 2.4) -> MeshInstance3D:
-	var c := CylinderMesh.new()
-	c.top_radius = r
-	c.bottom_radius = r
-	c.height = h
-	c.radial_segments = 20
-	c.rings = 1
-	return _mesh(p, c, where, col, line)
-
-
-func _torus(p: Node3D, r: float, thick: float, where: Vector3, col: Color, line := 2.4) -> MeshInstance3D:
-	var t := TorusMesh.new()
-	t.inner_radius = r - thick
-	t.outer_radius = r + thick
-	t.rings = 32
-	t.ring_segments = 10
-	return _mesh(p, t, where, col, line)
-
-
-func _ball(p: Node3D, r: float, where: Vector3, col: Color, line := 2.4) -> MeshInstance3D:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2.0
-	s.radial_segments = 20
-	s.rings = 10
-	return _mesh(p, s, where, col, line)
-
-
-## A flat band round the loop, between two distances from the lane's middle.
-func _band(a: float, b: float, y: float, col: Color, dashes := false) -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := 120
-	for i in n:
-		if dashes and i % 4 >= 2:
-			continue
-		var s0 := length() * i / n
-		var s1 := length() * (i + 1) / n
-		var q := [at(s0, a), at(s1, a), at(s1, b), at(s0, b)].map(func(v): return v - mid + Vector3.UP * y)
-		for k in [0, 2, 1, 0, 3, 2]:
-			st.set_normal(Vector3.UP)
-			st.add_vertex(q[k])
-	var mi := _mesh(self, st.commit(), Vector3.ZERO, col, 0.0)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
 ## A part you can tap: its own node (so all of it glows under the pointer)
 ## at a place on the loop, turned along it, with something to tap.
 func _part(what: String, s: float, size: Vector3, up: float) -> Node3D:
@@ -204,28 +146,50 @@ func _tap(n: Node3D, what: String, size: Vector3, up: float) -> void:
 	n.add_child(body)
 
 
+const LINE := 2.4   # the ink lines
+
+## Puts one of the garden's ready-made pieces (tools/bake_practice.gd) in its place.
+func _place(kit: Node, what: String, p: Node3D) -> void:
+	for mi: MeshInstance3D in kit.get_node(what).get_children():
+		var m := mi.duplicate() as MeshInstance3D
+		match String(mi.name):
+			"Line": m.material_override = Look.scenery(LINE)
+			"Plain": m.material_override = Look.scenery(0.0)
+			"Glow": m.material_override = Look.glowing(LINE)
+			"GlowPlain": m.material_override = Look.glowing(0.0)
+			"Water":   # (the garden's own pond water, foam round its edge)
+				m.material_override = Look.water()
+				for k in Tune.PRACTICE.WATER:
+					Look.param(m, k, Tune.PRACTICE.WATER[k])
+		if not m.name.contains("Line") and m.name != "Glow":
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		p.add_child(m)
+
+
 func _build() -> void:
 	var w: float = Tune.PRACTICE.LANE
-	_band(-w * 0.5 - 0.12, w * 0.5 + 0.12, 0.022, _look.edge)
-	_band(-w * 0.5, w * 0.5, 0.034, _look.lane)
-	_band(-0.045, 0.045, 0.042, _look.edge, true)
+	var kit: Node = load("res://models/practice/%s.scn" % Game.garden_id).instantiate()
+	_place(kit, "Track", self)
+	for q in ["Road", "Kerb", "Kerb2"]:   # painted like the race island's (their shaders)
+		var mi := kit.get_node_or_null(q) as MeshInstance3D
+		if mi:
+			mi = mi.duplicate()
+			var m := ShaderMaterial.new()
+			m.shader = load("res://shaders/raceway_%s.gdshader" % ("track" if q == "Road" else "kerb"))
+			if q == "Road":
+				m.set_shader_parameter("brush", load("res://models/raceway/ripples.png"))
+				m.set_shader_parameter("half_wide", w * 0.5)
+				m.set_shader_parameter("lanes", 2.0)
+			var paint: Dictionary = Tune.PRACTICE.ROADS[Game.garden_id][q.trim_suffix("2")]
+			for k in paint:
+				m.set_shader_parameter(k, paint[k])
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
 
-	# The start: striped posts, a checkered banner and the time board.
+	# The start, with the time board over it.
 	var gate := _part("lap", _gate_s(), Vector3(w + 0.8, 2.6, 0.9), 1.3)
-	for side in [-1.0, 1.0]:
-		for k in 5:
-			_rod(gate, 0.13, 0.44, Vector3(side * (w * 0.5 + 0.12), 0.22 + k * 0.44, 0), [_look.a, Color.WHITE][k % 2])
-		_ball(gate, 0.2, Vector3(side * (w * 0.5 + 0.12), 2.34, 0), _look.b)
-	var cell := (w + 0.24) / 9.0
-	var white := BoxMesh.new()
-	white.size = Vector3(cell * 9.0, cell * 2.0, 0.09)
-	_mesh(gate, white, Vector3(0, 2.02, 0), Color.WHITE)
-	for r in 2:
-		for c in 9:
-			if (r + c) % 2:
-				var b := BoxMesh.new()
-				b.size = Vector3(cell, cell, 0.11)
-				_mesh(gate, b, Vector3((c - 4) * cell, 2.02 + (r - 0.5) * cell, 0), Ui.INK, 0.0)
+	_place(kit, "Gate", gate)
 	_board = Label3D.new()
 	_board.font = Ui.title_font()
 	_board.font_size = 56
@@ -233,68 +197,37 @@ func _build() -> void:
 	_board.outline_size = 22
 	_board.outline_modulate = Ui.INK
 	_board.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_board.position = Vector3(0, 2.75, 0)
+	_board.position = Vector3(0, kit.get_meta("board_y"), 0)
 	gate.add_child(_board)
 	_show_best()
 
 	for s in _log_s():   # logs across the lane
-		var n := _part("lap", s, Vector3(w, 0.5, 0.6), 0.25)
-		_rod(n, 0.15, w * 0.86, Vector3(0, 0.15, 0), _look.log).rotation.z = PI * 0.5
-		for side in [-1.0, 1.0]:
-			_rod(n, 0.105, 0.03, Vector3(side * (w * 0.43 + 0.012), 0.15, 0), _look.log.lightened(0.45), 0.0).rotation.z = PI * 0.5
-
-	# The splash pool: a blow-up one, two rings high.
-	var pool := _part("swim", _pool_s(), Vector3(2.6, 0.7, 2.6), 0.3)
-	_torus(pool, 1.12, 0.15, Vector3(0, 0.14, 0), _look.a)
-	_torus(pool, 1.12, 0.13, Vector3(0, 0.36, 0), Color.WHITE)
-	_rod(pool, 1.04, 0.05, Vector3(0, 0.27, 0), Color("#4cc4ee"), 0.0)
-	for q in [[0.3, 0.35, 0.16], [-0.45, -0.1, 0.11], [0.1, -0.5, 0.13]]:
-		_rod(pool, q[2], 0.052, Vector3(q[0], 0.275, q[1]), Color("#c9f1ff"), 0.0)
-
+		_place(kit, "Log", _part("lap", s, Vector3(w, 0.5, 0.6), 0.25))
+	_place(kit, "Pool", _part("swim", _pool_s(), Vector3(2.7, 0.7, 2.7), 0.3))
 	for s in _ring_s():   # hoops on posts, over the lane
 		var n := _part("fly", s, Vector3(1.9, 2.6, 0.5), 1.5)
 		var hoop := Node3D.new()
 		hoop.position.y = 1.85
 		n.add_child(hoop)
-		_torus(hoop, 0.86, 0.075, Vector3.ZERO, Color("#ffd23f")).rotation.x = PI * 0.5
-		for side in [-1.0, 1.0]:
-			_rod(n, 0.055, 1.85, Vector3(side * 0.94, 0.92, 0), Color.WHITE)
+		_place(kit, "Hoop", hoop)
+		_place(kit, "Posts", n)
 		_rings.append(hoop)
 
-	# The bag: striped and grumpy, hung from a bar over the lane.
+	# The bag, hung from a bar over the lane.
 	var frame := _part("power", _bag_s(), Vector3(2.6, 2.6, 1.0), 1.3)
-	for side in [-1.0, 1.0]:
-		_rod(frame, 0.09, 2.5, Vector3(side * (w * 0.5 + 0.1), 1.25, 0), _look.b)
-	_rod(frame, 0.09, w + 0.4, Vector3(0, 2.5, 0), _look.b).rotation.z = PI * 0.5
+	_place(kit, "Frame", frame)
 	_bag = Node3D.new()
 	_bag.position = Vector3(0, 2.5, 0)
 	frame.add_child(_bag)
-	_rod(_bag, 0.03, 0.75, Vector3(0, -0.4, 0), Color.WHITE, 1.6)
-	var body := CapsuleMesh.new()
-	body.radius = 0.42
-	body.height = 1.4
-	body.radial_segments = 20
-	_mesh(_bag, body, Vector3(0, -1.4, 0), _look.a)
-	_torus(_bag, 0.41, 0.05, Vector3(0, -1.18, 0), Color.WHITE, 0.0)
-	_torus(_bag, 0.41, 0.05, Vector3(0, -1.72, 0), Color.WHITE, 0.0)
-	for side in [-1.0, 1.0]:   # a frown, facing whoever's coming
-		var brow := BoxMesh.new()
-		brow.size = Vector3(0.17, 0.045, 0.05)
-		_mesh(_bag, brow, Vector3(side * 0.14, -1.29, -0.40), Ui.INK, 0.0).rotation.z = side * 0.45
-		_ball(_bag, 0.045, Vector3(side * 0.13, -1.39, -0.405), Ui.INK, 0.0)
-	var pout := BoxMesh.new()
-	pout.size = Vector3(0.15, 0.035, 0.04)
-	_mesh(_bag, pout, Vector3(0, -1.53, -0.415), Ui.INK, 0.0)
+	_place(kit, "Bag", _bag)
 
 	# The sparring mat.
 	var mat := Node3D.new()
 	add_child(mat)
 	var r := _mat_r()
 	_tap(mat, "spar", Vector3(r * 1.7, 0.3, r * 1.7), 0.1)
-	_rod(mat, r, 0.09, Vector3(0, 0.045, 0), Color.WHITE)
-	_rod(mat, r * 0.88, 0.1, Vector3(0, 0.052, 0), _look.b, 0.0)
-	_rod(mat, r * 0.32, 0.106, Vector3(0, 0.055, 0), Color.WHITE, 0.0)
-	_rod(mat, r * 0.24, 0.11, Vector3(0, 0.057, 0), _look.a, 0.0)
+	_place(kit, "Mat", mat)
+	kit.free()
 
 
 func _show_best() -> void:

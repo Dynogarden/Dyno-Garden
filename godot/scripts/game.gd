@@ -643,7 +643,7 @@ func _catch_up(seconds: float) -> void:
 	var minutes := seconds / 60.0 * Tune.DRAIN.AWAY_SPEED
 	var floor_v: float = Tune.DRAIN.AWAY_FLOOR
 	for d in dinos:
-		for pair in [["fullness", Tune.DRAIN.FULLNESS_PER_MIN], ["rest", Tune.DRAIN.REST_PER_MIN],
+		for pair in [["fullness", Tune.DRAIN.FULLNESS_PER_MIN], ["rest", d.tire(minutes) / maxf(minutes, 0.001)],
 				["affection", Tune.DRAIN.AFFECTION_PER_MIN]]:
 			var now: float = d.get(pair[0])
 			if now > floor_v:

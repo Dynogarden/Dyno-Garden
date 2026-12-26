@@ -131,9 +131,19 @@ the middle of a race, bout or minigame it asks for a second press.
 ## Practice course
 
 A little loop on each garden's front lawn (`scripts/practice.gd`, numbers in
-`Tune.PRACTICE`), in the garden's own colors: start gate, rings to fly
-through, a splash pool, logs to hop, a bag to bonk, and a sparring mat in the
-middle.
+`Tune.PRACTICE`): start gate, rings to fly through, a splash pool, logs to hop,
+a bag to bonk, and a sparring mat in the middle. Each garden's is made of its
+own things: timber, apples and flower hoops on a dirt track (Orchard);
+surfboards, bamboo, life rings and a boardwalk (Sunny Shores); candy-striped
+posts, ice and shoveled snow (Frosty Field); marble columns, gold laurels and
+flagstones (Temple Terrace); tubes of light (Neon Night).
+
+- **The pieces** come from `tools/bake_practice.gd`, in the race island's style
+  (`race_shapes.gd`), each merged into a shape or two, so the course takes far
+  fewer draws than the plain shapes it was made of. It saves
+  `models/practice/<garden>.scn`; run it again after changing it, or
+  `Tune.PRACTICE`'s `SPOTS` or `LANE`. The Orchard's and Frosty Field's roads use
+  the race island's road shader (`ROADS`), and the pool has the garden's own water.
 
 - **Tap the gate** (or a log): your dino runs a timed lap of everything. The
   best lap shows over the gate. Better stats make it quicker (`PACE`).
@@ -608,7 +618,13 @@ Test: `--huddle=3|4|5`.
   (😆, more likely as friends and when playful) or one is cross (💢, more
   likely when grumpy or shy).
 - **Napping together:** a sleepy Good friend curls up beside a napping
-  dino (💞); they rest faster and grow closer.
+  dino (💞); they rest faster (`SNUGGLE_REST_BONUS`) and grow closer. It looks
+  for a free nest near the friend first (`garden.nest_beside`, within
+  `Tune.TOGETHER.NEST_NEAR`), else lies down on the grass at its side. A nest
+  fills Rest twice as fast as the grass (`Tune.NEST_REST_BONUS`), and the two
+  add up. After a proper nap in a nest or the igloo a dino wakes with a big
+  stretch, well rested: for 40 minutes of play its Rest drains half as fast
+  (`Tune.COZY`, `DinoData.cozy` / `tire`; the card says so under its name).
 
 Test with `--together=play|share|bonk|snuggle`. `--heart` has dino 0 eat
 a heart fruit (it explains why no egg is coming, if one isn't).
@@ -1488,10 +1504,11 @@ to the stadium or on to the next area by one of two ways:
   Performance comes first here: time any change to it against the old one.
 - Off the top of the Waterfall Slide, a racer with any Fly at all takes wing and
   glides down to the water ("soar": `race._doing`, `Raceway.leap`,
-  `Tune.RACEWAY.LEAP`); one with Fly 0 swims down the falls. It's only for show:
-  the leap covers the same stretch of course at swimming speed, a stroke streak
-  carries over it, and after landing there's a beat and a half to find the rhythm
-  again. Under Fly 45 or so it flaps all the way instead of gliding. The camera
+  `Tune.RACEWAY.LEAP`); one with Fly 0 swims down the falls. The more Fly
+  (`Raceway.leap_skill`, best at 1000), the higher it springs, the farther out it
+  lands (2 to 14 m past the foot) and the faster it goes in the air (4 to 14%:
+  about half a second in all). A stroke streak carries over the leap, and after
+  landing there's a beat and a half to find the rhythm again. Under Fly 45 or so it flaps all the way instead of gliding. The camera
   swings out over the sea and is back behind the dino before it lands.
 - Changing the island: `python godot/tools/make_raceway.py` (the track network
   at the top, the land and its paint), then

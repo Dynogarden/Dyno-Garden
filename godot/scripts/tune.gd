@@ -291,7 +291,7 @@ const DECOR := {
 	"peach_tree": {"label": "Peach tree", "price": 400, "icon": "🍑", "plant": "tree", "fruit": "peach", "radius": 1.3, "about": "Grows peaches."},
 	"blueberry_bush": {"label": "Blueberry bush", "price": 250, "icon": "🫐", "plant": "bush", "fruit": "blueberry", "radius": 0.9, "about": "Grows blueberries."},
 	"raspberry_bush": {"label": "Raspberry bush", "price": 250, "icon": "🍓", "plant": "bush", "fruit": "raspberry", "radius": 0.9, "about": "Grows raspberries."},
-	"nest": {"label": "Cozy nest", "price": 300, "icon": "🪺", "radius": 0.9, "use": "nap", "walk_over": true, "line": 1.4, "about": "Sleepy dinos curl up here and rest faster. Each garden has its own kind."},   # (line: a thin ink line, the straws are fine)
+	"nest": {"label": "Cozy nest", "price": 300, "icon": "🪺", "radius": 0.9, "use": "nap", "walk_over": true, "line": 1.4, "about": "Dinos rest twice as fast in here, and wake up well rested. Put a few together, and friends nap side by side."},   # (line: a thin ink line, the straws are fine)
 	"pine_tree": {"label": "Pine tree", "price": 150, "icon": "🌲", "radius": 1.5, "line": 3.0, "smooth_line": true, "about": "A big pine (the owner's model)."},
 	"little_pine": {"label": "Little pine", "price": 80, "icon": "🌲", "radius": 0.9, "line": 3.0, "smooth_line": true, "about": "A small pine."},
 	"flowers": {"label": "Daisies", "price": 50, "icon": "🌼", "radius": 0.45, "walk_over": true, "about": "A clump of daisies."},
@@ -368,7 +368,14 @@ const PLACING := {
 	"EDGE": 1.0,            # metres in from the cliffs and the disk's rim (anywhere on the ground inside them is fine)
 	"PLANT_REACH": 3.0,     # fruit plants: at most this far from where dinos walk, so they can get the fruit
 }
-const NEST_REST_BONUS := 1.6     # napping in a nest fills Rest this much faster
+const NEST_REST_BONUS := 2.0     # napping in a nest fills Rest this much faster
+# Waking up on its own from a proper nap in a nest (or the igloo), a dino is well
+# rested: for a while it gets tired more slowly.
+const COZY := {
+	"NAP": 25.0,       # Rest it has to have slept back in there (so a quick lie-down doesn't count)
+	"MINUTES": 40.0,   # how long it lasts (of play)
+	"TIRES": 0.5,      # Rest drains this much as fast meanwhile
+}
 const SHOP := {
 	"START_COINS": 600,          # a new game starts with this many
 	"HEART_PRICE": 300,          # heart fruit, always for sale
@@ -774,14 +781,13 @@ const PRACTICE := {
 	},
 	"LANE": 1.9,                 # how wide the lane is
 	"RINGS": [0.34, 0.6, 0.86], "LOGS": [0.2, 0.5, 0.8],   # how far along their straights
-	# Each garden's colors: the lane, its edges, two bright ones and the logs (emit: they glow).
-	"LOOKS": {
-		"orchard": {"lane": Color("#e8c48c"), "edge": Color("#fff6e2"), "a": Color("#f4989a"), "b": Color("#ffcb1f"), "log": Color("#a9714a")},
-		"beach": {"lane": Color("#e9b98a"), "edge": Color("#fffaf0"), "a": Color("#2fc4ea"), "b": Color("#ff8a5c"), "log": Color("#c9a27c")},
-		"frost": {"lane": Color("#a9d8ee"), "edge": Color("#ffffff"), "a": Color("#8b9cf0"), "b": Color("#ff6f78"), "log": Color("#94694a")},
-		"hero": {"lane": Color("#e6d3ae"), "edge": Color("#fffdf6"), "a": Color("#c765f2"), "b": Color("#ffcb1f"), "log": Color("#f1ece2")},
-		"neon": {"lane": Color("#3a2f7a"), "edge": Color("#6fe8ff"), "a": Color("#ff5fc8"), "b": Color("#6fe8ff"), "log": Color("#a078ff"), "emit": 0.55},
+	# The painted roads (raceway_track.gdshader) and their kerbs. The other gardens' lanes
+	# are planks, flagstones and light: tools/bake_practice.gd.
+	"ROADS": {
+		"orchard": {"Road": {"run": Color("#e8bd86")}, "Kerb": {"run": Color("#f0837c")}},
+		"frost": {"Road": {"run": Color("#a9d9f2"), "line": Color("#ffffff")}},
 	},
+	"WATER": {"oval": Vector2(1.15, 1.15), "depth_for_deep": 0.4, "foam_width": 0.1, "ripple_size": 1.5},   # the pool's (water_toon.gdshaderinc)
 	"PACE": [2.5, 6.0], "PACE_FULL": 2000.0,   # m per second with the part's stat at 0 … at PACE_FULL
 	"TRIP": 0.18,                # chance a beginner trips on a log (none left by Run 300)
 	"REPEATS": 3,                # practising one part: this many goes
@@ -933,6 +939,7 @@ const TOGETHER := {
 	"SNUGGLE_AT": 55.0,        # friendship needed (Good friends)
 	"SNUGGLE_REST": 70.0,      # the friend joins if its Rest is below this
 	"SNUGGLE_REST_BONUS": 1.4, # rest comes faster snuggled up
+	"NEST_NEAR": 4.5,          # a free nest this close to the sleeping friend (m): it curls up in that, not on the grass
 	"SNUGGLE_PER_MIN": 2.0,    # friendship while they sleep side by side
 }
 
@@ -1693,10 +1700,12 @@ const COLOSSEUM := {
 const RACEWAY := {
 	"HOVER": 1.1,                # flying racers go this high over their path (m)
 	# Off the top of the Waterfall Slide: a dino with any Fly at all glides down
-	# (one with none swims down it).
+	# (one with none swims down it). [with hardly any Fly, with BEST_AT or more]
 	"LEAP": {
-		"RUN_OUT": 7.0,          # it comes down this far past the foot of the falls (m along the course)
-		"UP": 1.5,               # a spring off the top, this high (m)…
+		"BEST_AT": 1000.0,       # Fly for the longest leap (half as good at a quarter of this)
+		"RUN_OUT": [2.0, 14.0],  # it comes down this far past the foot of the falls (m along the course)
+		"SPEED": [0.04, 0.14],   # it goes this much faster in the air
+		"UP": [1.1, 2.3],        # a spring off the top, this high (m)…
 		"UP_BY": 0.42,           # …over this share of the way
 		"CAMERA": {"BACK": 3.4, "SIDE": -7.6, "UP": 1.7, "AHEAD": 0.6,   # from out over the sea, so you see the falls and its wings…
 			"TILL": 0.62, "SWING_S": 0.6},   # …till this far across; how long it takes to swing round (s)

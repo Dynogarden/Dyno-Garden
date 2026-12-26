@@ -82,6 +82,7 @@ var _hop_y := 0.0
 var _hop_v := 0.0
 var _lift := 0.0                       # carried: how high it dangles
 var _lift_goal := 0.0
+var _slept := 0.0                      # Rest it's slept back in a nest, this nap
 var _wade := 0.0                       # 0 on land, 1 swimming
 var _wade_goal := 0.0
 var _curl := 0.0                       # 0 standing, 1 curled up asleep
@@ -547,12 +548,15 @@ func _needs(delta: float) -> void:
 	if snug:
 		data.befriend(snuggle_with.data, Tune.TOGETHER.SNUGGLE_PER_MIN * minutes * 0.5)   # (each of the two adds half)
 	if is_asleep():
+		var had := data.rest
 		data.change("rest", Tune.NAP_REST_PER_SEC * delta * (Tune.NEST_REST_BONUS if _nest else 1.0)
 			* (Tune.TOGETHER.SNUGGLE_REST_BONUS if snug else 1.0))
+		if _nest:
+			_slept += data.rest - had
 		if data.rest >= Tune.NEED_MAX:
 			wake()
 	else:
-		data.change("rest", -Tune.DRAIN.REST_PER_MIN * minutes * data.drain_mult("rest") * (Tune.LIFE.OLD_SLEEPY if data.elder() else 1.0))
+		data.change("rest", -data.tire(minutes) * data.drain_mult("rest") * (Tune.LIFE.OLD_SLEEPY if data.elder() else 1.0))
 	data.age_min += minutes
 	if data.fullness < Tune.LIFE.NEGLECT_BELOW or data.rest < Tune.LIFE.NEGLECT_BELOW or data.affection < Tune.LIFE.NEGLECT_BELOW:
 		data.add_bond(-Tune.LIFE.NEGLECT_PER_MIN * minutes)
@@ -1984,6 +1988,7 @@ func _leave_nest() -> void:
 	if _nest and is_instance_valid(_nest) and _nest.user == self:
 		_nest.user = null
 	_nest = null
+	_slept = 0.0
 
 
 ## Testing: walks somewhere (across the bridge if need be).
@@ -1997,6 +2002,7 @@ func wake(early := false) -> void:
 	if not is_asleep():
 		_leave_nest()
 		return
+	var cozy: bool = _slept >= Tune.COZY.NAP
 	_leave_nest()
 	if snuggle_with and is_instance_valid(snuggle_with) and snuggle_with.snuggle_with == self:
 		snuggle_with.snuggle_with = null
@@ -2009,8 +2015,27 @@ func wake(early := false) -> void:
 		var penalty := maxf(1.0, Tune.WAKE_PENALTY_MAX * (1.0 - data.rest / Tune.NEED_MAX))
 		data.change("affection", -penalty)
 		Game.say("%s got woken up early and is a little grumpy. (💕 -%d)" % [data.name, roundi(penalty)])
+	elif cozy:
+		data.cozy = Tune.COZY.MINUTES
+		Game.say("%s woke up cozy and well rested! ☀️" % data.name)
+		_big_stretch()
 	else:
 		Game.say("%s woke up, fully rested! ☀️" % data.name)
+
+
+## A long, happy stretch after a good nap: down in front with its head up, a shake
+## of its wings, and it's ready for anything.
+func _big_stretch() -> void:
+	_next_think = _t + 3.0
+	var job := _start_job("idle")
+	strike({"pitch": 0.2, "head": -0.3, "wings": 0.3})
+	if not await _wait(job, 0.9):
+		return
+	strike({"rear": 0.14, "head": -0.2, "wings": 1.0, "paws": 0.6})
+	_happy = 1.8
+	hop(2.2)
+	if await _wait(job, 0.7):
+		strike({})
 
 
 # ---- Touch ----
@@ -2114,28 +2139,37 @@ func snuggled() -> bool:
 		and snuggle_with.is_asleep() and snuggle_with.snuggle_with == self
 
 
-## Toddles over and curls up beside a Good friend who's napping.
+## Toddles over and curls up beside a Good friend who's napping: in a free nest
+## close to it if there is one, else on the grass at its side.
 func nap_beside(friend: Dino) -> void:
+	var nest: Decor = garden.nest_beside(friend, self)
+	_leave_nest()
+	if nest:
+		nest.user = self
+		_nest = nest
 	var job := _start_job("to_nest")
 	# Side by side as you see them (to the friend's left or right on screen).
 	var side: Vector3 = garden._cam_right()
 	if side.dot(position - friend.position) < 0.0:
 		side = -side
 	var spot: Vector3 = garden.clamp_to_lawn(friend.position + side * 1.7 * (data.size() + friend.data.size()) * 0.5)
-	if not await _walk(job, spot, Tune.IDLE.WALK_SPEED):
+	if not await _walk(job, nest.position if nest else spot, Tune.IDLE.WALK_SPEED):
+		if nest and _nest == nest and action != "sleep":
+			_leave_nest()
 		return
 	if not is_instance_valid(friend) or not friend.is_asleep():
+		_leave_nest()
 		_done(job)
 		nap()
 		return
-	_face_toward(friend.position)
+	_face_toward(garden.camera_position() if nest else friend.position)
 	_start_job("sleep")
 	data.asleep = true
 	snuggle_with = friend
 	friend.snuggle_with = self
 	Sfx.play("yawn")
 	garden.float_text(self, "💞", Color("#f06292"))
-	Game.say("%s curled up next to %s for a nap together. 💞💤" % [data.name, friend.data.name])
+	Game.say(("%s curled up in the nest next to %s. 💞💤" if nest else "%s curled up next to %s for a nap together. 💞💤") % [data.name, friend.data.name])
 
 
 ## How far its nose is in front of its middle (m), measured on its skin

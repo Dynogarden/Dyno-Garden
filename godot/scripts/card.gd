@@ -603,6 +603,8 @@ func refresh() -> void:
 		_pill.text = "Baby %s · growing up %d%%" % [sp.to_lower(), int(d.grow * 100)]
 	else:
 		_pill.text = "%s · %s" % [sp, "asleep 💤" if dino.is_asleep() else d.age_text() + (" · getting on in years" if d.elder() else "")]
+	if d.cozy > 0.0 and not dino.is_asleep() and dino.action != "cocoon":
+		_pill.text += " · well rested"
 	if d.dye_tier() > 0:   # a hint, no spoilers
 		_pill.text += ["", " · 🎨 feeling a bit… colorful", " · 🎨 feeling very… colorful", " · 🎨 feeling WAY too colorful"][d.dye_tier()]
 	for need in Tune.NEEDS:

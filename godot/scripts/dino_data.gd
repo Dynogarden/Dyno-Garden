@@ -55,6 +55,7 @@ var friends := {}             # other dino's id -> friendship (-100 to 100)
 var mate := 0.0               # hidden: fills over time once grown; full → ready to court
 var parents := []             # its parents: [{"id", "name"}]
 var original_color := ""      # its color before any dye fruit ("" = never dyed)
+var cozy := 0.0               # minutes left of being well rested, after a nap in a nest (Tune.COZY)
 var dye_buzz := 0.0           # hidden: dye fruit buildup (Tune.DYE_BUZZ; halves every few minutes)
 var dye_at := 0.0             # when the buildup was last looked at (unix time): it wears off while you're away too
 var dye_hex := ""             # the last dye's color (its burps and sneezes come out this color)
@@ -250,6 +251,7 @@ static func reborn(src: Dictionary) -> DinoData:
 	d.cocoon_kind = ""
 	d.mate = 0.0
 	d.dye_buzz = 0.0
+	d.cozy = 0.0
 	d.tummy_ache_until = 0.0
 	d.asleep = false
 	d.affection = 80.0
@@ -528,6 +530,13 @@ func dragon_words() -> String:
 	return ", ".join(bits)
 
 
+## How much Rest it loses in some minutes awake; being well rested wears off with them.
+func tire(minutes: float) -> float:
+	var good := minf(cozy, minutes)
+	cozy -= good
+	return Tune.DRAIN.REST_PER_MIN * (minutes - good * (1.0 - Tune.COZY.TIRES))
+
+
 func drain_mult(need: String) -> float:
 	return stacked(float(fate().get("drain", {}).get(need, 1.0)), false)
 
@@ -592,7 +601,7 @@ func to_dict() -> Dictionary:
 		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left, "cocoonKind": cocoon_kind, "birthdays": birthdays, "toldOld": told_old,
 		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
 		"lives": lives, "fortune": fortune, "fortunes": fortunes,
-		"originalColor": original_color, "dyeBuzz": dye_buzz, "dyeAt": dye_at, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
+		"originalColor": original_color, "cozy": cozy, "dyeBuzz": dye_buzz, "dyeAt": dye_at, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
 		"dragon": dragon, "dragonOff": dragon_off, "face": face, "wish": wish, "wishes": wishes,
 	}
 
@@ -654,6 +663,7 @@ static func from_dict(src: Dictionary) -> DinoData:
 	d.lives = int(src.get("lives", 1))
 	d.original_color = src.get("originalColor", "")
 	d.dye_at = float(src.get("dyeAt", 0.0))   # (older saves have none: long worn off)
+	d.cozy = clampf(float(src.get("cozy", 0.0)), 0.0, Tune.COZY.MINUTES)
 	d.dye_buzz = float(src.get("dyeBuzz", 0.0)) if d.dye_at > 0.0 else 0.0
 	d.dye_hex = src.get("dyeHex", "")
 	d.tummy_ache_until = float(src.get("tummyAcheUntil", 0.0))

@@ -561,7 +561,7 @@ logs "already in use" and exits.
   `--dragon=pitaya|golden|moon|mix[,N]`, `--feeddragon=LOOK`. First concept
   pictures in `concepts/dragonfruit/`.
   Race tracks in the gardens (`scripts/practice.gd`, `Tune.PRACTICE`; README "Practice
-  course"), each bought in the Shop for its own garden (`PRICE`, `Game.has_track`): a loop on the garden's front lawn (`SPOTS`; the Beach's is
+  course"; each garden's own pieces: `tools/bake_practice.gd` → `models/practice/`), each bought in the Shop for its own garden (`PRICE`, `Game.has_track`): a loop on the garden's front lawn (`SPOTS`; the Beach's is
   shorter): start gate with a lap clock, rings, splash pool, logs, a bag to
   bonk, a sparring mat in the middle. Tap a part, drop a dino on it or use
   the Games menu; dinos also go by themselves (`OWN_CHANCE`). The hoops are
@@ -584,7 +584,8 @@ logs "already in use" and exits.
   dropped the crates). Each race's own way is dressed when it's set
   (`Raceway.dress_route`): flags, balloons, running arrows and name signs,
   plus the "Next" sign on screen (`HudParts.Next`, `race._tell_next`).
-  Racers with any Fly leap off the top of the Waterfall Slide and glide down;
+  Racers with any Fly leap off the top of the Waterfall Slide and glide down,
+  farther and a little faster the more Fly they have (the owner's wish);
   Fly 0 swims down it (`race._doing` "soar", `Tune.RACEWAY.LEAP`).
   The draft is in `concepts/tracks/`. Test
   `--race=grand,mixed,1 --go --auto --stats=300`, `--race=custom,free,0`.
@@ -1305,7 +1306,7 @@ addresses, keys, or other people's material, in files or in messages.
   "Pastimes", `scripts/pastimes.gd`, `Tune.PASTIMES`): sandcastle, snowman, igloo,
   sled, chairs, broken pillar, bell. The owner wants feelings shown with body
   language, not floating words like "oops": use `Dino.strike` poses for new things
-  (`Dino.gesture` for a moment). No dino says a word over its head any more; emoji,
+  (`Dino.gesture` for a moment). A nap in a nest leaves a dino well rested (`Tune.COZY`). No dino says a word over its head any more; emoji,
   hearts, notes and the "Lv" of a level up still float up.
 - Fruit trees and berry bushes are in that style too (`tools/plant_models.py`,
   README): the owner likes their crowns round, about as tall as they are wide. The

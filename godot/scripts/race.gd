@@ -225,7 +225,11 @@ func _does(s: float) -> String:
 ## a dino with any Fly at all takes wing ("soar") instead of swimming down.
 func _doing(r: Dictionary) -> String:
 	var what := _does(r.pos)
-	return "soar" if what == "swim" and r.data.stats.get("fly", 0) > 0 and way.leap_at(r.pos) != Vector2.ZERO else what
+	return "soar" if what == "swim" and _fly(r) > 0.0 and way.leap_at(r.pos, _fly(r)) != Vector2.ZERO else what
+
+
+func _fly(r: Dictionary) -> float:
+	return float(r.data.stats.get("fly", 0))
 
 
 # ---- Running the race ----
@@ -380,6 +384,8 @@ func _step(delta: float) -> void:
 		r.glide_t = maxf(0.0, r.glide_t - delta)
 		if r.glide_t > 0.0:
 			v *= 1.0 + r.glide
+		if doing == "soar":   # (the better it flies, the faster it sails)
+			v *= 1.0 + Raceway.leap_of("SPEED", _fly(r))
 		if r.pause > 0.0:
 			r.pause -= delta
 			v = 0.0
@@ -393,7 +399,7 @@ func _step(delta: float) -> void:
 		match doing:
 			"run": _hurdles(r, was, v)
 			"fly": _ring_dash(r, was, v)
-			"soar": r.glide_t = Tune.RACE_SKILL.BEAT_S if r.streak > 0 else 0.0   # (its streak carries it down: no faster, no slower than swimming it)
+			"soar": r.glide_t = Tune.RACE_SKILL.BEAT_S if r.streak > 0 else 0.0   # (its streak carries on in the air)
 			"swim", "climb": _strokes(r)
 			"shove": _shove(r, v)
 		if r.pos >= _len:
@@ -913,8 +919,8 @@ func _place_all(delta: float) -> void:
 		var n: Racer = r.node
 		var soars: bool = r.doing == "soar"
 		n.soaring = soars
-		n.position = way.leap(r.pos, _side(r.lane)) if soars else way.spot(r.pos, _side(r.lane))
-		var a := way.ahead(clampf(way.under(r.pos) if soars else r.pos, 0.0, _len))
+		n.position = way.leap(r.pos, _fly(r), _side(r.lane)) if soars else way.spot(r.pos, _side(r.lane))
+		var a := way.ahead(clampf(way.under(r.pos, _fly(r)) if soars else r.pos, 0.0, _len))
 		n.rotation.y = atan2(a.x, a.z)
 		if r.place >= 0 and r.pos >= _len + (0.0 if r.ball else 2.9):   # (past the line: round to face you)
 			r.turn = move_toward(r.turn, 1.0, delta * 1.4)
@@ -922,7 +928,7 @@ func _place_all(delta: float) -> void:
 			n.rotation.y = lerp_angle(n.rotation.y, atan2(you.x, you.z), smoothstep(0.0, 1.0, r.turn))
 		var tip := 0.0   # (nose up or down the slope it's on)
 		if r.pos < _len and n.mode != "climb":
-			tip = -clampf(way.leap_slope(r.pos), -0.7, 0.6) * 0.7 if soars else -clampf(way.slope(r.pos), -1.1, 0.9) * 0.85
+			tip = -clampf(way.leap_slope(r.pos, _fly(r)), -0.7, 0.6) * 0.7 if soars else -clampf(way.slope(r.pos), -1.1, 0.9) * 0.85
 		n.rotation.x = lerp_angle(n.rotation.x, tip, minf(1.0, delta * 8.0))
 		if r.ball:
 			var was: float = r.ball_s
@@ -1211,7 +1217,7 @@ func _cam_goal() -> Array:
 		return [pos, look]
 	# Flying off the falls: beside it, from out over the sea, and back behind it
 	# by the time it lands.
-	var l := way.leap_at(me.pos) if me.place < 0 and me.doing == "soar" else Vector2.ZERO
+	var l := way.leap_at(me.pos, _fly(me)) if me.place < 0 and me.doing == "soar" else Vector2.ZERO
 	var beside: bool = l != Vector2.ZERO and me.pos < lerpf(l.x, l.y, Tune.RACEWAY.LEAP.CAMERA.TILL)
 	_soar = move_toward(_soar, 1.0 if beside else 0.0, get_process_delta_time() / float(Tune.RACEWAY.LEAP.CAMERA.SWING_S))
 	if _soar > 0.0:
@@ -1286,7 +1292,7 @@ func _snap_camera() -> void:
 
 func _follow_camera(delta: float) -> void:
 	var me := _me()
-	_heading = _heading.slerp(way.ahead(clampf((way.under(me.pos) if me.doing == "soar" else me.pos) + 1.5, 0.0, _len)), minf(1.0, delta * 3.2)).normalized()
+	_heading = _heading.slerp(way.ahead(clampf((way.under(me.pos, _fly(me)) if me.doing == "soar" else me.pos) + 1.5, 0.0, _len)), minf(1.0, delta * 3.2)).normalized()
 	var g := _cam_goal()
 	var k := minf(1.0, delta * (3.0 if me.place < 0 else 1.5))
 	_cam_pos = _cam_pos.lerp(g[0], minf(1.0, delta * 7.0) if me.place < 0 else k)

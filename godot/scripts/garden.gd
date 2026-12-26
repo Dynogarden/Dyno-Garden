@@ -1990,6 +1990,22 @@ func free_nest(d: Dino) -> Decor:
 	return best
 
 
+## The nearest free nest to a napping friend, for `d` to nap beside it (or null).
+## Not an igloo: there's only room for one, out of sight. Nor one the friend is
+## lying half across.
+func nest_beside(friend: Dino, d: Dino) -> Decor:
+	var best: Decor = null
+	var near: float = Tune.TOGETHER.NEST_NEAR
+	for dc in decor:
+		if dc.info.get("use", "") != "nap" or dc.has_meta("held") or (dc.user and is_instance_valid(dc.user) and dc.user != d):
+			continue
+		var far := dc.position.distance_to(friend.position)
+		if far <= near and far > 0.7 * (d.data.size() + friend.data.size()) and GardenMap.side(dc.position) == GardenMap.side(friend.position):
+			best = dc
+			near = far
+	return best
+
+
 # ---- Fruit ----
 
 func plant_to_raid(d: Dino, prefer_bush: bool) -> Plant:
