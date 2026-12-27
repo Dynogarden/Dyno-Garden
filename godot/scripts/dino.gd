@@ -222,11 +222,15 @@ func _build_model() -> void:
 			continue
 		if mi.name.begins_with("Eye") or mi.name == "Frown" or mi.name.begins_with("Squint") or mi.name == "Wobble":
 			mi.material_override = Look.eye()
+		elif mi.name.begins_with("Plain"):
+			mi.material_override = Look.scenery(0.0)
 		else:
 			mi.material_override = Look.skin()
 			_skin.append(mi)
 	if _parts.has("Frown"):   # Bramble's little frown (only his)
 		_parts["Frown"].visible = data.frown
+	if _parts.has("Plain_Plaster"):   # (and the plaster on his horn)
+		_parts["Plain_Plaster"].visible = data.frown
 	for n in ["SquintL", "SquintR", "Wobble"]:   # the >~< face, hidden till it trips
 		if _parts.has(n):
 			_parts[n].visible = false

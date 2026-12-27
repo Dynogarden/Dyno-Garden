@@ -84,6 +84,7 @@ var _shades_up := 0.0     # 0 on his nose, 1 on his forehead
 var _shades_cfg: Dictionary = {}
 var _blush: Array[Node3D] = []
 var _mouth: DinoFace          # its own mouth (Tune.FACES)
+var _just := 0.0         # it has only just shown its other side: drops are flying for this long (s)
 var _look_cfg: Dictionary = {}   # its own look (Tune.LOOKS), {} for everyone else
 var _mood := ""           # which of its look's before / after parts are showing
 var _turn := 0            # whose turn it is among its "swap" parts (Nettle's patch: left or right)
@@ -123,6 +124,8 @@ func setup(d: DinoData) -> void:
 			_skin.append(mi)
 	if _parts.has("Frown"):   # Bramble's little frown (only his)
 		_parts["Frown"].visible = d.frown
+	if _parts.has("Plain_Plaster"):   # (and the plaster on his horn)
+		_parts["Plain_Plaster"].visible = d.frown
 	for n in ["SquintL", "SquintR", "Wobble"]:   # the >~< face, hidden till it's bonked
 		if _parts.has(n):
 			_parts[n].visible = false
@@ -221,6 +224,7 @@ func like_you() -> void:
 	fond = true
 	_shades_up = 1.0
 	_show_mood()
+	_just = 0.0
 
 
 ## Race by race, its "swap" parts take turns (Nettle's eyepatch).
@@ -236,6 +240,8 @@ func _show_mood() -> void:
 	var now := "fond" if fond else "before"
 	if _mood == now:
 		return
+	if _mood == "before":
+		_just = 3.0
 	_mood = now
 	var starts := func(n: String, list: Array) -> bool: return list.any(func(q): return n.begins_with(q))
 	var swap: Array = _look_cfg.get("swap", [])
@@ -246,6 +252,16 @@ func _show_mood() -> void:
 			_parts[n].visible = fond
 		elif starts.call(n, swap):
 			_parts[n].visible = not fond and n.begins_with(swap[_turn % swap.size()])
+
+
+## Drops flying off it (Tune.LOOKS "just"): for a moment as it shows its other
+## side, and from then on whenever it's doing what sets it off ("just_when").
+func _show_just(delta: float) -> void:
+	_just = maxf(0.0, _just - delta)
+	var set_off: bool = mode == _look_cfg.just_when
+	var drops: Node3D = _parts[_look_cfg.just]
+	drops.visible = fond and (_just > 0.0 or set_off) and mode != "nap"
+	drops.position.y = _rest[_look_cfg.just].origin.y + absf(sin(_t * 7.0)) * 0.06
 
 
 func _show_shades(delta: float) -> void:
@@ -768,6 +784,8 @@ func _process(delta: float) -> void:
 	if not _look_cfg.is_empty():
 		_show_mood()
 		hidden = hidden or _look_cfg.has("sleeps") and not fond   # (Sundew's are shut)
+		if _look_cfg.has("just"):
+			_show_just(delta)
 		if _look_cfg.has("hops"):   # (the frog on her hat)
 			var hop_up := absf(sin(_t * 9.0)) * 0.07 if mode == "cheer" or boosting else 0.0
 			_parts[_look_cfg.hops].position.y = _rest[_look_cfg.hops].origin.y + hop_up

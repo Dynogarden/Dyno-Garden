@@ -145,7 +145,7 @@ func _photograph(d: DinoData, again: SubViewport = null) -> SubViewport:
 	var cam := Camera3D.new()
 	cam.fov = 25.0 if d.species == "triceratops" else 22.0
 	vp.add_child(cam)
-	var side := 0.18 * k   # (toward its nose)
+	var side := 0.18 * k * signf(who.rotation.y)   # (toward its nose)
 	if d.look != "" and Tune.LOOKS[d.look].has("BIG_WINGS"):
 		side = -0.27 * k
 		cam.fov = 23.5

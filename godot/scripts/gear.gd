@@ -44,7 +44,7 @@ static func _ready_to_nap(mi: MeshInstance3D, model: String, curl: Dictionary, a
 		mi.remove_meta("naps")
 		return
 	var own := Look.own(mi)
-	if not again:
+	if not again and own.next_pass:
 		own.next_pass = Look.neck_outline(2.6)
 	var up: Vector3 = Grown.move() * float(curl.get("GROWN", 0.0))   # (a grown blob's head)
 	var at := PackedVector3Array()
@@ -56,7 +56,7 @@ static func _ready_to_nap(mi: MeshInstance3D, model: String, curl: Dictionary, a
 		at.append(Vector3.ZERO)
 		size.append(Vector3.ONE)
 	var pitch: Array = curl.get("PITCH_AT", [0.0, 0.0])
-	for m: ShaderMaterial in [own, own.next_pass]:
+	for m: ShaderMaterial in [own, own.next_pass] if own.next_pass else [own]:
 		m.set_shader_parameter("nap_at", mi.position)
 		m.set_shader_parameter("nap_move", Vector4(curl.TURN, curl.OUT, curl.PIVOT_Y, curl.DROP))
 		m.set_shader_parameter("nap_pitch", Vector3(curl.get("PITCH", 0.0), pitch[0], pitch[1]))
@@ -270,6 +270,9 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 		var mesh_name := bits[0]
 		all.append(mi)
 		mi.visible = wearing.has(mesh_name) and not (bits.size() > 1 and worn.get(bits[1], "") != "")   # (a collar makes room for a scarf, a hood for a cape)
+		var mend := bits.size() > 1 and bits[1] == "mend"   # (the patch on Bramble's bandana)
+		if mend and mi.visible:
+			mi.visible = Tune.ACCESSORIES[kind_of(wearing[mesh_name])].get("mended", false)
 		var on_top := mi.find_blend_shape_by_name("over")   # (neckwear goes over a sweater)
 		if on_top >= 0:
 			mi.set_blend_shape_value(on_top, 1.0 if thick else 0.0)
@@ -278,7 +281,7 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 		var kind := kind_of(wearing[mesh_name])
 		var info: Dictionary = Tune.ACCESSORIES[kind]
 		var cid := color_id_of(wearing[mesh_name])
-		mi.material_override = material(info.get("wrap", false), info.get("cloth", false))
+		mi.material_override = material(mend or info.get("wrap", false), info.get("cloth", false))
 		if info.get("flutters", false):
 			mi.set_meta("flutter", 0.0)
 			Look.param(mi, "loose", 1.0, true)
@@ -286,7 +289,7 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 		Look.param(mi, "trim_color", trim(kind, cid))
 		Look.param(mi, "part_color", part(kind, cid))
 		Look.param(mi, "part_glass", 1.0 if info.get("glass", false) else 0.0)
-		Look.param(mi, "pattern", float(info.get("pattern", 0)))
+		Look.param(mi, "pattern", 0.0 if mend else float(info.get("pattern", 0)))
 		Look.param(mi, "glow", Vector3(info.get("glow_main", 0.0), info.get("glow_trim", 0.0), info.get("glow_part", 0.0)))
 		Look.param(mi, "pulse", Tune.GEAR_PULSE)
 		if on != "" and info.slot == "neck":

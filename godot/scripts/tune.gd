@@ -969,6 +969,9 @@ const BREED := {
 const ACCESSORIES := {
 	"bandana": {"default": "yellow", "label": "Bandana", "icon": "🔻", "slot": "neck", "price": 150, "pattern": 1,
 		"about": "A plain kerchief round the neck, like Bramble's."},
+	# Bramble's own, patched where he's caught it on something (never sold or won: only he has it).
+	"mended_bandana": {"default": "yellow", "label": "Mended bandana", "icon": "🔻", "slot": "neck", "price": 150, "pattern": 1, "mesh": "bandana", "mended": true, "prize": true,
+		"trim": "#4d3329", "part": "#b88557", "about": "Bramble's own."},
 	# Patterned bandanas: the same kerchief, opened by beating Bramble in his
 	# rival races (Tune.CUPS.CAST "opens").
 	"bandana_dots": {"default": "red", "label": "Polka dot bandana", "icon": "🔴", "slot": "neck", "price": 180, "mesh": "bandana",
@@ -1006,6 +1009,10 @@ const ACCESSORIES := {
 		"about": "Stretchy, stripy and very serious. Teasel approved."},
 	"lily_pad": {"label": "Lily pad hat", "icon": "🪷", "slot": "head", "price": 230, "trim": "self", "part": "#f48fb4", "locked": true, "first": "forestGreen",
 		"about": "A leaf for shade, a lotus for looks. Perfect for napping under."},
+	"holly_sprig": {"label": "Holly sprig", "icon": "🌿", "slot": "head", "price": 170, "trim": "#6bad70", "part": "#24613f", "locked": true, "first": "red", "view": Vector3(-0.7, 0.5, 1.0),
+		"about": "Three leaves, three berries, very good manners. Holly insists."},
+	"flying_cap": {"label": "Flying cap", "icon": "🪽", "slot": "head", "price": 240, "trim": "#bfe4f5", "part": "#e6ad4c", "locked": true, "first": "brown",
+		"about": "Soft leather, brass goggles. Edelweiss says it makes you braver. A bit."},
 	"sweater": {"default": "red", "label": "Sweater", "icon": "🧶", "slot": "body", "price": 225, "trim": "#f6efdf", "wrap": true, "over": true,
 		"about": "A cozy knit with cream cuffs and a zigzag band."},
 	# The outfits (tools/outfits.py). cloth: open cloth with an ink line.
@@ -1606,6 +1613,8 @@ const BONK := {
 # show until it's fond of you / from then on (names starting like this);
 # swap: parts that take turns, race by race (Nettle's eyepatch); sleeps: its
 # eyes are shut till then; hops: a part that hops when it's excited. REVEAL:
+# just: drops that fly for a moment as it shows its other side, and later
+# whenever it's in the mode named in just_when. REVEAL:
 # how it shows its other side after its fifth race ("drum": a drum roll
 # first, "soft": it just happens, "nap": it drops off to sleep).
 const LOOKS := {
@@ -1614,6 +1623,9 @@ const LOOKS := {
 	"nettle": {"model": "nettle", "accent": "#f3b598", "FACES": 0.5, "REVEAL": "drum", "swap": ["Paint_PatchR", "Paint_PatchL"]},
 	"teasel": {"model": "teasel", "accent": "#fbd9a6", "FACES": 0.5, "REVEAL": "soft", "before": ["Ink_BrowStern", "Ink_MouthStern"], "after": ["Ink_BrowHappy", "Ink_MouthHappy"]},
 	"sundew": {"model": "sundew", "accent": "#f2aabf", "FACES": 0.5, "REVEAL": "drum", "before": ["Ink_Sleep"], "sleeps": true, "hops": "Paint_Frog"},
+	# The top Power and Fly rivals (tools/make_top_rivals.py).
+	"holly": {"model": "holly", "accent": "#cfe6c6", "FACES": -0.55, "REVEAL": "soft", "before": ["Paint_Was", "Plain_Was", "Ink_Was"], "after": ["Paint_Now", "Plain_Now", "Ink_Now"]},
+	"edelweiss": {"model": "edelweiss", "accent": "#f4f3ee", "FACES": 0.5, "REVEAL": "drum", "before": ["Paint_Was", "Plain_Was", "Ink_Was"], "after": ["Paint_Now", "Plain_Now", "Ink_Now"], "just": "Paint_Just", "just_when": "fly"},
 }
 const HEAD_SWING := {"PIVOT": [-0.12, 0.74], "PLANE": [-0.10, 0.82, -0.406, 0.914, -0.12, 0.12], "A": 0.4, "B": 0.4}
 
@@ -1735,6 +1747,8 @@ const RACEWAY := {
 		"rival_swim": [["lagoon", []], ["lagoon", []], ["cliffs", ["falls"]], ["lagoon", []], ["cliffs", ["falls", "sea"]]],
 		"toprival_run": [["lagoon", ["shore"]], ["meadow", ["cave"]], ["cliffs", ["canyon", "shore"]], ["lagoon", ["shore", "cave"]], ["meadow", ["cave", "bridge"]]],
 		"toprival_swim": [["cliffs", ["falls"]], ["cliffs", ["canyon"]], ["quarry", ["bridge", "falls"]], ["cliffs", ["falls", "sea"]], ["quarry", ["clouds", "falls"]]],
+		"toprival_fly": [["quarry", ["clouds"]], ["cliffs", ["canyon"]], ["meadow", ["wall", "clouds"]], ["meadow", ["cave", "clouds"]], ["quarry", ["clouds", "canyon"]]],
+		"toprival_power": [["meadow", ["cave"]], ["quarry", []], ["lagoon", ["sea", "wall"]], ["meadow", ["wall"]], ["lagoon", ["shore", "wall"]]],
 		"intermediate_run": [["lagoon", ["shore"]], ["meadow", ["cave"]]],
 		"intermediate_power": [["meadow", ["wall"]], ["meadow", ["cave"]]],
 		"intermediate_fly": [["quarry", ["clouds"]], ["quarry", ["bridge"]]],
@@ -1783,8 +1797,8 @@ const CUPS := {
 		{"id": "intermediate", "label": "Intermediate", "icon": "⭐", "events": ["run", "swim", "fly", "power", "mixed"],
 			"scales": [150, 210, 290, 390, 510], "coins": [140, 180, 230, 290, 360], "pace": 4.0},
 		# "needs": the level whose cup of the same kind (or the cup named) opens it.
-		{"id": "toprival", "label": "Top rivals", "icon": "👑", "events": ["run", "swim"], "rival": {"run": "teasel", "swim": "sundew"}, "needs": ["rival"],
-			"scales": [520, 640, 780, 930, 1100], "coins": [250, 300, 360, 430, 540], "pace": 4.2},
+		{"id": "toprival", "label": "Top rivals", "icon": "👑", "events": ["run", "swim", "fly", "power"], "rival": {"run": "teasel", "swim": "sundew", "fly": "edelweiss", "power": "holly"}, "needs": ["rival"],   # (stronger than the Expert cups, under the Grand Tour's last: the owner's wish)
+			"scales": [700, 860, 1040, 1250, 1500], "coins": [250, 300, 360, 430, 540], "pace": 4.2},
 		{"id": "expert", "label": "Expert", "icon": "🔥", "events": ["run", "swim", "fly", "power"], "needs": ["intermediate"],
 			"scales": [580, 700, 830, 980, 1150], "coins": [280, 340, 410, 490, 600], "pace": 4.4},
 		{"id": "grand", "label": "Grand Tour", "icon": "🏆", "events": ["mixed"], "needs": ["intermediate", "mixed"],
@@ -1815,6 +1829,8 @@ const CUPS := {
 		"rival_swim": {"egg": {"finish": "shiny", "mix": true}, "fruit": {"heart": 1}},
 		"toprival_run": {"egg": {"finish": "jewel", "two_tone": true}, "fruit": {"heart": 2}},
 		"toprival_swim": {"egg": {"finish": "jewel", "mix": true}, "fruit": {"heart": 2}},
+		"toprival_fly": {"egg": {"finish": "jewel", "mix": true}, "fruit": {"heart": 2}},
+		"toprival_power": {"egg": {"finish": "jewel", "two_tone": true}, "fruit": {"heart": 2}},
 		"intermediate_run": {"egg": {"finish": "shiny", "two_tone": true}},
 		"intermediate_swim": {"egg": {"finish": "jewel"}},
 		"intermediate_fly": {"egg": {"finish": "jewel", "two_tone": true}},
@@ -1828,12 +1844,12 @@ const CUPS := {
 	},
 	# The champion's jacket, in all twelve colors, comes only from the toughest
 	# contests there are: a win in a cup's fifth race, or clearing the
-	# Colosseum's Champion tier. The two hardest have three colors each, one
+	# Colosseum's Champion tier. The two hardest have two colors each, one
 	# per win.
 	"JACKETS": {
 		"expert_run": ["orange"], "expert_swim": ["pink"], "expert_fly": ["yellow"], "expert_power": ["brown"],
-		"toprival_run": ["forestGreen"], "toprival_swim": ["white"],
-		"grand_mixed": ["black", "teal", "lightGreen"], "colosseum_champion": ["red", "blue", "purple"],
+		"toprival_run": ["forestGreen"], "toprival_swim": ["white"], "toprival_fly": ["purple"], "toprival_power": ["lightGreen"],
+		"grand_mixed": ["black", "teal"], "colosseum_champion": ["red", "blue"],
 	},
 	# Rivals by event (style decides how they boost). At the last race of the
 	# Intermediate cups they're the event's own kind of dino.
@@ -1849,12 +1865,13 @@ const CUPS := {
 		"mixed": ["run_dino", "flyno", "swim_dino", "triceratops"], "free": ["blob"]},
 	"STYLE_STAMINA": {"all-rounder": 1.0, "steady": 1.2, "sprinter": 1.05},   # rivals' Stamina vs their speed stat
 	# Bramble, the first rival (the owner's bramble.psd): a pale brown
-	# triceratops with a meek little frown and a plain gold bandana, a bit
+	# triceratops with a meek little frown, a plaster on one horn and a gold
+	# bandana that's been mended (the owner's picks: keep it this subtle), a bit
 	# smaller than most (BUILD). In the Beginner races and the Colosseum's
 	# Beginner tier he's still a baby: a blob nearly grown (BABY_GROW) and
 	# leaning hard toward Power (its frill and horn buds showing: EVOLVE.BABY_LEAN,
 	# as much of the shape as shows), smaller than the grown blobs he faces.
-	"BRAMBLE": {"color": "#948775", "tummy": "#e0e0d1", "wear": {"neck": "bandana:yellow"},
+	"BRAMBLE": {"color": "#948775", "tummy": "#e0e0d1", "wear": {"neck": "mended_bandana:yellow"},
 		"BUILD": 0.95, "BABY_BUILD": 0.88, "BABY_GROW": 0.95},
 	# Everyone you can race one-on-one (LEVELS' "rival"). NAME: rename them
 	# here (and in their accessory's "about"). look: Tune.LOOKS. style: how
@@ -1864,7 +1881,8 @@ const CUPS := {
 	# in the shop.
 	# Thistle (the owner's drawing, concepts/rival): an edgy looking flyno in
 	# black-rimmed shades with a permanent smug smirk, friendlier than he seems.
-	# The Run and Swim ones: concepts/run_swim_rivals.
+	# The Run and Swim ones: concepts/run_swim_rivals. Holly and Edelweiss:
+	# concepts/fly_power_rivals.
 	"CAST": {
 		"bramble": {"NAME": "Bramble", "boost": 1.08, "opens": {0: "bandana_dots", 2: "bandana_stripes", 4: "bandana_checks"}},
 		"thistle": {"NAME": "Thistle", "species": "flyno", "color": "#7779cc", "tummy": "#b4a8ea", "look": "thistle", "style": "sprinter", "joins": "fly", "boost": 1.05, "opens": {2: "slick_shades"}},
@@ -1872,6 +1890,8 @@ const CUPS := {
 		"nettle": {"NAME": "Nettle", "species": "swim_dino", "color": "#c8605a", "tummy": "#fbe3c4", "look": "nettle", "style": "sprinter", "joins": "swim", "boost": 1.05, "opens": {2: "eyepatch"}},
 		"teasel": {"NAME": "Teasel", "species": "run_dino", "color": "#e58c4f", "tummy": "#fdeccb", "look": "teasel", "style": "steady", "boost": 1.05, "opens": {2: "sweatband"}},
 		"sundew": {"NAME": "Sundew", "species": "swim_dino", "color": "#93bd9c", "tummy": "#f7f0d0", "look": "sundew", "style": "steady", "boost": 1.05, "opens": {2: "lily_pad"}},
+		"holly": {"NAME": "Holly", "species": "triceratops", "color": "#5f9c78", "tummy": "#f6f0d6", "look": "holly", "build": 0.9, "style": "steady", "boost": 1.05, "opens": {2: "holly_sprig"}},
+		"edelweiss": {"NAME": "Edelweiss", "species": "flyno", "color": "#a9b6cd", "tummy": "#fbf4e2", "look": "edelweiss", "build": 1.04, "style": "steady", "boost": 1.05, "opens": {2: "flying_cap"}},
 	},
 	"OTHERS": {"mixed": 0.72, "one": 0.55},   # rivals' other stats: in the Mixed races and Grand Tour, and in races mostly about one
 	# What a rival says, each as [their words, for the speech bubble; what
@@ -1934,5 +1954,23 @@ const CUPS := {
 			"again": [["That was even better with my eyes open.", ""], ["Look at all the water! Has it always been this blue?", ""]],
 			"lost": [["Did I win? How nice.", "The frog takes a bow."], ["Zzz…", "%s swam the whole way asleep."]],
 			"opens": "👑 Something is drifting down the lane, fast asleep… %s, the top Swim rival, wants a race!"},
+		"holly": {
+			"meet": [["How lovely to meet you. After you, please.", ""], ["I've brought biscuits for afterwards.", "%s also brought the picnic table. By herself."], ["Bramble speaks so highly of you.", "Bramble waves from behind a tree."],
+				["I do hope I didn't dent the wall.", "%s dented the wall."], ["Do tell me if I push too hard.", "%s nudges a boulder out of your way. With one toe."]],
+			"fond": [["You're here! I saved you the biggest biscuit.", "%s hasn't even straightened her bow."]],
+			"won": [["Beautifully done. Do have a biscuit.", ""], ["Oh, well pushed!", "%s stamps her feet politely. The ground shakes."], ["You simply must have a sprig of holly. I insist.", ""],
+				["Goodness. Next time I shall have to try.", "She means it kindly. Probably."], ["Oh… oh dear… ha! HA HA HA!", "%s laughs so hard she snorts, and her bow goes all crooked."]],
+			"again": [["Well won! Ha! Oh, pardon me. HA!", "%s snorts again."], ["I haven't laughed like this in years.", "Her bow is crooked. She leaves it that way."]],
+			"lost": [["Thank you, that was such fun.", "%s isn't even out of breath."], ["Shall we go again? Do finish your biscuit first.", ""]],
+			"opens": "👑 You've been sent a very polite invitation… %s, the top Power rival, would love a race!"},
+		"edelweiss": {
+			"meet": [["I remember this wind when it was a breeze.", ""], ["Chin up, eyes forward. Never look down.", "He says it twice."], ["I taught young Thistle everything he knows.", "Thistle is pretending not to listen."],
+				["In my day the clouds were higher. And uphill.", ""], ["One more flight, then. Straight there, straight back.", "%s is looking very hard at the horizon."]],
+			"fond": [["Ah, my wingmate! You'll tell me when it's over?", "%s stands a little closer to you than he used to."]],
+			"won": [["Fine flying! I was saving my knees.", ""], ["You've a touch of the old days about you.", "%s's moustache twitches. That's high praise."], ["Every ace needs a proper cap. Take one.", ""],
+				["Fast? Of course I'm fast. I was on my way down.", "%s changes the subject."], ["I'm terrified of heights. There! I've said it.", "%s pulls down his goggles. So that's why he's so fast: he wants to land."]],
+			"again": [["Is it over? Are we down? Oh, marvelous.", ""], ["I looked down today. Only once. It was rather pretty.", ""]],
+			"lost": [["Experience, my dear. And a great wish to land.", ""], ["You'll have me one day soon. I feel it in my feathers.", ""]],
+			"opens": "👑 Thistle's old teacher has been watching the sky… %s, the top Fly rival, wants a race!"},
 	},
 }

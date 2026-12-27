@@ -667,10 +667,14 @@ Test: `--dye=N [--dyecolor=blue] --quirk=burp|fidget|hiccups|sneeze|shimmer|zoom
 
 ## Bramble, the first rival
 
+He has a plaster on one horn (`Plain_Plaster`, hung on `HornL`; shown with `frown`) and a
+patch on his bandana (`Acc_bandana__mend`, only on a `"mended"` one: `mended_bandana` in
+`Tune.ACCESSORIES`, never sold or won). The patch copies the bandana's shape keys.
+
 Bramble (the owner's `bramble.psd`) is the triceratops model in pale brown,
 5% smaller than most (`BUILD` → `DinoData.build`),
 with a little frown (a hidden `Frown` part in `triceratops.glb` and `blob.glb`, shown only
-when `DinoData.frown`; `FROWN` in make_models.py) and a plain gold bandana
+when `DinoData.frown`; `FROWN` in make_models.py) and a gold bandana
 (`Tune.CUPS.BRAMBLE`, `Cups.bramble`). In the Beginner Power cup
 and the Colosseum's Beginner tier he's still a baby: a small blob about to
 evolve, leaning hard toward Power (`BABY_BUILD`, `BABY_GROW`), so his horn
@@ -692,7 +696,9 @@ gives a prize. Test: `--bramble[=baby] --focus=0`, `--race=rival,power,0`.
   `Cups._skills`): the cup's own, or their own kind's in Mixed and Grand Tour.
 - Aim, checked by simulation: as good as the rivals wins about half to
   three-quarters, 1.5 times as good nearly always, 0.6 rarely; not using the
-  special move costs about as much as a third of your skill. The Colosseum:
+  special move costs about as much as a third of your skill. The Top rivals are tougher
+  than the Expert cups (735 to 1575 with their boost; the owner's wish): with perfect
+  timing a dino needs around 900 in everything for their fifth race. The Colosseum:
   1.3 times as good clears a tier about 80% of the time (each bonk costs both
   sides the same stamina, set by the bout's level).
 - Best times started over with the new speeds (`Cups.time_key` "b2_"); the
@@ -765,8 +771,8 @@ with the snail shell). The first pictures are in `concepts/body_wear/`.
 - The island shirt's flowers are the gear shader's `pattern` 6, by the shirt's UVs.
 - The champion's jacket is never sold (`prize`, no price) and comes only from the
   toughest contests (`Tune.CUPS.JACKETS`, `Cups.give_jacket`): the fifth race of
-  each Expert cup, both Top rivals, the Grand Tour, and the Colosseum's Champion
-  tier. The last two have three colors each, one per win; a win skips colors
+  each Expert cup, all four Top rivals, the Grand Tour, and the Colosseum's Champion
+  tier. The last two have two colors each, one per win; a win skips colors
   you already have. The plaza's tickets show the next one. It goes in the
   wardrobe, never straight onto the dino. Contests won before they gave one count
   too (`Cups.late_jackets`, when a save is opened), and jackets from when the
@@ -1060,6 +1066,19 @@ asleep mid-sentence. Burr and Nettle also race in their Intermediate and Expert
 cups. Models: `tools/make_rivals.py` (rerun after changing the run or swim dino's
 body). Burr wears no burrs or tufts on his chest and a calm polka dot sock (the
 owner's wishes). Test: `--race=toprival,swim,4 --go --auto --stats=3000`.
+
+The other two Top rivals, from `concepts/fly_power_rivals`, open by beating Thistle
+and Bramble: **Edelweiss** (Fly: the grand old ace who taught Thistle; after race 5 he
+owns up to being scared of heights) and **Holly** (Power: dainty, perfectly polite,
+hugely strong; after race 5 she laughs until she snorts and her bow goes crooked).
+Holly's horns are candy canes, a red and a green stripe winding once round over white,
+with one sprig of holly and nothing else on her head: the owner found more too busy.
+She has a soft little v for a mouth (Bramble's frown, the other way up), no eyebrows,
+and two fine lashes that are part of each eye, so they close with it (`LASHES`). They open
+the flying cap and the holly sprig in the shop. Models: `tools/make_top_rivals.py`
+(`--only=holly`; rerun after changing the triceratops's or flyno's body). A look's
+parts named `Was` / `Now` are before / after the reveal, and `Just` are drops that fly
+for a moment (`Tune.LOOKS` "just", `just_when`; `racer._show_just`).
 
 ## Personality
 

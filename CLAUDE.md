@@ -453,7 +453,7 @@ logs "already in use" and exits.
   fruit (`scripts/dye.gd`, `Tune.DYE` / `DYE_BUZZ`; burps, hiccups, glitter
   sneezes, zoomies then a crash nap, shimmer, tummy aches). Every dino but the swim dino has three little toes per foot (`add_toes`).
   Bramble: a 5% smaller
-  triceratops (a small blob leaning to Power as a baby) in pale brown with a `Frown` part and a plain gold bandana
+  triceratops (a small blob leaning to Power as a baby) in pale brown with a `Frown` part, a plaster on one horn and a mended gold bandana
   (`Tune.CUPS.BRAMBLE`), a baby in the Beginner Power cup, then ⚔️ Rival
   races (level "rival"). Bandanas are solid; dots / stripes / gingham are
   drawn by the gear shader (`pattern`) and unlocked by beating Bramble
@@ -464,7 +464,8 @@ logs "already in use" and exits.
   `tools/make_thistle.py`, `Tune.LOOKS`, `Tune.CUPS.CAST`).
   Burr (Run) and Nettle (Swim) are rivals too, and beating them in all five races
   opens the Top rivals, Teasel (Run) and Sundew (Swim): README "The Run and Swim
-  rivals", `Tune.CUPS.CAST`, `tools/make_rivals.py`.
+  rivals", `Tune.CUPS.CAST`, `tools/make_rivals.py`. So do Bramble and Thistle:
+  Holly (Power) and Edelweiss (Fly), `tools/make_top_rivals.py`.
   Balance: skills reach ~4000, rivals top out at 1700 (`OPPONENT_BEST`, the
   owner's number); race speed is a gentle curve (README "Balance"; simulate
   before changing it). The
@@ -1268,6 +1269,20 @@ addresses, keys, or other people's material, in files or in messages.
   `visitors.gd`): a dino sent as a link, raced at the Stadium; no server. Never
   change the order of what's in a code, and never trust one. Friends' dinos
   can't visit the garden yet; an online service hasn't been started: ask first.
+- Relay races, saved for the online part (the owner's idea; don't build yet): pick
+  four dinos and each runs a quarter of the race; online, people team up, bringing
+  dinos of their own, to race other teams. The four areas of raceway island already
+  split a course into quarters, with a turntable between them for the handover.
+- New rivals, drafted in `concepts/fly_power_rivals/`: **Holly** (top Power rival) and
+  **Edelweiss** (top Fly rival) are in the game. Keep Holly's head calm (the owner's
+  wish): candy cane horns with just a few stripes and one sprig of holly, no teacup, no
+  berries on the horns, no eyebrows, subtle lashes joined to the eye, a soft v mouth.
+- Bramble wears the owner's two picks, and should stay this subtle: a plaster on one horn
+  (`horn_plaster`) and a mended patch on his own bandana (`bandana_mend`,
+  `mended_bandana` in `Tune.ACCESSORIES`: only he has it). Six drafts are in the same folder.
+- More rivals saved for later, both liked: **Briar** (Power: Bramble's big, glamorous sister, a
+  gold bandana under her champion's belt) and **Dandelion** (Fly: a scatterbrained
+  mail carrier who goes from golden flower to white fluff to one big sneeze).
 - Fetch and cat-like play (README "Fetch, "what now?" and pounces",
   `scripts/play.gd`, `Tune.POUNCE`): the owner wants more cat-inspired
   behaviors; use `_crouch_goal` / `leap` for them.

@@ -134,7 +134,7 @@ static func pick_pals(ids: Array) -> void:
 
 ## How a racer carries itself (Racer.strike): your dinos by their strongest
 ## trait, the cast in ways that suit them, and the others in one of their own.
-const MANNERS := {"bramble": "shy", "thistle": "bossy", "burr": "", "nettle": "brave", "teasel": "playful", "sundew": "",
+const MANNERS := {"bramble": "shy", "thistle": "bossy", "burr": "", "nettle": "brave", "teasel": "playful", "sundew": "", "holly": "social", "edelweiss": "brave",
 	"Pebble": "shy", "Juniper": "curious", "Dash": "playful", "Clementine": "social", "Marina": "brave", "Puddles": "playful", "Tadpole": "curious", "Bubbles": "social",
 	"Wren": "curious", "Puffin": "shy", "Zephyr": "brave", "Gust": "bossy", "Moss": "social", "Brick": "brave", "Cobble": "playful"}
 
@@ -327,7 +327,7 @@ static func _skills(d: DinoData, best: float, event_id: String, stamina := 1.0) 
 	d.stats.stamina = int(round(minf(best * stamina * (0.85 if mixed else 1.0), Tune.OPPONENT_BEST)))
 
 
-## Bramble as he's drawn: pale brown triceratops, little frown, plain gold
+## Bramble as he's drawn: pale brown triceratops, little frown, plaster and mended gold
 ## bandana. As a baby he's a blob about to evolve into one (Tune.CUPS.BRAMBLE).
 static func bramble(baby: bool) -> DinoData:
 	var B: Dictionary = Tune.CUPS.BRAMBLE

@@ -1578,6 +1578,36 @@ def dino_frown(body):
     return o
 
 
+def horn_plaster(horn, tip, r):
+    """The plaster on one of Bramble's horns (hidden: the game shows it only on
+    him, like the frown). It hangs on the horn, so it goes where that goes."""
+    tip = Vector(tip)
+    ax = tip.normalized()
+    e1 = (Vector((0, -1, 0)) - ax * -ax.y).normalized()
+    e2 = e1.cross(ax)
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    for half, wide, gap, tone in ((2.6, 0.032, 0.003, (0.95, 0.70, 0.52)), (0.42, 0.019, 0.007, (0.84, 0.56, 0.40))):
+        P, N = [], []
+        for i in range(15 if half > 1 else 5):
+            u = i / (14 if half > 1 else 4) * 2 - 1
+            d = e1 * math.cos(u * half) + e2 * math.sin(u * half)
+            row = []
+            for v in (-1, 0, 1):
+                t = 0.50 + (v * wide * (1 - 0.35 * abs(u) ** 6) + 0.012 * u) / tip.length
+                row.append(tip * t + d * r * (1 - 0.88 * t))
+            P.append(row)
+            N.append([d] * 3)
+        _colored(bm, col, tone, lambda: add_sheet(bm, P, N, gap, 0.008))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = bm_object("Plain_Plaster", bm, location=horn.location)
+    use_colors(o)
+    material(o, "Scenery")
+    bpy.context.view_layer.update()
+    parent_keep(o, horn)
+    return o
+
+
 def dino_horns(body):
     """The triceratops's horns (cream), each set into the head where its ray meets it."""
     horns = []
@@ -1992,7 +2022,8 @@ def build_dino(species):
     if wob:
         parts.append(wob)
     if species == "triceratops":
-        parts += dino_horns(body)
+        horns = dino_horns(body)
+        parts += horns + [horn_plaster(horns[0], *TRIKE["horns"][0][3:])]
     if species in ("triceratops", "blob"):   # (Bramble: a blob as a baby)
         parts.append(dino_frown(body))
     for side in ("L", "R"):
@@ -2031,6 +2062,8 @@ def build_dino(species):
                          species if species == "triceratops" and g.name in ("Acc_bandana", "Acc_scarf", "Acc_sweater") or g.name.split("__")[0][4:] in OUTFITS else "")
         add_over_key(g)
         drop_still_keys(g)
+    if species in ("triceratops", "blob"):
+        parts.append(bandana_mend(next(g for g in gear if g.name == "Acc_bandana")))
     write_naps(species)
     for p in parts:
         if p.parent is None:
@@ -2362,7 +2395,7 @@ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
             tuck_under(obj, k, body)
 
 
-HEADWEAR = ("party_hat", "winter_hat", "earmuffs", "headphones", "sweatband", "lily_pad", "eyepatch", "nose_bandage",
+HEADWEAR = ("party_hat", "winter_hat", "earmuffs", "headphones", "sweatband", "lily_pad", "eyepatch", "nose_bandage", "holly_sprig", "flying_cap",
             "swim_goggles", "pilot_goggles", "sunglasses", "shutter_shades", "slick_shades", "round_glasses")
 
 
@@ -2432,6 +2465,68 @@ def acc_bandana(body, species, over=None):
         fx, fz = gx - round(gx), gz - round(gz)
         return TRIM if fx * fx + fz * fz < 0.07 else MAIN
     return acc_object("Acc_bandana", bm, mask)
+
+
+def bandana_mend(cloth):
+    """Bramble's bandana has been mended: a small square patch and its stitches,
+    lying on the finished bandana and moving with it (all its shape keys).
+    Shown only on a "mended" one (Tune.ACCESSORIES, gear.gd)."""
+    loc = cloth.location.copy()     # (its resting shape: not as any of its shape keys bend it)
+    rest = BVHTree.FromPolygons([v.co + loc for v in cloth.data.shape_keys.key_blocks["Basis"].data], [tuple(q.vertices) for q in cloth.data.polygons])
+
+    def at(a, b):
+        got = rest.ray_cast(Vector(a), (Vector(b) - Vector(a)).normalized())
+        return got[0], got[1]
+    low = min(v.co.z for v in cloth.data.shape_keys.key_blocks["Basis"].data) + loc.z
+    mid, n = at((-0.030, -1.6, low + 0.165), (-0.030, 0.0, low + 0.165))
+    n = n if n.y < 0 else -n
+    side = (Vector((1, 0, 0)) - n * n.x).normalized()
+    up = side.cross(n)
+    up = up if up.z > 0 else -up
+    side, up = side * math.cos(0.16) + up * math.sin(0.16), up * math.cos(0.16) - side * math.sin(0.16)   # (a bit crooked)
+    r = 0.040
+
+    def on(a, b):
+        w = mid + side * a * r + up * b * r
+        p, m = at(w + n * 0.2, w)
+        return (p, m if m.dot(n) > 0 else -m) if p is not None and (p - w).length < 0.03 else (w, n)
+    bm = bmesh.new()
+    tag, paint_new = _tagger(bm)
+
+    def strip(rows, gap, thick, mask):
+        was = set(bm.verts)
+        got = [[on(*q) for q in row] for row in rows]
+        add_sheet(bm, [[p for p, _m in row] for row in got], [[m for _p, m in row] for row in got], gap, thick)
+        paint_new(was, mask)
+    steps = (-1, -0.5, 0, 0.5, 1)
+    strip([[(a, b) for b in steps] for a in steps], 0.0, 0.006, PART)
+    for turn in range(4):
+        for j in (-0.55, 0.0, 0.55):
+            def q(t, w):
+                a, b = t, j + w
+                for _ in range(turn):
+                    a, b = -b, a
+                return a, b
+            strip([[q(t, w) for w in (-0.09, 0.09)] for t in (0.74, 1.0, 1.26)], 0.005, 0.006, TRIM)
+    o = _mask4("Acc_bandana__mend", bm, tag)
+    keys = cloth.data.shape_keys.key_blocks
+    basis = keys["Basis"].data
+    kd = KDTree(len(basis))
+    for i, v in enumerate(basis):
+        kd.insert(v.co + cloth.location, i)
+    kd.balance()
+    near = []     # (each point goes along with the cloth right round it)
+    for v in o.data.vertices:
+        got = [(i, 1 / (d + 0.004) ** 2) for _c, i, d in kd.find_n(v.co + o.location, 6)]
+        near.append((got, sum(w for _i, w in got)))
+    o.shape_key_add(name="Basis", from_mix=False)
+    for kb in keys:
+        if kb.name == "Basis":
+            continue
+        k = o.shape_key_add(name=kb.name, from_mix=False)
+        for v, (got, total) in zip(o.data.vertices, near):
+            k.data[v.index].co = v.co + sum(((kb.data[i].co - basis[i].co) * w for i, w in got), Vector()) / total
+    return o
 
 
 def acc_scarf(body, species, over=None):
@@ -3398,6 +3493,199 @@ def acc_lily_pad(body, species):
     return _mask4("Acc_lily_pad", bm, tag)
 
 
+# Where the sprig of holly sits: degrees round the head, how far above the eyes, its size.
+SPRIG = {"blob": (52, 0.225, 1.0), "triceratops": None, "flyno": (52, 0.225, 0.95), "run_dino": (52, 0.225, 0.95), "swim_dino": (50, 0.185, 0.85)}
+
+
+def holly_leaf(bm, root, d, n, L, W, put, thick=0.014):
+    """A spiny holly leaf from root along d, its face to n; put(vertex, is it the edge or midrib)."""
+    d, n = Vector(d).normalized(), Vector(n)
+    n = (n - d * n.dot(d)).normalized()
+    s = d.cross(n)
+    nv, us = 21, (-1.0, -0.86, -0.45, 0.0, 0.45, 0.86, 1.0)
+    sheet = []
+    for off in (thick / 2, -thick / 2):
+        rows = []
+        for j in range(nv + 1):
+            t = j / nv
+            w = W * (math.sin(math.pi * min(0.985, 0.03 + t * 0.95) ** 0.85)) ** 0.7
+            w *= 0.62 + 0.48 * ((t * 3.5) % 1.0) ** 1.5 if t < 0.97 else 0.6
+            row = []
+            for u in us:
+                v = bm.verts.new(root + d * L * t + s * u * w + n * (abs(u) * w * 0.38 + L * 0.3 * t * (1 - t) - L * 0.125 * t * t + off))
+                put(v, abs(u) > 0.9 or u == 0.0)
+                row.append(v)
+            rows.append(row)
+        sheet.append(rows)
+    m = len(us) - 1
+    for rows in sheet:
+        for a, b in zip(rows, rows[1:]):
+            for i in range(m):
+                bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    edge = [(0, i) for i in range(m + 1)] + [(j, m) for j in range(1, nv + 1)] + [(nv, i) for i in range(m - 1, -1, -1)] + [(j, 0) for j in range(nv - 1, 0, -1)]
+    for (j, i), (k, l) in zip(edge, edge[1:] + edge[:1]):
+        bm.faces.new((sheet[0][j][i], sheet[0][k][l], sheet[1][k][l], sheet[1][j][i]))
+
+
+def acc_holly_sprig(body, species):
+    """Holly's sprig: three spiny leaves and three berries, tucked by the ear (on the triceratops, on its frill), on the side you see when a dino faces right."""
+    if SPRIG[species] is None:
+        q = math.radians(41)
+        x, z, size = -0.385 * math.cos(q), 1.02 + 0.385 * math.sin(q), 1.0
+        p, n = surface_point(body, (x, -2.0, z), (x, 0.4, z))
+        n = (n + Vector((0, -0.8, 0.1))).normalized()
+    else:
+        deg, h, size = SPRIG[species]
+        face = FaceCurve(body, species)
+        c = Vector((0, face.cy, face.z + h))
+        p, n = surface_point(body, c + face.way(-deg) * 1.2, c)
+    up = (Vector((0, 0, 1)) - n * n.z).normalized()
+    side = up.cross(n)
+    lean = side if side.x < 0 else -side
+    bm = bmesh.new()
+    tag, paint_new = _tagger(bm)
+
+    def put(v, line):
+        v[tag] = Vector((TRIM if line else PART)[:3])
+    for a in (-1.15, 0.0, 1.15):
+        d = (up * math.cos(a + 0.75) + lean * math.sin(a + 0.75))
+        holly_leaf(bm, p + d * 0.020 + n * 0.018, d + n * 0.10, n, 0.195 * size, 0.070 * size, put)
+    was = set(bm.verts)
+    for k in range(3):
+        a = math.tau * k / 3 + 0.5
+        add_ball(bm, p + n * 0.045 + (up * math.cos(a) + side * math.sin(a)) * 0.032 * size, n, 0.036 * size, 14, 8)
+    paint_new(was, MAIN)
+    return _mask4("Acc_holly_sprig", bm, tag)
+
+
+# Edelweiss's flying cap goes on like the winter hat (WINTER_HAT), only thin and
+# close, further down at the sides. goggles: how far down the front they sit (0
+# the top, 1 the rim), how far apart (degrees round the cap), their size; flaps:
+# degrees round the face, from … to (heights), or none.
+FLYING_CAP = {
+    "blob": {"goggles": (0.66, 33, 0.092), "flaps": (100, 0.150, -0.150)},
+    "run_dino": {"goggles": (0.66, 33, 0.088), "flaps": (100, 0.150, -0.130)},
+    "swim_dino": {"goggles": (0.66, 34, 0.080), "flaps": (100, 0.110, -0.130)},
+    "flyno": {"goggles": (0.66, 33, 0.088), "flaps": (98, 0.130, -0.150)},
+    "triceratops": {"goggles": (0.80, 46, 0.074), "flaps": None, "rise": 0.13},   # (a small, taller one behind the horns: its frill is in the way of flaps)
+}
+
+
+def acc_flying_cap(body, species):
+    """A leather flying cap with a seam over the top, ear flaps, and goggles pushed up on it."""
+    (cx, cy, cz), (ay, az), low, *_up = WINTER_HAT[species]
+    G = FLYING_CAP[species]
+    c = Vector((cx, cy, cz))
+    axis = Vector((0, ay, az)).normalized()
+    X = Vector((1, 0, 0))
+    e = axis.cross(X).normalized()          # (points back)
+    e = e if e.y > 0 else -e
+    way = lambda t, a: axis * math.cos(math.radians(low) * (1 - t)) + (X * math.sin(a) - e * math.cos(a)) * math.sin(math.radians(low) * (1 - t))
+    nu, m = 72, 22
+    ts = [i / m for i in range(m)]
+    rad = []
+    for t in ts:
+        r = []
+        for i in range(nu):
+            d = way(t, math.tau * i / nu)
+            hit = surface_point(body, tuple(c + d * 1.4), tuple(c))[0]
+            r.append((hit - c).length if hit is not None else 0.25)
+        mid = sorted(r)[nu // 2]
+        rad.append([min(q, mid * 1.16) for q in r])
+    for _ in range(8):
+        rad = [[0.4 * rad[j][i] + 0.2 * (rad[j][i - 1] + rad[j][(i + 1) % nu]) + 0.1 * (rad[max(0, j - 1)][i] + rad[min(m - 1, j + 1)][i]) for i in range(nu)] for j in range(m)]
+    # (how far up from the rim, how far off the skin): a rolled edge, then smooth leather
+    prof = [(0.0, -0.012), (0.0, 0.030), (0.02, 0.042), (0.10, 0.042), (0.13, 0.030)] + [(t, 0.026) for t in ts if t > 0.15]
+    rise = lambda t: axis * G.get("rise", 0.0) * math.sin(math.pi / 2 * min(1.0, t * 1.15))      # (standing up off a flat forehead)
+
+    def radius(t, i):
+        j = min(m - 1.001, t * m)
+        a, f = int(j), j - int(j)
+        return rad[a][i] * (1 - f) + rad[a + 1][i] * f
+    bm = bmesh.new()
+    tag, _p = _tagger(bm)
+    grid = []
+    for t, off in prof:
+        row = []
+        for i in range(nu):
+            a = math.tau * i / nu
+            d = way(t, a)
+            seam = max(0.0, 1 - abs(d.x) * radius(t, i) / 0.026) if t > 0.15 else 0.0
+            v = bm.verts.new(c + rise(t) + d * (radius(t, i) + off + 0.008 * min(1.0, seam * 2)))
+            v[tag] = Vector(KNIT[:3]) if seam > 0.0 or 0.0 < t < 0.12 else Vector((0, 0, 0))
+            row.append(v)
+        grid.append(row)
+    for a, b in zip(grid, grid[1:]):
+        for i in range(nu):
+            bm.faces.new((a[i], a[(i + 1) % nu], b[(i + 1) % nu], b[i]))
+    top = bm.verts.new(c + rise(1.0) + axis * (sum(rad[-1]) / nu + 0.030))
+    top[tag] = Vector(KNIT[:3])
+    for i in range(nu):
+        bm.faces.new((grid[-1][i], grid[-1][(i + 1) % nu], top))
+
+    def on_cap(t, a, out):
+        i = a / math.tau * nu
+        k0 = int(math.floor(i))
+        r = radius(t, k0 % nu) * (1 - (i - k0)) + radius(t, (k0 + 1) % nu) * (i - k0)
+        return c + rise(t) + way(t, a) * (r + 0.026 + out)
+    if G["flaps"]:
+        face = FaceCurve(body, species)
+        mid, hi, lo = G["flaps"]
+        for s in (-1, 1):
+            was = set(bm.verts)
+            sheet = []
+            for off in (0.040, 0.014):
+                rows = []
+                for j in range(9):
+                    q = j / 8
+                    row = []
+                    for i in range(9):
+                        u = i / 8 * 2 - 1
+                        d = mid + u * 23 * max(0.0, 1 - 0.85 * q ** 3.0) ** 0.6
+                        v = bm.verts.new(at_skin(face, s * d, hi + (lo - hi) * q, off - (0.012 if abs(u) == 1 or j == 8 else 0.0) * (1 if off > 0.02 else 0)))
+                        v[tag] = Vector(KNIT[:3]) if abs(u) > 0.7 or q > 0.86 else Vector((0, 0, 0))
+                        row.append(v)
+                    rows.append(row)
+                sheet.append(rows)
+            for rows in sheet:
+                for r0, r1 in zip(rows, rows[1:]):
+                    for i in range(8):
+                        bm.faces.new((r0[i], r0[i + 1], r1[i + 1], r1[i]))
+            edge = [(0, i) for i in range(9)] + [(j, 8) for j in range(1, 9)] + [(8, i) for i in range(7, -1, -1)] + [(j, 0) for j in range(7, 0, -1)]
+            for (j, i), (k, l) in zip(edge, edge[1:] + edge[:1]):
+                bm.faces.new((sheet[0][j][i], sheet[0][k][l], sheet[1][k][l], sheet[1][j][i]))
+            was = set(bm.verts)
+            add_ball(bm, at_skin(face, s * mid, lo + 0.055, 0.044), face.way(s * mid), 0.023, 12, 7, 0.6)
+            for v in set(bm.verts) - was:
+                v[tag] = Vector(PART[:3])
+    t, apart, r = G["goggles"]
+    t = 1 - t
+    was = set(bm.verts)
+    a0 = math.radians(apart)
+    for s in (-1, 1):
+        n = (way(t, s * a0) * 1.0 + Vector((0, -0.25, 0))).normalized()
+        g = on_cap(t, s * a0, 0.012)
+        add_lathe(bm, g, n, [(-0.030, r * 0.98), (0.004, r * 1.14), (0.024, r * 1.14), (0.034, r * 1.02), (0.034, r * 0.86), (0.020, r * 0.82), (0.018, r * 0.80)], 28)
+    line = [on_cap(t, -a0 * 0.62 + a0 * 1.24 * i / 10, 0.022) for i in range(11)]      # (the bridge)
+    eyewear_tube(bm, line, [way(t, 0)] * 11, 0.013, 0.013, 8, closed=False)
+    for v in set(bm.verts) - was:
+        v[tag] = Vector(PART[:3])
+    was = set(bm.verts)
+    for s in (-1, 1):
+        n = (way(t, s * a0) * 1.0 + Vector((0, -0.25, 0))).normalized()
+        g = on_cap(t, s * a0, 0.012)
+        add_lathe(bm, g, n, [(0.016, r * 0.84), (0.026, r * 0.66), (0.032, r * 0.34), (0.034, 1e-4)], 26)
+    for v in set(bm.verts) - was:
+        v[tag] = Vector(TRIM[:3])
+    was = set(bm.verts)
+    n = 41
+    P = [on_cap(t, a0 * 1.15 + (math.tau - a0 * 2.3) * i / (n - 1), 0.006) for i in range(n)]      # (the strap, right round the back)
+    eyewear_tube(bm, P, [way(t, a0 * 1.15 + (math.tau - a0 * 2.3) * i / (n - 1)) for i in range(n)], 0.020, 0.009, 8, closed=False)
+    for v in set(bm.verts) - was:
+        v[tag] = Vector(KNIT[:3])
+    return _mask4("Acc_flying_cap", bm, tag)
+
+
 # Where the bandage goes: how far forward on top of the snout (y), how far round it leans, its size.
 BANDAGE = {"blob": (-0.80, 0.35, 1.0), "triceratops": (-0.70, 0.0, 0.85), "flyno": (-0.80, 0.35, 0.9), "run_dino": (-0.86, 0.35, 1.0), "swim_dino": (-0.72, 0.35, 0.95)}
 
@@ -3457,7 +3745,8 @@ def build_accessories(body, species, under):   # (under: the body without a fril
     for k in keys:
         k.value = 0.0
     bpy.context.view_layer.update()
-    parts += [acc_eyepatch(body, species), acc_sweatband(body, species), acc_lily_pad(body, species), acc_nose_bandage(body, species)]
+    parts += [acc_eyepatch(body, species), acc_sweatband(body, species), acc_lily_pad(body, species), acc_nose_bandage(body, species),
+              acc_holly_sprig(body, species), acc_flying_cap(body, species)]
     parts += outfits().build(globals(), under, species)
     for k, v in zip(keys, was):
         k.value = v
