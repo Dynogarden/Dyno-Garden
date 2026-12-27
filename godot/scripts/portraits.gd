@@ -95,6 +95,7 @@ func _photograph_gear(it: String) -> SubViewport:
 		if not mi.name.begins_with("Acc_"):
 			mi.visible = false
 		elif mi.visible:
+			Look.bold_line(mi)
 			var place := mi.transform   # (trouser legs hang from the dino's own legs)
 			var up := mi.get_parent()
 			while up is Node3D and up != model:
@@ -134,6 +135,7 @@ func _photograph(d: DinoData, again: SubViewport = null) -> SubViewport:
 	who.name = "Who"
 	who._next_blink = 99.0
 	for mi in Look.meshes(who):
+		Look.bold_line(mi)
 		var own := Look.own(mi)
 		if own and own.next_pass is ShaderMaterial:
 			var n := String(mi.name)   # (small things, like horns and hats, would drown in it)

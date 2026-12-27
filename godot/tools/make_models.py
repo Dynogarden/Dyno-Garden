@@ -2065,7 +2065,6 @@ def build_dino(species):
         drop_still_keys(g)
     if species in ("triceratops", "blob"):
         parts.append(bandana_mend(next(g for g in gear if g.name == "Acc_bandana")))
-    write_naps(species)
     for p in parts:
         if p.parent is None:
             parent_keep(p, root)
@@ -2278,27 +2277,6 @@ def head_part(p):
     """How much a point on the body goes with the head when it curls up (0 to 1)."""
     y0, z0, ny, nz, lo, hi = CURL["plane"]
     return max(frill_weight(p), smoothstep(lo, hi, (p.y - y0) * ny + (p.z - z0) * nz))
-
-
-def write_naps(species):
-    """The round shapes a dino's head is made of, for the game: asleep, the
-    cloth round its neck is drawn only up to their outline, as if under the
-    head (shaders/under_head.gdshaderinc; models/naps.json). In the models'
-    own axes. Not the triceratops: see tuck_under."""
-    if species == "flyno":
-        parts = [q for k, q in zip(("skull", "dome", "nape", "jaw", "snout", "nose"), FLY_HEAD) if k != "nape"]
-    elif species == "swim_dino":
-        parts = [SWIM[k] for k in ("skull", "snout", "jaw")]
-    elif species in ("blob", "run_dino"):
-        src = RUN if species == "run_dino" else CUTE_HEAD
-        parts = [src[k] for k in ("skull", "dome", "snout", "jaw")]
-    else:
-        return
-    parts = [q if species == "swim_dino" else face(q, "run_dino") for q in parts]
-    path = os.path.join(OUT, "naps.json")
-    data = json.load(open(path)) if os.path.exists(path) else {}
-    data[species] = [[round(x, 4) for x in (*co, *radii)] for co, radii in parts]
-    json.dump(data, open(path, "w", newline="\n"), indent=1, sort_keys=True)
 
 
 def tuck_under(obj, key, body):
@@ -3955,7 +3933,8 @@ LAYOUT = {
     "creek_half": 0.45,
     # The pond (Tune.POND.CENTER), carved into the lawn like the river: its
     # water sits at water_y with a sloping bank inside the rim stones.
-    "pond": [-5.5, -8.3, 2.6, 1.5],   # x, z, half width, half depth (about: its bank's oval)
+    # Big enough for a whole garden of dinos to be in at once.
+    "pond": [-5.5, -7.9, 4.2, 2.6],   # x, z, half width, half depth (about: its bank's oval)
     # The pond's outline isn't a plain oval: its radius swells and dips round
     # it by these waves (share of the radius, waves round it, where they
     # start); the game's GardenMap.in_pond uses the same. pond_sx -1: mirrored.
@@ -4071,7 +4050,7 @@ HERO.update({
     "bridges": [{"x": -5.0, "z": -5.5, "half_length": 2.9, "rise": 0.55, "angle": 90, "model": "stone_bridge"},
                 {"x": 5.0, "z": -5.5, "half_length": 2.9, "rise": 0.55, "angle": 90, "model": "stone_bridge"}],
     "island_sign": -1,
-    "pond": [-8.0, 3.6, 2.3, 1.5],
+    "pond": [-8.2, 3.3, 3.7, 2.5],
     "pond_wobble": [],
     "props": [("bell", 0.0, -10.2, 1.0),
               ("pillar", -12.0, -9.0, 1.0), ("pillar", -8.5, -10.8, 1.0), ("pillar", 8.5, -10.8, 1.0), ("pillar", 12.0, -9.0, 1.0),
@@ -4677,11 +4656,14 @@ def build_terrain(gid="orchard"):
             parts += lp if isinstance(lp, list) else [lp]
     if L.get("sea"):
         parts += build_sea()
-    pieces = build_lawn_bits() if THEME.get("lawn_bits") else []
+    kept = kept_scenery(gid) if "--keep-scenery" in sys.argv else None
+    pieces = build_lawn_bits() if THEME.get("lawn_bits") and kept is None else []
     parts += build_steps()
     parts += build_string_lights()
     blocks = []
     for kind, x, z, k in L["props"]:
+        if kept is not None and kind not in FIXED_PROPS:
+            continue
         objs, r = PROPS[kind](x, z, k)
         if kind in FIXED_PROPS:   # (stays put, part of the land)
             parts += objs
@@ -4698,7 +4680,7 @@ def build_terrain(gid="orchard"):
     # piece (an empty at its spot holding its meshes) in scenery_<gid>.glb;
     # the game places them as decorations you can move (Tune.DECOR "scn_…").
     scen = empty("Scenery", (0, 0, 0))
-    scenery = []
+    scenery = kept or []
     for i, (kind, x, z, r, objs) in enumerate(pieces):
         name = "S%d_%s" % (i, kind)
         pe = empty(name, g2b(x, 0, z))
@@ -4708,13 +4690,36 @@ def build_terrain(gid="orchard"):
                 parent_keep(o, pe)
         parent_keep(pe, scen)
         scenery.append([name, kind, round(x, 2), round(z, 2), round(r, 2)])
-    export(scen, "scenery_%s.glb" % gid)
+    if kept is None:
+        export(scen, "scenery_%s.glb" % gid)
     out = {k: v for k, v in LAYOUT.items() if not k.startswith("_")}
     out["blocks"] = blocks
     out["scenery"] = scenery
     out["props"] = [list(p) for p in L["props"] if p[0] in FIXED_PROPS]
     with open(os.path.join(OUT, "garden_layout%s.json" % suffix), "w") as fh:
         json.dump(out, fh, indent=1)
+
+
+def kept_scenery(gid):
+    """--keep-scenery: the garden's own plants and stones stay the ones they
+    are. Saves remember the ones you've moved by name, and planting them all
+    afresh renames them, so do this whenever only the land or water changes.
+    Any that would now be in the water step back onto the bank."""
+    with open(os.path.join(OUT, "garden_layout%s.json" % ("" if gid == "orchard" else "_" + gid))) as fh:
+        scenery = json.load(fh)["scenery"]
+    here = []
+    for s in scenery:
+        x, z, r = s[2:]
+        if in_disk(x, z) and abs(sea_s(x, z)) > 1.0 and water_dist(x, z) < BANK + 0.1:
+            spots = [(x + math.cos(a / 24 * math.tau) * d * 0.1, z + math.sin(a / 24 * math.tau) * d * 0.1) for d in range(1, 60) for a in range(24)]
+            ok = [q for q in spots if water_dist(*q) > BANK + 0.35 + r * 0.4
+                  and path_dist(Vector(q), [Vector(c) for c in LAYOUT["cliff"]]) > 0.6
+                  and all(math.hypot(q[0] - o[2], q[1] - o[3]) > (r + o[4]) * 0.8 for o in scenery if o is not s)]
+            if ok:
+                s[2:4] = [round(c, 2) for c in ok[0]]
+                here.append(s[0])
+    print("KEPT", len(scenery), "moved", here)
+    return scenery
 
 
 FIXED_PROPS = ("bell",)   # props that stay part of the land (the temple's bell shrine); the rest can be moved
@@ -4931,14 +4936,14 @@ def build_lawn_bits():
 SHORE_STONES = {"spacing": 0.7, "skip": 0.15, "size": (0.28, 0.46)}   # m apart, share left out, radius range
 
 
-LILY_PADS = 6   # on the pond (Neon Night: 9, most with a glowing lotus)
+LILY_PADS = 8   # on the pond, toward its edges so there's room to swim (Neon Night: 11, most with a glowing lotus)
 
 
 def build_lily_pads():
     """A few round green lily pads (a notch cut out of each, one with a
     pink flower) floating on the pond."""
     rnd = random.Random(23)
-    ox, oz, _rx, _rz = LAYOUT["pond"]
+    ox, oz, rx, rz = LAYOUT["pond"]
     wy = LAYOUT["water_y"]
     bm = bmesh.new()
     col = bm.verts.layers.float_color.new("Col")
@@ -4946,12 +4951,12 @@ def build_lily_pads():
     neon = THEME.get("neon", False)
     lbm = bmesh.new()
     lcol = lbm.verts.layers.float_color.new("Col")
-    want = 9 if neon else LILY_PADS
-    for i in range(want * 8):
+    want = LILY_PADS + 3 if neon else LILY_PADS
+    for i in range(want * 20):
         if len(done) >= want:
             break
-        x, z = ox + rnd.uniform(-2.2, 2.2), oz + rnd.uniform(-1.2, 1.2)
-        if pond_k(x, z) > 0.85 or any((x - a) ** 2 + (z - b) ** 2 < 0.8 ** 2 for a, b in done):
+        x, z = ox + rnd.uniform(-1.0, 1.0) * rx, oz + rnd.uniform(-1.0, 1.0) * rz
+        if not 0.72 < pond_k(x, z) < 0.98 or path_dist(Vector((x, z)), [Vector(c) for c in LAYOUT["creek"]]) < 0.9 or any((x - a) ** 2 + (z - b) ** 2 < 0.8 ** 2 for a, b in done):
             continue
         done.append((x, z))
         r = rnd.uniform(0.24, 0.34)
@@ -4997,6 +5002,7 @@ def build_lily_pads():
                     q = v.co
                     v.co = Vector(g2b(x + math.cos(a) * 0.07 + q.x * 0.06, wy + 0.08 + q.z * 0.03, z + math.sin(a) * 0.07 + q.y * 0.035))
                     v[col] = (0.98, 0.66, 0.80, 1.0)
+    LAYOUT["pads"] = [[round(x, 2), round(z, 2)] for x, z in done]   # (dinos float clear of them)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     obj = bm_object("LilyPads", bm, smooth=False)
     use_colors(obj)

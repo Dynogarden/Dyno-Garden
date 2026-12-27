@@ -127,6 +127,23 @@ static func in_pond(p: Vector3, margin := 0.0) -> bool:
 	return dx * dx + dz * dz < f * f
 
 
+## The nearest way out of the pond from p: a dry spot on its bank, never round
+## the back of it, where the cliffs are.
+static func bank_near(p: Vector3) -> Vector3:
+	var c := pond_center()
+	var a0 := atan2(maxf(p.z - c.z, -0.1 * pond_radius().y), p.x - c.x)
+	for i in 13:
+		var a := a0 + (i + 1) / 2 * (PI / 12.0) * (1.0 if i % 2 else -1.0)
+		var dir := Vector3(cos(a), 0, sin(a))
+		for k in range(4, 40):
+			var q := c + dir * k * 0.2
+			if not in_water(q, 0.4):
+				if on_lawn(q):
+					return q
+				break
+	return nearest_dry(p, 0.5)
+
+
 ## How much the pond's outline swells (> 1) or dips (< 1) at angle a round
 ## it (make_models.py's pond_wobble: it isn't a plain oval).
 static func pond_wobble(a: float) -> float:
@@ -147,6 +164,11 @@ static func in_stream(p: Vector3, margin := 0.0) -> bool:
 	if pool and q.distance_to(Vector2(pool[0], pool[1])) < float(pool[2]) + margin:
 		return true
 	return creek.size() > 1 and _path_info(q, creek)[0] < float(L.creek_half) + margin
+
+
+## In the little creek that feeds the pond.
+static func in_creek(p: Vector3, margin := 0.0) -> bool:
+	return creek.size() > 1 and _path_info(_flat(p), creek)[0] < float(L.creek_half) + margin
 
 
 static func in_water(p: Vector3, margin := 0.0) -> bool:

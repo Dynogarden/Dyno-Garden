@@ -278,7 +278,7 @@ func _init() -> void:
 		_tabs[t[1]] = b
 
 	# Care actions, two rows of slanted buttons.
-	for list in [[["Play", "play", Ui.MINT], ["Paddle", "paddle", Ui.BLUE], ["Fly", "fly", Ui.PURPLE]],
+	for list in [[["Play", "play", Ui.MINT], ["Paddle", "paddle", Ui.BLUE], ["Float", "float", Ui.BLUE.lerp(Ui.MINT, 0.5)], ["Fly", "fly", Ui.PURPLE]],
 			[["Games", "games", Ui.LEMON], ["Races", "race", Ui.PEACH], ["Fortune", "fortune", Ui.PINK]]]:
 		var acts := HBoxContainer.new()
 		acts.add_theme_constant_override("separation", 4)
@@ -423,6 +423,7 @@ func _act(what: String) -> void:
 	match what:
 		"play": dino.play()
 		"paddle": dino.paddle(false)
+		"float": dino.float_about(false)
 		"fly": dino.practice_fly()
 		"race":
 			dino.garden.open_plaza("stadium")

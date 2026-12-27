@@ -135,7 +135,7 @@ const PLAY := {"RUN": 1, "STAMINA": 1, "AFFECTION": 5, "REST": 5, "FULLNESS": 8}
 const POND := {
 	# (Where each garden's pond is comes from its map: GardenMap.pond_center / pond_radius.)
 	"WATER_DROP": 0.32,             # how far the water's surface sits below the grass (make_models.py's water_y)
-	"LAPS": 3,                      # little laps back and forth per paddle
+	"LAPS": 3,                      # little laps per paddle (in the sea, back and forth)
 	"EXP_EVERY": 3.0,               # seconds in the water per Swim exp section, like the workouts (TOYS)...
 	"STAMINA_EVERY": 6.0,           # ...and per Stamina one (swimming is hard work)
 	"SWIM_EXP": 2,                  # a paddle you ask for is worth at least this much Swim, however quick...
@@ -143,6 +143,22 @@ const POND := {
 	"REST": 5, "FULLNESS": 5, "AFFECTION": 2,  # what a paddle costs / gives
 	"DIP_CHANCE": 0.05,             # chance per idle moment a dino goes for a dip (playful more)
 	"DIP_SWIM_EXP": 1,              # ...worth at least this much Swim
+	"LAP": 3.1,                     # how far a lap goes round the pond (m): all the same way round, so they don't bump
+	"APART": 1.9,                   # dinos who are floating pick spots this far from each other
+}
+# Floating about in the water, just because it's nice: no exp at all, and it costs
+# nothing. A little rest and a happier dino is all that comes of it.
+const FLOAT := {
+	"CHANCE": 0.03,                 # chance per idle moment (more for a tired or shy dino, less for a brave one)...
+	"JOIN": 0.10,                   # ...if a friend's floating already
+	"INSTEAD": 0.35,                # how often a dip on its own is a float instead...
+	"STAY": 0.35,                   # ...and how often a dino has a float after its swim
+	"SECONDS": [25.0, 50.0], "ASKED": [50.0, 80.0],   # by itself / when you ask
+	"REST": 0.3, "AFFECTION": 3,    # Rest a second (a nap gives 6.6); Love, once
+	"FRIEND": 3.4, "FRIENDSHIP": 0.08,   # floating within this many m of each other: friendlier, this much a second
+	"ON_BACK": 0.5,                 # how often it's on its back, toes up (playful dinos more; never in a swim ring)
+	"TIP": 1.92, "TIPS": {"swim_dino": 2.2, "flyno": 2.15}, "HIGH": 0.12,      # on its back: how far it tips (rad), and how high its tummy floats (of its size)
+	"BOB": 0.035, "ROCK": 0.05, "DRIFT": 0.16,   # up and down (m), side to side (rad), m a second
 }
 const FLY_PRACTICE := {"FLY": 2, "STAMINA": 1, "REST": 6, "FULLNESS": 6, "AFFECTION": 2}
 const BASH := {"POWER_EXP": 2, "UNRIPE_POWER_EXP": 1}
@@ -1024,7 +1040,7 @@ const ACCESSORIES := {
 		"cloth": true, "over": true, "side_view": true, "about": "Turned-up legs, and a daisy in the front pocket."},
 	"raincoat": {"default": "yellow", "label": "Raincoat", "icon": "☔", "slot": "body", "price": 230, "part": "#fffaf0", "part_else": "#6d7690",
 		"cloth": true, "over": true, "side_view": true, "about": "Big buttons and a little hood. For splashing, mostly."},
-	"tutu": {"default": "pink", "label": "Tutu", "icon": "🩰", "slot": "body", "price": 240, "trim": "self", "part": "#fffaf0", "part_else": "#f7a8c4",
+	"tutu": {"frill": true, "default": "pink", "label": "Tutu", "icon": "🩰", "slot": "body", "price": 240, "trim": "self", "part": "#fffaf0", "part_else": "#f7a8c4",
 		"cloth": true, "over": true, "about": "Three layers of frill and a bow at the back. Made for dancing."},
 	"swim_ring": {"default": "red", "label": "Swim ring", "icon": "🛟", "slot": "body", "price": 200, "trim": "#fffaf0", "part": "#ffd23f",
 		"garden": "beach", "about": "Stripy and squeaky. Nobody has to know if you can't swim yet."},
@@ -1078,6 +1094,14 @@ const INK := {
 	"ZOOM_K": 0.5,      # ...and it grows as (REF_DIST / distance) ^ this as the camera comes closer
 	"MIN": 0.8,         # (never thinner than this share far off...)
 	"MAX": 1.6,         # (...nor thicker than this up close: zoomed in on a dino it reaches this)
+	"BEHIND": 8.0,      # a dino's line sits this many times its own thickness behind it, so no bits poke out through its skin
+	"WET": 2.5,         # ...this many in the water, or the line dips under the surface and stops short...
+	"GEAR_BEHIND": 2.0, # ...and what it wears
+	"GEAR": 0.045,      # hats, glasses and such: their line is never thicker than this (m)...
+	"CLOTH": 0.075,     # ...outfits...
+	"HORN": 0.035,      # ...and horns, whose line...
+	"HORN_PUSH": 0.02,  # ...sits just this far back (m), so it touches the horn even seen from the front
+	"LEG": 0.04,        # legs have a second, fine line this thick (m), where they cross the body or each other
 	"CROWN_PUSH": 0.7,  # a tree's or bush's line sits this far behind it (m): only round the outside
 }
 
@@ -1112,6 +1136,7 @@ const CAMERA := {
 	"FOCUS_VIEW": 3.0,                # zoomed in on a dino: the open space beside its card shows at least this many m of garden top to bottom...
 	"FOCUS_VIEW_W": 3.2,              # ...and this many across
 	"FOCUS_PITCH": 20.0,              # ...this many degrees from above (and shifted so the dino sits in the open space beside or above its card)
+	"FOCUS_WATER": 16.0,              # ...and this much more from above while it's in the water, to see over the bank
 	"SMOOTH": 4.0,                    # how quickly the camera eases (higher = snappier)
 	"SMOOTH_FLYING": 7.0, "FLYING_BACK": 1.3,   # following a dino that's flying: quicker than that, and from this many times as far
 	"GLIDE": 0.92,                    # drag-panning glides on, slowing by this each frame
@@ -1326,7 +1351,7 @@ const NATURE := {
 		"pet": {"social": 0.004, "shy": -0.002}, "hand_fed": {"social": 0.005}, "hello": {"social": 0.002}, "huddle": {"social": 0.006},
 		"play": {"playful": 0.012}, "tag": {"playful": 0.006, "social": 0.003}, "bounce": {"playful": 0.004}, "ball": {"playful": 0.004}, "fetch": {"playful": 0.006, "social": 0.002}, "pounce": {"playful": 0.005}, "castle": {"playful": 0.004, "curious": 0.003}, "snowman": {"social": 0.004}, "peekaboo": {"playful": 0.005}, "lounge": {"shy": -0.002}, "minigame": {"playful": 0.012}, "prank": {"playful": 0.005},
 		"fly": {"brave": 0.012}, "race": {"brave": 0.012}, "won": {"brave": 0.010}, "bout": {"brave": 0.015}, "comfort": {"brave": 0.008}, "bash": {"brave": 0.003}, "sled": {"brave": 0.006}, "statue": {"brave": 0.004}, "bell": {"brave": 0.003, "curious": 0.003},
-		"inspect": {"curious": 0.003}, "explore": {"curious": 0.012}, "paddle": {"curious": 0.006}, "track": {"curious": 0.008}, "new_garden": {"curious": 0.03}, "strange_food": {"curious": 0.010},
+		"inspect": {"curious": 0.003}, "explore": {"curious": 0.012}, "paddle": {"curious": 0.006}, "float": {"shy": -0.002, "social": 0.002}, "track": {"curious": 0.008}, "new_garden": {"curious": 0.03}, "strange_food": {"curious": 0.010},
 		"coaxed": {"shy": -0.012, "curious": 0.004}, "soothed": {"shy": -0.008}, "scared": {"shy": 0.004}, "lonely": {"shy": 0.004},
 	},
 	"BABY": 2.5,                 # childhood counts this much more

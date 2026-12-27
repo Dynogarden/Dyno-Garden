@@ -110,6 +110,7 @@ static func _dress(root: Node, out: Dragon) -> void:
 			out.skins.append(mi)
 		else:
 			mi.material_override = Look.scenery(0.0 if n.begins_with("WingStars") else (1.4 if n.begins_with("DgWhisker") else 2.6))
+		Look.fine_line(mi)
 		if n.begins_with("Dg"):
 			out.keyed.append(mi)
 

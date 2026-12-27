@@ -36,6 +36,7 @@ var _target: Vector3                 # what the whole-garden view looks at
 var _target_v := Vector2.ZERO        # drag-panning glide (x, z)
 var _yaw := 0.0
 var _pitch := 0.0
+var _over_water := 0.0   # 0 to 1: looking down on a dino in the water
 var _dist := 0.0
 var _cam_pos: Vector3
 var _cam_look: Vector3
@@ -823,7 +824,8 @@ func _update_camera(delta: float) -> void:
 		_soar = lerpf(_soar, clampf(high / 1.5, 0.0, 1.0), 1.0 - exp(-8.0 * delta))
 		var target := focus.global_position + Vector3(0, 0.6 + high, 0)
 		look = target + _focus_shift()
-		pos = look + _orbit(_yaw, deg_to_rad(c.FOCUS_PITCH), _focus_dist())
+		_over_water = move_toward(_over_water, 1.0 if focus._wade_goal > 0.0 and minigame == null else 0.0, delta * 0.8)
+		pos = look + _orbit(_yaw, deg_to_rad(c.FOCUS_PITCH + c.FOCUS_WATER * smoothstep(0.0, 1.0, _over_water)), _focus_dist())
 	else:
 		_soar = 0.0
 		if _touch.get("mode") != "pan":
@@ -1152,7 +1154,7 @@ func _nudge(d: Dino, by: Vector3) -> void:
 	if by.length_squared() < 1e-8:
 		return
 	if d._wade_goal > 0.0:   # swimming: drifts aside, but stays in the water
-		if in_water(d.position + by):
+		if in_pond(d.position + by, -0.5) or not in_pond(d.position, -0.5) and in_water(d.position + by):
 			d.position += by
 		return
 	var to := GardenMap.clamp_to_lawn(d.position + by)
@@ -1172,6 +1174,43 @@ func _nudge(d: Dino, by: Vector3) -> void:
 
 func in_pond(p: Vector3, margin := 0.0) -> bool:
 	return GardenMap.in_pond(p, margin)
+
+
+## A patch of open water for `d` to swim or float in: clear of the others in
+## there and the lily pads. near: beside this one.
+func water_patch(d: Dino, near: Dino = null) -> Vector3:
+	var c := GardenMap.pond_center()
+	var r := GardenMap.pond_radius()
+	var sea := GardenMap.has_sea()
+	var along := 0.0
+	if sea:
+		var n := GardenMap.sea_normal()
+		along = clampf((d.position - c).dot(Vector3(-n.y, 0, n.x)), -6.0, 6.0)
+	var best := c
+	var best_score := -INF
+	for i in 60:
+		var p: Vector3 = GardenMap.sea_spot(along + randf_range(-3.5, 3.5), randf_range(1.6, 3.6)) if sea \
+			else c + Vector3(randf_range(-r.x, r.x), 0, randf_range(-r.y, r.y))
+		if not sea and not in_pond(p, -1.0):
+			continue
+		var score := randf() * 0.5 - 0.08 * p.distance_to(d.position)
+		for o in dinos:
+			if o != d and (o._wade_goal > 0.0 or in_pond(o.position)):
+				var at: Vector3 = o.patch if o.patch != Vector3.INF else o.position
+				score -= 4.0 * maxf(0.0, float(Tune.POND.APART) - Vector2(at.x - p.x, at.z - p.z).length())
+		for pad in GardenMap.L.get("pads", []):
+			score -= 3.0 * maxf(0.0, 1.0 - Vector2(float(pad[0]) - p.x, float(pad[1]) - p.z).length())
+		if near:
+			score -= 1.0 * absf(near.position.distance_to(p) - float(Tune.POND.APART) - 0.2)
+		if score > best_score:
+			best_score = score
+			best = p
+	return best
+
+
+## Friends of `d` floating in the water right now.
+func floating_pals(d: Dino, reach := INF) -> Array:
+	return dinos.filter(func(o): return o != d and o.action == "float" and o._float > 0.3 and d.data.friendship(o.data) > 0.0 and o.position.distance_to(d.position) < reach)
 
 
 func in_water(p: Vector3, margin := 0.0) -> bool:
@@ -1365,14 +1404,23 @@ func _route_on_side(a: Vector3, b: Vector3, wade: bool) -> Array[Vector3]:
 		# Cutting across a bend of the river (to the strip of lawn in front
 		# of it): go round by the dry spot that makes the shortest walk.
 		var via := _stream_detour(a, b)
-		if via != Vector3.INF:
-			path.append(via)
-			path.append(b)
+		if via != Vector3.INF:   # (and round the pond on the way, if that's between too)
+			for leg: Array in [[a, via], [via, b]]:
+				var round_it: Array[Vector3] = []
+				if _crosses_pond(leg[0], leg[1]):
+					round_it = _round_pond(leg[0], leg[1])
+				if round_it.is_empty():
+					path.append(leg[1])
+				else:
+					path.append_array(round_it)
 			return path
 	if wade or not _crosses_pond(a, b):
 		path.append(b)
 		return path
-	var c: Vector3 = GardenMap.pond_center()
+	var round := _round_pond(a, b)
+	if not round.is_empty():
+		return round
+	var c: Vector3 = GardenMap.pond_center()   # (it starts or ends in the water: roughly round the front)
 	var r: Vector2 = GardenMap.pond_radius()
 	var m := 0.8
 	var sa := -1.0 if a.x < c.x else 1.0
@@ -1386,6 +1434,52 @@ func _route_on_side(a: Vector3, b: Vector3, wade: bool) -> Array[Vector3]:
 		path.append(c + Vector3(sb * (r.x + m), 0, 0))
 	path.append(b)
 	return path
+
+
+## The shortest way from a to b round the pond's bank ([] if there's none).
+func _round_pond(a: Vector3, b: Vector3) -> Array[Vector3]:
+	if _bank_of != GardenMap.loaded:
+		_bank_of = GardenMap.loaded
+		_bank.clear()
+		var c := GardenMap.pond_center()
+		for i in 20:
+			var dir := Vector3(cos(i * TAU / 20.0), 0, sin(i * TAU / 20.0))
+			for k in range(5, 40):
+				var q := c + dir * k * 0.2
+				if not in_pond(q, 0.6):
+					if GardenMap.on_lawn(q) and not GardenMap.in_water(q, 0.3):
+						_bank.append(q)
+					break
+	var spots: Array[Vector3] = [a, b]
+	spots.append_array(_bank)
+	var far := {0: 0.0}
+	var came := {}
+	var done := {}
+	while true:   # (Dijkstra's: always on from the nearest spot reached)
+		var at := -1
+		for i in far:
+			if not done.has(i) and (at < 0 or far[i] < far[at]):
+				at = i
+		if at < 0:
+			return []
+		if at == 1:
+			break
+		done[at] = true
+		for i in range(1, spots.size()):
+			var to: float = far[at] + spots[at].distance_to(spots[i])
+			if not done.has(i) and to < far.get(i, INF) and not _crosses_pond(spots[at], spots[i]):
+				far[i] = to
+				came[i] = at
+	var path: Array[Vector3] = []
+	var on := 1
+	while on != 0:
+		path.push_front(spots[on])
+		on = came[on]
+	return path
+
+
+var _bank: Array[Vector3] = []   # dry spots round the pond, for walks round it
+var _bank_of := ""
 
 
 func _crosses_stream(a: Vector3, b: Vector3) -> bool:
@@ -1417,7 +1511,7 @@ func _crosses_pond(a: Vector3, b: Vector3) -> bool:
 		return false   # (the beach's sand is one open shape: a straight walk never crosses the sea)
 	for i in 21:
 		var p := a.lerp(b, i / 20.0)
-		if in_pond(p, 0.35) or (GardenMap.in_stream(p, 0.2) and GardenMap.side(p) == GardenMap.MAIN and p.x < 0.0):
+		if in_pond(p, 0.35) or GardenMap.in_creek(p, 0.2):
 			return true
 	return false
 
@@ -4009,6 +4103,20 @@ func _run_test(delta: float) -> void:
 	if _shot.has("paddle") and not _shot.has("paddled") and _shot.t > 0.6:
 		_shot["paddled"] = true
 		dinos[0].paddle(false)
+	# --float[=N][,back|tummy]: the first N dinos float in the water.
+	if _shot.has("float") and not _shot.has("floated") and _shot.t > 0.6:
+		_shot["floated"] = true
+		var fa := String(str(_shot.float)).split(",")
+		while dinos.size() < int(fa[0]):
+			var nd := DinoData.hatch(["run_dino", "flyno", "swim_dino", "blob"][dinos.size() % 4], ["#80a8a0", "#dea3b9", "#7797c9", "#d9c070", "#9a86c2"][dinos.size() % 5], "Pal %d" % dinos.size())
+			Game.dinos.append(nd)
+			_spawn(nd)
+		for d in dinos.slice(0, maxi(1, int(fa[0]))):
+			d.position = water_patch(d)
+			d.float_about(true, true)
+			d.patch = d.position
+			if fa.size() > 1:
+				d._on_back = fa[1] == "back"
 	if _shot.has("island") and not _shot.has("sent") and _shot.t > 0.5:
 		_shot["sent"] = true
 		var to := Vector3(12.0, 0, -2.0)

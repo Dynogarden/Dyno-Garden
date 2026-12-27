@@ -346,7 +346,9 @@ logs "already in use" and exits.
   own head isn't slimmed). Ink lines are 1.2x their old width and grow a
   little as the camera comes closer (up to 1.6x zoomed in on a dino) so
   they look about as bold at every zoom (`Tune.INK`,
-  `shaders/ink_width.gdshaderinc`). Scenery look inspired by the owner's
+  `shaders/ink_width.gdshaderinc`); small parts (horns, hats,
+  glasses) get a finer line that fits them (`Look.fine_line`, README "Ink lines on small
+  things"). Scenery look inspired by the owner's
   painted reference: turquoise water glowing paler at the shore with soft
   white brush-stroke ripples (`water_toon.gdshaderinc`), white waterfalls
   with turquoise streaks and a mist cloud (`Tune.SPRAY`), sunny yellow-green
@@ -1238,15 +1240,13 @@ addresses, keys, or other people's material, in files or in messages.
 - "How to play" clips: they show older looks (dinos without toes, old lanterns and
   race props). The owner wants them re-recorded once, after all the visual and
   gameplay changes are done, not after each one (`tools/make_howto.py`).
-- Sleeping bandanas and scarves: the owner still finds them awkward, and set it
-  aside for later. Two drafts of them turning with the head are in
-  `concepts/sleepy_scarves/` (A: a small turn, B: a bigger one; `draft.patch`
-  holds the code, `wrap_asleep`). Both still clip by the chin, and the
-  triceratops's scarf end crumples: solve that before showing them again.
-  Collars have a milder version of the same trouble: asleep, the front of the
-  puffer vest's, champion's jacket's and sweater's collar pulls into a little point
-  by the chin (seen on the blob). The owner wants to come back to this: fix them
-  all together, and check every outfit asleep on all five kinds of dino.
+- Sleeping bandanas and scarves are cut from the dino's own skin (README "Asleep,
+  dinos wear a second version"; `tools/bake_naps.gd`: rerun after changing a dino's body
+  or curl; drafts in `concepts/sleepy_scarves/`). Collars still have a milder
+  version of the old trouble: asleep, the front of the puffer vest's, champion's
+  jacket's and sweater's collar pulls into a little point by the chin (seen on the
+  blob). The owner wants to come back to this: fix them all together, and check
+  every outfit asleep on all five kinds of dino.
 - The hole gag (README "The hole, and Dino Storage"): a hole in every garden you
   can drop dinos into; after three, a peek finds them fine in an enormous
   cardboard box, which opens Dino Storage (it used to be called the Dino Box).
@@ -1286,6 +1286,9 @@ addresses, keys, or other people's material, in files or in messages.
 - More rivals saved for later, both liked: **Briar** (Power: Bramble's big, glamorous sister, a
   gold bandana under her champion's belt) and **Dandelion** (Fly: a scatterbrained
   mail carrier who goes from golden flower to white fluff to one big sneeze).
+- Floating (README "Floating", `Dino.float_about`, `Tune.FLOAT`): the owner wanted swim time
+  that's just for relaxing, so it must never give exp. The ponds were made bigger so several dinos fit; after
+  changing a pond, use `--keep-scenery` (README) or moved flowers and stones in saves get mixed up.
 - Fetch and cat-like play (README "Fetch, "what now?" and pounces",
   `scripts/play.gd`, `Tune.POUNCE`): the owner wants more cat-inspired
   behaviors; use `_crouch_goal` / `leap` for them.

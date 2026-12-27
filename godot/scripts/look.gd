@@ -50,8 +50,9 @@ static func param(mi: GeometryInstance3D, name: String, value: Variant, outline_
 	if m == null:
 		return
 	m.set_shader_parameter(name, value)
-	if outline_too and m.next_pass is ShaderMaterial:
-		m.next_pass.set_shader_parameter(name, value)
+	while outline_too and m.next_pass is ShaderMaterial:   # (legs have two lines: fine_line)
+		m = m.next_pass
+		m.set_shader_parameter(name, value)
 
 
 ## Sets one of a mesh's shapes, only if it has changed: setting it at all makes the
@@ -71,6 +72,8 @@ static func own(mi: GeometryInstance3D) -> ShaderMaterial:
 		m = m.duplicate()
 		if m.next_pass:
 			m.next_pass = m.next_pass.duplicate()
+			if m.next_pass.next_pass:   # (legs have two lines: fine_line)
+				m.next_pass.next_pass = m.next_pass.next_pass.duplicate()
 		mi.material_override = m
 		mi.set_meta("own_mat", m)
 	return m
@@ -87,14 +90,6 @@ static func outline(width: float) -> ShaderMaterial:
 		_ink(m, width)
 		_cache[key] = m
 	return _cache[key]
-
-
-## The same for neckwear: it stops where a sleeping head lies over it (Gear.nap).
-static func neck_outline(width: float) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/outline_neck.gdshader")
-	_ink(m, width)
-	return m
 
 
 ## The ink line's width and how it changes with distance (Tune.INK).
@@ -168,6 +163,47 @@ static func _kind_of(m: Material) -> String:
 	return m.get_class()
 
 
+## Gives a small part of a dino (horns, painted-on bits) an ink line that suits its
+## size: the usual one is fatter than they are on phones held upright.
+## Legs get a second, fine one: their bold line sits too far back to show in front
+## of the body or another leg.
+static func fine_line(mi: MeshInstance3D) -> void:
+	if mi.get_parent() is Node3D and not mi.has_meta("dragon"):
+		var part := own(mi)
+		if part and part.next_pass is ShaderMaterial:
+			part.next_pass.set_shader_parameter("sole", -mi.position.y)
+	if mi.name.begins_with("Leg"):
+		var leg := own(mi)
+		if leg and leg.next_pass is ShaderMaterial:
+			var fine: ShaderMaterial = leg.next_pass.duplicate()
+			fine.next_pass = null
+			fine.set_shader_parameter("most", Tune.INK.LEG)
+			fine.set_shader_parameter("push_widths", Tune.INK.GEAR_BEHIND)
+			leg.next_pass.next_pass = fine
+		return
+	var horn := mi.name.contains("Horn") or mi.name.begins_with("DgBud")
+	if not horn and not mi.has_meta("dragon") and not mi.name.begins_with("Paint"):
+		return
+	var m := own(mi)
+	if m == null or not m.next_pass is ShaderMaterial:
+		return
+	m.next_pass.set_shader_parameter("most", Tune.INK.HORN if horn else Tune.INK.GEAR)
+	m.next_pass.set_shader_parameter("push_widths", 0.0 if horn else Tune.INK.GEAR_BEHIND)
+	if horn:
+		m.next_pass.set_shader_parameter("depth_push", Tune.INK.HORN_PUSH)
+
+
+## For portraits: their pictures are so small that every line is made bold.
+static func bold_line(mi: MeshInstance3D) -> void:
+	var m := own(mi)
+	if m and m.next_pass is ShaderMaterial:
+		m.next_pass.next_pass = null
+		m.next_pass.set_shader_parameter("most", 100.0)
+		m.next_pass.set_shader_parameter("push_widths", 0.0)
+		if mi.name.contains("Horn"):
+			m.next_pass.set_shader_parameter("depth_push", DINO_LINE_PUSH)
+
+
 ## The dino skin (recolored per dino with instance parameters).
 static func skin() -> ShaderMaterial:
 	if not _cache.has("skin"):
@@ -175,6 +211,7 @@ static func skin() -> ShaderMaterial:
 		m.shader = load("res://shaders/toon_dino.gdshader")
 		var o: ShaderMaterial = outline(3.2).duplicate()
 		o.set_shader_parameter("depth_push", DINO_LINE_PUSH)
+		o.set_shader_parameter("push_widths", Tune.INK.BEHIND)
 		m.next_pass = o
 		_cache["skin"] = m
 	return _cache["skin"]

@@ -122,6 +122,7 @@ func setup(d: DinoData) -> void:
 		else:
 			mi.material_override = Look.skin()
 			_skin.append(mi)
+		Look.fine_line(mi)
 	if _parts.has("Frown"):   # Bramble's little frown (only his)
 		_parts["Frown"].visible = d.frown
 	if _parts.has("Plain_Plaster"):   # (and the plaster on his horn)

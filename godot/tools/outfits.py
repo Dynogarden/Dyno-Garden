@@ -325,7 +325,8 @@ def build(M, body, species):
                 t = 0.74 + 0.03 * k
                 fold = math.sin(math.tau * i / per + 2.1 * k)
                 q = F.at(t, a, 0.02) + F.away(t, a) * long * v - F.n[int(t * NT)] * (0.10 * (k - 1) * v + 0.07 * v * v - 0.045 * v * fold)
-                row.append(o.vert(q, PART if len(g) >= 4 else (MAIN if k == 0 else TRIM)))
+                c = PART if len(g) >= 4 else (MAIN if k == 0 else TRIM)
+                row.append(o.vert(q, (*c[:3], 0.5 + 0.45 * v * fold)))   # (how high on its pleat, for the ink line: outline_sheet.gdshader)
             g.append(row)
         o.grid(g, True, None, F.c[int(0.74 * NT)] + F.n[int(0.74 * NT)] * -3)
     P, O = F.ring(0.735, 0.035)

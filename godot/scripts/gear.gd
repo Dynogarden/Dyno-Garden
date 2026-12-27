@@ -8,6 +8,12 @@ extends RefCounted
 
 const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
 
+const NECK_LINE_PUSH := 0.15   # metres: a bandana's or scarf's ink line sits this far behind it, or bits of it poke out over the neck (most of all on phones held upright, where lines are fattest)
+
+const GROOVES_LINE_PUSH := {"tutu": 0.35, "snail_shell": 0.35}   # …and things with deep grooves of their own, or their line fills those
+
+const NAP_LINE_PUSH := 0.3     # …and further asleep, where the neck is all folds
+
 static var _materials := {}
 
 
@@ -22,13 +28,17 @@ static func material(two_sided := false, cloth := false) -> ShaderMaterial:
 			m.shader = load("res://shaders/toon_gear_two_sided.gdshader")
 			m.next_pass = Look.outline(2.6).duplicate()
 			m.next_pass.set_shader_parameter("depth_push", Look.DINO_LINE_PUSH)
+			m.next_pass.set_shader_parameter("push_widths", Tune.INK.GEAR_BEHIND)
+			m.next_pass.set_shader_parameter("most", Tune.INK.CLOTH)
 			_materials["cloth"] = m
 		return _materials["cloth"]
 	if not _materials.has(two_sided):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/toon_gear_two_sided.gdshader" if two_sided else "res://shaders/toon_gear.gdshader")
 		if not two_sided:
-			m.next_pass = Look.outline(2.6)
+			m.next_pass = Look.outline(2.6).duplicate()
+			m.next_pass.set_shader_parameter("push_widths", Tune.INK.GEAR_BEHIND)
+			m.next_pass.set_shader_parameter("most", Tune.INK.GEAR)
 		_materials[two_sided] = m
 	return _materials[two_sided]
 
@@ -38,40 +48,26 @@ static func in_use() -> Array:
 	return _materials.values()
 
 
-static var _heads := {}   # models/naps.json: the round shapes of each species' head
+## What a dino's bandana or scarf turns into as it lies down: one cut out of its own
+## skin, so it folds along with the neck and nothing pokes through (tools/bake_naps.gd).
+## It takes the body's shapes like everything else it wears, and `nap` swaps them.
+const NAP_FROM := 0.3      # this far curled up, the sleeping one takes over
 
-## Gets neckwear ready to go under its dino's head when it sleeps
-## (shaders/under_head.gdshaderinc). model: which 3D model it's on.
-static func _ready_to_nap(mi: MeshInstance3D, model: String, curl: Dictionary, again := false) -> void:   # (again: its dino has grown)
-	if _heads.is_empty():
-		_heads = JSON.parse_string(FileAccess.get_file_as_string("res://models/naps.json"))
-	if not _heads.has(model):   # (the triceratops: its frill covers more, so the model's own sleeping shape tucks the cloth in under it, make_models.py tuck_under)
-		mi.remove_meta("naps")
-		return
-	var own := Look.own(mi)
-	if not again and own.next_pass:
-		own.next_pass = Look.neck_outline(2.6)
-	var up: Vector3 = Grown.move() * float(curl.get("GROWN", 0.0))   # (a grown blob's head)
-	var at := PackedVector3Array()
-	var size := PackedVector3Array()
-	for q in _heads[model]:
-		at.append(Vector3(q[0], q[1], q[2]) + up)
-		size.append(Vector3(q[3], q[4], q[5]))
-	while at.size() < 6:
-		at.append(Vector3.ZERO)
-		size.append(Vector3.ONE)
-	var pitch: Array = curl.get("PITCH_AT", [0.0, 0.0])
-	for m: ShaderMaterial in [own, own.next_pass] if own.next_pass else [own]:
-		m.set_shader_parameter("nap_at", mi.position)
-		m.set_shader_parameter("nap_move", Vector4(curl.TURN, curl.OUT, curl.PIVOT_Y, curl.DROP))
-		m.set_shader_parameter("nap_pitch", Vector3(curl.get("PITCH", 0.0), pitch[0], pitch[1]))
-		m.set_shader_parameter("nap_count", _heads[model].size())
-		m.set_shader_parameter("nap_center", at)
-		m.set_shader_parameter("nap_size", size)
-		if not again:
-			m.set_shader_parameter("nap", 0.0)
-	if not again:
-		mi.set_meta("naps", 0.0)
+static func _nap_piece(standing: MeshInstance3D, model: String, over: bool) -> MeshInstance3D:
+	var path := "res://models/naps/%s_%s.res" % [model, standing.name.trim_prefix("Acc_")]
+	if not ResourceLoader.exists(path):
+		return null
+	var mi := MeshInstance3D.new()
+	mi.name = "Nap"
+	mi.mesh = Look.file(path)
+	mi.material_override = standing.material_override
+	mi.set_meta("standing", standing)
+	mi.visible = false
+	Look.param(mi, "by_uv", 2.0 if standing.name == "Acc_scarf" else 1.0)
+	Look.param(mi, "depth_push", NAP_LINE_PUSH, true)
+	standing.get_parent().add_child(mi)
+	set_shape([mi], "over", 1.0 if over else 0.0)
+	return mi
 
 
 ## On a blob: everything it wears, for how far grown (0 to 1) and curled up it
@@ -86,8 +82,6 @@ static func grow(meshes: Array[MeshInstance3D], g: float, curled: float, fresh :
 			if not fresh.is_empty():
 				Grown.shape(mi, "grown", g)
 			Grown.shape(mi, "grown_curl", g * curled)
-			if not fresh.is_empty() and mi.has_meta("naps"):
-				_ready_to_nap(mi, "blob", fresh, true)
 		elif mi.name.begins_with("Acc_") and not mi.get_parent().name.begins_with("Leg"):   # (trouser legs go with the legs)
 			if not mi.has_meta("sits"):
 				mi.set_meta("sits", mi.position)
@@ -96,7 +90,6 @@ static func grow(meshes: Array[MeshInstance3D], g: float, curled: float, fresh :
 
 ## How deep asleep (0 to 1) the dino wearing these is.
 static func nap(meshes: Array[MeshInstance3D], curl: float) -> void:
-	var k := snappedf(smoothstep(0.55, 0.97, curl), 0.01)
 	var down := snappedf(curl, 0.02)
 	for mi in meshes:
 		if mi.visible and mi.has_meta("flutter") and mi.get_meta("settle", 0.0) != down:   # (a cape lies down too)
@@ -105,9 +98,11 @@ static func nap(meshes: Array[MeshInstance3D], curl: float) -> void:
 		var both := mi.find_blend_shape_by_name("nap_over") if mi.visible and mi.mesh else -1
 		if both >= 0:   # (over a sweater, it needs tucking in further)
 			Look.shape(mi, both, curl * mi.get_blend_shape_value(mi.find_blend_shape_by_name("over")))
-		if mi.visible and mi.has_meta("naps") and mi.get_meta("naps") != k:
-			mi.set_meta("naps", k)
-			Look.param(mi, "nap", k, true)
+		if mi.has_meta("standing") and is_instance_valid(mi.get_meta("standing")):
+			mi.visible = curl > NAP_FROM
+			mi.get_meta("standing").visible = not mi.visible
+		elif mi.has_meta("mend"):
+			mi.visible = curl <= NAP_FROM
 
 
 static func item(kind: String, color_id: String) -> String:
@@ -260,7 +255,7 @@ static func label(it: String) -> String:
 
 ## Shows the worn accessories on a dino model (and hides the rest).
 ## Returns every accessory mesh, so their shape keys can follow the body's.
-static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[MeshInstance3D]:   # (on: which model it is, curl: how it sleeps)
+static func dress(model: Node, worn: Dictionary, on := "") -> Array[MeshInstance3D]:   # (on: which model it is, if it may lie down to sleep)
 	var all: Array[MeshInstance3D] = []
 	var wearing := {}
 	for slot in worn:
@@ -269,11 +264,16 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 			wearing[mesh_of(kind_of(it))] = it   # (patterned bandanas share one mesh)
 	var thick := wearing.values().any(func(it): return Tune.ACCESSORIES[kind_of(it)].get("over", false))
 	for mi in Look.meshes(model):
+		if mi.has_meta("standing"):   # (what it slept in before)
+			mi.get_parent().remove_child(mi)
+			mi.queue_free()
+			continue
 		if not mi.name.begins_with("Acc_"):
 			continue
 		var bits := mi.name.trim_prefix("Acc_").split("__")   # (outfits come in pieces: tools/outfits.py)
 		var mesh_name := bits[0]
 		all.append(mi)
+		mi.remove_meta("mend")
 		mi.visible = wearing.has(mesh_name) and not (bits.size() > 1 and worn.get(bits[1], "") != "")   # (a collar makes room for a scarf, a hood for a cape)
 		var mend := bits.size() > 1 and bits[1] == "mend"   # (the patch on Bramble's bandana)
 		if mend and mi.visible:
@@ -297,9 +297,45 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 		Look.param(mi, "pattern", 0.0 if mend else float(info.get("pattern", 0)))
 		Look.param(mi, "glow", Vector3(info.get("glow_main", 0.0), info.get("glow_trim", 0.0), info.get("glow_part", 0.0)))
 		Look.param(mi, "pulse", Tune.GEAR_PULSE)
-		if on != "" and info.slot == "neck":
-			_ready_to_nap(mi, on, curl)
+		if on != "" and mend:
+			mi.set_meta("mend", true)
+		elif on != "" and info.slot == "neck":
+			var nap_piece := _nap_piece(mi, on, thick)
+			if nap_piece:
+				all.append(nap_piece)
+		if info.slot == "neck" and not info.get("cloth", false):
+			Look.param(mi, "depth_push", NECK_LINE_PUSH, true)
+		elif GROOVES_LINE_PUSH.has(kind):
+			Look.param(mi, "depth_push", GROOVES_LINE_PUSH[kind], true)
+		if info.get("slot", "") == "body":   # (hems reach the grass: outline.gdshaderinc)
+			Look.param(mi, "sole", -mi.position.y, true)
+		if info.get("frill", false):   # (a thin sheet: outline_sheet.gdshader)
+			var ink := Look.own(mi).next_pass as ShaderMaterial
+			if ink:
+				ink.shader = load("res://shaders/outline_sheet.gdshader")
+				ink.set_shader_parameter("middle", mi.mesh.get_aabb().get_center())
+				ink.set_shader_parameter("pleat", _pleat(mi.mesh))
 	return all
+
+
+## Which way a frill's pleats go up and down, and how far, worked out from how high on
+## its pleat each point says it is (its color's alpha: outfits.py, the tutu).
+static func _pleat(mesh: Mesh) -> Vector3:
+	if not _pleats.has(mesh):
+		var a := mesh.surface_get_arrays(0)
+		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		var sum := Vector3.ZERO
+		var n := 0.0
+		for i in at.size():
+			var h := colors[i].a - 0.5
+			if h < 0.48:
+				sum += at[i] * h
+				n += h * h
+		_pleats[mesh] = sum / n if n > 0.0 else Vector3.ZERO
+	return _pleats[mesh]
+
+static var _pleats := {}
 
 
 ## Loose cloth (the cape): 0 stirring in the breeze, 1 streaming out behind.

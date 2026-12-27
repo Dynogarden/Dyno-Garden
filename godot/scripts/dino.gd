@@ -85,6 +85,12 @@ var _lift_goal := 0.0
 var _slept := 0.0                      # Rest it's slept back in a nest, this nap
 var _wade := 0.0                       # 0 on land, 1 swimming
 var _wade_goal := 0.0
+var patch := Vector3.INF              # its own bit of the pond, while it's in there (garden.water_patch)
+var _lane := INF                      # where on its way round the pond it's swimming (an angle)
+var _float := 0.0                     # 0 to 1: lying back in the water, not swimming
+var _wet_ink := 0                     # which way its lines are set (_ink_water)
+var _on_back := false                 # …toes up
+var _back := 0.0
 var _curl := 0.0                       # 0 standing, 1 curled up asleep
 var _nod := 0.0                        # bite nod
 # Eating (Tune.EATING): head down to the grass, or fruit held in its hands.
@@ -195,6 +201,7 @@ func _build_model() -> void:
 	_rest.clear()
 	_base_rest.clear()
 	_skin.clear()
+	_wet_ink = 0
 	_model = load("res://models/%s.glb" % model_name(data)).instantiate()
 	_pivot.add_child(_model)
 	for node in _model.find_children("*", "Node3D", true, false):
@@ -228,6 +235,7 @@ func _build_model() -> void:
 		else:
 			mi.material_override = Look.skin()
 			_skin.append(mi)
+		Look.fine_line(mi)
 	if _parts.has("Frown"):   # Bramble's little frown (only his)
 		_parts["Frown"].visible = data.frown
 	if _parts.has("Plain_Plaster"):   # (and the plaster on his horn)
@@ -324,7 +332,7 @@ func dress() -> void:
 	var worn := data.accessories.duplicate()
 	if _hat_on != "":
 		worn["head"] = _hat_on
-	_gear = Gear.dress(_model, worn, model_name(data), _curl_cfg)
+	_gear = Gear.dress(_model, worn, model_name(data))
 	if _dragon or not data.dragon.is_empty():
 		_dragon = Dragon.fit(_model, _parts, [_base_rest, _rest], data)
 		_gear.append_array(_dragon.keyed)
@@ -671,7 +679,7 @@ func _animate(delta: float) -> void:
 	_deep = lerpf(_deep, _wade_goal if _wade_goal < 0.6 or garden.in_pond(position, -0.25) else 0.0, minf(1.0, delta * 6.0))
 	_curl = lerpf(_curl, 1.0 if is_asleep() else 0.0, minf(1.0, delta * 3.0))
 	if _t >= _next_blink:
-		_blink = 0.14
+		_blink = maxf(_blink, 0.14)
 		_next_blink = _t + randf_range(2.5, 6.0)
 
 	# Eating: down to the grass and up a little to chew each bite, or the
@@ -734,7 +742,10 @@ func _animate(delta: float) -> void:
 
 	var carried := action == "carried"
 	var dangle := sin(_t * 3.0) * 0.35 if carried else 0.0
-	var paddle: float = sin(_t * gs.rate) * gs.stroke * _deep
+	_float = move_toward(_float, 1.0 if action == "float" and _wade_goal > 0.0 and not _walking else 0.0, delta * 0.9)
+	_back = move_toward(_back, 1.0 if _on_back and _float > 0.4 else 0.0, delta * 0.8)
+	var stroking := _deep * (1.0 - 0.9 * _float)   # (floating: hardly a paw moves)
+	var paddle: float = sin(_t * gs.rate) * gs.stroke * stroking
 	swing *= 1.0 - _deep * 0.8
 	var tuck: float = _curl_cfg.TUCK
 	var arm: float = Tune.SPECIES.get(data.species, {}).get("arm_swing", 1.0)
@@ -750,7 +761,7 @@ func _animate(delta: float) -> void:
 	_leg("LegBL", -swing - dangle - paddle, tuck)
 	if _hold <= 0.0:
 		var gallop: float = gr.gallop * going
-		var trail: float = gs.trail * _deep
+		var trail: float = gs.trail * stroking
 		if gallop > 0.01 or trail > 0.01 or aloft > 0.01:   # galloping, streaming out behind, or tucked up in flight
 			for leg in LEGS:
 				var front: bool = leg.begins_with("LegF")
@@ -766,11 +777,14 @@ func _animate(delta: float) -> void:
 
 	if not _pose.is_empty() and _hold <= 0.0:
 		_pose_legs(swing)
+	if _float > 0.01 and _hold <= 0.0:
+		_float_legs()
+	_ink_water()
 
 	# The whole dino: hops, dangling, sinking into the pond, curling up.
 	var s: float = _model.scale.x
 	var nested := 0.12 if _nest and is_asleep() and _nest.toy() == "" else 0.0
-	_pivot.position = Vector3(0, nested + _perch + _hop_y + _spring + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - _deep * (gs.sink - sin(_t * 5.2) * gs.wave) + aloft * sin(_t * gf.sway * 1.6) * gf.wobble - _curl * _curl_cfg.SINK * s - _cower * 0.07 * s - _crouch * Tune.POUNCE.LOW * s, _lunge * 0.35)
+	_pivot.position = Vector3(0, nested + _perch + _hop_y + _spring + _lift + bob + _shape_lift * s - _wade * (0.33 * s + Tune.POND.WATER_DROP) - stroking * (gs.sink - sin(_t * 5.2) * gs.wave) + aloft * sin(_t * gf.sway * 1.6) * gf.wobble - _curl * _curl_cfg.SINK * s - _cower * 0.07 * s - _crouch * Tune.POUNCE.LOW * s, _lunge * 0.35)
 	# The shadow stays on the ground, smaller and fainter the higher it goes
 	# (hidden while it swims: the water's in the way).
 	var up := maxf(0.0, _hop_y + _spring + _lift + bob)
@@ -781,9 +795,9 @@ func _animate(delta: float) -> void:
 	var clumsy := (1.0 - data.dance / 100.0) * 0.6   # (clumsy dancers sway a little off the beat)
 	_pivot.rotation = Vector3(
 		_nod * 0.18 + _dash * 0.2 + _curl * 0.05 - _lunge * 0.25 + _groove * on_beat * D.BOB + (0.1 if _sulk > 0.0 else 0.0)
-			+ going * (gr.pitch + sin(step + 0.7) * 0.1 * gr.gallop) + _deep * (gs.pitch - cos(_t * 5.2) * gs.dive) + aloft * gf.pitch,
+			+ going * (gr.pitch + sin(step + 0.7) * 0.1 * gr.gallop) + stroking * (gs.pitch - cos(_t * 5.2) * gs.dive) + aloft * gf.pitch,
 		sin(_shake_no * 25.0) * 0.25 * minf(1.0, _shake_no * 3.0) + (TAU * (1.0 - _twirl) if _twirl > 0.0 else 0.0),
-		sin(_t * 1.6) * 0.03 * _wade + sin(_t * gs.rate) * gs.roll * _deep + cos(step) * gr.waddle * going + aloft * sin(_t * gf.sway) * gf.roll + (sin(_t * 2.0) * 0.12 if carried else 0.0) + _groove * sin(beat * PI + clumsy) * D.SWAY + dizzy + sin(_t * 34.0) * 0.012 * _cower)
+		sin(_t * 1.6) * 0.03 * _wade + sin(_t * gs.rate) * gs.roll * stroking + cos(step) * gr.waddle * going + aloft * sin(_t * gf.sway) * gf.roll + (sin(_t * 2.0) * 0.12 if carried else 0.0) + _groove * sin(beat * PI + clumsy) * D.SWAY + dizzy + sin(_t * 34.0) * 0.012 * _cower)
 	_pivot.scale = Vector3(1.0, breathe, 1.0)
 	_pivot.rotation.z += 0.13 * _tilt
 	if _crouch > 0.05 and _crouch_goal > 0.0:   # the wiggle: its behind swings, its front feet stay put
@@ -794,6 +808,8 @@ func _animate(delta: float) -> void:
 		_pivot.rotation.x += _air * lerpf(-0.42, 0.3, _air_k)
 	if not _pose.is_empty():
 		_pose_body(s)
+	if _float > 0.001:
+		_float_body(s)
 	if _bow != 0.0:   # bowing round its back feet, which stay where they are
 		var feet: float = _eat_cfg.FEET * s
 		_pivot.rotation.x += _bow
@@ -805,7 +821,7 @@ func _animate(delta: float) -> void:
 	if _parts.has("Tail"):
 		wag = sin(_t * (14.0 if _happy > 0.0 else 3.0)) * (0.55 if _happy > 0.0 else 0.12)
 		if _happy <= 0.0:
-			wag = lerpf(lerpf(wag, sin(_t * 5.0) * gr.tail, going), sin(_t * 5.0) * gs.tail, _deep)
+			wag = lerpf(lerpf(wag, sin(_t * 5.0) * gr.tail, going), sin(_t * 5.0) * gs.tail, stroking)
 		if _fidget > 0.0:   # too much dye: a twitchy, fidgety tail
 			wag = sin(_t * 23.0) * 0.5 + sin(_t * 9.0) * 0.25
 		if _statue:   # (not a twitch)
@@ -941,6 +957,52 @@ func _turned(p: Vector3, a: float) -> Vector3:
 func _head_weight(p: Vector3) -> float:
 	var pl: Array = _swing_cfg.PLANE
 	return smoothstep(pl[4], pl[5], (-p.z - pl[0]) * pl[2] + (p.y - pl[1]) * pl[3])
+
+
+## In the water a dino's line sits closer behind it (Tune.INK.WET); on its back the
+## fine ones round its paws sit further behind, clear of its tummy.
+func _ink_water() -> void:
+	var how := 0 if _deep < 0.5 or _wade_goal < 0.6 else (2 if _back > 0.1 else 1)
+	if how == _wet_ink:
+		return
+	_wet_ink = how
+	for mi in _skin:
+		if not is_instance_valid(mi) or mi.has_meta("dragon") or mi.name.contains("Horn") or mi.name.begins_with("Paint"):
+			continue   # (little things have a line of their own: Look.fine_line)
+		var m := Look.own(mi)
+		if m == null or not m.next_pass is ShaderMaterial:
+			continue
+		m.next_pass.set_shader_parameter("push_widths", Tune.INK.WET if how else Tune.INK.BEHIND)
+		if m.next_pass.next_pass is ShaderMaterial:
+			m.next_pass.next_pass.set_shader_parameter("push_widths", Tune.INK.GEAR_BEHIND * (3.0 if how == 2 else 1.0))
+
+
+## Lying in the water: up and down with it and a slow rock, tipped right back if
+## it's on its back, toes out of the water.
+func _float_body(s: float) -> void:
+	var F: Dictionary = Tune.FLOAT
+	var own := float(data.id.hash() % 100) * 0.063   # (not all in step)
+	_pivot.position.y += (sin(_t * 1.35 + own) * F.BOB + 0.05) * _float
+	_pivot.rotation.z += sin(_t * 0.9 + own) * F.ROCK * _float
+	if _back > 0.001:
+		var b := smoothstep(0.0, 1.0, _back) * _float
+		var mid := Vector3(0, 0.42 * s, 0)   # (round its middle)
+		var tip: float = F.TIPS.get(data.species, F.TIP)
+		_pivot.rotation.x -= tip * b
+		_pivot.position += mid - Basis(Vector3.RIGHT, -tip * b) * mid
+		_pivot.position.y += F.HIGH * s * b
+
+
+## Paws loose in the water; on its back, tucked up on its tummy, with a lazy kick now and then.
+func _float_legs() -> void:
+	var kick := maxf(0.0, sin(_t * 0.55)) * sin(_t * 4.4) * 0.22
+	for leg in LEGS:
+		var front: bool = leg.begins_with("LegF")
+		var side := 1.0 if leg.ends_with("L") else -1.0
+		var loose := (0.25 if front else 0.45) + sin(_t * 1.1 + side) * 0.12 + kick * side * (0.0 if front else 1.0)
+		var up := (-0.35 if front else 0.25) + sin(_t * 1.1 + side) * 0.07 + kick * side * (0.0 if front else 1.0)
+		var a := lerpf(loose, up, _back)
+		_leg(leg, a * _float, 0.0)
 
 
 ## The head's angle, on the body and everything worn.
@@ -1219,6 +1281,9 @@ func _dye_word(c: Color) -> String:
 
 func _start_job(what: String) -> int:
 	_swimming = false
+	_on_back = false
+	if action == "float":
+		_blink = 0.0
 	_job += 1
 	_drop_held_fruit()
 	_next_fruit = ""
@@ -1397,7 +1462,13 @@ func _think() -> void:
 	if garden.nature.think(self):   # (something only a dino like this would do)
 		return
 	if randf() < Tune.POND.DIP_CHANCE * (1.0 + playful + data.lean("brave")):
-		paddle(true)
+		if randf() < Tune.FLOAT.INSTEAD:
+			float_about(true)
+		else:
+			paddle(true)
+		return
+	if _sulk <= 0.0 and randf() < (Tune.FLOAT.CHANCE if garden.floating_pals(self).is_empty() else Tune.FLOAT.JOIN) * (1.6 - data.rest / 100.0 + 0.5 * data.lean("shy") - 0.4 * data.lean("brave")):
+		float_about(true)
 		return
 	if randf() < Tune.TOGETHER.PLAY_CHANCE * (0.5 + playful) and data.rest > 30.0 and data.fullness > 25.0:
 		var prey: Dino = garden.play.prey_for(self) if randf() < Tune.POUNCE.STALK / Tune.TOGETHER.PLAY_CHANCE * data.lean("playful") else null
@@ -1628,6 +1699,9 @@ func nap(nest: Decor = null) -> void:
 			return
 		if not igloo:
 			_face_toward(garden.camera_position())
+	elif garden.in_pond(position):   # (out of the water first)
+		if not await _climb_out(_start_job("to_nest")):
+			return
 	_start_job("sleep")
 	data.asleep = true
 	Sfx.play("yawn")
@@ -2851,30 +2925,157 @@ func paddle(on_own: bool, already_in := false) -> void:
 	if GardenMap.has_sea():
 		_swim_in_sea(job, on_own, already_in)
 		return
-	var pond: Vector3 = GardenMap.pond_center()
-	var r: Vector2 = GardenMap.pond_radius()
-	if not already_in:
-		var side := -1.0 if position.x < pond.x else 1.0
-		var edge := pond + Vector3(side * r.x * 1.15, 0, r.y * 0.2)
-		if not await _walk(job, edge, Tune.IDLE.WALK_SPEED * 1.2):
+	if not already_in and not garden.in_pond(position):
+		if not await _walk(job, GardenMap.bank_near(position), Tune.IDLE.WALK_SPEED * 1.2):
 			return
+	patch = Vector3.INF
+	var c: Vector3 = GardenMap.pond_center()
+	var r: Vector2 = GardenMap.pond_radius()
+	var a := _lane_gap()
+	var wide := randf_range(0.5, 0.62)
+	_lane = a
 	_wade_goal = 1.0
 	Sfx.play("splash")
 	Game.say("%s %s 🌊" % [data.name, "went for a little dip." if on_own else "is paddling around the pond!"])
 	for lap in Tune.POND.LAPS:
-		var x := pond.x + (1.0 if lap % 2 else -1.0) * r.x * 0.55
-		var to := Vector3(x, 0, pond.z + randf_range(-0.4, 0.4) * r.y)
-		if not await _walk(job, to, 0.9, true):
-			_wade_goal = 0.0
-			return
-	Sfx.play("splash")
-	var out := pond + Vector3(clampf(position.x - pond.x, -r.x, r.x) * 0.6, 0, r.y * 1.6)
-	if not await _walk(job, out, Tune.IDLE.WALK_SPEED, true):
-		_wade_goal = 0.0
+		var gone := 0.0
+		while gone < Tune.POND.LAP:   # (in short stretches, so it curves round)
+			var to := c
+			var d := 0.0
+			while d < 1.0:
+				a += 0.08
+				to = c + Vector3(cos(a) * r.x, 0, sin(a) * r.y) * wide
+				d = maxf(d + 0.02, position.distance_to(to))
+			gone += d
+			_lane = a
+			var held_up: bool = garden.dinos.any(func(o): return o != self and o.action == "paddle" and o._wade_goal > 0.0 and o._lane != INF \
+				and wrapf(o._lane - a, -PI, PI) > 0.0 and wrapf(o._lane - a, -PI, PI) < 0.9)
+			if not await _walk(job, to, 0.55 if held_up else 0.9, true):   # (somebody's right in front: no hurry)
+				_wade_goal = 0.0
+				return
+	if _stays_in():
+		_paddled(on_own)
+		float_about(true, true)
 		return
-	_wade_goal = 0.0
+	if not await _climb_out(job):
+		return
 	_paddled(on_own)
 	_done(job)
+
+
+## Where on the way round the pond to start swimming: near where it gets in,
+## in the widest gap between the others (an angle).
+func _lane_gap() -> float:
+	var c: Vector3 = GardenMap.pond_center()
+	var r: Vector2 = GardenMap.pond_radius()
+	var here := atan2((position.z - c.z) / r.y, (position.x - c.x) / r.x)
+	var others: Array = garden.dinos.filter(func(o): return o != self and o.action == "paddle" and o._wade_goal > 0.0 and o._lane != INF)
+	var best := here
+	var most := -INF
+	for i in range(-4, 5):
+		var a := here + i * 0.4
+		var gap := 1.2   # (further apart than this is all the same)
+		for o in others:
+			gap = minf(gap, absf(wrapf(a - o._lane, -PI, PI)))
+		if gap - absf(i) * 0.03 > most:
+			most = gap - absf(i) * 0.03
+			best = a
+	return best
+
+
+func _climb_out(job: int) -> bool:
+	Sfx.play("splash")
+	var ok := await _walk(job, GardenMap.shore_near(position) if GardenMap.has_sea() else GardenMap.bank_near(position), Tune.IDLE.WALK_SPEED, true)
+	_wade_goal = 0.0
+	return ok
+
+
+## After a swim: in no hurry to get out again?
+func _stays_in() -> bool:
+	return randf() < Tune.FLOAT.STAY and data.fullness > Tune.FALLEN.EAT_BELOW
+
+
+## Facing this way, are its head and its tail over the water?
+func _room_to_lie(face: float) -> bool:
+	var long := Vector3(sin(face), 0, cos(face)) * 1.15 * _model.scale.x
+	return garden.in_pond(position + long, -0.25) and garden.in_pond(position - long, -0.25)
+
+
+## Into the water to do nothing at all: it swims out to a quiet spot (beside a
+## friend who's floating already, if there is one), lies back and drifts, eyes
+## half shut. No exp comes of it and it costs nothing (Tune.FLOAT).
+func float_about(on_own: bool, already_in := false) -> void:
+	var F := Tune.FLOAT
+	if action == "cocoon" or action == "carried":
+		if not on_own and action == "cocoon":
+			Game.say("%s is in its cocoon. Wait for it to open! 💙" % data.name)
+		return
+	if is_asleep():
+		wake(true)
+	var was_in: bool = already_in or garden.in_pond(position)
+	var job := _start_job("float")
+	if not was_in:
+		if not await _walk(job, GardenMap.shore_near(position) if GardenMap.has_sea() else GardenMap.bank_near(position), Tune.IDLE.WALK_SPEED * 1.1):
+			return
+		Sfx.play("splash")
+	_wade_goal = 1.0
+	var pals: Array = garden.floating_pals(self)
+	patch = garden.water_patch(self, pals.pick_random() if not pals.is_empty() else null)
+	if not await _walk(job, patch, 0.75, true):
+		return
+	_on_back = not String(data.accessories.get("body", "")).begins_with("swim_ring") and randf() < float(F.ON_BACK) + 0.4 * data.lean("playful")
+	var you: Vector3 = garden.camera_position() - position
+	var facing := atan2(you.x, you.z)
+	_face_goal = facing
+	for turn: float in [randf_range(0.5, 1.1), randf_range(-1.1, -0.5), 1.5, -1.5, 0.2]:
+		if _room_to_lie(facing + turn):
+			_face_goal = facing + turn
+			break
+	garden.pastimes._tell(self, not on_own, "%s is %s. 😌" % [data.name, "floating on its back, toes up" if _on_back else "bobbing about in the water, eyes half shut"])
+	var span: Array = F.SECONDS if on_own else F.ASKED
+	var left := randf_range(span[0], span[1])
+	var way := randf() * TAU
+	var next := 0.0
+	var shut := 2.5
+	var spin := 0.05 if randf() < 0.5 else -0.05
+	while left > 0.0:
+		await get_tree().process_frame
+		if not _alive(job):
+			return
+		var dt := get_process_delta_time()
+		left -= dt
+		next -= dt
+		shut -= dt
+		if shut <= 0.0:   # (mostly shut, with a sleepy look round now and then)
+			_blink = randf_range(4.0, 7.0)
+			shut = _blink + randf_range(1.2, 2.4)
+		# Drifting: a slow wander round its patch, turning with it.
+		way += dt * 0.25
+		var off := position.distance_to(patch)
+		var to := position + Vector3(cos(way), 0, sin(way)) * float(F.DRIFT) * _float * dt
+		if off > 0.8:   # (somebody bumped it along: it drifts back)
+			position = position.move_toward(patch, float(F.DRIFT) * dt)
+		elif garden.in_pond(to, -0.9):
+			position = to
+		if _room_to_lie(_face_goal + spin * 4.0):
+			_face_goal += dt * spin
+		else:   # (its head would be on the bank)
+			spin = -spin
+		if next <= 0.0:
+			next = 1.0
+			data.change("rest", F.REST)
+			for o in garden.floating_pals(self, F.FRIEND):
+				data.befriend(o.data, F.FRIENDSHIP * 0.5)   # (each of the two adds half)
+			if data.fullness < Tune.PLAY_MIN_FULLNESS:   # (hungry: time to get out)
+				break
+	Game.live(data, "float")
+	data.change("affection", F.AFFECTION)
+	_on_back = false
+	_blink = 0.0
+	if not await _wait(job, 0.9):   # (rolls over again)
+		return
+	if await _climb_out(job):
+		_done(job)
 
 
 ## At the beach: wade in from the nearest bit of shore, swim a few laps
@@ -2892,11 +3093,12 @@ func _swim_in_sea(job: int, on_own: bool, already_in: bool) -> void:
 		if not await _walk(job, GardenMap.sea_spot(along, randf_range(1.5, 4.5)), 0.9, true):
 			_wade_goal = 0.0
 			return
-	Sfx.play("splash")
-	if not await _walk(job, GardenMap.shore_near(position), Tune.IDLE.WALK_SPEED, true):
-		_wade_goal = 0.0
+	if _stays_in():
+		_paddled(on_own)
+		float_about(true, true)
 		return
-	_wade_goal = 0.0
+	if not await _climb_out(job):
+		return
 	_paddled(on_own)
 	_done(job)
 
@@ -2951,10 +3153,15 @@ func swim_end(least: Dictionary) -> void:
 
 ## While walking through water it sinks in (the garden checks each frame).
 func _physics_process(delta: float) -> void:
-	if action == "paddle" and garden.in_pond(position, -0.2):
-		_wade_goal = 1.0
-	elif action == "paddle":
-		_wade_goal = 0.0
+	var wet: bool = garden.in_pond(position, -0.2)
+	if action in ["paddle", "float"]:
+		_wade_goal = 1.0 if wet else 0.0
+	elif not action in ["minigame", "practice"]:   # (called away, or fed, while it's in there; those two see to it themselves)
+		var up: bool = action in ["carried", "fly", "sleep", "cocoon"] or _lift > 0.1 or _lift_goal > 0.0 or _spring > 0.0
+		_wade_goal = 1.0 if wet and not up else 0.0
+	if not wet and action != "float" and action != "paddle":
+		patch = Vector3.INF
+		_lane = INF
 	if _swimming and _wade_goal > 0.0:
 		_swim_tick(delta)
 

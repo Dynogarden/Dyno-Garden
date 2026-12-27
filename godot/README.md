@@ -556,7 +556,11 @@ the bridge), `--pet`, `--debug` (prints dino 0's state), `--hover=dino|plant|dec
 `--breed` (dinos 0 and 1 become Friends and dino 0 eats a heart fruit; add
 `--hatch` to hatch their egg), `--decor=id,x,z;id,x,z` (set decor down),
 `--perf` (prints frame timings). Pieces of the land can be rebuilt alone:
-`-- --only=pond,terrain,lantern,nest,apple_tree,peach_tree,flyno`.
+`-- --only=pond,terrain,lantern,nest,apple_tree,peach_tree,flyno`. When only the land
+or the water changes (a pond's size, `LAYOUTS` "pond"), add `--keep-scenery`: the flowers, stones and
+props stay as they are, names and all, because saves remember which ones were moved, and
+anything that would now stand in the water steps onto the bank. Then run
+`tools/bake_small.gd` and `tools/bake_lawn.gd`.
 - The plunge pool, river and creek are one sheet of water
   (`build_water_sheet`): it knows where the real waterline is, so the foam
   follows the shore and the pool runs smoothly into the river. The banks are
@@ -646,7 +650,10 @@ through.
 Ink outlines on dinos are pushed back a little in depth (`depth_push` in
 `shaders/outline.gdshader`, `Look.DINO_LINE_PUSH`), so where parts meet (a
 leg going into the haunch) the outline of one part can't draw a black
-crease across the other. Only depth moves, so lines stay where they are.
+crease across the other. Only depth moves, so lines stay where they are. They sit
+`Tune.INK.BEHIND` times their own thickness back (closer in the water, `WET`,
+`Dino._ink_water`), but never so far that they'd go under the grass (`sole`, where the
+ground is for each part): that tore them into flecks round feet and tails.
 
 ## Dye fruit
 
@@ -1025,6 +1032,25 @@ Stamina one every `STAMINA_EVERY` (6 s), handed out as it swims
 (`Dino.swim_begin` / `_swim_tick` / `swim_end`). Great swimmers are across in a
 few seconds, so each swim is worth at least `SWIM_EXP` / `DIP_SWIM_EXP` (the
 pool: `Tune.PRACTICE.EXP`).
+
+The ponds have room for about six dinos. They paddle round and round, all the same
+way, each starting in the widest gap (`Dino._lane_gap`, `Tune.POND.LAP`) and holding
+back when somebody's right in front. Walks go round the pond by the shortest dry way
+(`garden._round_pond`), and dinos get in and out at the nearest bank
+(`GardenMap.bank_near`).
+
+## Floating
+
+Just lying about in the water (`Dino.float_about`, `Tune.FLOAT`): no exp at all, and it
+costs nothing; a little Rest and Love is all that comes of it. **Float** on the card asks
+for it, and dinos do it by themselves (a dip that turns into a float, staying in after a
+swim, or joining a friend who's floating). Each picks a quiet spot clear of the others
+and the lily pads (`garden.water_patch`; the pads are in the layout's `pads`), then lies on
+its tummy or its back, toes up, eyes mostly shut, drifting and slowly turning so its head
+stays over the water. Friends floating near each other get a little friendlier. At the
+Beach they float in the sea. Zoomed in on a dino in the water, the camera looks down a
+bit more (`CAMERA.FOCUS_WATER`), to see over the bank. Test: `--float=6` (that many
+dinos), `--float=2,back` / `,tummy`.
 
 ## Neon Night's grass
 
@@ -1764,14 +1790,28 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
   stand (drag it round); tabs per slot plus its dragon parts, a tap puts a
   thing on or takes it off, ❮ ❯ go to the next dino. `Gear.owned(slot)` is what's
   in it. Test: `--wardrobe=head --wear=party_hat:red`.
-- Asleep, the head lies on top of bandanas and scarves. They stay in one piece
-  round the base of the neck (`NAP_NECK`), and are drawn only up to the round
-  outline of the sleeping head, with an ink line there, as if the cheek were
-  drawn over them (`Gear.nap`, `shaders/under_head.gdshaderinc`; the head's
-  shapes: `models/naps.json`, `write_naps`). Don't try to bend the cloth under
-  a cheek: the chin melts into the neck, so it always came out ragged. A
-  triceratops's frill does have an edge, so there the cloth (and a sweater's
-  collar) is bent in underneath (`tuck_under`; "nap_over" with a sweater on).
+- Asleep, dinos wear a second version of their bandana or scarf (`models/naps/`,
+  made by `tools/bake_naps.gd`), which takes over as they lie down (`Gear.nap`,
+  `NAP_FROM`). It's cut out of the dino's own skin round the neck and lifted off it
+  a little, so it folds wherever the skin folds and a cheek simply lies on top of
+  it: nothing pokes through. Its stripes, knot and patterns are drawn by the shader
+  on the cloth laid out flat as it lies asleep (`by_uv` in `toon_gear.gdshaderinc`).
+  Rerun the tool after changing a dino's body or how it curls up (`Tune.CURL`).
+  Bending the standing one under a cheek never worked: the chin melts into the
+  neck, so it came out ragged. (Bramble's mend is only on the standing one.)
+- Ink lines on small things (`Tune.INK`, `outline.gdshader` `most` / `push_widths`): a
+  line's thickness goes by the screen's height, so on phones held upright it's about
+  twice as fat next to a dino. Horns, hats, glasses, outfits, dragon parts and rivals'
+  painted bits therefore have a thickest line of their own (`Look.fine_line`, `Gear.material`),
+  and every line on a dino sits further back the fatter it is, so no bits of it poke
+  out through skin and hats. Horns' lines hardly sit back at all, so they touch the horn even
+  seen from the front. Portraits keep their bold lines (`Look.bold_line`).
+  A dino's bold line sits so far back (`BEHIND`) that no slivers show between its legs, so legs
+  have a second, fine line (`LEG`) where they cross the body or each other. By the ground every
+  part's line comes closer (`sole`), or it would end in a ragged fringe in the grass.
+  The tutu ("frill" in `Tune.ACCESSORIES`) is a thin sheet with its own line
+  (`outline_sheet.gdshader`): it spreads out from the middle and runs straight across the
+  pleats, whose height is in the model's vertex alpha (`outfits.py`, `Gear._pleat`).
 - The winter hat (`acc_winter_hat`, `WINTER_HAT`) is knitted like the sweater
   (`KNITS`: the same stitches, cream cuff and zigzag), so the two match in any
   color. Fin ears, spikes and crests poke out; the triceratops wears it on its frill.
