@@ -1,5 +1,5 @@
 class_name Loading
-## The loading screen in browsers: a baby blob running while something big gets ready. It
+## The loading screen in browsers: a baby blob hopping and fluttering while something big gets ready. It
 ## belongs to the web page (web_shell/loading.js), so it keeps moving while the game is too
 ## busy to draw. It's there from the start, until the garden's complete (garden._open_up),
 ## and comes back for trips that would make the game stop (`over`): the first one to the

@@ -334,7 +334,7 @@ shows `offline.html` when the game can't be reached) and `icons/`. The test
 server copies them next to every build; for a build by hand, copy
 `web_shell/*` (not `.gdignore`) next to `index.html`. The export preset's
 `html/head_include` links them. Icons: `python godot/tools/make_icons.py`
-(from the owner's happy blob; also writes `icon.png`, the window / tab /
+(the loading screen's 3D baby blob; also writes `icon.png`, the window / tab /
 iPhone Home Screen icon). Browsers only allow installing from a secure
 address: `localhost`, or https. On the local network (`http://10.x…`) an
 iPhone or iPad can still "Add to Home Screen" (it opens full screen), and
@@ -940,19 +940,22 @@ it's built. Test: `--track` (or `--practice=…`) gives you all of them.
 
 ## The loading screen
 
-In browsers a teal baby blob runs past the Orchard's trees and flowers while something big gets
+In browsers a teal baby blob hops up and flutters its little wings while something big gets
 ready. It's part of the web page (`web_shell/loading.js`, linked by the export preset's
-`html/head_include`), not of the game, and only slides pictures about, which the browser can do
-by itself, so it keeps moving while the game is too busy to draw. The game's side is
+`html/head_include`), not of the game, and only moves one picture about, which the browser can
+do by itself, so it keeps moving while the game is too busy to draw. The game's side is
 `scripts/loading.gd`.
 
-- The dino is a film of the real 3D baby (and the plants are the Orchard's own models): one
-  stride in 20 pictures, played like a flip book. `python godot/tools/make_loading.py` films it
-  all (`tools/film_loading.gd`) and packs it; run it again after changing the baby blob, the
-  fruit trees or bushes. `RUN` in film_loading.gd is how it runs.
-- The scenery is strips sliding past at their own speeds (`STRIPS` in loading.js). Hills, clouds
-  and patches of light on the lawn are drawn right in that file. Keep everything to moving,
-  turning, scaling and fading, and don't use `steps()`: iPhones can't run that by themselves.
+- The dino is a film of the real 3D baby: a dozen poses, all in one small picture
+  (`loading/hop.webp`), played like a flip book. `python godot/tools/make_loading.py` films it
+  (`tools/film_loading.gd`: `POSES`, and `FLAPS` for the flutter) and packs it; run it again
+  after changing the baby blob. The hop itself is in loading.js: `HOP` (which pose when) and
+  `MOVES` (how high, and how it squashes and stretches).
+- Keep it this light: one picture, nothing going by, a plain sky and hill. An earlier one ran past
+  trees and flowers; they were more to download and took a lot of a phone's graphics
+  memory, and they didn't always show up. The dino only comes in once its whole picture is here.
+- Keep everything to moving, turning, scaling and fading, and don't use `steps()`: iPhones
+  can't run that by themselves.
 - As the game opens it stays until the garden is complete and runs smoothly
   (`garden._open_up`). New things that show up in the first moments (a new kind of puff or
   floating word) go in `_firsts` there, so their looks are ready too.

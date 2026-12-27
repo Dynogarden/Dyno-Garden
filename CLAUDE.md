@@ -66,8 +66,8 @@ logs "already in use" and exits.
   iOS "Add to Home Screen" (full screen) and an Android shortcut, not a real
   install; the secure address below is installable. The in-app browser can't run service workers (if it ever
   shows the "can't be reached" page with the server up, unregister the worker there); check them
-  in a real Chrome / Edge. Icons: `python godot/tools/make_icons.py` (from
-  the happy blob drawing; also `godot/icon.png`).
+  in a real Chrome / Edge. Icons: `python godot/tools/make_icons.py` (the
+  loading screen's 3D baby blob; also `godot/icon.png`).
 - Secure address: the server also serves everything at
   `https://<this PC>:8443/` (`HTTPS_PORT`, `SecureServer`), with
   certificates from `tools/local_https.py` (needs `pip install --user
