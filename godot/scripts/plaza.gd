@@ -60,6 +60,7 @@ var _swap: Array[Button] = []     # the two buttons beside its name
 func setup(g: Node, gate: String, cup := "") -> void:
 	garden = g
 	which = gate
+	Screen.place("plaza")
 	_first_open()
 	if cup != "":
 		level_id = cup.get_slice("_", 0)
@@ -79,6 +80,8 @@ func setup(g: Node, gate: String, cup := "") -> void:
 	_build()
 	_build_ui()
 	_fill()
+	Look.keep(self)
+	WarmUp.start(self, "race" if which == "stadium" else "bout")
 
 
 func environment() -> Environment:
@@ -129,7 +132,7 @@ func _build() -> void:
 	_set = Node3D.new()
 	add_child(_set)
 	var gx := 4.6 if _wide else 3.0
-	var all: Node3D = load("res://models/plaza/square.scn").instantiate()
+	var all: Node3D = Look.file("res://models/plaza/square.scn").instantiate()
 	_set.add_child(all)
 	for id in ["Set", "Stadium", "Colosseum", "Egg", "Back", "Lawn"]:
 		var mi: MeshInstance3D = all.get_node(id)
@@ -421,6 +424,7 @@ func _room_beside() -> bool:
 func _pick_gate(id: String) -> void:
 	if id != which:
 		which = id
+		WarmUp.first(self, "race" if which == "stadium" else "bout")
 		_hop = 1.0
 		Sfx.play("open")
 		_frame.say(GATES[id].say)
@@ -484,13 +488,21 @@ func enter() -> void:
 			_frame.say("Everyone else is too sleepy or too hungry to race just now.")
 			Sfx.play("no")
 			return
-		garden.start_race(d, level_id, event_id, race_n)
+		_set_off("race", garden.start_race.bind(d, level_id, event_id, race_n), "Off to the race!")
 	else:
 		if not Colosseum.tier_open(d.data, tier):
 			_frame.say("🔒 Clear %s first." % Tune.COLOSSEUM.TIERS[tier - 1].label)
 			Sfx.play("no")
 			return
-		garden.start_colosseum(d, tier)
+		_set_off("bout", garden.start_colosseum.bind(d, tier), "Into the Colosseum!")
+
+
+## In a hurry, before everything there is ready (WarmUp): behind the loading screen.
+func _set_off(place: String, go: Callable, words: String) -> void:
+	if WarmUp.is_ready(place):
+		go.call()
+	else:
+		Loading.over(go, words)
 
 
 ## 💌 Friends' dinos, over the plaza.

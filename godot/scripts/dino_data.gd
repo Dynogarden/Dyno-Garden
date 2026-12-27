@@ -291,7 +291,10 @@ func train(stat: String, sections: int) -> int:
 
 ## Which wing stage its Fly has reached, and how far through it (0 to 1).
 func wing_stage() -> Array:
-	var fly: int = stats.get("fly", 0)
+	var fly: float = stats.get("fly", 0)
+	var most: float = Tune.SPECIES[species].get("wings_to", 0)
+	if most > 0.0:
+		fly = minf(fly / Tune.WINGS.FULL_AT, 1.0) * most
 	var stages: Array = Tune.WING_STAGES
 	var i := 0
 	for k in stages.size():

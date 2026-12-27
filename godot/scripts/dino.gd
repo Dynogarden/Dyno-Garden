@@ -222,6 +222,7 @@ func _build_model() -> void:
 			continue
 		if mi.name.begins_with("Eye") or mi.name == "Frown" or mi.name.begins_with("Squint") or mi.name == "Wobble":
 			mi.material_override = Look.eye()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (inside the head's own shadow anyway)
 		elif mi.name.begins_with("Plain"):
 			mi.material_override = Look.scenery(0.0)
 		else:
@@ -394,7 +395,7 @@ func apply_size() -> void:
 		for k in HINTS:
 			var i := _body_mesh.find_blend_shape_by_name(k)
 			if i >= 0:
-				_body_mesh.set_blend_shape_value(i, _shape.get(k, 0.0))
+				Look.shape(_body_mesh, i, _shape.get(k, 0.0))
 			Gear.set_shape(_gear, k, _shape.get(k, 0.0))
 	# Legs: long for runners, stubby flippers for swimmers, thick for power.
 	var thick := 1.0 + 0.22 * power + 0.3 * swim
@@ -832,7 +833,7 @@ func _animate(delta: float) -> void:
 	if _body_mesh and _body_mesh.mesh:
 		var ci := _body_mesh.find_blend_shape_by_name("curl")
 		if ci >= 0:
-			_body_mesh.set_blend_shape_value(ci, _curl)
+			Look.shape(_body_mesh, ci, _curl)
 	Gear.set_shape(_gear, "curl", _curl)
 	Gear.nap(_gear, _curl)
 	if _grown > 0.0 and _curl != _curl_grown:
@@ -985,7 +986,7 @@ func _show_head() -> void:
 	for k in shapes:
 		var i := _body_mesh.find_blend_shape_by_name(k) if _body_mesh and _body_mesh.mesh else -1
 		if i >= 0:
-			_body_mesh.set_blend_shape_value(i, shapes[k])
+			Look.shape(_body_mesh, i, shapes[k])
 		Gear.set_shape(_gear, k, shapes[k])
 	if _parts.has("Frown"):
 		_set_part("Frown", Basis())
@@ -1263,7 +1264,7 @@ func gesture(pose: Dictionary, seconds: float) -> void:
 
 ## How tall it stands, in the garden (m).
 func height() -> float:
-	var fits: float = lerpf(Tune.GROWN.TOP, 1.0, _grown) if data.species == "blob" else 1.0   # (the box has room for its grown shape)
+	var fits: float = Tune.GROWN.TOP if data.species == "blob" else 1.0   # (the box has room for its other shapes)
 	return (_body_mesh.transform * _body_mesh.mesh.get_aabb()).end.y * _model.scale.x * fits if _body_mesh and _body_mesh.mesh else 1.3
 
 

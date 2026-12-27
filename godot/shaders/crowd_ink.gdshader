@@ -1,6 +1,6 @@
 // The audience's ink line (outline.gdshader, moving along with them).
 shader_type spatial;
-render_mode unshaded, cull_front, depth_draw_opaque;
+render_mode unshaded, cull_front, depth_draw_always;
 #include "res://shaders/ink_width.gdshaderinc"
 #include "res://shaders/crowd_move.gdshaderinc"
 
@@ -26,4 +26,7 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = color.rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALPHA = 1.0;   // (as solid as ever, but browsers then leave it out of the shadows' drawings, where nobody sees it: Look._ink)
+#endif
 }

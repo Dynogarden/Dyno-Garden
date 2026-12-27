@@ -149,9 +149,10 @@ class Frame extends Control:
 		var bh := (74.0 if tall else 52.0) * u
 		# White behind the coins, the colored strip, then the black frame over both.
 		var low := top() + (8.0 if tall else 14.0) * u
-		HudParts.shape(self, PackedVector2Array([Vector2.ZERO, Vector2(t.y + 30 * u, 0), Vector2(t.y + 30 * u, top()), Vector2(t.y, top()),
+		var pen := Pen.new()
+		pen.shape(PackedVector2Array([Vector2.ZERO, Vector2(t.y + 30 * u, 0), Vector2(t.y + 30 * u, top()), Vector2(t.y, top()),
 			Vector2(t.x, low), Vector2(0, low)]), Ui.PAPER)
-		draw_rect(Rect2(0, bot - bh, w, bh + 9.0), _now)
+		pen.rect(Rect2(0, bot - bh, w, bh + 9.0), _now)
 		var pts := HudParts.path([
 			["L", Vector2(s, tab + r)], ["C", Vector2(s, tab + r * 0.4), Vector2(s + r * 0.4, tab), Vector2(s + r, tab)],
 			["L", Vector2(t.x - 12 * u, tab)], ["C", Vector2(t.x - 4 * u, tab), Vector2(t.x, tab), Vector2(t.x + 8 * u, tab + 7 * u)],
@@ -165,9 +166,9 @@ class Frame extends Control:
 			var a := pts[i]
 			var b := pts[i + 1]
 			if a.distance_to(b) > 0.05:
-				draw_primitive(PackedVector2Array([a, b, c + (b - c) * 3.0]), [Ui.INK], [])
-				draw_primitive(PackedVector2Array([a, c + (b - c) * 3.0, c + (a - c) * 3.0]), [Ui.INK], [])
-		draw_polyline(pts, Ui.INK, 3.0, true)
+				pen.fill(PackedVector2Array([a, b, c + (b - c) * 3.0, c + (a - c) * 3.0]), Ui.INK)
+		pen.line(pts, Ui.INK, 3.0)
+		pen.done(self)
 		if _tongue > 0.0:
 			var m := Ui.box(Ui.INK, int(18 * u), int(18 * u), 0)
 			m.corner_radius_top_left = 0
@@ -203,27 +204,31 @@ class WheelButton extends BaseButton:
 		var blob := HudParts.path([["L", Vector2(-46, 6)], ["C", Vector2(-46, -34), Vector2(-12, -52), Vector2(20, -43)],
 			["C", Vector2(44, -36), Vector2(50, -16), Vector2(46, 8)], ["C", Vector2(42, 34), Vector2(24, 46), Vector2(0, 46)],
 			["C", Vector2(-26, 46), Vector2(-42, 32), Vector2(-46, 6)]])
-		HudParts.shape(self, blob, Ui.INK, 2.0)
-		draw_circle(Vector2.ZERO, 38.0, Color.WHITE, true, -1.0, true)
+		var pen := Pen.new()
+		pen.shape(blob, Ui.INK)
+		pen.dot(Vector2.ZERO, 38.0, Color.WHITE)
+		pen.done(self)
 
 
 ## The menu button's colored wheel.
 class Spin extends Node2D:
 	func _draw() -> void:
 		var cols := [Ui.BLUE, Ui.PINK, Ui.PURPLE, Ui.PEACH, Ui.LEMON, Ui.MINT]
+		var pen := Pen.new()
 		for i in 6:
 			var a := i * TAU / 6.0
 			var pts := PackedVector2Array([Vector2.ZERO])
 			for q in 9:
 				var b := a + TAU / 6.0 * q / 8.0
 				pts.append(Vector2(sin(b), -cos(b)) * 33.0)
-			HudParts.shape(self, pts, Ui.hot(cols[i]), 1.0)
+			pen.shape(pts, Ui.hot(cols[i]), 1.0)
 		for i in 6:
 			var a := i * TAU / 6.0
-			draw_line(Vector2.ZERO, Vector2(sin(a), -cos(a)) * 33.0, Ui.INK, 4.0, true)
-		draw_arc(Vector2.ZERO, 33.0, 0, TAU, 40, Ui.INK, 4.0, true)
-		draw_circle(Vector2.ZERO, 14.0, Ui.INK, true, -1.0, true)
-		draw_circle(Vector2.ZERO, 10.0, Color.WHITE, true, -1.0, true)
+			pen.line(PackedVector2Array([Vector2.ZERO, Vector2(sin(a), -cos(a)) * 33.0]), Ui.INK, 4.0)
+		pen.arc(Vector2.ZERO, 33.0, 0, TAU, 40, Ui.INK, 4.0)
+		pen.dot(Vector2.ZERO, 14.0, Ui.INK)
+		pen.dot(Vector2.ZERO, 10.0, Color.WHITE)
+		pen.done(self)
 
 
 # ---- The level bar ----
@@ -313,15 +318,17 @@ class LevelBar extends BaseButton:
 		hump.corner_detail = 10
 		draw_style_box(hump, Rect2(r * 0.5, -r - 5.0 * k, length * 0.94 - r * 0.5, r * 1.6))
 		var white: PackedVector2Array = body.call(1.5 * k)
-		HudParts.shape(self, white, Color.WHITE)
+		var pen := Pen.new()
+		pen.shape(white, Color.WHITE)
 		# The fill: the part of the shape left of how far it's got.
 		var core: PackedVector2Array = body.call(-1.5 * k)
-		draw_circle(Vector2.ZERO, r - 1.0, c, true, -1.0, true)
+		pen.dot(Vector2.ZERO, r - 1.0, c)
 		var to := r * 0.9 + (length - r * 0.9) * _fill
 		var cut := PackedVector2Array([Vector2(-r * 2, -r * 2), Vector2(to + r * 0.12, -r * 2), Vector2(to - r * 0.12, r * 2), Vector2(-r * 2, r * 2)])
 		for q in Geometry2D.intersect_polygons(core, cut):
 			if q.size() > 2 and _fill > 0.01:
-				HudParts.shape(self, q, c.lerp(Color.WHITE, _bump * 0.6), 1.0)
+				pen.shape(q, c.lerp(Color.WHITE, _bump * 0.6), 1.0)
+		pen.done(self)
 		if face:
 			var side := r * 2.2 * (1.0 + 0.06 * _bump)
 			HudParts.face(self, face, r - 1.0, side, Color.WHITE, PI * 0.5, TAU - 0.55)
@@ -368,15 +375,16 @@ class StripButton extends BaseButton:
 
 	func _draw() -> void:
 		var c := Vector2(18.0 * u, size.y * 0.5)
-		draw_circle(c, 17.0 * u, Ui.INK, true, -1.0, true)
+		var pen := Pen.new()
+		pen.dot(c, 17.0 * u, Ui.INK)
 		var w := 3.4 * u
 		var line := func(pts: Array) -> void:
 			var q := PackedVector2Array()
 			for p in pts:
 				q.append(c + p * u * 0.86)
-			draw_polyline(q, Color.WHITE, w, true)
+			pen.line(q, Color.WHITE, w)
 			for p in q:
-				draw_circle(p, w * 0.5, Color.WHITE, true, -1.0, true)
+				pen.dot(p, w * 0.5, Color.WHITE)
 		match sign:
 			"back": line.call([Vector2(4, -8), Vector2(-4, 0), Vector2(4, 8)])
 			"go": line.call([Vector2(-3, -8), Vector2(5, 0), Vector2(-3, 8)])
@@ -387,10 +395,11 @@ class StripButton extends BaseButton:
 				line.call([Vector2(-8, 1), Vector2(0, -7), Vector2(8, 1)])
 				line.call([Vector2(-5, 2), Vector2(-5, 8), Vector2(5, 8), Vector2(5, 2)])
 			"cam":
-				draw_arc(c, 7.5 * u, -2.6, 0.1, 14, Color.WHITE, w, true)
-				draw_arc(c, 7.5 * u, 0.55, 3.2, 14, Color.WHITE, w, true)
+				pen.arc(c, 7.5 * u, -2.6, 0.1, 14, Color.WHITE, w)
+				pen.arc(c, 7.5 * u, 0.55, 3.2, 14, Color.WHITE, w)
 				line.call([Vector2(9, -9), Vector2(9, -1), Vector2(3, -2)])
 				line.call([Vector2(-9, 9), Vector2(-9, 2), Vector2(-3, 3)])
+		pen.done(self)
 		draw_string(Ui.title_font(), Vector2(42.0 * u, size.y * 0.5 + 5.4 * u), word, HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * u), Ui.INK)
 
 
@@ -407,9 +416,11 @@ class Coin extends Control:
 
 
 static func coin(on: CanvasItem, at: Vector2, r: float) -> void:
-	on.draw_circle(at, r, Ui.INK, true, -1.0, true)
-	on.draw_circle(at, r * 0.8, Ui.hot(Ui.LEMON), true, -1.0, true)
-	on.draw_line(at - Vector2(0, r * 0.34), at + Vector2(0, r * 0.34), Ui.INK, r * 0.28, true)
+	var pen := Pen.new()
+	pen.dot(at, r, Ui.INK)
+	pen.dot(at, r * 0.8, Ui.hot(Ui.LEMON))
+	pen.line(PackedVector2Array([at - Vector2(0, r * 0.34), at + Vector2(0, r * 0.34)]), Ui.INK, r * 0.28)
+	pen.done(on)
 
 
 # ---- Stat gains ----

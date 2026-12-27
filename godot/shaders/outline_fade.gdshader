@@ -1,6 +1,6 @@
 // The cliffs' ink outline (outline.gdshader), phasing out with them.
 shader_type spatial;
-render_mode unshaded, cull_front, depth_draw_opaque;
+render_mode unshaded, cull_front, depth_draw_always;
 #include "res://shaders/fade_near.gdshaderinc"
 #include "res://shaders/ink_width.gdshaderinc"
 
@@ -28,4 +28,7 @@ void vertex() {
 void fragment() {
 	fade_discard(world, CAMERA_POSITION_WORLD, FRAGCOORD.xy);
 	ALBEDO = color.rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALPHA = 1.0;   // (as solid as ever, but browsers then leave it out of the shadows' drawings, where nobody sees it: Look._ink)
+#endif
 }

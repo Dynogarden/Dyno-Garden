@@ -2,7 +2,7 @@
 // drawn again, a little fatter, back faces only). Its width is in screen
 // pixels, a little more up close and less far off (ink_width.gdshaderinc).
 shader_type spatial;
-render_mode unshaded, cull_front, depth_draw_opaque;
+render_mode unshaded, cull_front, depth_draw_always;
 #include "res://shaders/dither_fade.gdshaderinc"
 #include "res://shaders/ink_width.gdshaderinc"
 #include "res://shaders/flutter.gdshaderinc"
@@ -37,4 +37,7 @@ void vertex() {
 void fragment() {
 	dither_fade(FRAGCOORD.xy);
 	ALBEDO = color.rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALPHA = 1.0;   // (as solid as ever, but browsers then leave it out of the shadows' drawings, where nobody sees it: Look._ink)
+#endif
 }

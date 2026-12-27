@@ -361,9 +361,87 @@ static func ground(p: Vector3) -> float:
 
 # ---- Building the island ----
 
-func build() -> void:
+## The island is built once and kept, put away between races: building it for every race
+## stopped phones for a moment each time. It comes in steps, so the Stadium can get
+## it ready a bit at a time while a race is being picked (warm_up.gd).
+static var _one: Raceway
+var _steps: Array[Callable] = []
+var _seated := ""                # which of your dinos are in the stands
+
+
+static func _island() -> Raceway:
+	if not is_instance_valid(_one):
+		_one = Raceway.new()
+		_one._steps = [_one._build_land, _one._sea, _one._build_sets, _one._build_hoops, _one._build_turntables]
+		var all: Array = net().props
+		for i in range(0, all.size(), 24):
+			_one._steps.append(_one._build_trees.bind(all.slice(i, i + 24)))
+	return _one
+
+
+## The island, ready for a race, with `family` in the front seats.
+static func open(family: Array) -> Raceway:
+	while not get_ready(family):
+		pass
+	return _one
+
+
+## Builds the next bit of it. True once it's all there.
+static func get_ready(family: Array) -> bool:
+	var me := _island()
+	if not me._steps.is_empty():
+		me._steps.pop_front().call()
+		return false
+	var who := str(family.map(func(d): return [d.species, d.color, d.size()]))
+	if who != me._seated or not me.crowd:
+		me._seated = who
+		me.yours = family
+		if me.crowd:
+			me.crowd.free()
+		me._fill_stands()
+	return true
+
+
+static func forget() -> void:
+	if is_instance_valid(_one) and not _one.is_inside_tree():
+		_one.free()
+	_one = null
+
+
+## After a race: everything back as it was, and kept for the next one.
+func put_away() -> void:
+	get_parent().remove_child(self)
+	for q in _over:
+		_fade_over(q, 0.0)
+	_over.clear()
+	for h: Node3D in _hoops.values():
+		if h.has_meta("tween"):
+			h.get_meta("tween").kill()
+			h.remove_meta("tween")
+		h.remove_meta("yours")
+		h.scale = Vector3.ONE
+		h.visible = true
+	for t in _trees:
+		if t[2] > 0.0:
+			t[2] = 0.0
+			t[0].visible = true
+			for mi in Look.meshes(t[0]):
+				Look.param(mi, "fade", 0.0, true)
+	inside = false
+	if _hill_f > 0.0:
+		_hill_f = 0.0
+		for mi in _hill:
+			Look.param(mi, "fade", 0.0, true)
+			mi.visible = true
+	for f in _foams:
+		f.visible = false
+	crowd.excited = Tune.CROWD.IDLE
+	crowd.only_near(false)
+
+
+func _build_land() -> void:
 	Look.outline(LINE).set_shader_parameter("min_k", 0.3)
-	var land: Node3D = load(DIR + "land.glb").instantiate()
+	var land: Node3D = Look.file(DIR + "land.glb").instantiate()
 	add_child(land)
 	var grass := ShaderMaterial.new()
 	grass.shader = load("res://shaders/toon.gdshader")
@@ -392,8 +470,10 @@ func build() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		else:
 			mi.material_override = grass
-	_sea()
-	var sets: Node3D = load(DIR + "sets.scn").instantiate()
+
+
+func _build_sets() -> void:
+	var sets: Node3D = Look.file(DIR + "sets.scn").instantiate()
 	add_child(sets)
 	for mi in Look.meshes(sets):
 		var n := String(mi.name)
@@ -412,17 +492,17 @@ func build() -> void:
 			_arches[n] = mi
 	_foam_round(sets.get_meta("foam", PackedVector3Array()))
 	_mist_at_the_foot()
-	for p in net().props:
-		var tree: Node3D = load("res://models/%s.glb" % {"palm": "palm_tree"}.get(p[0], p[0])).instantiate()
+
+
+func _build_trees(some: Array) -> void:
+	for p in some:
+		var tree: Node3D = Look.file("res://models/%s.glb" % {"palm": "palm_tree"}.get(p[0], p[0])).instantiate()
 		add_child(tree)
 		tree.position = Vector3(p[1], p[2], p[3])
 		tree.rotation.y = p[4]
 		tree.scale = Vector3.ONE * float(p[5])
 		Look.dress(tree, 0.0)   # (scenery: no ink line, like in the gardens)
 		_trees.append([tree, 1.4 * float(p[5]), 0.0])
-	_build_hoops()
-	_build_turntables()
-	_fill_stands()
 
 
 ## Dinos in the stadium's seats (bake_raceway.gd's _stadium: 60 columns round

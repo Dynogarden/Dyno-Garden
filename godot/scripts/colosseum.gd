@@ -60,6 +60,8 @@ func setup(d: DinoData, t: int, theme: Theme) -> void:
 	_load_bout(0)
 	_f[0].node.warm()
 	_pow(Vector3(0, 1, 0), false, true)
+	Look.keep(self)
+	WarmUp.seen("bout")
 
 
 static func tier_id(t: int) -> String:
@@ -662,7 +664,7 @@ func _build_arena() -> void:
 	add_child(_cam)
 	_cam.make_current()
 	# The dock in its koi pond, ready-made (tools/bake_arena.gd): a few big pieces, so phones draw it in no time.
-	var pond: Node3D = load("res://models/arena/pond.scn").instantiate()
+	var pond: Node3D = Look.file("res://models/arena/pond.scn").instantiate()
 	add_child(pond)
 	var lit := Look.flat(Color("#ffd27a"))
 	lit.set_shader_parameter("emit", 0.9)

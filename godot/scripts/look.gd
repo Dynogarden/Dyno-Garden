@@ -54,6 +54,13 @@ static func param(mi: GeometryInstance3D, name: String, value: Variant, outline_
 		m.next_pass.set_shader_parameter(name, value)
 
 
+## Sets one of a mesh's shapes, only if it has changed: setting it at all makes the
+## graphics chip work out every point of the mesh again, which phones are slow at.
+static func shape(mi: MeshInstance3D, i: int, value: float) -> void:
+	if absf(mi.get_blend_shape_value(i) - value) > 0.0001:
+		mi.set_blend_shape_value(i, value)
+
+
 ## This mesh's own copy of its material (made the first time it's needed,
 ## and again if its material was swapped since).
 static func own(mi: GeometryInstance3D) -> ShaderMaterial:
@@ -93,11 +100,72 @@ static func neck_outline(width: float) -> ShaderMaterial:
 ## The ink line's width and how it changes with distance (Tune.INK).
 static func _ink(m: ShaderMaterial, width: float) -> void:
 	var k: Dictionary = Tune.INK
+	m.render_priority = -128   # (in browsers it's drawn right after everything solid, before water and glass: outline.gdshader)
 	m.set_shader_parameter("width", width * k.THICKER)
 	m.set_shader_parameter("ref_dist", k.REF_DIST)
 	m.set_shader_parameter("zoom_k", k.ZOOM_K)
 	m.set_shader_parameter("min_k", k.MIN)
 	m.set_shader_parameter("max_k", k.MAX)
+
+
+static var _files := {}
+static var _kept := {}
+
+
+## A model or scene that stays loaded once it's been used, so going back to the
+## Stadium or into another race doesn't read it all over again.
+static func file(path: String) -> Resource:
+	if not _files.has(path):
+		_files[path] = load(path)
+	return _files[path]
+
+
+## Holds on to every look in use under `root`. The graphics chip has to prepare
+## each one before its first use, which takes phones a good while, and Godot
+## forgets it as soon as nothing wears it any more: without this, every trip to
+## the Stadium or a race prepared some fifty of them all over again.
+static func keep(root: Node) -> void:
+	for n: Node in [root] + root.find_children("*", "GeometryInstance3D", true, false):
+		if not n is GeometryInstance3D:
+			continue
+		var worn: Array = [n.material_override, n.material_overlay]
+		var shapes: Array = []
+		if n is MeshInstance3D:
+			shapes.append(n.mesh)
+			for i in n.get_surface_override_material_count():
+				worn.append(n.get_surface_override_material(i))
+		elif n is MultiMeshInstance3D and n.multimesh:
+			shapes.append(n.multimesh.mesh)
+		elif n is GPUParticles3D:
+			worn.append(n.process_material)
+			shapes.append(n.draw_pass_1)
+		for s: Mesh in shapes:
+			if s:
+				for i in s.get_surface_count():
+					worn.append(s.surface_get_material(i))
+		for m: Material in worn:
+			while m:
+				if m is ShaderMaterial:
+					_kept[m.shader] = true
+				elif not _kept.has(_kind_of(m)):
+					_kept[_kind_of(m)] = m
+				m = m.next_pass
+
+
+static func forget() -> void:
+	_files.clear()
+	_kept.clear()
+
+
+## What sets one of Godot's own looks apart from another, as far as preparing it goes.
+static func _kind_of(m: Material) -> String:
+	if m is ParticleProcessMaterial:
+		return "bits %d %s" % [m.emission_shape, m.scale_curve != null]
+	if m is BaseMaterial3D:
+		var flags := range(BaseMaterial3D.FLAG_MAX).map(func(i): return int(m.get_flag(i)))
+		var extras := range(BaseMaterial3D.FEATURE_MAX).map(func(i): return int(m.get_feature(i)))
+		return str([m.shading_mode, m.transparency, m.cull_mode, m.billboard_mode, m.blend_mode, m.specular_mode, m.diffuse_mode, m.depth_draw_mode, flags, extras])
+	return m.get_class()
 
 
 ## The dino skin (recolored per dino with instance parameters).

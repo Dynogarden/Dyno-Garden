@@ -132,6 +132,11 @@ func setup(e: Dictionary) -> void:
 			_arms = [_model.find_child("ArmL", true, false), _model.find_child("ArmR", true, false)].filter(func(a): return a != null)
 
 
+## What it's drawn with.
+func model() -> Node3D:
+	return _model
+
+
 func toy() -> String:
 	return info.get("toy", "")
 

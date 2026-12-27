@@ -274,7 +274,8 @@ use their own save (`test_save.json`), never your real one.
 
 A blob that grows up without a specialty has a shape of its own: the "Big kid"
 (draft A of `concepts/blob_growing_up/`, the owner's pick), sculpted from the baby
-rather than stretched. A rounded back, a chest and a bit of neck, longer legs that
+rather than stretched, then given a bigger head on a smaller, less lanky body (the
+owner's wish; draft I of `concepts/blob_first_design/`). A rounded back, a chest, short legs that
 taper, a tail curving up to a bigger ball, and freckles down its back.
 
 - Babies stretch toward it from about a third of the way through childhood, up
@@ -290,6 +291,7 @@ taper, a tail curving up to a bigger ball, and freckles down its back.
 - The head only moves, it never changes shape, so faces, hats and glasses fit as
   they are (`Gear.grow`; make_models.py's `HEADWEAR` lists what gets no key: add
   new things worn on the head there). The whole model is drawn `HEAD` as big.
+- `CHIN` is how much more the head rose than the hips did (on the model).
 - The freckles are in the skin's alpha, shown by toon_dino.gdshader's `grown`.
 - After changing the shape: rebuild the blob, its dragon parts and the crowd, in
   that order, and check it eating (`Tune.GROWN.EAT`), asleep and in a bout.
@@ -929,12 +931,70 @@ it's built. Test: `--track` (or `--practice=…`) gives you all of them.
   autoload by its own name costs half a millisecond). Do that in new scripts.
 - Sounds are made while you play, a moment each frame (`Sfx._process`), or right
   when one's wanted.
-- In a browser the first picture shows without the grass blades, the hole and
-  the mist, which join in over the next moments (`garden._stagger`, `arrived`).
+- In a browser everything gets ready behind the loading screen, below
+  (`garden._stagger`, `_join_in`, `_open_up`).
 - Menus: anything set every frame goes through `Ui.px` / `Ui.ink`, which only
   touch it if it's changed (setting a letter size measures all its words
   again). `hud._process` works out the layout only when what it goes by has
   changed, or every `LOOK_AGAIN` frames.
+
+## The loading screen
+
+In browsers a teal baby blob runs past the Orchard's trees and flowers while something big gets
+ready. It's part of the web page (`web_shell/loading.js`, linked by the export preset's
+`html/head_include`), not of the game, and only slides pictures about, which the browser can do
+by itself, so it keeps moving while the game is too busy to draw. The game's side is
+`scripts/loading.gd`.
+
+- The dino is a film of the real 3D baby (and the plants are the Orchard's own models): one
+  stride in 20 pictures, played like a flip book. `python godot/tools/make_loading.py` films it
+  all (`tools/film_loading.gd`) and packs it; run it again after changing the baby blob, the
+  fruit trees or bushes. `RUN` in film_loading.gd is how it runs.
+- The scenery is strips sliding past at their own speeds (`STRIPS` in loading.js). Hills, clouds
+  and patches of light on the lawn are drawn right in that file. Keep everything to moving,
+  turning, scaling and fading, and don't use `steps()`: iPhones can't run that by themselves.
+- As the game opens it stays until the garden is complete and runs smoothly
+  (`garden._open_up`). New things that show up in the first moments (a new kind of puff or
+  floating word) go in `_firsts` there, so their looks are ready too.
+- `Loading.over(work, words)` does something behind it: the first trip to the Stadium, to
+  Dino Storage and to each garden, and a race or bout started before `WarmUp` is done.
+- It always goes away by itself after 30 seconds, and when the page has an error to show.
+- On computers without a browser it does nothing: the work is simply done.
+
+## Keeping the garden smooth on phones
+
+What it looks like doesn't change with any of these; keep to them in new things:
+
+- A dino's shape keys are set through `Look.shape`, which only touches one that
+  has changed. Setting one at all makes the graphics chip work out the whole body
+  again, and it used to happen for every dino, every frame.
+- The little flowers, grass, plants and stones (up to 206 in a garden) are drawn
+  together as one shape while Decorate is closed (`scripts/small_plants.gd`), and
+  each on its own while it's open. The shapes are ready-made: rerun
+  `tools/bake_small.gd` after changing a garden's scenery or layout.
+- Buttons and icons made of many circles and lines are drawn with a `Pen`
+  (`scripts/pen.gd`), which makes them one drawing instead of dozens.
+- Eyes cast no shadow of their own (they're inside the head's).
+- In browsers the ink lines are left out of the shadows' drawings, where nobody sees
+  them (`ALPHA` in `outline.gdshader`, `Look._ink`): about a sixth less to draw.
+- Short-lived things that make their own material (`garden.color_puff`) call `Look.keep`, or
+  their look is prepared again every time one appears.
+- The test server shows the frames per second beside the build number.
+
+### Going to the Stadium, races and the Colosseum
+
+The first time something is drawn, the graphics chip has to prepare its look (a shader),
+once for every mix of light. A race needs some seventy, and a browser stops while it does it. So:
+
+- `Look.keep` holds on to every look the Stadium, a race or a bout has used. Before, Godot
+  forgot them on the way out and prepared some fifty again on every visit.
+- The Stadium's own are prepared on the first trip there, behind the loading screen.
+- `WarmUp` (`scripts/warm_up.gd`) gets races' and bouts' ready one at a time while one is
+  being picked. When one of those places
+  gets a new kind of look (a new shader, or a new sort of plain material), add it to `_looks`.
+- Raceway island is built once, in small steps, and kept (`Raceway.open`, `get_ready`).
+  Anything a race changes on it must be put back in `Raceway.put_away`.
+- Models used there stay loaded (`Look.file`), and so does the races' sky.
 
 ## Keeping races and bouts smooth on phones
 
@@ -948,7 +1008,10 @@ the ring uses one shadow split. The Colosseum went from ~655 draws a frame to
 (`Racer.warm`). On slow phones `Screen._keep_smooth` softens the 3D picture;
 that switch freezes a browser for up to a second, so it only happens at calm
 moments or on the way to the next place, never mid-race, and each device
-remembers what worked (localStorage `fdwSoft2`, a week). Neither races nor bouts autosave while they're on
+remembers what worked (localStorage `fdwSoft3`, a month). It only judges by calm moments: from 8 s
+after the loading screen lifts, leaving out the slowest tenth of the pictures. The first
+softer picture gets most looks ready again, so that's rehearsed behind the loading screen
+(`Screen.rehearse`). Neither races nor bouts autosave while they're on
 (`Game.hold_saves`).
 
 ## Swim practice

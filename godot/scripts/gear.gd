@@ -33,6 +33,11 @@ static func material(two_sided := false, cloth := false) -> ShaderMaterial:
 	return _materials[two_sided]
 
 
+## The looks of what's been worn so far.
+static func in_use() -> Array:
+	return _materials.values()
+
+
 static var _heads := {}   # models/naps.json: the round shapes of each species' head
 
 ## Gets neckwear ready to go under its dino's head when it sleeps
@@ -99,7 +104,7 @@ static func nap(meshes: Array[MeshInstance3D], curl: float) -> void:
 			Look.param(mi, "settle", down, true)
 		var both := mi.find_blend_shape_by_name("nap_over") if mi.visible and mi.mesh else -1
 		if both >= 0:   # (over a sweater, it needs tucking in further)
-			mi.set_blend_shape_value(both, curl * mi.get_blend_shape_value(mi.find_blend_shape_by_name("over")))
+			Look.shape(mi, both, curl * mi.get_blend_shape_value(mi.find_blend_shape_by_name("over")))
 		if mi.visible and mi.has_meta("naps") and mi.get_meta("naps") != k:
 			mi.set_meta("naps", k)
 			Look.param(mi, "nap", k, true)
@@ -275,7 +280,7 @@ static func dress(model: Node, worn: Dictionary, on := "", curl := {}) -> Array[
 			mi.visible = Tune.ACCESSORIES[kind_of(wearing[mesh_name])].get("mended", false)
 		var on_top := mi.find_blend_shape_by_name("over")   # (neckwear goes over a sweater)
 		if on_top >= 0:
-			mi.set_blend_shape_value(on_top, 1.0 if thick else 0.0)
+			Look.shape(mi, on_top, 1.0 if thick else 0.0)
 		if not mi.visible:
 			continue
 		var kind := kind_of(wearing[mesh_name])
@@ -312,4 +317,4 @@ static func set_shape(meshes: Array[MeshInstance3D], key: String, value: float) 
 		if mi.mesh:
 			var i := mi.find_blend_shape_by_name(key)
 			if i >= 0:
-				mi.set_blend_shape_value(i, value)
+				Look.shape(mi, i, value)

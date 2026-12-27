@@ -255,9 +255,8 @@ func calling() -> bool:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if Game.storage_open() and garden.arrived:
-		Sunk.warm(garden)
-		WarmUp.start(garden)
+	if Game.storage_open() and garden.calm():
+		Sunk.warm(garden)   # (only if it's been opened since the game began: garden._join_in)
 	var cam: Camera3D = garden.camera
 	if _groan > 0.0:   # in slow heaves, not all at once
 		_groan = maxf(0.0, _groan - delta)

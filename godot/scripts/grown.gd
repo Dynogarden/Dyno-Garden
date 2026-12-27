@@ -75,7 +75,7 @@ static func shape(mi: Node, key: String, value: float) -> void:
 	if mi is MeshInstance3D and mi.mesh:
 		var i: int = mi.find_blend_shape_by_name(key)
 		if i >= 0:
-			mi.set_blend_shape_value(i, value)
+			Look.shape(mi, i, value)
 
 
 ## How many times longer its legs are (from hip to ground, on the model).

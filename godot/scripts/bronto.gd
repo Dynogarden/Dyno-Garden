@@ -104,7 +104,7 @@ func pose(turn: float, bow := 0.0, shut := 0.0) -> void:
 		for k in [["bow1", a], ["bow2", b]]:
 			var i := mi.find_blend_shape_by_name(k[0])
 			if i >= 0:
-				mi.set_blend_shape_value(i, k[1])
+				Look.shape(mi, i, k[1])
 	var half := _bent(Tune.LIFT.BOW * 0.5)   # (the same in-betweens as the shape keys make)
 	top.transform = _mix(Transform3D.IDENTITY, half, bow * 2.0) if bow < 0.5 else _mix(half, _bent(Tune.LIFT.BOW), bow * 2.0 - 1.0)
 	for e in _eyes:

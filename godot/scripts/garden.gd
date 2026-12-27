@@ -69,6 +69,7 @@ var pastimes: Pastimes               # what they do with the decorations (pastim
 var life: Life                       # birthdays, and the ends of lives
 var _sprays: Array[Node3D] = []       # the mist where each waterfall lands
 var lawn: Lawn = null                 # the painted lawn, in the grassy gardens
+var small: SmallPlants       # the little flowers, grass, plants and stones, drawn in one go
 var hole: Hole = null                 # the mysterious hole
 var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
@@ -82,6 +83,7 @@ var _bell_swing := 0.0
 
 
 func _ready() -> void:
+	Game.visited[Game.garden_id] = true
 	GardenMap.load_layout(Game.garden_id)
 	_build_world()
 	if Practice.here():
@@ -102,6 +104,9 @@ func _ready() -> void:
 			e.z = snappedf(free.z, 0.01)
 		_add_item(e)
 	_add_scenery()
+	small = SmallPlants.new()
+	add_child(small)
+	small.setup(self)
 	if Lawn.here():
 		lawn = Lawn.new()
 		add_child(lawn)
@@ -147,6 +152,12 @@ func _ready() -> void:
 	_read_test_args()
 	Music.play(Game.garden_id)
 	Screen.place(Game.garden_id)
+	if arrived:
+		_greet()
+
+
+## The first words, once you can see the garden.
+func _greet() -> void:
 	var gi: Dictionary = Tune.GARDENS[Game.garden_id]
 	if Game.new_track and practice:   # just bought: here it is
 		Game.new_track = false
@@ -175,14 +186,15 @@ func _exit_tree() -> void:
 
 # ---- The first picture ----
 
-## A browser has to get each look ready the first time it's drawn, and all of
-## them at once kept everyone waiting for the first picture. So the garden
-## shows as soon as the land, the dinos and the menus can, and the rest joins
-## in one after the other over the next moments. Only as the game opens: from
-## then on it's all ready.
+## A browser has to get each look ready the first time it's drawn. As the game
+## opens that all happens behind the loading screen (loading.gd): the land, the
+## dinos and the menus first, then the rest one after the other, and only when
+## pictures come smoothly does the screen lift. From then on it's all ready.
 static var _seen := false
 var _to_come: Array = []    # what's still to join: lists of nodes
-var _come_wait := 0
+const CALM_S := 12.0        # how long after that before other things get ready in the background (hole.gd)
+var _calm_from := CALM_S
+var _firsts: Node3D
 var arrived := true         # everything's here (the portraits wait for it too: hud.gd)
 
 func _stagger() -> void:
@@ -199,14 +211,46 @@ func _stagger() -> void:
 
 
 func _join_in() -> void:
-	_come_wait += 1
-	if _come_wait % 3 != 0:   # (a picture or two in between, so it never stops for long)
-		return
 	if _to_come.is_empty():
 		arrived = true
+		Screen.rehearse(true)
+		_open_up()
 		return
 	for n in _to_come.pop_front():
 		n.visible = true
+	if _to_come.is_empty():   # the first hearts, words and puffs too (too small to see, and under the lawn)
+		_firsts = Node3D.new()
+		_firsts.position = Vector3(0, 0, -4)
+		_firsts.scale = Vector3.ONE * 0.002
+		for on_top in [true, false]:
+			_firsts.add_child(WarmUp.words(true, on_top))
+		for m in [Look.skin(), Look.eye()] if dinos.is_empty() else []:   # (only eggs so far: for when the first one hatches)
+			var bit := MeshInstance3D.new()
+			bit.mesh = BoxMesh.new()
+			bit.material_override = m
+			_firsts.add_child(bit)
+		camera.add_child(_firsts)
+		color_puff(_target + Vector3.DOWN * 3.0, Color.WHITE, 1)
+		if Game.storage_open():
+			Sunk.warm(self, true)
+
+
+func calm() -> bool:
+	return arrived and not Loading.up and _clock >= _calm_from
+
+
+## Everything's here: the loading screen lifts once it runs smoothly.
+func _open_up() -> void:
+	await Loading.smooth()
+	Screen.rehearse(false)
+	if is_inside_tree():
+		await Loading.smooth()
+	if is_inside_tree():
+		_firsts.queue_free()
+		Look.keep(self)   # (so coming back to this garden is quick too)
+		Loading.lift()
+		_calm_from = _clock + CALM_S
+		_greet()
 
 
 func _spawn(d: DinoData) -> Dino:
@@ -665,6 +709,7 @@ func color_puff(at: Vector3, color: Color, amount: int) -> void:
 	p.draw_pass_1 = quad
 	p.position = at   # (placed before it's added, so the first bubbles start at the mouth)
 	add_child(p)
+	Look.keep(p)   # (or every puff would get its look ready all over again)
 	p.restart()
 	get_tree().create_timer(2.0).timeout.connect(p.queue_free)
 
@@ -683,6 +728,7 @@ func _add_spray(at: Vector3, width: float) -> void:
 func _process(delta: float) -> void:
 	if not arrived:
 		_join_in()
+	small.together(not hud.decorating)
 	_update_touch(delta)
 	_tidy_touches(delta)
 	_update_camera(delta)
@@ -2126,17 +2172,23 @@ func _on_trained(d: DinoData, stat: String, leveled: int) -> void:
 
 
 ## Races are run on Earth, under the old blue sky (the garden floats in space).
+static var _race_sky: Sky   # (kept: its light is worked out once, not for every race)
+
 func _race_env() -> Environment:
 	var env: Environment = _garden_env.duplicate()
+	env.fog_enabled = true   # the soft haze down the course
+	if _race_sky:
+		env.sky = _race_sky
+		return env
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color("#6fb6ec")
 	sky_mat.sky_horizon_color = Color("#dff1fb")
 	sky_mat.ground_bottom_color = Color("#8fd987")
 	sky_mat.ground_horizon_color = Color("#dff1fb")
 	sky_mat.sun_angle_max = 0.0
-	env.sky = Sky.new()
-	env.sky.sky_material = sky_mat
-	env.fog_enabled = true   # the soft haze down the course
+	_race_sky = Sky.new()
+	_race_sky.sky_material = sky_mat
+	env.sky = _race_sky
 	return env
 
 
@@ -2685,8 +2737,10 @@ func start_race(d: Dino, level_id: String, event_id: String, tier: int) -> bool:
 
 ## 🏟️ The plaza (scripts/plaza.gd): where races and Colosseum bouts are
 ## picked, on a screen of its own. The garden waits meanwhile.
+## The first trip makes the graphics chip get all of its looks ready, behind the loading
+## screen; after that they're kept (Look.keep). (Wait for it with `await`.)
 func open_plaza(which := "stadium", event := "") -> void:
-	if race or colosseum or plaza or garage:
+	if race or colosseum or plaza or garage or Loading.up:
 		return
 	if dinos.is_empty():
 		Game.say("No dinos here to take along yet.")
@@ -2697,6 +2751,16 @@ func open_plaza(which := "stadium", event := "") -> void:
 		zoom_out()
 	if not chosen or not is_instance_valid(chosen):
 		choose(dinos[0])
+	if _been_out:
+		_to_plaza(which, event)
+	else:
+		_been_out = true
+		await Loading.over(_to_plaza.bind(which, event), "To the %s!" % Plaza.GATES[which].label)
+
+
+static var _been_out := false
+
+func _to_plaza(which: String, event: String) -> void:
 	plaza = Plaza.new()
 	get_tree().root.add_child(plaza)
 	_garden_env = _world_env.environment
@@ -2705,6 +2769,7 @@ func open_plaza(which := "stadium", event := "") -> void:
 	plaza.leave.connect(func():
 		_drop_plaza()
 		_came_from = ""
+		Screen.place(Game.garden_id)
 		Game.say("Back home in the garden! 🏡"))
 	visible = false
 	hud.visible = false
@@ -2727,7 +2792,7 @@ func _open_post() -> void:
 	var v := Visitors.open(self, d.data if d else null, got.dino, got.said)
 	Sfx.play("cheer")
 	v.race_them.connect(func(o: DinoData):
-		open_plaza("stadium")
+		await open_plaza("stadium")
 		if plaza:
 			plaza.race_friend(o))
 
@@ -2784,12 +2849,24 @@ func _leave_wardrobe() -> void:
 ## 📦 Down into Dino Storage (scripts/garage.gd): a parking garage of its own,
 ## with its own light and music.
 func open_storage() -> void:
-	if race or colosseum or plaza or shop or wardrobe or garage or minigame:
+	if race or colosseum or plaza or shop or wardrobe or garage or minigame or Loading.up:
 		return
 	hud.close_all()
 	if focus:
 		zoom_out()
 	Sfx.play("open")
+	if _been_down:
+		_to_storage()
+	else:   # (its looks get ready behind the loading screen)
+		_been_down = true
+		Loading.over(func():
+			await WarmUp.storage(self)
+			_to_storage(), "To Dino Storage!")
+
+
+static var _been_down := false
+
+func _to_storage() -> void:
 	garage = Garage.new()
 	get_tree().root.add_child(garage)
 	garage.setup(self)
@@ -2895,7 +2972,8 @@ func start_colosseum(d: Dino, tier: int) -> bool:
 
 func _end_colosseum(d: Dino) -> void:
 	Music.play(Game.garden_id)
-	Screen.place(Game.garden_id)
+	if _came_from == "":
+		Screen.place(Game.garden_id)
 	colosseum.queue_free()
 	colosseum = null
 	if _garden_env:
@@ -2912,7 +2990,7 @@ func _end_colosseum(d: Dino) -> void:
 
 
 func _end_race(next: Dictionary, d: Dino, level_id: String, event_id: String) -> void:
-	race.queue_free()
+	race.close()
 	race = null
 	if _garden_env:
 		_world_env.environment = _garden_env
@@ -2925,7 +3003,8 @@ func _end_race(next: Dictionary, d: Dino, level_id: String, event_id: String) ->
 		start_race(d, level_id, event_id, next.tier)
 	else:
 		Music.play(Game.garden_id)
-		Screen.place(Game.garden_id)
+		if _came_from == "":
+			Screen.place(Game.garden_id)
 		choose(d)
 		if _came_from != "":   # back to the plaza it left from
 			open_plaza("stadium", "%s_%s" % [level_id, event_id])

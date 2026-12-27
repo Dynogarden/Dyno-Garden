@@ -265,7 +265,7 @@ def tidy_builds(live: int) -> None:
 
 # ---- Serving ----
 
-RELOAD_JS = """// Added by tools/test_server.py: build number, failed-build note, auto-reload.
+RELOAD_JS = """// Added by tools/test_server.py: build number, speed, failed-build note, auto-reload.
 (() => {
   const mine = window.FDW_BUILD;
   const css = (el, s) => { el.style.cssText = s; return el; };
@@ -278,7 +278,18 @@ RELOAD_JS = """// Added by tools/test_server.py: build number, failed-build note
     'max-width:90vw;font:13px/1.4 system-ui,sans-serif;color:#fff;background:#c0392b;' +
     'padding:6px 12px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.3);display:none;');
   let reloading = false;
-  const show = (text) => { badge.textContent = text; };
+  let said = '', speed = '', frames = 0, since = 0;   // (and how many pictures a second it's drawing)
+  const show = (text) => { said = text; badge.textContent = said + speed; };
+  function count(now) {
+    frames++;
+    if (!since || now - since > 5000) { since = now; frames = 0; }
+    else if (now - since >= 2000) {
+      speed = ' \\u00b7 ' + Math.round(frames * 1000 / (now - since)) + ' fps';
+      badge.textContent = said + speed;
+      since = now; frames = 0;
+    }
+    requestAnimationFrame(count);
+  }
   async function check() {
     if (reloading) return;
     try {
@@ -299,7 +310,7 @@ RELOAD_JS = """// Added by tools/test_server.py: build number, failed-build note
     try { if (window.funkyDinoSave) window.funkyDinoSave(); } catch (e) {}
     setTimeout(() => location.reload(), SAVE_WAIT_MS);
   }
-  addEventListener('DOMContentLoaded', () => { document.body.append(badge, note); check(); });
+  addEventListener('DOMContentLoaded', () => { document.body.append(badge, note); check(); requestAnimationFrame(count); });
 })();
 """.replace("CHECK_EVERY_MS", str(CHECK_EVERY_MS)).replace("SAVE_WAIT_MS", str(SAVE_WAIT_MS))
 

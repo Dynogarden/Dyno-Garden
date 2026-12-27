@@ -18,6 +18,7 @@ var BACKUP_DIR := "user://backups"
 var coins := 0
 var basket := {"apple": 2, "peach": 1}   # fruit id -> how many ("hugeApple" for huge ones)
 var garden_id := "orchard"               # the garden you're in (Tune.GARDENS)
+var visited := {}                        # gardens you've been in since the game opened
 var gardens := {}                        # id -> {"dinos": Array[DinoData], "decor": [...], "eggs": [...]}
 var box: Array[DinoData] = []            # the Dino Box: dinos stored away, in no garden
 var dinos: Array[DinoData] = []          # (the shown garden's: these three point into gardens[garden_id])
@@ -125,6 +126,8 @@ func _notification(what: int) -> void:
 
 func _exit_tree() -> void:
 	save_game()
+	Raceway.forget()   # (kept between visits to the races: Look.file, Look.keep)
+	Look.forget()
 
 
 func say(text: String) -> void:
@@ -228,8 +231,16 @@ func _bind() -> void:
 ## Goes to another garden (the scene is rebuilt for it). Time there picks
 ## up where it left off.
 func switch_garden(id: String) -> void:
-	if id == garden_id or not Tune.GARDENS.has(id):
+	if id == garden_id or not Tune.GARDENS.has(id) or Loading.up:
 		return
+	if visited.has(id):
+		_move_to(id)
+	else:   # (its own looks get ready behind the loading screen)
+		var g: Dictionary = Tune.GARDENS[id]
+		Loading.over(_move_to.bind(id), "To %s%s!" % ["the " if g.get("the", false) else "", g.label])
+
+
+func _move_to(id: String) -> void:
 	save_game()
 	garden_id = id
 	_bind()
@@ -637,17 +648,21 @@ func load_game() -> void:
 
 
 ## Time away: needs drain at a quarter speed and stop at a floor, so you
-## come back to hungry dinos, not starving ones. (Fruit catches up in the
+## come back to hungry dinos, not starving ones. They don't get older meanwhile,
+## so they only miss you a little: Love drops by AWAY_LOVE at the most, however long
+## you were gone. (Fruit catches up in the
 ## garden, which knows the plants.)
 func _catch_up(seconds: float) -> void:
 	var minutes := seconds / 60.0 * Tune.DRAIN.AWAY_SPEED
-	var floor_v: float = Tune.DRAIN.AWAY_FLOOR
 	for d in dinos:
 		for pair in [["fullness", Tune.DRAIN.FULLNESS_PER_MIN], ["rest", d.tire(minutes) / maxf(minutes, 0.001)],
 				["affection", Tune.DRAIN.AFFECTION_PER_MIN]]:
 			var now: float = d.get(pair[0])
-			if now > floor_v:
-				d.set(pair[0], maxf(floor_v, now - pair[1] * minutes))
+			var least: float = Tune.DRAIN.AWAY_FLOOR
+			if pair[0] == "affection":
+				least = maxf(Tune.DRAIN.AWAY_LOVE_FLOOR, now - Tune.DRAIN.AWAY_LOVE)
+			if now > least:
+				d.set(pair[0], maxf(least, now - pair[1] * minutes))
 
 
 func _backup(text: String, why: String) -> void:

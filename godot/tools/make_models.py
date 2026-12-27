@@ -476,7 +476,8 @@ def add_swing_keys(body, species):
             key.data[v.index].co = move(v.co, frill_weight(v.co))
 
 
-# The grown blob ("Big kid", the owner's pick from concepts/blob_growing_up): a
+# The grown blob ("Big kid", the owner's pick from concepts/blob_growing_up, then
+# with a bigger head on a smaller, stockier body: I in concepts/blob_first_design): a
 # blob that grew up without a specialty. It's sculpted on its own from these
 # numbers, and the baby's skin, legs, tail and clothes carry it as their "grown"
 # shape: every point goes to the matching spot on that sculpture. The head itself
@@ -484,25 +485,25 @@ def add_swing_keys(body, species):
 # drawn "head" as big instead (Tune.GROWN.HEAD, the same number). Where the legs,
 # wings, face and tail ball go is written to models/grown.json for the game
 # (scripts/grown.gd). In m as it stands in the end (so after that "head" scaling).
-GROWN = {"head": 0.95, "head_goes": (-0.08, 0.17),   # its size, and how far it moves (y, z)
-         "chin": 0.1131,                    # asleep, its head comes down this much further (Tune.GROWN.CHIN)
+GROWN = {"head": 1.08, "head_goes": (-0.03, 0.055),   # its size, and how far it moves (y, z)
+         "chin": -0.0186,                   # asleep, its head comes down this much further: how much more it rose than its hips (Tune.GROWN.CHIN)
          # the lumps of the baby's body, and what each becomes: middle, radii
-         "lumps": ((((0, 0.10, 0.49), (0.28, 0.39, 0.245)), ((0, 0.12, 0.60), (0.30, 0.43, 0.26))),
-                   (((0, -0.10, 0.64), (0.19, 0.20, 0.17)), ((0, -0.17, 0.70), (0.215, 0.26, 0.23))),
-                   (((0, -0.31, 0.50), (0.19, 0.23, 0.25)), ((0, -0.35, 0.61), (0.205, 0.22, 0.27))),
-                   (((0, -0.36, 0.68), (0.16, 0.22, 0.16)), ((0, -0.40, 0.82), (0.170, 0.20, 0.18))),
-                   (((0, -0.38, 0.86), (0.16, 0.21, 0.16)), ((0, -0.44, 0.98), (0.155, 0.19, 0.17)))),
-         "more": (((0, 0.28, 0.66), (0.26, 0.28, 0.24)),),   # its rounded behind
-         "under": ((((0, -0.22, 0.30), (0.14, 0.14, 0.20)), ((0, -0.25, 0.43), (0.14, 0.15, 0.16))),   # (these melt into the rest)
-                   (((0, 0.34, 0.30), (0.14, 0.13, 0.18)), ((0, 0.38, 0.45), (0.15, 0.15, 0.16)))),
-         "legs": {"F": (0.215, -0.24), "B": (0.235, 0.36)}, "hip": 0.40,
-         "leg": (0.155, 0.108, 0.132),      # round the thigh, the ankle, the foot
-         "haunch": {"F": (0.80, (0.14, 0.16, 0.20)), "B": (0.78, (0.16, 0.21, 0.23))},   # how far out, radii
-         "tail": ((0, 0.46, 0.64), (0, 1.06, 0.90), (0, 0.06, -0.14), (0.20, 0.145, 0.10, 0.065, 0.040)),   # from, to, how its middle bends, radii
-         "ball": 0.118, "shoulder": (-0.09, 0.84),
+         "lumps": ((((0, 0.10, 0.49), (0.28, 0.39, 0.245)), ((0, 0.105, 0.515), (0.285, 0.36, 0.243))),
+                   (((0, -0.10, 0.64), (0.19, 0.20, 0.17)), ((0, -0.14, 0.61), (0.205, 0.23, 0.21))),
+                   (((0, -0.31, 0.50), (0.19, 0.23, 0.25)), ((0, -0.31, 0.52), (0.197, 0.213, 0.25))),
+                   (((0, -0.36, 0.68), (0.16, 0.22, 0.16)), ((0, -0.365, 0.72), (0.172, 0.205, 0.17))),
+                   (((0, -0.38, 0.86), (0.16, 0.21, 0.16)), ((0, -0.40, 0.88), (0.162, 0.205, 0.165)))),
+         "more": (((0, 0.235, 0.565), (0.247, 0.24, 0.225)),),   # its rounded behind
+         "under": ((((0, -0.22, 0.30), (0.14, 0.14, 0.20)), ((0, -0.215, 0.345), (0.14, 0.14, 0.17))),   # (these melt into the rest)
+                   (((0, 0.34, 0.30), (0.14, 0.13, 0.18)), ((0, 0.325, 0.36), (0.143, 0.135, 0.165)))),
+         "legs": {"F": (0.205, -0.205), "B": (0.22, 0.305)}, "hip": 0.315,
+         "leg": (0.146, 0.114, 0.128),      # round the thigh, the ankle, the foot
+         "haunch": {"F": (0.80, (0.133, 0.153, 0.17)), "B": (0.78, (0.15, 0.19, 0.195))},   # how far out, radii
+         "tail": ((0, 0.395, 0.55), (0, 0.885, 0.81), (0, 0.05, -0.11), (0.185, 0.135, 0.093, 0.060, 0.038)),   # from, to, how its middle bends, radii
+         "ball": 0.113, "shoulder": (-0.06, 0.74),
          # freckles down its back: x, how far back, radius
-         "freckles": ((0.000, 0.05, 0.056), (0.135, 0.12, 0.048), (-0.125, 0.16, 0.054), (0.020, 0.25, 0.046),
-                      (-0.240, 0.06, 0.034), (0.245, 0.03, 0.036), (0.170, 0.25, 0.032))}
+         "freckles": ((0.000, 0.05, 0.053), (0.128, 0.11, 0.045), (-0.118, 0.15, 0.051), (0.020, 0.22, 0.043),
+                      (-0.226, 0.06, 0.032), (0.231, 0.03, 0.034), (0.160, 0.22, 0.030))}
 TAIL_AT = (0.0, 0.33, 0.62, 0.86, 1.0)   # where along a tail its radii are (dino_tail)
 SKINS = []      # while a blob is built: [(its points, how they lie, where they go), ...] of the body and each leg
 

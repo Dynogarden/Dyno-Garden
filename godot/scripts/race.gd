@@ -106,10 +106,8 @@ func setup(d: DinoData, lv: String, ev: String, t: int, theme: Theme) -> void:
 	Screen.place("race")
 	_rng.randomize()   # (everyone's good and bad days are new each race)
 	_build_light()
-	way = Raceway.new()
+	way = Raceway.open(Cups.family(player).filter(func(o): return ev != "family" or not o in Cups.pals(player)))
 	add_child(way)
-	way.yours = Cups.family(player).filter(func(o): return ev != "family" or not o in Cups.pals(player))
-	way.build()
 	if lv == "custom":
 		_own = Cups.own_course()
 		pieces = Raceway.route(_own.start, Cups.own_ways(_own))
@@ -122,6 +120,14 @@ func setup(d: DinoData, lv: String, ev: String, t: int, theme: Theme) -> void:
 	_place_all(0.0)
 	_snap_camera()
 	_warm()
+	Look.keep(self)
+	WarmUp.seen("race")
+
+
+## Leaving it: the island is kept for the next race.
+func close() -> void:
+	way.put_away()
+	queue_free()
 
 
 ## This race's course (or, in a race of your own, the one you've just made).
@@ -586,6 +592,7 @@ func _burst_ring(z: float, r: Dictionary, perfect: bool) -> void:
 		if r.player:
 			hoop.set_meta("yours", true)
 		var tw := hoop.create_tween()
+		hoop.set_meta("tween", tw)
 		tw.tween_property(hoop, "scale", Vector3.ONE * (1.12 if perfect else 1.07), 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		if r.player:   # (yours is gone after that, so it can't hang in front of the camera)
 			tw.tween_property(hoop, "scale", Vector3.ONE * 0.01, 0.22).set_ease(Tween.EASE_IN)

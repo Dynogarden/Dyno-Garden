@@ -64,7 +64,7 @@ static func _shader(s: Shader) -> Shader:
 ## chip has it ready. Otherwise each thing holds the game up for a moment
 ## when it first appears, and on phones that's most of a second. (hole.gd does
 ## this as the garden opens, once there's a Dino Storage.)
-static func warm(garden: Node) -> void:
+static func warm(garden: Node, at_once := false) -> void:
 	if _ready_now:
 		return
 	_ready_now = true
@@ -91,8 +91,8 @@ static func warm(garden: Node) -> void:
 	for kind in [[true, true], [true, false], [false, false]]:   # ("!", Zzz, words painted on the walls)
 		all.add_child(WarmUp.words(kind[0], kind[1]))
 	for c in all.get_children():
-		c.visible = false
-	for c in all.get_children():   # (one at a time, so the game never stops for long)
+		c.visible = at_once
+	for c in all.get_children() if not at_once else []:   # (one at a time, so the game never stops for long)
 		await garden.get_tree().create_timer(0.4).timeout
 		if not is_instance_valid(all) or not is_instance_valid(garden):
 			return

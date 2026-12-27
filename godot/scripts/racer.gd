@@ -97,7 +97,7 @@ func setup(d: DinoData) -> void:
 	_pivot = Node3D.new()
 	add_child(_pivot)
 	var sp: Dictionary = Tune.SPECIES.get(d.species, Tune.SPECIES.blob)
-	_model = load("res://models/%s.glb" % Dino.model_name(d)).instantiate()
+	_model = Look.file("res://models/%s.glb" % Dino.model_name(d)).instantiate()
 	_pivot.add_child(_model)
 	_model.scale = Vector3.ONE * sp.get("scale", 1.0) * d.size()
 	for node in _model.find_children("*", "Node3D", true, false):
@@ -147,7 +147,7 @@ func setup(d: DinoData) -> void:
 		for k in shape:
 			var i := body.find_blend_shape_by_name(k)
 			if i >= 0:
-				body.set_blend_shape_value(i, shape[k])
+				Look.shape(body, i, shape[k])
 			Gear.set_shape(gear, k, shape[k])
 	var thick := 1.0 + 0.22 * float(shape.get("power", 0.0))   # (sturdier legs, like in the garden: dino.gd apply_size)
 	if thick > 1.0:
@@ -841,7 +841,7 @@ func _show_head() -> void:
 		for k in [["swing_a", a], ["swing_b", b]]:
 			var i := body.find_blend_shape_by_name(k[0])
 			if i >= 0:
-				body.set_blend_shape_value(i, k[1])
+				Look.shape(body, i, k[1])
 	Gear.set_shape(_gear, "swing_a", a)
 	Gear.set_shape(_gear, "swing_b", b)
 	for h in ["HornL", "HornR", "HornNose", "Frown"]:

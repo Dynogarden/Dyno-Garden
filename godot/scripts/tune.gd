@@ -18,6 +18,8 @@ const DRAIN := {
 	"ASLEEP_HUNGER": 0.5,      # napping dinos get hungry at half speed
 	"AWAY_SPEED": 0.25,        # while the game is closed needs drain at a quarter speed...
 	"AWAY_FLOOR": 10.0,        # ...and never below this
+	"AWAY_LOVE": 12.0,         # they miss you only a little: the most Love lost each time you're away (four pets' worth)...
+	"AWAY_LOVE_FLOOR": 50.0,   # ...and it never takes them below this
 }
 const SLEEPY_AT := 20.0              # at or below this Rest, a dino dozes off
 const NAP_REST_PER_SEC := 6.6        # Rest a napping dino gets back each second (2 per 0.3 s)
@@ -1155,14 +1157,14 @@ const CURL := {"TURN": 0.9, "OUT": 0.22, "DROP": 0.40, "PIVOT_Y": -0.25,
 # The shape of a grown blob (scripts/grown.gd). Its measurements are make_models.py's
 # GROWN; HEAD and CHIN are the same numbers there: keep them in step.
 const GROWN := {
-	"HEAD": 0.95,                            # the whole model is drawn this much smaller, so its head is too
-	"CHIN": 0.1131,                          # asleep, its head comes down this much further
+	"HEAD": 1.08,                            # the whole model is drawn this much bigger, so its head is too
+	"CHIN": -0.0186,                         # asleep, its head comes down this much further (minus: less far)
 	"BABY": [0.3, 1.0, 0.6],                 # a baby starts to stretch out this far through childhood … until, and by then this much of the way
 	"SECONDS": 2.5,                          # growing up, it stretches out all the way in this long
-	"EAT": {"HEAD": 0.66, "BOW": 0.315, "FEET": 0.38},   # bending down to the grass (EATING.POSE's names)
+	"EAT": {"HEAD": 0.60, "BOW": 0.21, "FEET": 0.30},   # bending down to the grass (EATING.POSE's names)
 	"LINE": 0.14,                            # its ink line sits this far behind it (m; other dinos: Look.DINO_LINE_PUSH)
-	"WIDE": 1.10, "BACK": 1.3,               # its body reaches this much further out, and back, than a baby's
-	"TOP": 0.87,                             # a baby's height, as a share of the box round all its shapes
+	"WIDE": 1.0, "BACK": 1.04,               # its body reaches this much further out, and back, than a baby's
+	"TOP": 0.92,                             # how tall it stands, as a share of the box round all its shapes
 }
 
 # ---- Species ----
@@ -1170,6 +1172,8 @@ const GROWN := {
 const SPECIES := {
 	# model: which 3D model; shape: hint shapes shown in full (0 to 1);
 	# fixed_wings: always this wing stage (grows gently with Fly instead);
+	# wings_to: at full size (WINGS.FULL_AT) its wings are only as big as others' are
+	# at this Fly (the triceratops: bigger ones grow into its frill);
 	# mouth: where fruit goes (height, forward, before scaling); curl: its
 	# own sleepy curl (CURL's names; make_models.py's CURLS, same numbers).
 	# Every model is built on the baby (the owner's baby paintover): a grown
@@ -1178,7 +1182,7 @@ const SPECIES := {
 	# from the owner's drawings, and Flyno from the owner's concept
 	# (flyno_teal.psd: feather crest, angel wings, puffball tail).
 	"blob": {"label": "Blob", "scale": 1.2, "model": "blob"},
-	"triceratops": {"label": "Triceratops", "scale": 1.26, "model": "triceratops"},
+	"triceratops": {"label": "Triceratops", "scale": 1.26, "model": "triceratops", "wings_to": 46},
 	"flyno": {"label": "Flyno", "scale": 1.2, "model": "flyno", "fixed_wings": "big",
 		"eat": {"HEAD": 0.46, "PAST": 0.16}},
 	"run_dino": {"label": "Run dino", "scale": 1.12, "model": "run_dino", "mouth": Vector2(1.06, 0.86),

@@ -43,7 +43,7 @@ logs "already in use" and exits.
   the page itself `no-store`), so devices never run an old build but don't
   re-download unchanged files (the 31 MB engine).
 - The server adds `/__dev/reload.js` to the page (`window.FDW_BUILD`): a build
-  number bottom-left, the failed-build note, and a check of `/__dev/version`
+  number and the frames per second bottom-left, the failed-build note, and a check of `/__dev/version`
   every 2 s; when a newer build is live it calls `window.funkyDinoSave()`
   (registered by `Game._web_hooks` through JavaScriptBridge), waits 1.2 s and
   reloads.
@@ -61,7 +61,7 @@ logs "already in use" and exits.
   `offline.html` and `icons/`, copied next to every build; the export
   preset's `html/head_include` links them. The service worker never caches
   the game (always the newest build, reload.js keeps working); it only
-  shows offline.html when the server can't be reached. Installing needs a
+  shows offline.html when the server can't be reached. `loading.js` and `loading/` are the loading screen. Installing needs a
   secure address (localhost or https): plain `http://10.x` on the LAN gets
   iOS "Add to Home Screen" (full screen) and an Android shortcut, not a real
   install; the secure address below is installable. The in-app browser can't run service workers (if it ever
@@ -102,6 +102,9 @@ logs "already in use" and exits.
   `godot --headless --path godot res://tools/check_scripts.tscn -- --check`
   (prints SCRIPTS OK or SCRIPTS BROKEN; never leave out `-- --check`, or the
   game may write a real save).
+- **After adding a script with a new `class_name`:** run
+  `godot --headless --path godot --import` once and save again, or the server's check
+  says the name isn't declared.
 - **A build by hand** (no server): from the project's top folder,
   `godot --headless --path godot --export-debug "Web"` exports to
   `web_build/index.html` (the preset's path; pass a path after "Web" for
@@ -1286,16 +1289,27 @@ addresses, keys, or other people's material, in files or in messages.
 - Fetch and cat-like play (README "Fetch, "what now?" and pounces",
   `scripts/play.gd`, `Tune.POUNCE`): the owner wants more cat-inspired
   behaviors; use `_crouch_goal` / `leap` for them.
-- Speed (README "A small download, a quick start and light menus"): new scripts that
+- Speed (README "A small download, a quick start and light menus" and "Keeping the
+  garden smooth on phones": set shape keys with `Look.shape`, draw icons with a `Pen`,
+  rerun `tools/bake_small.gd` after changing a garden's scenery): new scripts that
   use Tune a lot start with `const Tune := preload("res://scripts/tune.gd")`;
   anything a menu sets every frame goes through `Ui.px` / `Ui.ink`; models import
-  without shadow copies. Not done, the owner knows: fewer things casting real
-  shadows (it could change the look: show them before and after first).
+  without shadow copies. In browsers a loading screen (README "The loading screen",
+  `scripts/loading.gd`, `web_shell/loading.js`; the owner likes having one) covers the opening
+  and first trips: use `Loading.over` for anything new that makes the game stop, and put looks
+  that show up right after opening in `garden._firsts`. Trips to the Stadium and races ("Going to the Stadium, races
+  and the Colosseum"): new looks there go in `WarmUp._looks`, and whatever a race changes
+  on raceway island is put back in `Raceway.put_away`. Fewer things casting real shadows
+  was tried and isn't worth it: little to gain, and without any the light changes.
 - Rivals show themselves in front of the Stadium when their race is picked or
   pointed at; locked ones only as a shadow (README "Rivals at the Stadium").
 - The grown blob is draft A, "Big kid", of `concepts/blob_growing_up/` (README "The
-  grown blob, and toes"). The same folder has a tidied baby the owner hasn't decided
+  grown blob, and toes"), since given a slightly bigger head and a smaller, less lanky
+  body: I in `concepts/blob_first_design/`. Its first design, and
+  drafts closer to it (E, F, G), are in that folder too. The same folder has a tidied baby the owner hasn't decided
   on: today's baby stays until they do.
+- The triceratops's wings grow less with Fly than the others' (`Tune.SPECIES` "wings_to"):
+  the owner wants them clear of the frill.
 - Flyno stays as it is: the owner found the "Little dragon" drafts in
   `concepts/flyno_dragon/` (longer legs, tucked waist) too tall. If it comes up again,
   keep it about today's height.
