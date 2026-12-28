@@ -278,7 +278,7 @@ func _init() -> void:
 		_tabs[t[1]] = b
 
 	# Care actions, two rows of slanted buttons.
-	for list in [[["Play", "play", Ui.MINT], ["Paddle", "paddle", Ui.BLUE], ["Float", "float", Ui.BLUE.lerp(Ui.MINT, 0.5)], ["Fly", "fly", Ui.PURPLE]],
+	for list in [[["Play", "play", Ui.MINT], ["Paddle", "paddle", Ui.BLUE], ["Fly", "fly", Ui.PURPLE]],
 			[["Games", "games", Ui.LEMON], ["Races", "race", Ui.PEACH], ["Fortune", "fortune", Ui.PINK]]]:
 		var acts := HBoxContainer.new()
 		acts.add_theme_constant_override("separation", 4)
@@ -423,7 +423,6 @@ func _act(what: String) -> void:
 	match what:
 		"play": dino.play()
 		"paddle": dino.paddle(false)
-		"float": dino.float_about(false)
 		"fly": dino.practice_fly()
 		"race":
 			dino.garden.open_plaza("stadium")
@@ -973,6 +972,9 @@ func _about(d: DinoData) -> String:
 	if special != "":
 		t += "[color=#6f6679]Has %s[/color]\n" % special
 	var move: Dictionary = Tune.SPECIALS[d.species]
+	var turning := d.leaning_words()
+	if turning != "":
+		t += "\n[b]✨ %s[/b]\n[color=#6f6679]What it trains keeps shaping it%s.[/color]\n" % [turning, "" if d.leaning_age() >= 1.0 else ", and it shows more as it gets older"]
 	t += "\n[b]💥 Special move[/b]  [color=#6f6679](in races)[/color]\n[b]%s[/b]: [color=#6f6679]%s[/color]\n" % [move.name, move.about]
 	t += "\n[b]🐾 Gets about[/b]\n[color=#6f6679]%s, %s and %s[/color]\n" % [Gait.words(d, "run").capitalize().left(1) + Gait.words(d, "run").substr(1), Gait.words(d, "swim"), Gait.words(d, "fly")]
 	t += "\n[b]⭐ Talents[/b]\n"

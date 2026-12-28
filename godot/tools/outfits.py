@@ -32,6 +32,15 @@ CAPE = {
     "blob": (0.98, 0.17, 0.06), "triceratops": (0.98, 0.17, 0.06), "flyno": (1.12, 0.17, 0.10),
     "run_dino": (0.92, 0.24, 0.02), "swim_dino": (1.08, 0.17, 0.06),
 }
+# The tutu's waistband: its front edge and where the frill starts, each from under the
+# tummy (y, z) to the back (y, z).
+TUTU = {
+    "blob": (((-0.02, 0.25), (0.13, 0.76)), ((0.05, 0.25), (0.27, 0.72))),
+    "flyno": (((0.00, 0.34), (0.16, 0.76)), ((0.08, 0.37), (0.30, 0.75))),
+    "swim_dino": (((0.12, 0.10), (0.20, 0.71)), ((0.22, 0.10), (0.33, 0.69))),
+}
+TUTU["triceratops"] = TUTU["blob"]
+FRILL, CLEAR = 0.26, 0.12   # m: how long the frill is, and how far off the ground it stays
 
 
 def build(M, body, species):
@@ -313,25 +322,47 @@ def build(M, body, species):
     o.done()
 
     # ---- Tutu ----
+    # Worn round the waist, between the front and back legs (TUTU). Its frill is
+    # shorter under the tummy, and never comes closer to the ground than CLEAR.
     o = Piece("tutu")
-    o.cloth(F, [0.30, 0.315, 0.355, 0.355] + even(0.42, 0.80, 5), lambda t, i, j: 0.026 - 0.04 * (1 - step(0.30, 0.315, t)), lambda t, a, j: PART if j < 3 else MAIN)
+    if species == "run_dino":   # (it stands up: straight round the hips)
+        W, waist, band = F, 0.74, [0.30, 0.315, 0.355, 0.355] + even(0.42, 0.80, 5)
+    else:
+        ends = []
+        for (y0, z0), (y1, z1) in TUTU[species]:   # (under the tummy, on the back)
+            ends.append((((y0 + y1) / 2, (z0 + z1) / 2), (z0 - z1, y1 - y0)))
+        W, waist, band = Fit(*ends), 0.80, [0.0, 0.02, 0.16, 0.16] + even(0.3, 0.88, 4)
+    o.cloth(W, band, lambda t, i, j: 0.026 - 0.04 * (1 - step(band[0], band[1], t)), lambda t, a, j: PART if j < 3 else MAIN)
     waves, per = 16, 6
+
+    def frill(k, a):
+        """How long the frill is at this angle: all it has room for above the ground."""
+        t = waist + 0.03 * k
+        q, d = W.at(t, a, 0.02), W.away(t, a)
+        long = (0.30 if species == "run_dino" else FRILL) - 0.045 * k
+        long *= 0.62 + 0.38 * step(20, 100, abs((a + 180) % 360 - 180))
+        return max(0.035, min(long, (q.z - CLEAR) / max(0.05, -d.z))) if d.z < 0 else long
     for k in range(3):
-        g, long = [], 0.30 - 0.045 * k
+        g = []
+        lens = [frill(k, i * 360 / (waves * per)) for i in range(waves * per)]
+        for _ in range(8):   # (evenly from long to short)
+            lens = [min(x, (lens[i - 1] + 2 * x + lens[(i + 1) % len(lens)]) / 4) for i, x in enumerate(lens)]
         for v in (0.0, 0.35, 0.7, 0.93, 0.93, 1.0):
             row = []
             for i in range(waves * per):
                 a = i * 360 / (waves * per)
-                t = 0.74 + 0.03 * k
+                t = waist + 0.03 * k
+                long = lens[i]
+                much = min(1.0, long / 0.24)   # (short: smaller pleats, closer together)
                 fold = math.sin(math.tau * i / per + 2.1 * k)
-                q = F.at(t, a, 0.02) + F.away(t, a) * long * v - F.n[int(t * NT)] * (0.10 * (k - 1) * v + 0.07 * v * v - 0.045 * v * fold)
+                q = W.at(t, a, 0.02) + W.away(t, a) * long * v - W.n[min(NT, int(t * NT))] * much * (0.10 * (k - 1) * v + 0.07 * v * v - 0.045 * v * fold)
                 c = PART if len(g) >= 4 else (MAIN if k == 0 else TRIM)
                 row.append(o.vert(q, (*c[:3], 0.5 + 0.45 * v * fold)))   # (how high on its pleat, for the ink line: outline_sheet.gdshader)
             g.append(row)
-        o.grid(g, True, None, F.c[int(0.74 * NT)] + F.n[int(0.74 * NT)] * -3)
-    P, O = F.ring(0.735, 0.035)
+        o.grid(g, True, None, W.c[int(waist * NT)] + W.n[int(waist * NT)] * -3)
+    P, O = W.ring(waist - 0.005, 0.035)
     o.rope(P, O, PART, 0.026, 0.018, True)
-    c = F.at(0.72, 180, 0.07)
+    c = W.at(waist - 0.02, 180, 0.07)
     for s in (1, -1):
         o.ball(c + Vector((s * 0.085, 0, 0.03)), 0.085, PART, (1.0, 0.62, 0.55), Matrix.Rotation(math.radians(-22 * s), 3, "Y"))
     o.ball(c + Vector((0, 0, 0.025)), 0.04, PART)

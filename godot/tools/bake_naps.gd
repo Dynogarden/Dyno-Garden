@@ -6,6 +6,7 @@ extends SceneTree
 ## it folds wherever the skin folds, and a cheek simply lies on top of it: nothing
 ## can poke through. Run again after changing a dino's body or how it curls up:
 ## godot --headless --path godot --script res://tools/bake_naps.gd -- --check
+## (add --only=triceratops for just that one)
 
 const FINE := 0.03        # m: the skin is cut into pieces no bigger than this
 const EDGE := 0.024       # m: how far in from its edge the cloth is at its full thickness…
@@ -47,7 +48,8 @@ func _initialize() -> void:
 func _bake() -> void:
 	var Tune = load("res://scripts/tune.gd")
 	DirAccess.make_dir_recursive_absolute("res://models/naps")
-	for model: String in MODELS:
+	var only := Array(OS.get_cmdline_user_args()).filter(func(a): return a.begins_with("--only=")).map(func(a): return a.trim_prefix("--only="))
+	for model: String in MODELS.filter(func(m): return only.is_empty() or m in only):
 		var curl: Dictionary = Tune.CURL.duplicate()
 		curl.merge(Tune.SPECIES[model].get("curl", {}), true)
 		plane = curl.PLANE
@@ -197,6 +199,9 @@ func _cut(skin: ArrayMesh) -> ArrayMesh:
 	for n: String in ["power", "run", "swim", "fly"]:
 		if n in names:
 			shapes[n] = _less(_lift(_shaped(skin, {"curl": 1.0, n: 1.0}), near, 0.0), asleep)
+	for n: String in ["lean_swim", "lean_fly", "lean_run", "lean_power"]:   # (a triceratops's second evolutions, asleep)
+		if n in names:
+			shapes[n] = _less(_lift(_shaped(skin, {"curl": 1.0, n: 1.0, n + "_curl": 1.0}), near, 0.0), asleep)
 	if "grown" in names:
 		shapes["grown"] = _less(_lift(_shaped(skin, {"grown": 1.0}), near, 0.0), base)
 		var both := _lift(_shaped(skin, {"curl": 1.0, "grown": 1.0, "grown_curl": 1.0}), near, 0.0)

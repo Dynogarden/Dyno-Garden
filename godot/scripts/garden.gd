@@ -822,7 +822,7 @@ func _update_camera(delta: float) -> void:
 	if focus and is_instance_valid(focus):
 		var high := focus.altitude()   # (flying: up with it, a little further back and quicker to keep up)
 		_soar = lerpf(_soar, clampf(high / 1.5, 0.0, 1.0), 1.0 - exp(-8.0 * delta))
-		var target := focus.global_position + Vector3(0, 0.6 + high, 0)
+		var target := focus.global_position + Vector3(0, 0.6 + high + focus.taller() * 0.65, 0)
 		look = target + _focus_shift()
 		_over_water = move_toward(_over_water, 1.0 if focus._wade_goal > 0.0 and minigame == null else 0.0, delta * 0.8)
 		pos = look + _orbit(_yaw, deg_to_rad(c.FOCUS_PITCH + c.FOCUS_WATER * smoothstep(0.0, 1.0, _over_water)), _focus_dist())
@@ -866,7 +866,8 @@ func _focus_dist() -> float:
 	var t := 2.0 * tan(deg_to_rad(camera.fov) * 0.5)   # screen heights of garden per m away
 	var tall := clampf(open.size.y / maxf(sz.y, 1.0), 0.15, 1.0)
 	var wide := clampf(open.size.x / maxf(sz.y, 1.0), 0.15, 4.0)
-	return maxf(Tune.CAMERA.FOCUS_VIEW / (tall * t), Tune.CAMERA.FOCUS_VIEW_W / (wide * t)) * lerpf(1.0, Tune.CAMERA.FLYING_BACK, _soar)
+	var more := focus.taller() if focus and is_instance_valid(focus) else 0.0
+	return maxf((Tune.CAMERA.FOCUS_VIEW + more * 1.4) / (tall * t), Tune.CAMERA.FOCUS_VIEW_W / (wide * t)) * lerpf(1.0, Tune.CAMERA.FLYING_BACK, _soar)
 
 
 func _clamp_target() -> void:
@@ -3573,6 +3574,7 @@ func _drop_item(t: Dictionary, pos: Vector2) -> void:
 		put_away(node, t.from)
 		return
 	if node is Decor and node.toy() == "ball":   # a ball is flung with the pointer's last speed
+		var thrown := true
 		if not GardenMap.on_ground(node.position, 0.4) or GardenMap.in_water(node.position, 0.25):
 			node.move_to(t.from)
 		else:
@@ -3585,10 +3587,12 @@ func _drop_item(t: Dictionary, pos: Vector2) -> void:
 					break
 			var dt := maxf(now - float(old[0]), 0.03)
 			var v: Vector3 = (node.position - old[1]) / dt
-			if v.length() > 1.0:
+			thrown = v.length() > 1.0
+			if thrown:
 				node.kick(v.limit_length(float(Tune.TOYS.BALL.THROW_MAX)), float(Tune.TOYS.BALL.HOP) * 1.3)
 				ball_noticed(node)
-		pick_item(node)
+		if not thrown:   # (a ball in play has no buttons: only one you set down)
+			pick_item(node)
 		return
 	var why := spot_problem(node.position, node.radius(), node)
 	if why == "":
@@ -3652,7 +3656,7 @@ func _tap(t: Dictionary) -> void:
 		"decor":
 			var dc: Decor = t.node
 			var use: bool = dc.toy() != "" or dc.info.get("use", "") == "nap" and chosen and not chosen.is_asleep() and chosen.data.rest < 70.0
-			if not use or _tap_picks():
+			if not use or hud.decorating or chosen == null and dc.toy() != "ball":   # (tapping a ball only kicks it)
 				pick_item(dc)
 			else:
 				unpick_item()
@@ -4016,6 +4020,18 @@ func _run_test(delta: float) -> void:
 		for k in ["name", "species", "color", "tummy", "frown", "accessories", "baby", "grow", "build", "late_training"]:
 			d0.data.set(k, b.get(k))
 		d0._build_model()
+	# --lean=run:1 or swim:.5,power:.5: dino 0 (or --focus) is a triceratops that far into its second
+	# evolution, old enough for all of it to show.
+	if _shot.has("lean") and not _shot.has("leaned") and _shot.t > 0.2 and dinos.size() > 0:
+		_shot["leaned"] = true
+		var who: Dino = dinos[int(_shot.get("focus", 0))]
+		who.data.species = "triceratops"
+		who.data.baby = false
+		who.data.age_min = maxf(who.data.age_min, 2.0 * Game.year_min)
+		who.data.birthdays = 2
+		for q in String(_shot.lean).split(",", false):
+			who.data.align[q.get_slice(":", 0)] = float(q.get_slice(":", 1))
+		who._build_model()
 	# --unlock: everything the rivals open is in the shop.
 	if _shot.has("unlock") and not Game.unlocks.has("bandana_dots"):
 		for id in Tune.CUPS.CAST:
@@ -4113,7 +4129,7 @@ func _run_test(delta: float) -> void:
 			_spawn(nd)
 		for d in dinos.slice(0, maxi(1, int(fa[0]))):
 			d.position = water_patch(d)
-			d.float_about(true, true)
+			d.float_about(true)
 			d.patch = d.position
 			if fa.size() > 1:
 				d._on_back = fa[1] == "back"

@@ -18,7 +18,7 @@ var _waiting := []          # accessories still to photograph: [item, who gets t
 ## The dino's picture (blank for the first few frames). When its looks change
 ## it's taken again in the same place, so whatever shows it changes too.
 func of(d: DinoData) -> Texture2D:
-	var look := str([d.species, d.color, d.tummy, d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], snappedf(d.wing_stage()[1], 0.2), d.frown, d.build, d.look, d.face])
+	var look := str([d.species, d.color, d.tummy, d.accent_turn(), d.finish, d.accessories, d.dragon, d.dragon_off, d.baby, d.wing_stage()[0], snappedf(d.wing_stage()[1], 0.2), d.frown, d.build, d.look, d.face, _leaning(d)])
 	var shot: Dictionary = _shots.get(d.id, {})
 	if shot.is_empty() or shot.look != look:
 		shot = {"look": look, "vp": _photograph(d, shot.get("vp")), "head": _photograph(d, shot.get("head")), "left": FRAMES}
@@ -35,6 +35,15 @@ func of(d: DinoData) -> Texture2D:
 		shot.vp.get_texture().set_meta("head", shot.head.get_texture())
 		_shots[d.id] = shot
 	return shot.vp.get_texture()
+
+
+## Its second evolution, roughly: a new picture now and then as it changes, not all the time.
+static func _leaning(d: DinoData) -> Dictionary:
+	var out := {}
+	var now := d.leaning()
+	for k in now:
+		out[k] = snappedf(now[k], 0.1)
+	return out
 
 
 ## Is this part of a dino on its head? (Not its wings, tail, legs, spines or shell.)
@@ -146,6 +155,9 @@ func _photograph(d: DinoData, again: SubViewport = null) -> SubViewport:
 	var h: float = ({"swim_dino": 1.37, "run_dino": 1.3, "triceratops": 1.32}.get(d.species, 1.22) + 0.18 * d.grown()) * k
 	var cam := Camera3D.new()
 	cam.fov = 25.0 if d.species == "triceratops" else 22.0
+	var more := Evolved.taller(who._evo)   # (room for a second evolution's horns and frill)
+	h += more * 0.4 * k
+	cam.fov += more * 11.0
 	vp.add_child(cam)
 	var side := 0.18 * k * signf(who.rotation.y)   # (toward its nose)
 	if d.look != "" and Tune.LOOKS[d.look].has("BIG_WINGS"):

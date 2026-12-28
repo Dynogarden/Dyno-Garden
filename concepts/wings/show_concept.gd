@@ -32,8 +32,8 @@ func glb(path: String) -> Node3D:
 func skin(mi: MeshInstance3D, main: Color) -> void:
 	mi.material_override = L.skin()
 	L.param(mi, "main_color", main)
-	L.param(mi, "tummy_color", Color(Tune.DEFAULT_TUMMY))
-	L.param(mi, "accent_color", main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE))
+	L.param(mi, "tummy_color", L.pale(main))
+	L.param(mi, "wing_color", L.pale(main))
 
 
 ## A dino from the game. take: "" its own wings now, "a" / "b" / "grow" the

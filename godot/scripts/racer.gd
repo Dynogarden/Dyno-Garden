@@ -62,6 +62,8 @@ var _lean := 0.0
 var _swing_cfg: Dictionary = Tune.HEAD_SWING
 var _grown := 0.0           # how far it has a grown blob's shape (Tune.GROWN)…
 var _moved := {}            # …and how far that moved each part
+var _evo := {}              # its second evolution (DinoData.leaning; evolved.gd)…
+var _up := 0.0              # …and how much taller that makes it stand (m)
 var _gear: Array[MeshInstance3D] = []
 var _streaming := 0.0       # how much a cape streams out behind it
 # Flying fast (through a ring): Tune.RACE_SKILL.RUSH.
@@ -134,11 +136,7 @@ func setup(d: DinoData) -> void:
 	if _parts.has("TailHeart"):
 		_parts.TailHeart.visible = false
 	var main := Color(d.color)
-	for mi in _skin:
-		Look.param(mi, "main_color", main)
-		Look.param(mi, "tummy_color", Color(d.tummy if d.tummy != "" else Tune.DEFAULT_TUMMY))
-		Look.param(mi, "accent_color", main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE))
-		Look.param(mi, "finish", Tune.FINISH_IDS.get(d.finish, 0.0))
+	Look.paint(_skin, d)
 	if d.look != "":
 		_own_look(Tune.LOOKS[d.look])
 	# Body shape (babies lean toward their evolution; stand-in species show theirs).
@@ -192,6 +190,19 @@ func setup(d: DinoData) -> void:
 		for n in ["TailBall", "TailHeart"]:
 			if _parts.has(n):
 				_parts[n].transform = _rest[n]
+	if _parts.has("Studs"):   # a triceratops's second evolutions (like dino.gd's _show_evolved)
+		_evo = d.leaning()
+		_moved = Evolved.place(_parts, _rest.duplicate(), _rest, _evo)
+		_up = Evolved.lift(_evo) * _model.scale.x
+		_gear.append(_parts["Studs"])
+		Evolved.shape(body, _evo)
+		Evolved.wear(_gear, _evo, 0.0)
+		for mi in _skin:
+			if not mi.has_meta("dragon"):
+				Evolved.skin(mi, _evo, _rest[mi.name].origin.y if _rest.has(mi.name) else mi.position.y)
+		for n in _rest:
+			if n.begins_with("Tail") or n.begins_with("Wing") or n.begins_with("Leg"):
+				_parts[n].transform = _rest[n]
 	_sweat = _label("💦", 48)
 	_sweat.position = Vector3(0.45, 1.6, 0)
 	_zzz = _label("💤", 56)
@@ -206,7 +217,10 @@ func _own_look(cfg: Dictionary) -> void:
 	_look_cfg = cfg
 	_shades_cfg = cfg
 	for mi in _skin:
-		Look.param(mi, "accent_color", Color(cfg.accent))
+		if cfg.has("wings"):   # (else pale, like everyone's)
+			Look.param(mi, "wing_color", Color(cfg.wings))
+		if mi.name.begins_with("Horn") and cfg.has("horns"):   # (Holly's candy canes: white between the stripes)
+			Look.param(mi, "nail_color", Color(cfg.horns))
 		if mi.name.begins_with("Leg") and cfg.has("dark"):
 			Look.param(mi, "tummy_color", Color(cfg.dark))
 	for mi in Look.meshes(_model):
@@ -479,7 +493,7 @@ func _gather_points() -> void:
 		while up and up != _model:
 			at = up.transform * at
 			up = up.get_parent() as Node3D
-		var vs: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var vs: PackedVector3Array = Evolved.points(mi, _evo) if mi.name.begins_with("Horn") else mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		for i in range(0, vs.size(), 5):   # (every fifth point is plenty)
 			var p := at * vs[i]
 			_point_w.append(_head_weight(p))
@@ -691,7 +705,7 @@ func _process(delta: float) -> void:
 		_was_in = not _was_in
 		_dip = _last_lift - lift
 	_last_lift = lift + _dip
-	_pivot.position = Vector3(0, lift + _dip + bob, lunge * 0.3)
+	_pivot.position = Vector3(0, lift + _dip + bob + _up, lunge * 0.3)
 	_dip *= exp(-9.0 * delta)
 	_pivot.rotation = Vector3(pitch, ps.yaw, roll)
 	_pivot.scale = Vector3(1.0 + squash * 0.5, 1.0 - squash, 1.0 + squash * 0.5)
@@ -845,6 +859,10 @@ func _show_head() -> void:
 				Look.shape(body, i, k[1])
 	Gear.set_shape(_gear, "swing_a", a)
 	Gear.set_shape(_gear, "swing_b", b)
+	if not _evo.is_empty():
+		Evolved.swing(body, _evo, a)
+		for mi in _gear:
+			Evolved.swing(mi, _evo, a)
 	for h in ["HornL", "HornR", "HornNose", "Frown"]:
 		if _parts.has(h):
 			_set_part(h, Basis())

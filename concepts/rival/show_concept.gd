@@ -39,7 +39,7 @@ func dino(path: String, color: String, at: Vector3, yaw: float, o := {}) -> Node
 	pivot.rotation.y = yaw
 	m.scale = Vector3.ONE * o.get("scale", 1.2)
 	var main := Color(color)
-	var accent: Color = Color(o.accent) if o.has("accent") else main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE)
+	var accent: Color = Color(o.accent) if o.has("accent") else L.pale(main)
 	for mi in L.meshes(m):
 		var n := String(mi.name)
 		if n.begins_with("Acc_") or n.begins_with("Squint") or n == "Wobble" or n == "TailHeart" or (n == "Frown" and not o.get("frown", false)):
@@ -64,8 +64,8 @@ func dino(path: String, color: String, at: Vector3, yaw: float, o := {}) -> Node
 		else:
 			mi.material_override = L.skin()
 			L.param(mi, "main_color", main)
-			L.param(mi, "tummy_color", Color(o.get("tummy", Tune.DEFAULT_TUMMY)))
-			L.param(mi, "accent_color", accent)
+			L.param(mi, "tummy_color", Color(o.tummy) if o.has("tummy") else L.pale(main))
+			L.param(mi, "wing_color", accent)
 			if n.begins_with("Leg") and o.has("dark"):
 				L.param(mi, "tummy_color", Color(o.dark))
 		for k in o.get("shape", {}):

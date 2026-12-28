@@ -336,6 +336,7 @@ static func bramble(baby: bool) -> DinoData:
 	d.species = "blob" if baby else "triceratops"
 	d.color = B.color
 	d.tummy = B.tummy
+	d.accent = B.accent
 	d.frown = true
 	d.accessories = B.wear.duplicate()
 	d.baby = baby
@@ -366,6 +367,7 @@ static func rival(id: String) -> DinoData:
 	d.species = C.species
 	d.color = C.color
 	d.tummy = C.tummy
+	d.accent = C.accent
 	d.look = C.look
 	d.build = C.get("build", 1.0)
 	return d

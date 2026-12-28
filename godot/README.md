@@ -182,6 +182,7 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 - `scripts/tune.gd`: every tuning number, with notes (same values as the prototype).
 - `scripts/dino.gd`: a dino's model, colors, animations and behaviour.
 - `scripts/dino_data.gd`: what's saved per dino (needs, stats, grades, exp).
+- `scripts/evolved.gd`: a triceratops's second evolutions ("Second evolutions").
 - `scripts/garden.gd`: the 3D world, camera and touch.
 - `scripts/hud.gd`, `scripts/card.gd`: menus, trays and the dino card.
 - `scripts/game.gd`: coins, basket, saving (JSON in Godot's user folder, with backups).
@@ -521,10 +522,27 @@ personality nudges stack on their own. (Rebirth: "A dino's life".) Test: `--echo
   `Tune.GARDENS`: the Beach turns to its sea).
 - Camera: drag the grass to slide; right-drag or Q/E (turn) R/F (tilt); wheel
   or +/- (zoom); W A S D (move); H (whole garden). Buttons at the top right.
-- Dino style follows the owner's baby paintover and 3D mock-up (cream chest
-  shield, pale petal wings and tail ball, short upturned tail). The tail ball pops into a pink
+- Dino style follows the owner's baby paintover and 3D mock-up (pale chest
+  shield, petal wings and tail ball, short upturned tail). The tail ball pops into a pink
   heart when petted or very happy (`Tune.TAIL`). Backups of earlier dino
   models: `backups/` (with the script that made each).
+- A dino's colors (the owner's rules; `Look.paint` puts them on, numbers in `Tune.PALE` to `NAIL_LIFT`):
+  - Wings (`Look.pale`): the main color, much lighter and less colorful, but clear of white because the
+    sun brightens it.
+  - Tummy (`Look.tummy`): half as much lighter (`Tune.TUMMY`), or a two-tone dino's second color.
+  - Accent (`Look.accent`): one of the main color's harmonies (`Tune.HARMONY`: analogous, triadic,
+    square, split, complementary), picked at hatching and saved as a turn round the color wheel
+    (`DinoData.accent`), so it follows the main color when dyed. Dinos from older saves and share
+    codes, and racers without one, get one by who they are, always the same (`accent_turn`). It's a
+    little less colorful than the main color (`ACCENT.SOFT`) and fades in slowly over a good part of the legs, the
+    frill, crests, spikes, ears and the tail; the tail ball then fades from it to the wings' color.
+  - Horns and nails (`Look.nails`): between white, beige, brown and black (`Tune.NAILS`), a bit paler than the
+    main color, toward beige, so they stay close to it like real horns.
+  - Where the accent and nails show is in the models' UVs, painted by `tools/accents.py`
+    (make_models.py's export runs it; to change only that, run it by itself, import, then `make_crowd.py`).
+	Rivals: `"accent"` in `Tune.CUPS.CAST`, costume wings and Holly's cane horns in `Tune.LOOKS`.
+  - The crowd's shader has its own short version (`crowd.gdshader`). After changing any of this, rerun
+    `tools/make_loading.py` and `tools/make_icons.py`.
 
 - The whole garden is a round disk floating in space, a diorama on top
   (`LAYOUT["disk"]`: center and radius; `build_disk_side` makes the
@@ -1042,9 +1060,9 @@ back when somebody's right in front. Walks go round the pond by the shortest dry
 ## Floating
 
 Just lying about in the water (`Dino.float_about`, `Tune.FLOAT`): no exp at all, and it
-costs nothing; a little Rest and Love is all that comes of it. **Float** on the card asks
-for it, and dinos do it by themselves (a dip that turns into a float, staying in after a
-swim, or joining a friend who's floating). Each picks a quiet spot clear of the others
+costs nothing; a little Rest and Love is all that comes of it. It's always the dino's own idea (a dip
+that turns into a float, staying in after a swim, or joining a friend who's floating):
+the owner took its button off the card, so don't bring one back. Each picks a quiet spot clear of the others
 and the lily pads (`garden.water_patch`; the pads are in the layout's `pads`), then lies on
 its tummy or its back, toes up, eyes mostly shut, drifting and slowly turning so its head
 stays over the water. Friends floating near each other get a little friendlier. At the
@@ -1376,6 +1394,35 @@ rather than flattening the side lobes or moving the wings back. The whole frill 
 (`frill_weight`), and neckwear and the sweater are fitted to the body without
 the frill. The old plate is in `backups/triceratops_plate_frill.glb`. After
 changing it, rerun `make_dragons.py -- --only=triceratops` too.
+
+## Second evolutions
+
+A triceratops keeps changing with what it trains (the owner's idea; the looks are from
+`concepts/trike_evolutions_dynamic/`, where Fly and Run are "perfect": don't change those two):
+
+- **Swim**: wave horns, a webbed frill on spines, webbed feet. **Fly**: tall harp horns, a wavy
+  airy frill, bigger wings. **Run**: horns and a spiky frill streaming back, leaner, longer legs.
+  **Power**: bull horns, stockier, thick pointed scales round the frill. All keep the frill, horns and tail.
+- **How far** (`Tune.LEANING`, `DinoData`): `align` says how much its training since it evolved has
+  turned it toward each stat. Every section of exp, however it's earned, takes it `STEP` of what's left
+  of the way (`lean_toward`) and as much off the others, so the four never add up to more than 1 and it can always change its mind.
+  Stamina turns it nowhere. `leaning()` is that times its age: `YOUNG` of it shows just after
+  it grows up, all of it from 1.5 years. "Fast growing" (Settings, for testing) turns 10 times as fast, at any age.
+  Reborn dinos start again; dinos from before this get theirs worked out from their exp (`_lean_from_before`).
+  It's saved, and it's in share codes. The card's About page says "Leaning toward Swim and Fly".
+  Rivals with a look of their own, and Bramble, never lean.
+- **The model**: one `triceratops.glb` with four shape keys, `lean_swim` / `_fly` / `_run` / `_power`, on
+  the skin, horns, legs, tail, scales and everything it wears. `tools/trike_evolutions.py` (used by
+  make_models.py) sculpts each kind whole (`NUMBERS`, `HORNS`) and lays today's skin onto it (it prints
+  how well each fits: "LAID"). `lean_…_curl` and `lean_…_swing` are what a kind changes about
+  curling up and swinging its head. The frill has extra points for the spikes (`finer`), and the scales are a part of
+  their own, "Studs", tucked inside the rim until it leans toward Power.
+- **In the game**: `scripts/evolved.gd` sets the keys and moves what isn't skin (eyes, legs, wings,
+  tail ball, a shell, how tall it stands) from `models/trike_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
+- **After changing a shape**: `make_models.py -- --only=triceratops`, `make_dragons.py -- --only=triceratops`,
+  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops`.
+  `accents.py` rounds its points off (`LIGHT`), so all those shapes stay a small download.
+- Test: `--lean=run:1` or `--lean=swim:.5,power:.5` (with `--focus=0`, `--sleep`, `--dragon=moon`, `--race=…`).
 
 ## 🐉 Dragonfruit
 
@@ -1799,6 +1846,20 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
   Rerun the tool after changing a dino's body or how it curls up (`Tune.CURL`).
   Bending the standing one under a cheek never worked: the chin melts into the
   neck, so it came out ragged. (Bramble's mend is only on the standing one.)
+- Clothes asleep (make_models.py `PINNED`, `pin_clothes`): every point of the sweater,
+  vest, jacket, raincoat, island shirt, overalls and cape is pinned to the spot of skin
+  it sits on, and as far off that same spot once the dino has curled up, evened out a
+  little; a cheek close by presses it flatter, and a collar settles lower at the throat,
+  clear of the chin. Padded collars bend as a tube (`ROLLS`), the raincoat's hood keeps
+  its shape (`WHOLE`), and what hangs off the body (the cape) swings along. It's the
+  "curl" shape key (for a grown blob, "grown_curl" too), so the game does nothing new.
+  The triceratops's are pinned to the body under its frill, the run dino's never to its
+  spikes. Rebuild the dinos (`--only=blob`…) after changing it; the swim ring
+  is moved as one piece (`WHOLE`), and only the swim dino's tutu needs pinning: the others'
+  sits behind the bend. `rest_on_ground` then presses whatever of those two would go into
+  the grass flat on it, standing and lying down (`REST_SINK` follows Tune.CURL's SINK).
+  On four-legged dinos the tutu is worn round the waist, between the front and back legs
+  (outfits.py `TUTU`), its frill shorter under the tummy and never lower than `CLEAR`.
 - Ink lines on small things (`Tune.INK`, `outline.gdshader` `most` / `push_widths`): a
   line's thickness goes by the screen's height, so on phones held upright it's about
   twice as fat next to a dino. Horns, hats, glasses, outfits, dragon parts and rivals'

@@ -38,6 +38,10 @@ static func write(d: DinoData) -> String:
 		roundi(d.grow * 100.0) if d.baby else -1, snappedf(d.years(), 0.1)]
 	if d.baby:   # (what it's leaning toward shows in its shape)
 		row.append(STATS.map(func(s): return int(d.late_training.get(s, 0))))
+	else:
+		row.append([])
+	row.append(d.accent_turn())
+	row.append(Tune.LEANING.STATS.map(func(s): return roundi(float(d.align.get(s, 0.0)) * 100.0)) if d.leans() else [])   # (its second evolution)
 	var bytes := JSON.stringify(row).to_utf8_buffer()
 	var packed := bytes.compress(FileAccess.COMPRESSION_DEFLATE)
 	var sum := _sum(packed)
@@ -146,6 +150,8 @@ static func _dino(row: Array) -> Variant:
 		for i in PARTS.size():
 			if Tune.DRAGON.LOOKS.has(str(dr[i + 1])):
 				d.dragon[PARTS[i]] = str(dr[i + 1])
+	if row.size() > 14:   # (codes from before there were accent colors have none: DinoData.accent_turn)
+		d.accent = int(_num(row[14], -1, 359))
 	var grown := _num(row[11], -1, 100)
 	if grown >= 0.0:
 		d.baby = true
@@ -154,6 +160,13 @@ static func _dino(row: Array) -> Variant:
 		for i in STATS.size():
 			d.late_training[STATS[i]] = int(_num(lt[i], 0, 9999))
 	d.age_min = _num(row[12], 0, 40) * Game.year_min
+	if row.size() > 15 and d.leans():
+		var al := _list(row[15], Tune.LEANING.STATS.size())
+		var left := 1.0   # (never more than 1 in all)
+		for i in al.size():
+			var v := minf(_num(al[i], 0, 100) / 100.0, left)
+			left -= v
+			d.align[Tune.LEANING.STATS[i]] = v
 	d.bond = 100.0
 	d.affection = 100.0
 	d.rest = 100.0

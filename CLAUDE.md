@@ -279,7 +279,7 @@ logs "already in use" and exits.
   is its own object with its pivot where it joins (legs, tail, tail ball,
   eyes, wings) and animated in code, no skeleton. Part names must match
   exactly (a leftover object made them "Body_001" once). Dino colors: vertex
-  color mask (red = pale/tummy parts, green = speckles) recolored by
+  color mask (red = tummy, green = speckles, blue = wings; UVs: accent color and nails) recolored by
   `shaders/toon_dino.gdshader`. Per-object shader settings (dino colors,
   fading, fruit shine, water) go through `Look.param`, which gives the mesh
   its own copy of its material: never Godot's `instance uniform` (its
@@ -389,8 +389,12 @@ logs "already in use" and exits.
   and fruit plants are bought in the 🛒 Shop (`Tune.DECOR`), placed, moved by
   holding, put away on 📦. Camera turns, tilts and zooms. Dinos follow the
   owner's baby paintover; the tail ball pops into a pink heart. Earlier dino
-  models are kept in `godot/backups/`. Wings and tail ball are a pale shade of the
-  dino's own color (`Tune.ACCENT_PALE`). Asleep, the head and neck tip down
+  models are kept in `godot/backups/`. Dino colors follow
+  the owner's rules, for every new dino, rival and draft too (README "A dino's colors", `Look.paint`,
+  `tools/accents.py`): the wings a much lighter, softer version of the main color; the tummy half as
+  much lighter; a soft accent color picked from the main color's harmonies at hatching, fading in slowly over a good
+  part of the legs, frill, crest, spikes, ears and tail (the tail ball fades on to the wings' color); horns
+  and nails between white, beige, brown and black, a bit paler than the body so they never stand out much. Asleep, the head and neck tip down
   to the side as one piece (a "curl" shape key on the body, split from it
   by a slanted line through the neck: `CURL` in make_models.py and
   `Tune.CURL`, kept in step). `--profile` makes a clean teal model shot; paintover
@@ -1242,11 +1246,12 @@ addresses, keys, or other people's material, in files or in messages.
   gameplay changes are done, not after each one (`tools/make_howto.py`).
 - Sleeping bandanas and scarves are cut from the dino's own skin (README "Asleep,
   dinos wear a second version"; `tools/bake_naps.gd`: rerun after changing a dino's body
-  or curl; drafts in `concepts/sleepy_scarves/`). Collars still have a milder
-  version of the old trouble: asleep, the front of the puffer vest's, champion's
-  jacket's and sweater's collar pulls into a little point by the chin (seen on the
-  blob). The owner wants to come back to this: fix them all together, and check
-  every outfit asleep on all five kinds of dino.
+  or curl; drafts in `concepts/sleepy_scarves/`). Clothes with
+  collars (sweater, vest, jacket, raincoat, island shirt, overalls, cape) are pinned to
+  the skin asleep: README "Clothes asleep", make_models.py `PINNED` / `pin_clothes`
+  (first draft: `concepts/sleeping_collars/`). The swim ring keeps its shape
+  whole, the tutu sits at the waist (outfits.py `TUTU`), and both rest on the grass
+  instead of going into it (`rest_on_ground`): keep new low-hanging outfits clear of it too.
 - The hole gag (README "The hole, and Dino Storage"): a hole in every garden you
   can drop dinos into; after three, a peek finds them fine in an enormous
   cardboard box, which opens Dino Storage (it used to be called the Dino Box).
@@ -1287,7 +1292,7 @@ addresses, keys, or other people's material, in files or in messages.
   gold bandana under her champion's belt) and **Dandelion** (Fly: a scatterbrained
   mail carrier who goes from golden flower to white fluff to one big sneeze).
 - Floating (README "Floating", `Dino.float_about`, `Tune.FLOAT`): the owner wanted swim time
-  that's just for relaxing, so it must never give exp. The ponds were made bigger so several dinos fit; after
+  that's just for relaxing, so it must never give exp, and only ever as the dinos' own idea (no button on the card). The ponds were made bigger so several dinos fit; after
   changing a pond, use `--keep-scenery` (README) or moved flowers and stones in saves get mixed up.
 - Fetch and cat-like play (README "Fetch, "what now?" and pounces",
   `scripts/play.gd`, `Tune.POUNCE`): the owner wants more cat-inspired
@@ -1316,12 +1321,13 @@ addresses, keys, or other people's material, in files or in messages.
 - Flyno stays as it is: the owner found the "Little dragon" drafts in
   `concepts/flyno_dragon/` (longer legs, tucked waist) too tall. If it comes up again,
   keep it about today's height.
-- Second evolutions, saved for later (`concepts/trike_evolutions/`; the owner
-  may change the designs first, so don't build them until they say so): the
-  triceratops leans toward Swim, Fly, Run or Power, or a mix, by what it trains
-  after its main evolution. The owner's rule: always keep its frill, horns and
-  tail. One model with four shape keys on every part (`make_concept.py`); in the
-  game its accessories, sleepy curl and dragon parts would have to follow them.
+- Second evolutions (README "Second evolutions", `scripts/evolved.gd`, `Tune.LEANING`,
+  `tools/trike_evolutions.py`): a triceratops leans toward Swim, Fly, Run or Power, or a mix, as far as
+  its training since it evolved and its age say (`DinoData.align`, `leaning`). The looks are the approved draft,
+  `concepts/trike_evolutions_dynamic/`. The owner calls Fly and Run perfect: don't change those two. Their
+  rules: always keep its frill, horns and tail; Power's scales are the main color with accent tips. Whatever is
+  added to a triceratops (clothes, dragon parts) has to follow the four shape keys: rebuild as the README says.
+  Only the triceratops has them so far. Test `--lean=run:1 --focus=0`.
 - The regular trampoline (`trampoline_plain`) is back beside the cloud one. The
   owner's 2D drawing of a trampoline (`2dproto/assets/toys/`) has a rainbow rim and
   a yellow star, if they'd like the 3D one to match.

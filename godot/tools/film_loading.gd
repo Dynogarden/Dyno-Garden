@@ -6,6 +6,7 @@ extends SceneTree
 const BIG := 1040           # a picture is this big (packed at half of it)…
 const TALL := 2.6           # …and shows this many meters: 400 pixels each
 const INK := 2.9            # the ink line, times the garden's
+const LINE := {"push_widths": 0.0, "depth_push": 0.14, "sole": -100.0}   # the line: no grass here to stay out of, and a flat camera
 const TURNED := 0.8         # how far it's turned from facing us
 const WINGS := 40.0         # its Fly, so its wings are big enough to see
 const FLAPS := 8            # pictures in one beat of its wings
@@ -73,6 +74,7 @@ func _studio(size: Vector2i, sun_turn: float) -> Camera3D:
 func _dino() -> void:
 	var tune = root.get_node("Tune")
 	var d = load("res://scripts/dino_data.gd").hatch("blob", tune.COLORS.teal.hex, "Pip")
+	d.accent = 210   # (always the same peach feet and tail)
 	d.baby = true
 	d.grow = 0.0
 	d.build = 1.0
@@ -93,6 +95,10 @@ func _dino() -> void:
 		var own = L.own(mi)
 		if own and own.next_pass is ShaderMaterial:
 			var n := String(mi.name)
+			for k in LINE:
+				own.next_pass.set_shader_parameter(k, LINE[k])
+				if own.next_pass.next_pass:   # (a leg's second line)
+					own.next_pass.next_pass.set_shader_parameter(k, LINE[k])
 			own.next_pass.set_shader_parameter("width", float(own.next_pass.get_shader_parameter("width")) * INK * (0.75 if n.begins_with("Tail") or n.begins_with("Wing") else 1.0))
 	who.rotation.y = TURNED
 	cam.size = TALL

@@ -49,7 +49,7 @@ func dress(mi: MeshInstance3D, w: Dictionary) -> void:
 		mi.material_override = L.skin()
 		L.param(mi, "main_color", main)
 		L.param(mi, "tummy_color", Color(w.dark if n.begins_with("Leg") and w.has("dark") else w.tummy))
-		L.param(mi, "accent_color", Color(w.accent) if w.has("accent") else main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE))
+		L.param(mi, "wing_color", Color(w.accent) if w.has("accent") else L.pale(main))
 
 
 ## One rival. pose: stand | run | swim; patch: which eye Nettle's patch is on.

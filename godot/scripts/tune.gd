@@ -153,7 +153,7 @@ const FLOAT := {
 	"JOIN": 0.10,                   # ...if a friend's floating already
 	"INSTEAD": 0.35,                # how often a dip on its own is a float instead...
 	"STAY": 0.35,                   # ...and how often a dino has a float after its swim
-	"SECONDS": [25.0, 50.0], "ASKED": [50.0, 80.0],   # by itself / when you ask
+	"SECONDS": [25.0, 50.0],        # how long
 	"REST": 0.3, "AFFECTION": 3,    # Rest a second (a nap gives 6.6); Love, once
 	"FRIEND": 3.4, "FRIENDSHIP": 0.08,   # floating within this many m of each other: friendlier, this much a second
 	"ON_BACK": 0.5,                 # how often it's on its back, toes up (playful dinos more; never in a swim ring)
@@ -1160,10 +1160,29 @@ const COLORS := {
 	"white": {"label": "white", "hex": "#eeebe4"},
 	"brown": {"label": "brown", "hex": "#9c7458"},
 }
-const DEFAULT_TUMMY := "#efe9d8"   # the cream chest
-const DEFAULT_ACCENT := "#d6ecfb"  # pale blue wings and tail ball (unused now: see ACCENT_PALE)
-const ACCENT_PALE := 0.72           # wings and tail ball: the dino's own color, this much paler (owner's paintover)
-const ACCENT_COOL := Color("#eaf4ff")   # ...mixed toward this soft cool white (teal → pale blue, pink → pale pink)
+# A dino's colors (the owner's rules; Look.paint puts them on):
+#   main     its own color
+#   wings    much lighter and less colorful (PALE), never plain white
+#   tummy    only half as much lighter (TUMMY), or an egg's special second color
+#   accent   one of the main color's harmonies (HARMONY), picked when it hatches: the end of the
+#            tail (its ball fades on to the wings' color), and fading in on the feet and the tips of frills, crests, spikes and ears
+#   nails    horns and nails: from white to black (NAILS), as light as the main color, so they never stand out much
+const TUMMY := 0.5       # the tummy goes this much of the way from the main color to the wings' (0 to 1)
+const HARMONY := [30, 330, 90, 180, 270, 120, 240, 150, 210]   # degrees round the color wheel: analogous (30, 330), square with complementary (90, 180, 270), triadic (120, 240), split (150, 210)
+const ACCENT := {
+	"SOFT": 0.6,         # this much as colorful as the main color…
+	"COLORFUL": 0.3,     # …but at least this colorful (0 to 1), so gray, white and brown dinos get a real color too
+	"APART": 0.12,       # analogous ones are this much lighter or darker too, or they'd hardly show
+	"LIGHT": [0.67, 0.8],   # as light as the main color, but no darker or lighter than these
+}
+const NAILS := ["#f8f5f0", "#e6d5b8", "#94765c", "#2d292d"]   # white, beige, brown, black: a dino's are along these
+const NAIL_LIFT := [-0.15, 0.24]   # …no lighter than a black dino, a bit paler than the rest (the owner likes them toward beige)
+# TO stays below white, because the sun brightens everything on top.
+const PALE := {
+	"UP": 0.86,          # this far from the dino's own lightness…
+	"TO": 0.91,          # …toward this one (0 black, 1 white)
+	"COLORFUL": 0.75,    # and this much of its colorfulness
+}
 
 # Curling up to sleep, like a cat: the big head and short neck tip down to
 # the side as one piece, chin on the ground. The head/neck numbers must match
@@ -1251,6 +1270,20 @@ const EVOLVE := {
 	"BABY_LEAN": [0.3, 0.85],     # how strongly a baby shows its hints, just hatched → about to grow up
 	"INTO": {"power": "triceratops", "fly": "flyno", "run": "run_dino", "swim": "swim_dino"},
 	"GRADE_BONUS": {"blob": "stamina"},   # grade raised on growing up when nothing stood out
+}
+# Second evolutions (scripts/evolved.gd, DinoData.leaning; the shapes: tools/trike_evolutions.py).
+# A triceratops keeps changing with what it trains: toward Swim, Fly, Run or Power, or a bit
+# of each. How much shows = how far its training has turned it that way × how old it is.
+const LEANING := {
+	"SPECIES": ["triceratops"],
+	"STATS": ["swim", "fly", "run", "power"],
+	"STEP": 0.006,               # each section of exp turns it this much of the way that's left toward its stat (about 115 sections, 14 levels, to get halfway)
+	"AGE": [0.33, 1.5],          # years: it shows least at the first (about when they grow up), and fully from the second
+	"YOUNG": 0.35,               # …and this much of it shows then
+	"FAST": 10.0,                # with "Fast growing" on in Settings (for testing): turns this many times as fast, and age doesn't matter
+	"SHOWS": 0.08, "FULL": 0.75, # the dino card mentions it from here, and calls it evolved from here
+	"TALLER": {"swim": 0.14, "fly": 0.24, "run": 0.22, "power": 0.24},   # m: how much higher its horns and frill reach then (the zoomed-in camera and its portrait leave room)
+	"SLOWLY": 0.25,              # the shape itself changes this much a second at most, so it's never sudden
 }
 const GRADE_ORDER := ["E", "D", "C", "B", "A", "S"]
 
@@ -1647,14 +1680,14 @@ const BONK := {
 # how it shows its other side after its fifth race ("drum": a drum roll
 # first, "soft": it just happens, "nap": it drops off to sleep).
 const LOOKS := {
-	"thistle": {"model": "thistle", "accent": "#c4b9f3", "dark": "#5049ab", "SHADES": [0.235, 0.10, -0.42], "SHADES_S": 1.1, "FACES": -0.55, "BIG_WINGS": true, "REVEAL": "drum"},
-	"burr": {"model": "burr", "accent": "#dfd9a0", "FACES": 0.5, "REVEAL": "nap"},
-	"nettle": {"model": "nettle", "accent": "#f3b598", "FACES": 0.5, "REVEAL": "drum", "swap": ["Paint_PatchR", "Paint_PatchL"]},
-	"teasel": {"model": "teasel", "accent": "#fbd9a6", "FACES": 0.5, "REVEAL": "soft", "before": ["Ink_BrowStern", "Ink_MouthStern"], "after": ["Ink_BrowHappy", "Ink_MouthHappy"]},
-	"sundew": {"model": "sundew", "accent": "#f2aabf", "FACES": 0.5, "REVEAL": "drum", "before": ["Ink_Sleep"], "sleeps": true, "hops": "Paint_Frog"},
+	"thistle": {"model": "thistle", "wings": "#c4b9f3", "dark": "#5049ab", "SHADES": [0.235, 0.10, -0.42], "SHADES_S": 1.1, "FACES": -0.55, "BIG_WINGS": true, "REVEAL": "drum"},
+	"burr": {"model": "burr", "wings": "#dfd9a0", "FACES": 0.5, "REVEAL": "nap"},
+	"nettle": {"model": "nettle", "wings": "#f3b598", "FACES": 0.5, "REVEAL": "drum", "swap": ["Paint_PatchR", "Paint_PatchL"]},
+	"teasel": {"model": "teasel", "wings": "#fbd9a6", "FACES": 0.5, "REVEAL": "soft", "before": ["Ink_BrowStern", "Ink_MouthStern"], "after": ["Ink_BrowHappy", "Ink_MouthHappy"]},
+	"sundew": {"model": "sundew", "wings": "#f2aabf", "FACES": 0.5, "REVEAL": "drum", "before": ["Ink_Sleep"], "sleeps": true, "hops": "Paint_Frog"},
 	# The top Power and Fly rivals (tools/make_top_rivals.py).
-	"holly": {"model": "holly", "accent": "#cfe6c6", "FACES": -0.55, "REVEAL": "soft", "before": ["Paint_Was", "Plain_Was", "Ink_Was"], "after": ["Paint_Now", "Plain_Now", "Ink_Now"]},
-	"edelweiss": {"model": "edelweiss", "accent": "#f4f3ee", "FACES": 0.5, "REVEAL": "drum", "before": ["Paint_Was", "Plain_Was", "Ink_Was"], "after": ["Paint_Now", "Plain_Now", "Ink_Now"], "just": "Paint_Just", "just_when": "fly"},
+	"holly": {"model": "holly", "horns": "#f6f3ee", "wings": "#cfe6c6", "FACES": -0.55, "REVEAL": "soft", "before": ["Paint_Was", "Plain_Was", "Ink_Was"], "after": ["Paint_Now", "Plain_Now", "Ink_Now"]},
+	"edelweiss": {"model": "edelweiss", "FACES": 0.5, "REVEAL": "drum", "before": ["Paint_Was", "Plain_Was", "Ink_Was"], "after": ["Paint_Now", "Plain_Now", "Ink_Now"], "just": "Paint_Just", "just_when": "fly"},
 }
 const HEAD_SWING := {"PIVOT": [-0.12, 0.74], "PLANE": [-0.10, 0.82, -0.406, 0.914, -0.12, 0.12], "A": 0.4, "B": 0.4}
 
@@ -1900,27 +1933,27 @@ const CUPS := {
 	# Beginner tier he's still a baby: a blob nearly grown (BABY_GROW) and
 	# leaning hard toward Power (its frill and horn buds showing: EVOLVE.BABY_LEAN,
 	# as much of the shape as shows), smaller than the grown blobs he faces.
-	"BRAMBLE": {"color": "#948775", "tummy": "#e0e0d1", "wear": {"neck": "mended_bandana:yellow"},
+	"BRAMBLE": {"color": "#948775", "tummy": "", "accent": 330, "wear": {"neck": "mended_bandana:yellow"},
 		"BUILD": 0.95, "BABY_BUILD": 0.88, "BABY_GROW": 0.95},
 	# Everyone you can race one-on-one (LEVELS' "rival"). NAME: rename them
 	# here (and in their accessory's "about"). look: Tune.LOOKS. style: how
 	# they boost in the cups they join ("joins": the Intermediate and Expert
 	# cups of their kind, instead of the sprinter). boost: their stats are
 	# this much over the race's scale. opens: race won (0-4) -> what it opens
-	# in the shop.
+	# in the shop. accent: their accent color (from HARMONY).
 	# Thistle (the owner's drawing, concepts/rival): an edgy looking flyno in
 	# black-rimmed shades with a permanent smug smirk, friendlier than he seems.
 	# The Run and Swim ones: concepts/run_swim_rivals. Holly and Edelweiss:
 	# concepts/fly_power_rivals.
 	"CAST": {
 		"bramble": {"NAME": "Bramble", "boost": 1.08, "opens": {0: "bandana_dots", 2: "bandana_stripes", 4: "bandana_checks"}},
-		"thistle": {"NAME": "Thistle", "species": "flyno", "color": "#7779cc", "tummy": "#b4a8ea", "look": "thistle", "style": "sprinter", "joins": "fly", "boost": 1.05, "opens": {2: "slick_shades"}},
-		"burr": {"NAME": "Burr", "species": "run_dino", "color": "#a9a661", "tummy": "#f7eecb", "look": "burr", "build": 0.9, "style": "sprinter", "joins": "run", "boost": 1.05, "opens": {2: "nose_bandage"}},
-		"nettle": {"NAME": "Nettle", "species": "swim_dino", "color": "#c8605a", "tummy": "#fbe3c4", "look": "nettle", "style": "sprinter", "joins": "swim", "boost": 1.05, "opens": {2: "eyepatch"}},
-		"teasel": {"NAME": "Teasel", "species": "run_dino", "color": "#e58c4f", "tummy": "#fdeccb", "look": "teasel", "style": "steady", "boost": 1.05, "opens": {2: "sweatband"}},
-		"sundew": {"NAME": "Sundew", "species": "swim_dino", "color": "#93bd9c", "tummy": "#f7f0d0", "look": "sundew", "style": "steady", "boost": 1.05, "opens": {2: "lily_pad"}},
-		"holly": {"NAME": "Holly", "species": "triceratops", "color": "#5f9c78", "tummy": "#f6f0d6", "look": "holly", "build": 0.9, "style": "steady", "boost": 1.05, "opens": {2: "holly_sprig"}},
-		"edelweiss": {"NAME": "Edelweiss", "species": "flyno", "color": "#a9b6cd", "tummy": "#fbf4e2", "look": "edelweiss", "build": 1.04, "style": "steady", "boost": 1.05, "opens": {2: "flying_cap"}},
+		"thistle": {"NAME": "Thistle", "species": "flyno", "color": "#7779cc", "tummy": "#b4a8ea", "accent": 30, "look": "thistle", "style": "sprinter", "joins": "fly", "boost": 1.05, "opens": {2: "slick_shades"}},
+		"burr": {"NAME": "Burr", "species": "run_dino", "color": "#a9a661", "tummy": "", "accent": 330, "look": "burr", "build": 0.9, "style": "sprinter", "joins": "run", "boost": 1.05, "opens": {2: "nose_bandage"}},
+		"nettle": {"NAME": "Nettle", "species": "swim_dino", "color": "#c8605a", "tummy": "", "accent": 30, "look": "nettle", "style": "sprinter", "joins": "swim", "boost": 1.05, "opens": {2: "eyepatch"}},
+		"teasel": {"NAME": "Teasel", "species": "run_dino", "color": "#e58c4f", "tummy": "", "accent": 270, "look": "teasel", "style": "steady", "boost": 1.05, "opens": {2: "sweatband"}},
+		"sundew": {"NAME": "Sundew", "species": "swim_dino", "color": "#93bd9c", "tummy": "", "accent": 210, "look": "sundew", "style": "steady", "boost": 1.05, "opens": {2: "lily_pad"}},
+		"holly": {"NAME": "Holly", "species": "triceratops", "color": "#5f9c78", "tummy": "", "accent": 330, "look": "holly", "build": 0.9, "style": "steady", "boost": 1.05, "opens": {2: "holly_sprig"}},
+		"edelweiss": {"NAME": "Edelweiss", "species": "flyno", "color": "#a9b6cd", "tummy": "", "accent": 180, "look": "edelweiss", "build": 1.04, "style": "steady", "boost": 1.05, "opens": {2: "flying_cap"}},
 	},
 	"OTHERS": {"mixed": 0.72, "one": 0.55},   # rivals' other stats: in the Mixed races and Grand Tour, and in races mostly about one
 	# What a rival says, each as [their words, for the speech bubble; what

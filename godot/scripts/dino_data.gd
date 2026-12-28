@@ -11,7 +11,8 @@ var id := ""
 var name := "Dino"
 var species := "blob"
 var color := "#80a8a0"        # main color (hex)
-var tummy := ""               # second color for the pale parts, "" = the usual pale
+var tummy := ""               # second color for the pale parts, "" = a lighter shade of its own color (Look.tummy)
+var accent := -1              # its accent color: how far round the color wheel from its main one (degrees, one of Tune.HARMONY; -1: not picked, see accent_turn)
 var finish := "plain"         # plain, shiny or jewel (from its egg)
 var times := {}               # its best time in each race it's run (s): Cups.time_key -> seconds
 var cups := {}                # races won per cup: "beginner_run" -> 0 to 5
@@ -42,6 +43,7 @@ var asleep := false
 var baby := false
 var grow := 1.0               # 0 just hatched → 1 grown up
 var late_training := {}       # exp sections trained per stat over its childhood
+var align := {}               # second evolution: how far its training since it evolved has turned it toward each stat (Tune.LEANING): "run" -> 0 to 1, never more than 1 in all
 var cocoon_kind := ""         # why it's in a cocoon: "" (evolving), "reborn" or "pass" (Life)
 var birthdays := 0            # birthdays it's had
 var told_old := false         # you've been told it's getting on in years
@@ -105,7 +107,17 @@ static func hatch(species_id: String, color_hex: String, dino_name: String) -> D
 	d.traits["bossy"] = pow(randf(), Tune.BOSSY_ROLL.POW) * Tune.BOSSY_ROLL.MAX   # (rare)
 	d.born = d.traits.duplicate()
 	d.face = DinoFace.roll(d.traits)
+	d.accent = Tune.HARMONY.pick_random()
 	return d
+
+
+## Its accent color's place on the color wheel. Dinos from before there were any (and
+## racers met along the way) get one that goes with who they are: the same every time.
+func accent_turn() -> int:
+	if accent in Tune.HARMONY:
+		return accent
+	var who := id if id != "" else name if name != "Dino" else species
+	return Tune.HARMONY[("accent" + who).sha256_text().left(7).hex_to_int() % Tune.HARMONY.size()]
 
 
 func clamp_need(need: String, value: float) -> void:
@@ -241,6 +253,7 @@ static func reborn(src: Dictionary) -> DinoData:
 	d.baby = true
 	d.grow = 0.0
 	d.late_training = {}
+	d.align = {}
 	d.age_min = 0.0
 	d.birthdays = 0
 	d.told_old = false
@@ -271,6 +284,7 @@ func change(need: String, amount: float) -> void:
 ## Returns how many levels it gained.
 func train(stat: String, sections: int) -> int:
 	var leveled := 0
+	lean_toward(stat, sections)
 	if levels[stat] >= Tune.LEVELING.MAX_LEVEL:
 		return 0
 	var more: float = sections * exp_mult(stat)   # (its fortune card may change this)
@@ -362,6 +376,68 @@ func shape_weights() -> Dictionary:
 			for k in Tune.EVOLVE.INTO:
 				w[k] = lean * pow(late_training.get(k, 0) / total, 0.7)   # the leader shows most
 	return w
+
+
+# ---- Second evolutions (Tune.LEANING) ----
+
+## Can it still change by what it trains? (Not rivals with a look of their own, or Bramble.)
+func leans() -> bool:
+	return species in Tune.LEANING.SPECIES and not baby and look == "" and not frown
+
+
+## Every section of exp turns it a little more toward that stat, and as much away from the others.
+## (Stamina is part of all of them: it turns it nowhere.)
+func lean_toward(stat: String, sections: int) -> void:
+	if not leans() or not stat in Tune.LEANING.STATS:
+		return
+	var L: Dictionary = Tune.LEANING
+	var keep := pow(1.0 - L.STEP * (L.FAST if Game.fast_grow else 1.0), sections)
+	for k in L.STATS:
+		align[k] = float(align.get(k, 0.0)) * keep + (1.0 - keep if k == stat else 0.0)
+
+
+## How much its age lets that show: a little when it has just evolved, all of it once it's AGE[1] years old.
+func leaning_age() -> float:
+	var A: Array = Tune.LEANING.AGE
+	return 1.0 if Game.fast_grow and not guest else lerpf(Tune.LEANING.YOUNG, 1.0, clampf((years() - A[0]) / (A[1] - A[0]), 0.0, 1.0))
+
+
+## Its second evolution now: how much of each shape shows, "run" -> 0 to 1 (only those that do).
+func leaning() -> Dictionary:
+	var out := {}
+	if leans():
+		var a := leaning_age()
+		for k in align:
+			var v := snappedf(float(align[k]) * a, 0.005)
+			if v > 0.0:
+				out[k] = v
+	return out
+
+
+## What it's becoming, in words: "Leaning toward Swim", or "" while there's nothing to see.
+func leaning_words() -> String:
+	var now := leaning()
+	var by := now.keys().filter(func(k): return now[k] >= Tune.LEANING.SHOWS)
+	by.sort_custom(func(a, b): return now[a] > now[b])
+	if by.is_empty():
+		return ""
+	var names: Array = by.slice(0, 2).filter(func(k): return now[k] > now[by[0]] * 0.5).map(func(k): return String(k).capitalize())
+	return "%s toward %s" % ["Evolved" if now[by[0]] >= Tune.LEANING.FULL else "Leaning", " and ".join(names)]
+
+
+## A dino from before this was kept track of: worked out from the exp it has gained
+## since it grew up.
+func _lean_from_before() -> void:
+	if not leans():
+		return
+	var got := {}
+	var all := 0.0
+	for k in Tune.LEANING.STATS:
+		got[k] = maxf(0.0, levels.get(k, 0) * Tune.LEVELING.SECTIONS + exp.get(k, 0) - late_training.get(k, 0))
+		all += got[k]
+	if all > 0.0:
+		for k in got:
+			align[k] = got[k] / all * (1.0 - pow(1.0 - Tune.LEANING.STEP, all))
 
 
 ## What it'll evolve into: the species for the stat it trained most as a
@@ -597,11 +673,11 @@ static func clean_name(text: String) -> String:
 
 func to_dict() -> Dictionary:
 	return {
-		"id": id, "name": name, "species": species, "color": color, "tummy": tummy, "finish": finish, "cups": cups, "times": times, "accessories": accessories,
+		"id": id, "name": name, "species": species, "color": color, "tummy": tummy, "accent": accent_turn(), "finish": finish, "cups": cups, "times": times, "accessories": accessories,
 		"favorite": favorite, "affection": affection, "rest": rest, "fullness": fullness,
 		"stats": stats, "grades": grades, "exp": exp, "levels": levels, "traits": traits, "born": born, "trusts": trusts,
 		"bond": bond, "ageMin": age_min, "x": pos.x, "z": pos.y, "asleep": asleep,
-		"baby": baby, "grow": grow, "lateTraining": late_training, "cocoonLeft": cocoon_left, "cocoonKind": cocoon_kind, "birthdays": birthdays, "toldOld": told_old,
+		"baby": baby, "grow": grow, "lateTraining": late_training, "align": align, "cocoonLeft": cocoon_left, "cocoonKind": cocoon_kind, "birthdays": birthdays, "toldOld": told_old,
 		"friends": friends, "mate": mate, "parents": parents, "dance": dance, "rivals": rivals,
 		"lives": lives, "fortune": fortune, "fortunes": fortunes,
 		"originalColor": original_color, "cozy": cozy, "dyeBuzz": dye_buzz, "dyeAt": dye_at, "dyeHex": dye_hex, "tummyAcheUntil": tummy_ache_until,
@@ -614,6 +690,7 @@ static func from_dict(src: Dictionary) -> DinoData:
 	var d := DinoData.hatch(src.get("species", "blob"), src.get("color", "#80a8a0"), src.get("name", "Dino"))
 	d.id = src.get("id", d.id)
 	d.tummy = src.get("tummy", "")
+	d.accent = int(src.get("accent", -1))   # (older saves have none: accent_turn)
 	d.finish = src.get("finish", "plain")
 	var worn: Dictionary = src.get("accessories", {})
 	for k in worn:
@@ -650,6 +727,12 @@ static func from_dict(src: Dictionary) -> DinoData:
 	var lt: Dictionary = src.get("lateTraining", {})
 	for k in lt:
 		d.late_training[k] = int(lt[k])
+	if src.get("align") is Dictionary:
+		for k in src.align:
+			if k in Tune.LEANING.STATS:
+				d.align[k] = clampf(float(src.align[k]), 0.0, 1.0)
+	else:
+		d._lean_from_before()
 	d.cocoon_left = float(src.get("cocoonLeft", 0.0))
 	d.cocoon_kind = str(src.get("cocoonKind", ""))
 	d.birthdays = int(src.get("birthdays", int(d.years())))   # (older saves: no parties all at once)

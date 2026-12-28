@@ -40,6 +40,10 @@ var _curl_own: Dictionary = Tune.CURL     # (…before it grew, a blob: Grown.cu
 var _grown := 0.0                         # how far it's stretched out into a grown blob now (DinoData.grown)
 var _moved := {}                          # …and how far that has moved each part
 var _curl_cfg: Dictionary = Tune.CURL     # its species' sleepy curl (Tune.CURL + Tune.SPECIES curl)
+var _evo := {}                         # its second evolution as it shows now (DinoData.leaning; evolved.gd)
+var _evo_goal := {}                    # …and what it's slowly changing into
+var _evo_look := 0.0                   # s till it looks again
+var _curl_evo := -1.0                  # the curl it's set for
 var _shape_lift := 0.0                 # longer or shorter legs raise or lower the body
 var _cocoon: MeshInstance3D
 var _size_tick := 0.0
@@ -215,6 +219,8 @@ func _build_model() -> void:
 	_curl_cfg.merge(Tune.SPECIES.get(data.species, {}).get("curl", {}), true)
 	_curl_own = _curl_cfg
 	_grown = data.grown()
+	_evo = data.leaning()
+	_evo_goal = _evo
 	_moved = {}
 	if data.species == "blob":
 		_curl_cfg = Grown.curl(_curl_own, _grown)
@@ -271,6 +277,11 @@ func _measure_footprint() -> void:
 	if data.species == "blob":   # (that box has room for its grown shape)
 		_foot_half_w *= lerpf(1.0 / Tune.GROWN.WIDE, 1.0, _grown)
 		_foot_back *= lerpf(1.0 / Tune.GROWN.BACK, 1.0, _grown)
+	elif _evolves():   # (…or for all its second evolutions)
+		var reach := Evolved.box(_evo)
+		_foot_half_w = reach[0]
+		_foot_front = reach[1]
+		_foot_back = reach[2]
 
 
 ## Its personal space: two circles along its body (chest and rump), as
@@ -341,6 +352,8 @@ func dress() -> void:
 			var f := _fade
 			_fade = -1.0
 			set_fade(f)
+	if _parts.has("Studs"):   # (the scales on its frill follow the head like a hat)
+		_gear.append(_parts["Studs"])
 	Gear.set_shape(_gear, "curl", _curl)
 	Gear.nap(_gear, _curl)
 	if data.species == "blob":
@@ -380,13 +393,7 @@ func wear(it: String) -> void:
 
 
 func apply_colors() -> void:
-	var main := Color(data.color)
-	var tummy := Color(data.tummy if data.tummy != "" else Tune.DEFAULT_TUMMY)
-	for mi in _skin:
-		Look.param(mi, "main_color", main)
-		Look.param(mi, "tummy_color", tummy)
-		Look.param(mi, "accent_color", main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE))
-		Look.param(mi, "finish", Tune.FINISH_IDS.get(data.finish, 0.0))
+	Look.paint(_skin, data)
 
 
 ## Size, wings and body shape: babies are smaller; wings show the stage its
@@ -442,6 +449,62 @@ func apply_size() -> void:
 			_reshape(n, Vector3.ONE * _dragon.wing_size)
 	if data.species == "blob":
 		_show_grown()
+	elif _evolves():
+		_show_evolved()
+
+
+## Does its model have second evolutions?
+func _evolves() -> bool:
+	return _parts.has("Studs")
+
+
+## A triceratops, as far as it leans toward each stat (Tune.LEANING): its skin, its parts, what
+## it wears, and how it bends down to eat and curls up.
+func _show_evolved() -> void:
+	_moved = Evolved.place(_parts, _base_rest, _rest, _evo)
+	_shape_lift = Evolved.lift(_evo)
+	_curl_cfg = Evolved.lie(_curl_own, _evo)
+	Evolved.shape(_body_mesh, _evo)
+	Evolved.curl(_body_mesh, _evo, _curl)
+	Evolved.swing(_body_mesh, _evo, sin(_head) / _swing_cfg.A)
+	Evolved.wear(_gear, _evo, _curl)
+	for mi in _gear:
+		Evolved.swing(mi, _evo, sin(_head) / _swing_cfg.A)
+	for mi in _skin:
+		if is_instance_valid(mi) and not mi.has_meta("dragon"):
+			Evolved.skin(mi, _evo, _rest[mi.name].origin.y if _rest.has(mi.name) else mi.position.y)
+	# On longer legs it bows further, down to the same fruit.
+	var cfg: Dictionary = Tune.EATING.POSE.merged(Tune.SPECIES.get(data.species, {}).get("eat", {}), true)
+	var mouth := _turned(_mouth(), cfg.HEAD)
+	var low := _bowed(mouth, cfg.BOW).y
+	_eat_cfg.BOW = cfg.BOW
+	for i in 24:
+		if _bowed(mouth + Vector3(0, _shape_lift, 0), _eat_cfg.BOW).y <= low:
+			break
+		_eat_cfg.BOW += 0.01
+	_measure_footprint()
+
+
+## How much higher than usual its horns and frill reach (m), for the camera.
+func taller() -> float:
+	return Evolved.taller(_evo) * _model.scale.y
+
+
+## Its shape follows its training and its age, a little at a time.
+func _keep_evolving(delta: float) -> void:
+	_evo_look -= delta
+	if _evo_look <= 0.0:
+		_evo_look = 1.0
+		_evo_goal = data.leaning()
+	if _evo == _evo_goal or action == "cocoon":
+		return
+	var now := {}
+	for k in Tune.LEANING.STATS:
+		var v := move_toward(float(_evo.get(k, 0.0)), float(_evo_goal.get(k, 0.0)), delta * Tune.LEANING.SLOWLY)
+		if v > 0.0:
+			now[k] = v
+	_evo = now
+	apply_size()
 
 
 ## A blob, as far grown as it is (Tune.GROWN): its skin, its parts, what it
@@ -518,7 +581,8 @@ func _hands_point() -> Vector3:
 func bite_reach() -> float:
 	if has_hands():
 		return 0.95 * _model.scale.x
-	var p := _bowed(_turned(_mouth(), _eat_cfg.HEAD) + Grown.move() * _grown, _eat_cfg.BOW)
+	var up := Vector3(0, _shape_lift if _evolves() else 0.0, 0)
+	var p := _bowed(_turned(_mouth(), _eat_cfg.HEAD) + Grown.move() * _grown + up, _eat_cfg.BOW)
 	return (p.z + float(_eat_cfg.PAST)) * _model.scale.x
 
 
@@ -545,6 +609,8 @@ func _process(delta: float) -> void:
 	if absf(to - _grown) > 0.01 or _grown != to and to == 1.0:   # just grown up: it stretches out
 		_grown = move_toward(_grown, to, delta / Tune.GROWN.SECONDS)
 		apply_size()
+	if _evolves():
+		_keep_evolving(delta)
 	_animate(delta)
 	if _held_fruit and is_instance_valid(_held_fruit):
 		match _fruit_in:
@@ -856,6 +922,11 @@ func _animate(delta: float) -> void:
 		_curl_grown = _curl
 		Grown.shape(_body_mesh, "grown_curl", _grown * _curl)
 		Gear.grow(_gear, _grown, _curl)
+	if not _evo.is_empty() and _curl != _curl_evo:
+		_curl_evo = _curl
+		Evolved.curl(_body_mesh, _evo, _curl)
+		for mi in _gear:
+			Evolved.curl(mi, _evo, _curl)
 	for h in ["HornL", "HornR", "HornNose"]:
 		if _parts.has(h):
 			_set_part(h, Basis())
@@ -1050,6 +1121,10 @@ func _show_head() -> void:
 		if i >= 0:
 			Look.shape(_body_mesh, i, shapes[k])
 		Gear.set_shape(_gear, k, shapes[k])
+	if not _evo.is_empty():
+		Evolved.swing(_body_mesh, _evo, shapes.swing_a)
+		for mi in _gear:
+			Evolved.swing(mi, _evo, shapes.swing_a)
 	if _parts.has("Frown"):
 		_set_part("Frown", Basis())
 
@@ -1463,12 +1538,12 @@ func _think() -> void:
 		return
 	if randf() < Tune.POND.DIP_CHANCE * (1.0 + playful + data.lean("brave")):
 		if randf() < Tune.FLOAT.INSTEAD:
-			float_about(true)
+			float_about()
 		else:
 			paddle(true)
 		return
 	if _sulk <= 0.0 and randf() < (Tune.FLOAT.CHANCE if garden.floating_pals(self).is_empty() else Tune.FLOAT.JOIN) * (1.6 - data.rest / 100.0 + 0.5 * data.lean("shy") - 0.4 * data.lean("brave")):
-		float_about(true)
+		float_about()
 		return
 	if randf() < Tune.TOGETHER.PLAY_CHANCE * (0.5 + playful) and data.rest > 30.0 and data.fullness > 25.0:
 		var prey: Dino = garden.play.prey_for(self) if randf() < Tune.POUNCE.STALK / Tune.TOGETHER.PLAY_CHANCE * data.lean("playful") else null
@@ -2955,7 +3030,7 @@ func paddle(on_own: bool, already_in := false) -> void:
 				return
 	if _stays_in():
 		_paddled(on_own)
-		float_about(true, true)
+		float_about(true)
 		return
 	if not await _climb_out(job):
 		return
@@ -3003,12 +3078,10 @@ func _room_to_lie(face: float) -> bool:
 
 ## Into the water to do nothing at all: it swims out to a quiet spot (beside a
 ## friend who's floating already, if there is one), lies back and drifts, eyes
-## half shut. No exp comes of it and it costs nothing (Tune.FLOAT).
-func float_about(on_own: bool, already_in := false) -> void:
+## half shut. Only ever its own idea (the owner's wish: no button for it). No exp comes of it and it costs nothing (Tune.FLOAT).
+func float_about(already_in := false) -> void:
 	var F := Tune.FLOAT
 	if action == "cocoon" or action == "carried":
-		if not on_own and action == "cocoon":
-			Game.say("%s is in its cocoon. Wait for it to open! 💙" % data.name)
 		return
 	if is_asleep():
 		wake(true)
@@ -3031,9 +3104,8 @@ func float_about(on_own: bool, already_in := false) -> void:
 		if _room_to_lie(facing + turn):
 			_face_goal = facing + turn
 			break
-	garden.pastimes._tell(self, not on_own, "%s is %s. 😌" % [data.name, "floating on its back, toes up" if _on_back else "bobbing about in the water, eyes half shut"])
-	var span: Array = F.SECONDS if on_own else F.ASKED
-	var left := randf_range(span[0], span[1])
+	garden.pastimes._tell(self, false, "%s is %s. 😌" % [data.name, "floating on its back, toes up" if _on_back else "bobbing about in the water, eyes half shut"])
+	var left := randf_range(F.SECONDS[0], F.SECONDS[1])
 	var way := randf() * TAU
 	var next := 0.0
 	var shut := 2.5
@@ -3095,7 +3167,7 @@ func _swim_in_sea(job: int, on_own: bool, already_in: bool) -> void:
 			return
 	if _stays_in():
 		_paddled(on_own)
-		float_about(true, true)
+		float_about(true)
 		return
 	if not await _climb_out(job):
 		return

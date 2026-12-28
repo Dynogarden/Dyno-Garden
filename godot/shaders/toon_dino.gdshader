@@ -1,8 +1,8 @@
 // Dino skin: flat cartoon colors with one soft shadow band, like the
 // owner's drawings. The models carry a hidden mask in their vertex colors:
-// red = the cream parts (chest, belly, horns) that take the tummy color,
-// green = darker speckles, blue = the pale blue parts (wings, tail ball, tail
-// heart) that take the accent color; red and blue together = the pink heart. Each dino sets its own colors
+// red = the tummy's color (chest, belly), green = darker speckles, blue = the
+// wings' color; red and blue together = the pink heart. And in their UVs
+// (tools/accents.py): x = how much of the accent color shows, y = horns and nails. Each dino sets its own colors
 // (uniforms, so every dino shares one material). What alpha leaves out: the
 // freckles only a grown blob has.
 shader_type spatial;
@@ -11,10 +11,13 @@ render_mode cull_back;
 
 uniform vec4 main_color : source_color = vec4(0.502, 0.659, 0.627, 1.0);
 uniform vec4 tummy_color : source_color = vec4(0.94, 0.92, 0.85, 1.0);
-uniform vec4 accent_color : source_color = vec4(0.84, 0.93, 0.99, 1.0);
+uniform vec4 wing_color : source_color = vec4(0.84, 0.93, 0.99, 1.0);
+uniform vec4 accent_color : source_color = vec4(0.84, 0.6, 0.5, 1.0);
+uniform vec4 nail_color : source_color = vec4(0.94, 0.92, 0.85, 1.0);
 uniform vec4 heart_color : source_color = vec4(0.97, 0.52, 0.70, 1.0);
 uniform float flash = 0.0;          // a pink glow when petted (0 to 1)
 uniform float grown = 0.0;          // how far a blob has its grown shape: freckles come in down its back (Tune.GROWN)
+uniform float accent_in = 0.0;      // a triceratops leaning toward Power: the accent color reaches less far in (0 to 1)
 uniform float finish = 0.0;         // 0 plain, 1 shiny (a glossy gleam), 2 jewel (glassy, sparkling)
 
 uniform float shadow_strength = 0.28;        // how much darker the shadow band is
@@ -24,11 +27,13 @@ uniform float rim = 0.18;                    // a soft light edge
 
 #include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
 varying vec4 mask;
+varying vec2 extra;
 varying flat float v_finish;
 varying vec3 v_world;
 
 void vertex() {
 	mask = COLOR;
+	extra = UV;
 	v_finish = finish;
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -47,11 +52,15 @@ void fragment() {
 	}
 	NORMAL = normalize(NORMAL);
 	float pale = smoothstep(0.4, 0.6, mask.r);
-	float accent = smoothstep(0.4, 0.6, mask.b);
-	float speck = smoothstep(0.4, 0.6, max(mask.g, (1.0 - mask.a) * grown)) * (1.0 - pale);
+	float wing = smoothstep(0.4, 0.6, mask.b);
+	float nail = smoothstep(0.4, 0.6, extra.y);
+	float speck = smoothstep(0.4, 0.6, max(mask.g, (1.0 - mask.a) * grown)) * (1.0 - pale) * (1.0 - extra.x);
 	vec3 c = mix(main_color.rgb, tummy_color.rgb, pale);
-	c = mix(c, accent_color.rgb, accent);
-	c = mix(c, heart_color.rgb, pale * accent);   // red + blue: the tail's pink heart
+	c = mix(c, wing_color.rgb, wing);
+	float tint = clamp((extra.x - accent_in) / (1.0 - accent_in), 0.0, 1.0);
+	c = mix(c, accent_color.rgb, tint);
+	c = mix(c, nail_color.rgb, nail);
+	c = mix(c, heart_color.rgb, pale * wing);   // red + blue: the tail's pink heart
 	c *= mix(1.0, speck_dark, speck);
 	c = mix(c, vec3(1.0, 0.62, 0.78), flash * 0.35);
 	float shiny = step(0.5, v_finish) * step(v_finish, 1.5);

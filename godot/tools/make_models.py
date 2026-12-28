@@ -312,6 +312,9 @@ def export(root, filename):
         export_morph=True,
         export_yup=True,
     )
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import accents
+    accents.add(path)   # (a dino: where its accent color and nails show)
     print("wrote", path)
 
 
@@ -985,6 +988,8 @@ def body_elements(m, hint=None, species="blob", bare=False):   # (bare: a tricer
         torso = (0.32, 0.40, 0.20)                       # wide and low
     elif hint == "power":
         torso, chest = (0.30, 0.39, 0.24), (0.25, 0.24, 0.26)   # chunky
+    if trike:
+        torso, chest = TRIKE.get("lumps", (torso, chest))   # (its second evolutions: trike_evolutions.py)
     elif hint == "fly":
         torso = (0.27, 0.36, 0.215)                      # light
     ellipsoid(m, BABY["torso"][0], torso)
@@ -1108,7 +1113,7 @@ def dino_body(species):
     return body
 
 
-# Three little toes on the front of each foot, in the tummy's color (every dino
+# Three little toes on the front of each foot, in the horns' color (accents.py; every dino
 # but the swim dino; the owner's wish). For a blob's foot, in m: how far round
 # the foot the outer ones sit (radians), how high, radii (across, up, along).
 TOES = {"around": 0.62, "up": 0.050, "size": (0.036, 0.040, 0.030), "for": 0.115}
@@ -2037,19 +2042,27 @@ def build_dino(species):
         bare = to_mesh(m)
         bpy.context.view_layer.update()
         FRILL = BVHTree.FromObject(bare, bpy.context.evaluated_depsgraph_get())
+        evolutions().get_ready(globals(), body)
     if species == "blob":
         legs = [p for p in parts if p.name.startswith("Leg")]
         learn_growing(body, legs)
     gear = build_accessories(body, species, bare or body)
-    if bare:
-        bpy.data.objects.remove(bare, do_unlink=True)
     parts += gear
+    skin_n = len(body.data.vertices)   # (spikes and a crest come after these)
+    evolves = evolutions() if species == "triceratops" else None
+    if evolves:   # its second evolutions
+        legs = [p for p in parts if p.name.startswith("Leg")]
+        scales = evolves.learn(body, bare, legs, tail, horns)
+        evolves.note_today(next(p for p in parts if p.name == "WingR_nub").location)
+        parts.append(scales)
     if species == "run_dino":
         run_spikes(body, tail)   # after the accessories, so they sit on the skin, not the spikes
     if species == "flyno":
         fly_crest(body)
     add_curl_key(body)   # last: raycasts onto the body see the evaluated mesh
     add_swing_keys(body, species)
+    if evolves:
+        evolves.shape_skin(body, legs, tail, scales)
     if species == "blob":
         add_grown_keys(body)
         add_grown_leg_keys(legs)
@@ -2060,9 +2073,18 @@ def build_dino(species):
         if g.parent:   # (trouser legs: they ride on the leg)
             continue
         follow_body_keys(g, body, swing_moves(species), NAP_NECK.get(species) if g.name in ("Acc_bandana", "Acc_scarf") else None,
-                         species if species == "triceratops" and g.name in ("Acc_bandana", "Acc_scarf", "Acc_sweater") or g.name.split("__")[0][4:] in OUTFITS else "")
+                         species if species == "triceratops" and g.name in ("Acc_bandana", "Acc_scarf") else "")
         add_over_key(g)
-        drop_still_keys(g)
+    pin_clothes(gear, body, species, skin_n, bare)
+    if evolves:
+        evolves.shape_clothes(gear, legs, [k for k in ("bandana", "scarf") if NAP_NECK[species] == 0.0])
+        evolves.write()
+    rest_on_ground(gear, REST_SINK.get(species, 0.25))
+    if bare:
+        bpy.data.objects.remove(bare, do_unlink=True)
+    for g in gear:
+        if not g.parent:
+            drop_still_keys(g)
     if species in ("triceratops", "blob"):
         parts.append(bandana_mend(next(g for g in gear if g.name == "Acc_bandana")))
     for p in parts:
@@ -2323,6 +2345,236 @@ def tuck_under(obj, key, body):
             extra.data[v.index].co = v.co + (b - a - m)
 
 
+# Clothes asleep: every point is pinned to the spot of skin it sits on, and as far off
+# that same spot once the dino has curled up, so cloth folds wherever the skin folds and a
+# cheek simply lies on top of it (tools/bake_naps.gd does the same for bandanas and scarves).
+PINNED = {
+    "soft": 0.045,      # m: how evenly the cloth follows the skin
+    "reach": 0.16,      # m: closer than this, a cheek (or a fold of skin) presses it flat
+    "thin": 0.35,       # …but never thinner than this much of itself (its layers would run into each other)
+    "low": -0.065, "over": 0.22, "top": 0.045,   # at the throat a collar settles this low (along the neck from where it bends), clear of the chin: everything from "over" m below that up to "top"
+    "round": (0.9, 2.4),   # …less and less from here round to here (radians from the throat)
+    "solid": 0.36,      # m: pieces smaller than this (stars, buttons) keep their shape
+    "roll": 0.044,      # m: a padded collar's middle sits this far off the skin…
+    "least": 0.7,       # …and never gets flatter than this much of that
+    "hangs": (0.07, 0.17),   # m: what hangs this far off the skin (a cape) swings along with it instead
+}
+ROLLS = ("puffer_vest__neck", "raincoat__neck", "hero_cape__neck")   # (they have a ring that bends as a tube)
+WHOLE = ("raincoat__back", "swim_ring")                             # (the hood and the swim ring keep their shape)
+PINS = ("sweater", "puffer_vest", "champion_jacket", "raincoat", "island_shirt", "overalls", "hero_cape", "swim_ring")   # (and the swim dino's tutu: the others' sits behind the bend and just rides along)
+
+
+class Skin:
+    """The body's skin standing and asleep (grown: as a grown blob), to pin clothes to."""
+
+    def __init__(self, body, grown, skin_n, bare):
+        import numpy as np
+        keys = body.data.shape_keys.key_blocks
+
+        def at(name):
+            a = np.empty(len(body.data.vertices) * 3)
+            keys[name].data.foreach_get("co", a)
+            return a.reshape(-1, 3)
+        body.data.calc_loop_triangles()
+        self.tris = np.array([t.vertices[:] for t in body.data.loop_triangles])
+        self.stand = at("Basis")
+        self.asleep = at("curl")
+        if grown:
+            self.asleep = self.asleep + (at("grown") - self.stand) + (at("grown_curl") - self.stand)
+
+        def out(p):
+            a, b, c = (p[self.tris[:, k]] for k in range(3))
+            n = np.cross(b - a, c - a)
+            v = np.zeros_like(p)
+            for k in range(3):
+                np.add.at(v, self.tris[:, k], n)
+            return v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
+        tree = lambda pts, tris: BVHTree.FromPolygons([Vector(p) for p in pts], [tuple(map(int, t)) for t in tris])
+        self.neck = self.tris[self.tris.max(axis=1) < skin_n]   # (nothing's pinned to a spike)
+        self.whole = tree(self.asleep, self.neck)
+        if bare:   # (nor to a frill: to the body under it, which is what clothes are made to fit)
+            bare.data.calc_loop_triangles()
+            self.neck = self.tris = np.array([t.vertices[:] for t in bare.data.loop_triangles])
+            self.stand = np.array([tuple(v.co) for v in bare.data.vertices])
+            self.asleep = np.array([tuple(curled(v.co)) for v in bare.data.vertices])
+        self.out0, self.out1 = out(self.stand), out(self.asleep)
+        self.near = tree(self.stand, self.neck)
+
+    def pin(self, p):
+        """Where p sits: (the skin's corners, how much of each)."""
+        from mathutils.geometry import barycentric_transform
+        q, _n, i, _d = self.near.find_nearest(p)
+        t = self.neck[i]
+        w = barycentric_transform(q, *(Vector(self.stand[k]) for k in t), Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+        return t, w
+
+
+def throat_slide(p):
+    """How far down a collar's point slides at the throat."""
+    y0, z0, ny, nz, _lo, _hi = CURL["plane"]
+    up = Vector((0, ny, nz)).normalized()
+    q = Vector((p.x, p.y - y0, p.z - z0))
+    t = q.dot(up)
+    r = q - up * t
+    a = abs(math.atan2(r.x, r.dot(Vector((0, -up.z, up.y)))))
+    P = PINNED
+    return up * -(max(0.0, t - (P["low"] - P["over"])) * (P["top"] - P["low"]) / (P["over"] + P["top"] - P["low"]) * (1 - smoothstep(*P["round"], a)))
+
+
+def pinned(obj, skin, slides, swings):
+    """Where each point of the clothes is asleep (swings: where each would be if it only swung along)."""
+    import numpy as np
+    P, kind = PINNED, obj.name[4:]
+    loc = obj.location
+    ids, at, seen, swung = [], [], {}, []   # (points at the same spot, where two colors meet, stay together)
+    for v in obj.data.vertices:
+        p = v.co + loc
+        k = tuple(round(x * 5000) for x in p)
+        if k not in seen:
+            seen[k] = len(at)
+            at.append(p)
+            swung.append(tuple(swings[v.index] + loc))
+        ids.append(seen[k])
+    n, swung = len(at), np.array(swung)
+
+    def feet(points):
+        c, w = zip(*(skin.pin(p) for p in points))
+        c, w = np.array(c), np.array([tuple(x) for x in w])[:, :, None]
+        mix = lambda a: (a[c] * w).sum(axis=1)
+        unit = lambda a: a / np.maximum(np.linalg.norm(a, axis=1, keepdims=True), 1e-12)
+        return mix(skin.stand), mix(skin.asleep), unit(mix(skin.out0)), unit(mix(skin.out1))
+    A = np.array([tuple(p) for p in at])
+    foot, _f, n0, _n = feet(at)
+    high = ((A - foot) * n0).sum(axis=1)
+    side = A - foot - n0 * high[:, None]
+    foot0, foot1, n0, n1 = feet([p + throat_slide(p) for p in at] if slides else at)
+    # Evenly: how far each spot goes, and which way is out there.
+    far = np.empty((n, n), dtype=np.float32)
+    for i in range(0, n, 500):
+        far[i:i + 500] = ((A[i:i + 500, None, :] - A[None, :, :]) ** 2).sum(axis=2)
+    g = np.exp(-far / (P["soft"] ** 2 * 0.8))
+    g[far > (P["soft"] * 2.4) ** 2] = 0.0
+    go = g @ (foot1 - foot0) / g.sum(axis=1, keepdims=True)
+    out = g @ n1
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+    # Pressed flat where a cheek lies on it, bit by bit; and right under it where it's inside one.
+    press = np.ones(n)
+    for i in range(n):
+        d = Vector(n1[i])
+        hit, hn, _i, dist = skin.whole.ray_cast(Vector(foot1[i]) + d * 0.004, d, P["reach"])
+        if hit is not None and high[i] > 0.0:
+            press[i] = 0.0 if hn.dot(d) > 0.0 else min(1.0, max(P["thin"], dist * 0.6 / high[i]))
+    by = (far < P["soft"] ** 2 * 0.8).astype(np.float32)
+    many = by.sum(axis=1)
+    for _go in range(5):
+        press = np.minimum(press, by @ press / many + 0.05)
+    for _go in range(2):
+        press = by @ press / many
+    low = foot0 + go
+    under = np.maximum(0.0, ((foot1 - low) * out).sum(axis=1))   # (never under the skin it's on)
+    up = np.where(high > 0.0, high * press, high) + under
+    done = low + out * up[:, None] + side * press[:, None]
+    if kind == "hero_cape" and slides:   # (the swim dino's neck dips so far that this would crease its cape)
+        w = np.array([smoothstep(*P["hangs"], h) for h in high])
+        w = (by @ w / many)[:, None]
+        done = done * (1 - w) + swung * w
+    # Its separate pieces.
+    near = [[] for _ in range(n)]
+    for e in obj.data.edges:
+        a, b = ids[e.vertices[0]], ids[e.vertices[1]]
+        near[a].append(b)
+        near[b].append(a)
+    left, pieces = set(range(n)), []
+    while left:
+        todo = [left.pop()]
+        piece = list(todo)
+        while todo:
+            for j in near[todo.pop()]:
+                if j in left:
+                    left.discard(j)
+                    todo.append(j)
+                    piece.append(j)
+        pieces.append(np.array(piece))
+    if kind in WHOLE:
+        pieces = [np.arange(n)]
+    for q in pieces:
+        size = np.ptp(A[q], axis=0).max()
+        if kind in ROLLS and size > P["solid"]:
+            done[q] = rolled(A[q], n0[q], (low + out * under[:, None])[q], out[q], press[q])
+        elif kind in WHOLE or size < P["solid"]:   # (the best fit, turned and moved but not bent)
+            a, b = A[q].mean(axis=0), done[q].mean(axis=0)
+            u, _s, vt = np.linalg.svd((A[q] - a).T @ (done[q] - b))
+            flip = np.diag([1, 1, np.sign(np.linalg.det(vt.T @ u.T))])
+            done[q] = (A[q] - a) @ (vt.T @ flip @ u.T).T + b
+            if kind in WHOLE:   # (and lifted until it's no deeper in the skin than it was)
+                was = [depth(skin.near, p) for p in A[q]]
+                for _go in range(12):
+                    now = [depth(skin.whole, p) for p in done[q]]
+                    push = [n * (d - max(w, 0.0)) for (d, n), (w, _n) in zip(now, was) if 0.0 < d < 0.16 and d > w + 0.004]
+                    if not push:
+                        break
+                    done[q] += np.array(sum(push, Vector()) / len(push)) * 0.8
+    return [Vector(done[i]) for i in ids]
+
+
+def depth(tree, p):
+    """How deep under the skin p is, and which way is out."""
+    q, n, _i, _d = tree.find_nearest(Vector(p))
+    return (q - Vector(p)).dot(n), n
+
+
+def rolled(A, n0, low, n1, press):
+    """A padded collar bends along its middle and stays round."""
+    import numpy as np
+    N = 48
+    c = A.mean(axis=0)
+    up = np.linalg.svd(A - c)[2][2]   # (which way the ring faces)
+    ex = np.array([1.0, 0.0, 0.0])
+    ey = np.cross(up, ex)
+    ey /= np.linalg.norm(ey)
+    b = np.round(np.arctan2((A - c) @ ey, (A - c) @ ex) / math.tau * N).astype(int) % N
+    mean = lambda a: np.array([a[b == k].mean(axis=0) for k in range(N)])
+    unit = lambda a: a / np.linalg.norm(a, axis=1, keepdims=True)
+    even = lambda a: a * 0.5 + (np.roll(a, 1, axis=0) + np.roll(a, -1, axis=0)) * 0.25
+    mid0, o0, mid1, o1, k = mean(A), unit(mean(n0)), mean(low), unit(mean(n1)), mean(press)
+    for _go in range(6):
+        mid1, o1, k = even(mid1), unit(even(o1)), np.minimum(k, even(k) + 0.02)
+    k = np.maximum(k, PINNED["least"])
+    mid1 = mid1 + o1 * PINNED["roll"] * k[:, None]
+    for _go in range(3):
+        mid1 = even(mid1)
+
+    def frames(m, o):
+        t = unit(np.roll(m, -1, axis=0) - np.roll(m, 1, axis=0))
+        o = unit(o - t * (o * t).sum(axis=1, keepdims=True))
+        return o, np.cross(t, o)
+    (a0, s0), (a1, s1) = frames(mid0, o0), frames(mid1, o1)
+    q = A - mid0[b]
+    return mid1[b] + (a1[b] * (q * a0[b]).sum(axis=1, keepdims=True) + s1[b] * (q * s0[b]).sum(axis=1, keepdims=True)) * k[b][:, None]
+
+
+def pin_clothes(gear, body, species, skin_n, bare):
+    """The sleeping shape of what's worn on the body (PINS)."""
+    blob = species == "blob"
+    skin, big = Skin(body, False, skin_n, bare), Skin(body, True, skin_n, None) if blob else None
+    for g in gear:
+        if g.parent or g.name[4:].split("__")[0] not in PINS and not (species == "swim_dino" and g.name == "Acc_tutu"):
+            continue
+        keys, loc = g.data.shape_keys.key_blocks, g.location
+        slides = species != "swim_dino"   # (its neck starts further up)
+        swing = [k.co.copy() for k in keys["curl"].data]
+        now = pinned(g, skin, slides, swing)
+        if blob:
+            swing = [a + (b.co - v.co) + (c.co - v.co) for a, b, c, v in zip(swing, keys["grown"].data, keys["grown_curl"].data, g.data.vertices)]
+            grown = pinned(g, big, slides, swing)
+        for v in g.data.vertices:
+            i = v.index
+            keys["curl"].data[i].co = now[i] - loc
+            if blob:   # (what being grown changes about it: the game adds the three up)
+                keys["grown_curl"].data[i].co = v.co + (grown[i] - loc) - (keys["grown"].data[i].co - v.co) - (now[i] - loc)
+        print("PINNED", g.name)
+
+
 def follow_body_keys(obj, body, moves, nap=None, tuck=""):
     """Copies the body's shape keys onto an accessory: each of its points
     moves like the nearest bit of skin (the curl and the head swing, `moves`,
@@ -2342,7 +2594,7 @@ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
         seat = Vector(obj["rigid"])
         i = kd.find(seat)[1]
         for kb in keys.key_blocks:
-            if kb.name != "Basis" and kb.name != "curl" and kb.name not in moves:
+            if kb.name != "Basis" and kb.name != "curl" and kb.name not in moves and not kb.name.startswith("lean_"):
                 k = obj.shape_key_add(name=kb.name, from_mix=False)
                 for v in obj.data.vertices:
                     k.data[v.index].co = v.co + (kb.data[i].co - basis.data[i].co)
@@ -2352,7 +2604,7 @@ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
     for kb in keys.key_blocks:
         if kb.name == "Basis" or kb.name in ("grown", "grown_curl") and on_head:   # (the head only moves: the game moves these along, gear.gd)
             continue
-        if kb.name == "grown_curl" and nap == 0.0:
+        if kb.name == "grown_curl" and nap == 0.0 or kb.name.startswith("lean_"):   # (a triceratops's second evolutions: trike_evolutions.py does those)
             continue
         k = obj.shape_key_add(name=kb.name, from_mix=False)
         if kb.name == "grown":
@@ -2376,6 +2628,49 @@ def follow_body_keys(obj, body, moves, nap=None, tuck=""):
 
 HEADWEAR = ("party_hat", "winter_hat", "earmuffs", "headphones", "sweatband", "lily_pad", "eyepatch", "nose_bandage", "holly_sprig", "flying_cap",
             "swim_goggles", "pilot_goggles", "sunglasses", "shutter_shades", "slick_shades", "round_glasses")
+
+
+REST_SINK = {"run_dino": 0.29, "swim_dino": 0.13}   # (Tune.CURL "SINK", less a hair: how far lying down lowers the body)
+REST = {"on": ("tutu", "swim_ring"), "soft": 0.035, "tilt": 0.064, "up": 0.012}
+
+
+def rest_on_ground(gear, sink):
+    """The tutu and the swim ring never go into the grass: what would is pressed
+    flat on it, standing or lying down (asleep the body comes down by `sink`,
+    Tune.CURL, and tips forward a little)."""
+    def press(p, floor):
+        m = REST["soft"]
+        return Vector((p.x, p.y, floor + m * math.exp((p.z - floor - m) / m))) if p.z < floor + m else p.copy()
+    for g in gear:
+        if g.parent or g.name[4:] not in REST["on"]:
+            continue
+        o = g.location
+        keys = g.data.shape_keys.key_blocks if g.data.shape_keys else {}
+        curl, grown, both = (keys.get(k) for k in ("curl", "grown", "grown_curl"))
+        up = {"lean_" + k: n.get("lift", 0.0) for k, n in evolutions().NUMBERS.items()}
+        for v in g.data.vertices:
+            i, at = v.index, v.co.copy()
+            still, lying = -o.z + REST["up"], sink + REST["up"] - o.z - REST["tilt"] * at.y
+            old = {k: (k.data[i].co - at) for k in keys if k.name != "Basis"} if keys else {}
+            now = press(at, still)
+            v.co = now
+            if not keys:
+                continue
+            keys["Basis"].data[i].co = now
+            for k, d in old.items():
+                k.data[i].co = now + d
+                if k.name in up:   # (a triceratops leaning toward Run stands taller)
+                    k.data[i].co = press(at + d, still - up[k.name])
+            c = d_g = Vector()
+            if curl:
+                c = press(at + old[curl], lying) - now
+                curl.data[i].co = now + c
+            if grown:
+                d_g = press(at + old[grown], still) - now
+                grown.data[i].co = now + d_g
+                all_ = at + old[grown] + (old[curl] if curl else Vector()) + (old[both] if both else Vector())
+                if both:
+                    both.data[i].co = press(all_, lying) - c - d_g
 
 
 def drop_still_keys(obj, least=0.002):
@@ -3711,7 +4006,14 @@ def acc_nose_bandage(body, species):
 
 
 def build_accessories(body, species, under):   # (under: the body without a frill in the way)
+    leans = [(k, k.value) for k in (under.data.shape_keys.key_blocks if under.data.shape_keys else [])]
+    for k, _v in leans:   # (the blob's evolution leans are all at full just now: a sweater made round those let its back through)
+        k.value = 0.0
+    bpy.context.view_layer.update()
     sweater = acc_sweater(under, species)
+    for k, v in leans:
+        k.value = v
+    bpy.context.view_layer.update()
     parts = [acc_bandana(under, species, sweater), acc_scarf(under, species, sweater), acc_party_hat(body, species),
              acc_earmuffs(body, species), acc_eyewear(body, species, "swim_goggles"),
              acc_eyewear(body, species, "pilot_goggles"),
@@ -3741,6 +4043,16 @@ def decor_models():
         sys.path.insert(0, here)
     import decor_models
     return decor_models
+
+
+def evolutions():
+    """tools/trike_evolutions.py: what a triceratops leans toward as it trains."""
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import trike_evolutions
+    return trike_evolutions
 
 
 def outfits():

@@ -108,12 +108,14 @@ func _egg_stock() -> Array:
 	for i in stock.size():
 		var e: Dictionary = stock[i]
 		var f: Dictionary = Tune.EGGS.FINISHES[e.finish]
-		var called := Eggs.color_name(e) + (" two-tone" if e.tummy != "" else "")
+		var called := Eggs.color_name(e)
 		if f.label != "":
 			called = "%s %s" % [f.label, called.to_lower()]
 		var words := Eggs.describe(e)
 		words = "Somebody new, all curled up inside." if words == "an egg" else words.left(1).to_upper() + words.substr(1) + "!"
-		var it := {"key": "egg%d" % i, "name": called + " egg", "pic": _faces.egg(e), "egg": e, "color": Ui.pale(Color(e.color)).lightened(0.25), "price": Eggs.price(e),
+		if e.tummy != "":
+			words += " Two-tone: its tummy is a different color from its body."
+		var it := {"key": "egg%d" % i, "name": called + " egg" + Eggs.tummy_words(e), "pic": _faces.egg(e), "egg": e, "color": Ui.pale(Color(e.color)).lightened(0.25), "price": Eggs.price(e),
 			"about": "%s It goes in the garden: tap it to rock it, and it hatches sooner." % words, "buy": _buy_egg.bind(e)}
 		if e.finish != "plain":
 			it["mark"] = f.icon

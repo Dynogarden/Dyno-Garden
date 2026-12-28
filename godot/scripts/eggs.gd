@@ -60,7 +60,7 @@ static func price(e: Dictionary) -> int:
 	return p
 
 
-## "Rare jewel two-tone egg" and the like.
+## "a jewel egg with a blue tummy" and the like.
 static func describe(e: Dictionary) -> String:
 	if e.has("parents"):
 		return "%s and %s's egg" % [e.parents[0].name, e.parents[1].name]
@@ -72,9 +72,15 @@ static func describe(e: Dictionary) -> String:
 		bits.append("rare mix")
 	elif e.get("rare", false) or e.get("rarity", "") == "rare":
 		bits.append("rare")
-	if e.get("two_tone", false) or e.get("tummy", "") != "":
-		bits.append("two-tone")
-	return ("a " + " ".join(bits) + " egg") if bits.size() else "an egg"
+	return ("a " + " ".join(bits) + " egg" if bits.size() else "an egg") + tummy_words(e)
+
+
+## " with a blue tummy" for a two-tone egg: its tummy has a color of its own ("" for the rest).
+static func tummy_words(e: Dictionary) -> String:
+	for id in Tune.COLORS:
+		if Tune.COLORS[id].hex == e.get("tummy", ""):
+			return " with %s %s tummy" % ["an" if Tune.COLORS[id].label[0] in "aeiou" else "a", Tune.COLORS[id].label]
+	return " with a two-tone tummy" if e.get("two_tone", false) or e.get("tummy", "") != "" else ""
 
 
 ## The label for a shop tile: "Uncommon pink", "Rare mix", ...

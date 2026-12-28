@@ -530,6 +530,13 @@ def dragon(species, look):
             follow_body_keys(o, body, swing_moves(species))
             for kb in o.data.shape_keys.key_blocks:
                 kb.value = 0.0
+    if species == "triceratops":   # (…and with its second evolutions: trike_evolutions.py)
+        evolutions().shape_clothes([o for o in descendants(root) if o.type == "MESH" and o.name.startswith("Dg")],
+                                   [bpy.data.objects["Leg" + n] for n in BABY["legs"]])
+        for o in descendants(root):
+            if o.type == "MESH" and o.data.shape_keys:
+                for kb in o.data.shape_keys.key_blocks:
+                    kb.value = 0.0
     export(root, "dragon_%s_%s.glb" % (look, species))
 
 

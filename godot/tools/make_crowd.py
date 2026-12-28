@@ -7,7 +7,8 @@ finished models, so run it after make_models.py changes a dino. With Blender:
 
 then `godot --headless --path godot --import`. One mesh per kind, all its parts
 joined. Vertex colors are the dinos' own masks (red pale, green speckles, blue
-accent), all three for black (the eyes). UV: x = wing (how far out along
+wings), all three for black (the eyes), red and green for horns; alpha: 1, less where the
+accent color shows (accents.py). UV: x = wing (how far out along
 it, + right, - left), y = how much it turns with the head."""
 import bpy, os, math, json
 from mathutils import Vector
@@ -109,6 +110,13 @@ for kind in KINDS:
                     cols[lp.vertex_index] = tuple(src.data[lp.index].color)
         eye = n.startswith("Eye")
         cols = [(1.0, 1.0, 1.0, 1.0) if eye else (q[0], q[1], q[2], 1.0) for q in cols]
+        # (accents.py keeps the accent color and nails in the parts' UVs)
+        extra = [(0.0, 0.0)] * len(low.vertices)
+        if low.uv_layers and not eye:
+            for lp in low.loops:
+                q = low.uv_layers[0].data[lp.index].uv
+                extra[lp.vertex_index] = (max(0.0, min(1.0, q[0])), 1.0 - q[1])
+        cols = [(1.0, 1.0, 0.0, 1.0) if x[1] > 0.5 else (q[0], q[1], q[2], 1.0 - x[0]) for q, x in zip(cols, extra)]
         for a in list(low.color_attributes):
             low.color_attributes.remove(a)
         while low.uv_layers:

@@ -204,6 +204,51 @@ static func bold_line(mi: MeshInstance3D) -> void:
 			m.next_pass.set_shader_parameter("depth_push", DINO_LINE_PUSH)
 
 
+## Paints a dino's skin, these parts of it, in its colors (the rules are by Tune.TUMMY).
+static func paint(skin_parts: Array[MeshInstance3D], d: DinoData) -> void:
+	var main := Color(d.color)
+	var wings := pale(main)
+	var colors := {"main_color": main, "wing_color": wings, "tummy_color": Color(d.tummy) if d.tummy != "" else tummy(main),
+		"accent_color": accent(main, d.accent_turn()), "nail_color": nails(main), "finish": Tune.FINISH_IDS.get(d.finish, 0.0)}
+	for mi in skin_parts:
+		for k in colors:
+			param(mi, k, colors[k])
+
+
+## The tummy's color: part of the way to the wings' (Tune.TUMMY).
+static func tummy(main: Color) -> Color:
+	var p: Dictionary = Tune.PALE
+	return Color.from_ok_hsl(main.ok_hsl_h, main.ok_hsl_s * lerpf(1.0, p.COLORFUL, Tune.TUMMY), lerpf(main.ok_hsl_l, p.TO, p.UP * Tune.TUMMY))
+
+
+## The color this many degrees round the color wheel from the main one (Tune.HARMONY, Tune.ACCENT).
+static func accent(main: Color, turn: float) -> Color:
+	var c := Color.from_hsv(fposmod(main.h + turn / 360.0, 1.0), maxf(main.s, 0.1), main.v)
+	var light := clampf(main.ok_hsl_l, Tune.ACCENT.LIGHT[0], Tune.ACCENT.LIGHT[1])
+	if turn < 60.0 or turn > 300.0:   # (a neighbor of the main color: lighter or darker too, so it shows)
+		var up := main.ok_hsl_l < 0.72
+		light = maxf(light, main.ok_hsl_l + Tune.ACCENT.APART) if up else minf(light, main.ok_hsl_l - Tune.ACCENT.APART)
+	return Color.from_ok_hsl(c.ok_hsl_h, maxf(main.ok_hsl_s * Tune.ACCENT.SOFT, Tune.ACCENT.COLORFUL), light)
+
+
+## Horns and nails: whichever color from white through beige and brown to black is about as
+## light as the main one (Tune.NAILS, NAIL_LIFT).
+static func nails(main: Color) -> Color:
+	var want := main.ok_hsl_l + lerpf(Tune.NAIL_LIFT[0], Tune.NAIL_LIFT[1], main.ok_hsl_l)
+	var a := Color(Tune.NAILS[0])
+	for i in range(1, Tune.NAILS.size()):
+		var b := Color(Tune.NAILS[i])
+		if want >= b.ok_hsl_l:
+			return b.lerp(a, clampf(inverse_lerp(b.ok_hsl_l, a.ok_hsl_l, want), 0.0, 1.0))
+		a = b
+	return a
+
+
+## The pale version of a dino's color, for its wings (Tune.PALE).
+static func pale(c: Color) -> Color:
+	return Color.from_ok_hsl(c.ok_hsl_h, c.ok_hsl_s * Tune.PALE.COLORFUL, lerpf(c.ok_hsl_l, Tune.PALE.TO, Tune.PALE.UP))
+
+
 ## The dino skin (recolored per dino with instance parameters).
 static func skin() -> ShaderMaterial:
 	if not _cache.has("skin"):

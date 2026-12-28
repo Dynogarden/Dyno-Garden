@@ -96,8 +96,8 @@ func blob(id: String) -> Node3D:
 		elif not n.begins_with("Acc"):
 			mi.material_override = L.skin()
 			L.param(mi, "main_color", main)
-			L.param(mi, "tummy_color", Color("#f2ead8"))
-			L.param(mi, "accent_color", main.lerp(Tune.ACCENT_COOL, Tune.ACCENT_PALE))
+			L.param(mi, "tummy_color", L.pale(main))
+			L.param(mi, "wing_color", L.pale(main))
 		parts[n] = mi
 		base[n] = mi.transform
 	if id == "now_grown":
