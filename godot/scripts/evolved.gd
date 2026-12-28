@@ -1,14 +1,15 @@
 class_name Evolved
 extends RefCounted
-## Second evolutions: a triceratops or a grown blob leans toward Swim, Fly, Run and Power, each as
+## Second evolutions: a triceratops, a grown blob or a swim dino leans toward Swim, Fly, Run and Power, each as
 ## far as DinoData.leaning says (its training since it became one, and its age: Tune.LEANING).
 ## The skin, horns, legs, tail and clothes carry each as a shape key, "lean_<stat>", with
 ## "…_curl" and "…_swing" for what it changes about curling up and swinging the head
-## (tools/trike_evolutions.py and blob_evolutions.py; the blob's go on top of its "grown" shape:
-## grown.gd first, then this). What a blob grows that it hasn't got at all (crests, gills, a sail,
-## armor) are parts named "Evo_<stat>_…", only shown once it leans that way. This sets all that, and
+## (tools/trike_evolutions.py, blob_evolutions.py and swim_evolutions.py; the blob's go on top of its "grown"
+## shape: grown.gd first, then this). What it grows that it hasn't got at all (crests, gills, a sail,
+## armor, a shell) are parts named "Evo_<stat>_…", only shown once it leans that way. This sets all that, and
 ## moves what isn't skin: where the legs, wings and tail ball join, from models/trike_evolutions.json and
-## blob_evolutions.json (written along with the models). `who`: which species it is.
+## blob_evolutions.json and swim_evolutions.json (written along with the models). A swim dino's whole head moves
+## with its neck, and everything on it: `head`. `who`: which species it is.
 ## Used by the garden's dinos (dino.gd) and by racers (racer.gd).
 
 const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
@@ -18,7 +19,7 @@ const LEGS := ["LegFL", "LegFR", "LegBL", "LegBR"]
 
 const ACCENT_IN := 0.6
 
-const FILES := {"triceratops": "res://models/trike_evolutions.json", "blob": "res://models/blob_evolutions.json"}
+const FILES := {"triceratops": "res://models/trike_evolutions.json", "blob": "res://models/blob_evolutions.json", "swim_dino": "res://models/swim_evolutions.json"}
 const SHOWS_FROM := 0.02     # a part of its own is there from this much of a lean
 const FINE := 8.0            # …and keeps its fine shape from this much further off (Godot goes by its size tucked away)
 const DRAGON_WINGS := 0.4    # a blob's dragon wings are big already: they grow this much of what its own would
@@ -34,7 +35,7 @@ static func _numbers(who: String) -> Dictionary:
 
 ## Does this model have second evolutions? (parts: its parts by name)
 static func on(parts: Dictionary) -> bool:
-	return parts.has("Studs") or parts.has("Evo_power_Armor")
+	return parts.has("Studs") or parts.has("Evo_power_Armor") or parts.has("Evo_power_Shell")
 
 
 static func _sum(who: String, lean: Dictionary, what: String) -> float:
@@ -65,7 +66,7 @@ static func taller(who: String, lean: Dictionary) -> float:
 	return out
 
 
-## How far its body reaches: [to the side, front, back] (on the model; a blob's says how high as well).
+## How far its body reaches: [to the side, front, back] (on the model; a blob's and a swim dino's say how high as well).
 ## grown: how far a blob has stretched out.
 static func box(who: String, lean: Dictionary, grown := 1.0) -> Array:
 	var all := _numbers(who)
@@ -78,6 +79,47 @@ static func box(who: String, lean: Dictionary, grown := 1.0) -> Array:
 	return b
 
 
+## Does its head move as it leans (a swim dino's, on its neck), instead of changing shape?
+static func moves_head(who: String) -> bool:
+	return who == "swim_dino"
+
+
+## How far a swim dino's head is from where it is today, curled up this much (0 to 1) and tipped on its neck
+## by `tip`: its face, hats and glasses and a dragon's horns go along.
+static func head(who: String, lean: Dictionary, curled := 0.0, tip := 0.0) -> Vector3:
+	if lean.is_empty() or not moves_head(who):
+		return Vector3.ZERO
+	var out := _go(who, lean, "head")
+	if curled > 0.0:
+		out = out.lerp(_go(who, lean, "nap"), curled)
+	if tip != 0.0:   # (Swim's long neck swings from low down, so its head goes further)
+		var far := _go(who, lean, "lever")
+		out += (Basis(Vector3.RIGHT, tip) * far - far) * (1.0 - curled)
+	return out
+
+
+## Moves what it wears on its head (`by`: from `head`).
+static func move_hats(meshes: Array[MeshInstance3D], by: Vector3) -> void:
+	for mi in meshes:
+		if is_instance_valid(mi) and mi.visible and _on_head(mi):
+			if not mi.has_meta("sits"):
+				mi.set_meta("sits", mi.position)
+			mi.position = mi.get_meta("sits") + by
+
+
+static func _on_head(mi: MeshInstance3D) -> bool:
+	if not mi.has_meta("on_head"):
+		var n := String(mi.name)
+		var hat := n.begins_with("DgHorn") or n.begins_with("DgBud") or n.begins_with("DgWhisker") or n.begins_with("DgFin")
+		if n.begins_with("Acc_"):
+			for kind in Tune.ACCESSORIES:
+				if "Acc_" + Gear.mesh_of(kind) == n:
+					hat = Tune.ACCESSORIES[kind].slot in ["head", "face"]
+					break
+		mi.set_meta("on_head", hat)
+	return mi.get_meta("on_head")
+
+
 ## Puts each part's resting place where it goes (`base`: where parts rest without it;
 ## wings keep the size they have in `rest`). Gives how far each has moved.
 static func place(who: String, parts: Dictionary, base: Dictionary, rest: Dictionary, lean: Dictionary) -> Dictionary:
@@ -88,14 +130,21 @@ static func place(who: String, parts: Dictionary, base: Dictionary, rest: Dictio
 			rest[n] = Transform3D(rest[n].basis, base[n].origin + by[n])
 		elif n == "TailBall" or n == "TailHeart":
 			rest[n] = Transform3D(rest[n].basis, base[n].origin + _go(who, lean, "ball"))
-		elif who == "blob" and n == "Tail":
+		elif who != "triceratops" and n == "Tail":
 			by[n] = _go(who, lean, "tail")
 			rest[n] = Transform3D(rest[n].basis, base[n].origin + by[n])
 		elif who == "triceratops" and (n.begins_with("Eye") or n.begins_with("Squint")):   # (a blob's face stays as it is)
 			rest[n] = Transform3D(rest[n].basis, base[n].origin + _go(who, lean, "EyeL" if n.ends_with("L") else "EyeR"))
+		elif moves_head(who) and Grown.FACE.any(func(q): return n.begins_with(q)):
+			by[n] = _go(who, lean, "head")
+			rest[n] = Transform3D(rest[n].basis, base[n].origin + by[n])
 		elif n.begins_with("Wing"):
 			var side := -1.0 if n.begins_with("WingL") else 1.0
 			by[n] = _go(who, lean, n.left(5))
+			if parts.has("Evo_power_Shell") and parts["Evo_power_Shell"].has_meta("covered") and lean.has("power"):   # (its shell's put away: they're back on its shoulders)
+				var a: Array = _numbers(who).power["Bare" + n[4]]
+				var b: Array = _numbers(who).power[n.left(5)]
+				by[n] += Vector3(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * lean.power
 			var up := Vector3(side * 0.52, 0.86, 0.0).normalized()   # (how wings stand: make_models.py wing_place)
 			var back := Vector3(side * 0.16, 0.0, -1.0)
 			back = (back - up * back.dot(up)).normalized()
@@ -123,8 +172,10 @@ static func curl(mi: Node, lean: Dictionary, curled: float) -> void:
 	_set_all(mi, lean, "_curl", curled)
 
 
-static func swing(mi: Node, lean: Dictionary, a: float) -> void:
+static func swing(mi: Node, lean: Dictionary, a: float, b := 0.0) -> void:
 	_set_all(mi, lean, "_swing", a)
+	if lean.has("swim"):
+		_set_all(mi, lean, "_swingb", b)   # (…and the swing_b shape's: Swim's long neck)
 
 
 static func _set_all(mi: Node, lean: Dictionary, what: String, by: float) -> void:
@@ -142,7 +193,7 @@ static func wear(who: String, meshes: Array[MeshInstance3D], lean: Dictionary, c
 			continue
 		shape(mi, lean)
 		curl(mi, lean, curled)
-		if mi.name == "Acc_snail_shell" and who == "triceratops":   # (a hard thing: it only moves)
+		if mi.name == "Acc_snail_shell" and who != "blob":   # (a hard thing: it only moves)
 			if not mi.has_meta("sits"):
 				mi.set_meta("sits", mi.position)
 			mi.position = mi.get_meta("sits") + _go(who, lean, "shell")
@@ -155,6 +206,8 @@ static func wear(who: String, meshes: Array[MeshInstance3D], lean: Dictionary, c
 static func skin(who: String, mi: MeshInstance3D, lean: Dictionary, high: float, grown := 1.0) -> void:
 	if who == "blob":
 		_blob_skin(mi, lean, high, grown)
+	elif who == "swim_dino":
+		_swim_skin(mi, lean, high)
 	# (A triceratops: the webbing between its spines and toes is there as it leans toward Swim,
 	# the scales on its frill only if it leans toward Power.)
 	elif mi.name == "Studs":
@@ -192,6 +245,20 @@ static func _blob_skin(mi: MeshInstance3D, lean: Dictionary, high: float, grown:
 		Look.param(mi, "later", Vector2(0.0, _soon(lean, "fly")))
 
 
+## A swim dino's: the parts it has grown show, and its speckles make way for Swim's dots, Run's streaks or Power's shell.
+static func _swim_skin(mi: MeshInstance3D, lean: Dictionary, high: float) -> void:
+	var n := String(mi.name)
+	var on_it := mi.get_parent() as MeshInstance3D   # (the ones on its tail)
+	if n.begins_with("Evo_"):
+		mi.lod_bias = FINE
+		mi.visible = float(lean.get(n.get_slice("_", 1), 0.0)) > SHOWS_FROM and not mi.has_meta("covered")
+	elif n == "Body":
+		Look.param(mi, "fades", minf(1.0, 1.4 * (float(lean.get("swim", 0.0)) + float(lean.get("run", 0.0)) + float(lean.get("power", 0.0)))))
+		Look.param(mi, "later", Vector2(_soon(lean, "swim"), _soon(lean, "run")))
+	if n == "Body" or n.begins_with("Leg") or n.begins_with("Evo_"):
+		Look.param(mi, "sole", -high - (on_it.position.y if on_it else 0.0) - lift("swim_dino", lean), true)
+
+
 static func _soon(lean: Dictionary, k: String) -> float:
 	return smoothstep(0.05, 0.7, float(lean.get(k, 0.0)))
 
@@ -205,14 +272,16 @@ static func on_body(parts: Dictionary) -> Array[MeshInstance3D]:
 	return out
 
 
-## What a blob has grown makes way for what it's wearing in the same spot.
+## What it has grown makes way for what it's wearing in the same spot.
 static func make_room(parts: Dictionary, worn: Dictionary, d: DinoData) -> void:
-	if d.species != "blob":
+	if d.species == "triceratops":
 		return
 	var back: bool = worn.get("back", "") != ""                                   # a shell…
 	var spines: bool = d.dragon_look("spines") != "" and not back                 # …a dragon's spines down its back…
 	var ball: bool = d.dragon_look("tail") != ""                                  # …or its own kind of tail
-	var hide := {"Evo_swim_Sail": back or spines, "Evo_power_Armor": back, "Evo_power_ArmorFront": back or worn.get("body", "") != "", "Evo_swim_TailSail": ball and spines}
+	var round_it: bool = String(worn.get("body", "")).get_slice(":", 0) in ["tutu", "swim_ring"]   # (they go right round where a swim dino's shell is)
+	var hide := {"Evo_swim_Sail": back or spines, "Evo_power_Armor": back, "Evo_power_ArmorFront": back or worn.get("body", "") != "", "Evo_swim_TailSail": ball and spines,
+		"Evo_power_Shell": back or round_it, "Evo_run_BackFin": back or spines, "Evo_swim_TailFin": ball and spines}
 	for n: String in hide:
 		if parts.has(n):
 			if hide[n]:

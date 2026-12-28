@@ -193,14 +193,15 @@ func setup(d: DinoData) -> void:
 	if Evolved.on(_parts):   # second evolutions (like dino.gd's _show_evolved)
 		_evo = d.leaning()
 		var so_far := _moved
+		Evolved.make_room(_parts, d.accessories, d)
 		_moved = Evolved.place(d.species, _parts, _rest.duplicate(), _rest, _evo)
 		for n in so_far:
 			_moved[n] = so_far[n] + _moved.get(n, Vector3.ZERO)
 		_up = Evolved.lift(d.species, _evo) * _model.scale.x
 		_gear.append_array(Evolved.on_body(_parts))
-		Evolved.make_room(_parts, d.accessories, d)
 		Evolved.shape(body, _evo)
 		Evolved.wear(d.species, _gear, _evo, 0.0)
+		Evolved.move_hats(_gear, Evolved.head(d.species, _evo))
 		for mi in _skin:
 			if not mi.has_meta("dragon"):
 				Evolved.skin(d.species, mi, _evo, _rest[mi.name].origin.y if _rest.has(mi.name) else mi.position.y, _grown)
@@ -488,7 +489,7 @@ func reach(head := 0.0, lean := 0.0) -> float:
 
 
 func _gather_points() -> void:
-	var ahead := Grown.move() * _grown   # (a grown blob: its head is what reaches furthest)
+	var ahead := Grown.move() * _grown + Evolved.head(data.species, _evo)   # (a grown blob or an evolved swim dino: its head is what reaches furthest)
 	for mi in Look.meshes(_model):
 		if not mi.visible or not mi.mesh or mi.name.begins_with("Tail") or mi.name.begins_with("Wing") or mi.name.begins_with("Evo_"):
 			continue
@@ -842,6 +843,8 @@ func _set_part(n: String, rot: Basis) -> void:
 			t.origin -= by
 			t = _with_head(t)
 			t.origin += by
+			if not _evo.is_empty() and not n.begins_with("Wing"):
+				t.origin += Evolved.head(data.species, _evo, 0.0, _head) - Evolved.head(data.species, _evo)
 		_parts[n].transform = t
 
 
@@ -864,9 +867,11 @@ func _show_head() -> void:
 	Gear.set_shape(_gear, "swing_a", a)
 	Gear.set_shape(_gear, "swing_b", b)
 	if not _evo.is_empty():
-		Evolved.swing(body, _evo, a)
+		Evolved.swing(body, _evo, a, b)
 		for mi in _gear:
-			Evolved.swing(mi, _evo, a)
+			Evolved.swing(mi, _evo, a, b)
+		if Evolved.moves_head(data.species):
+			Evolved.move_hats(_gear, Evolved.head(data.species, _evo, 0.0, _head))
 	for h in ["HornL", "HornR", "HornNose", "Frown"]:
 		if _parts.has(h):
 			_set_part(h, Basis())

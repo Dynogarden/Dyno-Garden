@@ -1270,10 +1270,10 @@ const EVOLVE := {
 	"GRADE_BONUS": {"blob": "stamina"},   # grade raised on growing up when nothing stood out
 }
 # Second evolutions (scripts/evolved.gd, DinoData.leaning; the shapes: tools/trike_evolutions.py).
-# A triceratops keeps changing with what it trains: toward Swim, Fly, Run or Power, or a bit
+# A triceratops, a grown blob or a swim dino keeps changing with what it trains: toward Swim, Fly, Run or Power, or a bit
 # of each. How much shows = how far its training has turned it that way × how old it is.
 const LEANING := {
-	"SPECIES": ["triceratops", "blob"],
+	"SPECIES": ["triceratops", "blob", "swim_dino"],
 	"STATS": ["swim", "fly", "run", "power"],
 	"STEP": 0.006,               # each section of exp turns it this much of the way that's left toward its stat (about 115 sections, 14 levels, to get halfway)
 	"AGE": [0.33, 1.5],          # years: it shows least at the first (about when they grow up), and fully from the second
@@ -1281,7 +1281,8 @@ const LEANING := {
 	"FAST": 10.0,                # with "Fast growing" on in Settings (for testing): turns this many times as fast, and age doesn't matter
 	"SHOWS": 0.08, "FULL": 0.75, # the dino card mentions it from here, and calls it evolved from here
 	"TALLER": {"triceratops": {"swim": 0.14, "fly": 0.24, "run": 0.22, "power": 0.24},   # m: how much higher its horns and frill, or its crest, reach then (the zoomed-in camera and its portrait leave room)
-		"blob": {"swim": 0.16, "fly": 0.38, "run": 0.24, "power": 0.0}},
+		"blob": {"swim": 0.16, "fly": 0.38, "run": 0.24, "power": 0.0},
+		"swim_dino": {"swim": 0.36, "fly": 0.0, "run": 0.0, "power": 0.02}},
 	"SLOWLY": 0.25,              # the shape itself changes this much a second at most, so it's never sudden
 }
 const GRADE_ORDER := ["E", "D", "C", "B", "A", "S"]

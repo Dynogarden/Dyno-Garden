@@ -525,14 +525,19 @@ def dragon(species, look):
                 for v in o.data.vertices:
                     key.data[v.index].co = grown_tail_at(v.co + off) - off
                 blob_evolutions().shape_tail_bits(o)
+    if species == "swim_dino":
+        for o in descendants(root):
+            if o.type == "MESH" and o.name.startswith("TailSpines"):
+                bpy.context.view_layer.update()
+                swim_evolutions().shape_tail_bits(o)
     # What sits on the body moves with it: its shape keys, copied over.
     for o in descendants(root):
         if o.type == "MESH" and o.name.startswith("Dg"):
             follow_body_keys(o, body, swing_moves(species))
             for kb in o.data.shape_keys.key_blocks:
                 kb.value = 0.0
-    if species in ("triceratops", "blob"):   # (…and with its second evolutions: trike_evolutions.py, blob_evolutions.py)
-        (evolutions() if trike else blob_evolutions()).shape_clothes([o for o in descendants(root) if o.type == "MESH" and o.name.startswith("Dg")],
+    if species in ("triceratops", "blob", "swim_dino"):   # (…and with its second evolutions: trike_evolutions.py, blob_evolutions.py, swim_evolutions.py)
+        {"triceratops": evolutions, "blob": blob_evolutions, "swim_dino": swim_evolutions}[species]().shape_clothes([o for o in descendants(root) if o.type == "MESH" and o.name.startswith("Dg")],
                                    [bpy.data.objects["Leg" + n] for n in BABY["legs"]])
         for o in descendants(root):
             if o.type == "MESH" and o.data.shape_keys:

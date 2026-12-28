@@ -780,7 +780,7 @@ func _fill_extras() -> void:
 	add.call("+500 coins", Ui.PEACH, func(): Game.add_coins(500))
 	var over: Button = add.call("Start over…", Ui.PINK, func(): pass)
 	over.pressed.connect(_start_over.bind(over))
-	_tray_box.add_child(Ui.note("Fast growing: babies grow up in 3 minutes instead of an hour, and triceratopses and grown blobs change shape with their training 10 times as fast, at any age. Passing on: when it's off, every dino is born again at the end of its long life. When it's on, only the ones with a strong bond and a good friend come back. Starting over wipes this save (it's kept in the backups)."))
+	_tray_box.add_child(Ui.note("Fast growing: babies grow up in 3 minutes instead of an hour, and triceratopses, grown blobs and swim dinos change shape with their training 10 times as fast, at any age. Passing on: when it's off, every dino is born again at the end of its long life. When it's on, only the ones with a strong bond and a good friend come back. Starting over wipes this save (it's kept in the backups)."))
 
 
 ## How to play (how_to.gd): a tile for each lesson, and the lesson that's open.

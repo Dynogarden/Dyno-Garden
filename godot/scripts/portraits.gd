@@ -48,7 +48,7 @@ static func _leaning(d: DinoData) -> Dictionary:
 
 ## Is this part of a dino on its head? (Not its wings, tail, legs, spines or shell.)
 static func _on_head(part: String) -> bool:
-	for n in ["Wing", "Tail", "Leg", "DgSpine", "DgTail", "DgWing", "Acc_snail_shell", "Paint_Leg", "Plain_Leg", "Paint_Tail", "Paint_Hairs", "Paint_Burrs", "Paint_Ruff", "Paint_Barnacles", "Paint_Watch", "Evo_swim_Sail", "Evo_swim_Web", "Evo_swim_Tail", "Evo_power_Armor", "Evo_power_Tail"]:
+	for n in ["Wing", "Tail", "Leg", "DgSpine", "DgTail", "DgWing", "Acc_snail_shell", "Paint_Leg", "Plain_Leg", "Paint_Tail", "Paint_Hairs", "Paint_Burrs", "Paint_Ruff", "Paint_Barnacles", "Paint_Watch", "Evo_swim_Sail", "Evo_swim_Web", "Evo_swim_Tail", "Evo_power_Armor", "Evo_power_Tail", "Evo_power_Shell", "Evo_run_BackFin", "Evo_run_Tail"]:
 		if part.begins_with(n):
 			return false
 	return true
@@ -156,6 +156,9 @@ func _photograph(d: DinoData, again: SubViewport = null) -> SubViewport:
 	var cam := Camera3D.new()
 	cam.fov = 25.0 if d.species == "triceratops" else 22.0
 	var more := Evolved.taller(d.species, who._evo) if not who._evo.is_empty() else 0.0   # (room for a second evolution's horns and frill)
+	if Evolved.moves_head(d.species) and not who._evo.is_empty():   # (a swim dino's whole head goes up: the camera with it)
+		h += Evolved.head(d.species, who._evo).y * Tune.SPECIES[d.species].scale * k
+		more = 0.0
 	h += more * 0.4 * k
 	cam.fov += more * 11.0
 	vp.add_child(cam)

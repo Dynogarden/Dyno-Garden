@@ -1333,7 +1333,12 @@ addresses, keys, or other people's material, in files or in messages.
   parasaurolophus whose ringed crest curls down behind its head (so players can't mix it up with Fly's), Power an
   ankylosaur (the owner's favorite: keep it as it is). Dinosaurs, not other animals, and easy to tell apart: the owner's rules for
   the next dinos' too. All keep the round mouthless face and petal wings. Clothes and dragon parts follow all four:
-  rebuild as the README says. Test `--evolving=blob --lean=run:1 --focus=0`. The flyno, run dino and swim dino have none yet.
+  rebuild as the README says. Test `--evolving=blob --lean=run:1 --focus=0`. The flyno and run dino have none yet.
+- The swim dino has second evolutions too (`tools/swim_evolutions.py`; the owner's picks are in
+  `concepts/swim_evolutions/6_final_four.png`), each a real sea reptile: Swim an elasmosaurus (a swan's neck), Fly four broad
+  fins like wings, Run an ichthyosaur (its tail curves up as half a crescent with the ball at its point), Power a henodus
+  (a tall, broad shell). The owner's wishes: the tail ball always ends the tail and is easy to make out, and the two fins on its head
+  have their own shape for each. Test `--evolving=swim_dino --lean=swim:1 --focus=0`; asleep too (`--sleep`) after changing Swim's neck.
 - The regular trampoline (`trampoline_plain`) is back beside the cloud one. The
   owner's 2D drawing of a trampoline (`2dproto/assets/toys/`) has a rainbow rim and
   a yellow star, if they'd like the 3D one to match.

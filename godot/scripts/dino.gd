@@ -455,7 +455,7 @@ func _evolves() -> bool:
 	return Evolved.on(_parts)
 
 
-## A triceratops or a blob, as far as it leans toward each stat (Tune.LEANING): its skin, its parts,
+## A triceratops, a blob or a swim dino, as far as it leans toward each stat (Tune.LEANING): its skin, its parts,
 ## what it wears, and how it bends down to eat and curls up. (A blob's goes on top of being grown.)
 func _show_evolved() -> void:
 	var who := data.species
@@ -469,10 +469,12 @@ func _show_evolved() -> void:
 	_curl_cfg = Evolved.lie(who, _curl_cfg if blob else _curl_own, _evo)
 	Evolved.shape(_body_mesh, _evo)
 	Evolved.curl(_body_mesh, _evo, _curl)
-	Evolved.swing(_body_mesh, _evo, sin(_head) / _swing_cfg.A)
+	var tip := [sin(_head) / _swing_cfg.A, (1.0 - cos(_head)) / _swing_cfg.B]
+	Evolved.swing(_body_mesh, _evo, tip[0], tip[1])
 	Evolved.wear(who, _gear, _evo, _curl)
 	for mi in _gear:
-		Evolved.swing(mi, _evo, sin(_head) / _swing_cfg.A)
+		Evolved.swing(mi, _evo, tip[0], tip[1])
+	_move_hats()
 	for mi in _skin:
 		if is_instance_valid(mi) and not mi.has_meta("dragon"):
 			Evolved.skin(who, mi, _evo, _rest[mi.name].origin.y if _rest.has(mi.name) else mi.position.y, _grown)
@@ -480,8 +482,11 @@ func _show_evolved() -> void:
 	var cfg: Dictionary = _eat_cfg.duplicate() if blob else Tune.EATING.POSE.merged(Tune.SPECIES.get(who, {}).get("eat", {}), true)
 	var mouth := _turned(_mouth(), cfg.HEAD) + Grown.move() * _grown
 	var low := _bowed(mouth, cfg.BOW).y
+	mouth += Evolved.head(who, _evo, 0.0, cfg.HEAD)
 	_eat_cfg.BOW = cfg.BOW
-	for i in 24:
+	while Evolved.moves_head(who) and _eat_cfg.BOW > 0.0 and _bowed(mouth + Vector3(0, _shape_lift, 0), _eat_cfg.BOW).y < low:   # (a head held lower gets there sooner)
+		_eat_cfg.BOW = maxf(0.0, _eat_cfg.BOW - 0.01)
+	for i in 36 if Evolved.moves_head(who) else 24:
 		if data.baby or _bowed(mouth + Vector3(0, _shape_lift, 0), _eat_cfg.BOW).y <= low:
 			break
 		_eat_cfg.BOW += 0.01
@@ -559,7 +564,7 @@ func is_free() -> bool:
 
 ## Where its mouth is (for fruit and bites), in world space.
 func mouth_point() -> Vector3:
-	return _model.global_transform * (_turned(_mouth(), _head) + Grown.move() * _grown)
+	return _model.global_transform * (_turned(_mouth(), _head) + Grown.move() * _grown + Evolved.head(data.species, _evo, _curl, _head))
 
 
 ## The mouth on the standing model (before scaling).
@@ -585,7 +590,7 @@ func bite_reach() -> float:
 	if has_hands():
 		return 0.95 * _model.scale.x
 	var up := Vector3(0, _shape_lift if _evolves() and not data.baby else 0.0, 0)
-	var p := _bowed(_turned(_mouth(), _eat_cfg.HEAD) + Grown.move() * _grown + up, _eat_cfg.BOW)
+	var p := _bowed(_turned(_mouth(), _eat_cfg.HEAD) + Grown.move() * _grown + Evolved.head(data.species, _evo, 0.0, _eat_cfg.HEAD) + up, _eat_cfg.BOW)
 	return (p.z + float(_eat_cfg.PAST)) * _model.scale.x
 
 
@@ -930,6 +935,7 @@ func _animate(delta: float) -> void:
 		Evolved.curl(_body_mesh, _evo, _curl)
 		for mi in _gear:
 			Evolved.curl(mi, _evo, _curl)
+		_move_hats()
 	for h in ["HornL", "HornR", "HornNose"]:
 		if _parts.has(h):
 			_set_part(h, Basis())
@@ -1125,11 +1131,18 @@ func _show_head() -> void:
 			Look.shape(_body_mesh, i, shapes[k])
 		Gear.set_shape(_gear, k, shapes[k])
 	if not _evo.is_empty():
-		Evolved.swing(_body_mesh, _evo, shapes.swing_a)
+		Evolved.swing(_body_mesh, _evo, shapes.swing_a, shapes.swing_b)
 		for mi in _gear:
-			Evolved.swing(mi, _evo, shapes.swing_a)
+			Evolved.swing(mi, _evo, shapes.swing_a, shapes.swing_b)
+		_move_hats()
 	if _parts.has("Frown"):
 		_set_part("Frown", Basis())
+
+
+## A swim dino's head goes along with its neck as it leans, and so does what's on it.
+func _move_hats() -> void:
+	if Evolved.moves_head(data.species):
+		Evolved.move_hats(_gear, Evolved.head(data.species, _evo, _curl, _head))
 
 
 func _set_part(n: String, rot: Basis) -> void:
@@ -1137,6 +1150,16 @@ func _set_part(n: String, rot: Basis) -> void:
 		return
 	var r: Transform3D = _rest[n]
 	var t := Transform3D(r.basis * rot, r.origin)
+	if not _evo.is_empty() and Evolved.moves_head(data.species) and not n.begins_with("Leg") and n != "Tail" and (_curl > 0.001 or _head != 0.0):
+		var on := t   # (as it would on today's, and then along with its head)
+		on.origin -= _moved.get(n, Vector3.ZERO)
+		if _curl > 0.001:
+			on = _curled(on)
+		else:
+			on = Transform3D(Basis(Vector3.RIGHT, _head * _head_weight(on.origin)) * on.basis, _turned(on.origin, _head))
+		on.origin += _moved.get(n, Vector3.ZERO) if n.begins_with("Wing") else Evolved.head(data.species, _evo, _curl, _head)
+		_parts[n].transform = on
+		return
 	if _curl > 0.001 and not n.begins_with("Leg") and n != "Tail":
 		t = _curled(t)
 	elif _head != 0.0 and not n.begins_with("Leg") and n != "Tail":
@@ -1407,8 +1430,8 @@ func gesture(pose: Dictionary, seconds: float) -> void:
 
 ## How tall it stands, in the garden (m).
 func height() -> float:
-	if data.species == "blob" and _evolves():   # (its mesh's box has room for all its other shapes)
-		return (float(Evolved.box("blob", _evo, _grown)[3]) + _shape_lift) * _model.scale.x + taller()
+	if data.species != "triceratops" and _evolves():   # (its mesh's box has room for all its other shapes)
+		return (float(Evolved.box(data.species, _evo, _grown if data.species == "blob" else 1.0)[3]) + _shape_lift) * _model.scale.x + taller()
 	return (_body_mesh.transform * _body_mesh.mesh.get_aabb()).end.y * _model.scale.x if _body_mesh and _body_mesh.mesh else 1.3
 
 
@@ -2341,7 +2364,7 @@ func nose() -> float:
 		for v: Vector3 in _body_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 			front = maxf(front, (_body_mesh.transform * v).z)
 		_noses[kind] = front
-	return (float(_noses.get(kind, _foot_front)) + Grown.move().z * _grown) * _model.scale.x
+	return (float(_noses.get(kind, _foot_front)) + Grown.move().z * _grown + Evolved.head(data.species, _evo).z) * _model.scale.x
 
 
 ## Joins a huddle (garden.huddle): walks to its place in the circle and

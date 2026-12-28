@@ -17,7 +17,7 @@ import numpy as np
 
 BASE = {"thistle": "flyno", "edelweiss": "flyno", "burr": "run_dino", "teasel": "run_dino", "nettle": "swim_dino", "sundew": "swim_dino", "holly": "triceratops"}
 DINOS = ("blob", "triceratops", "flyno", "run_dino", "swim_dino")
-LIGHT = ("triceratops", "blob")   # (its many shapes would make it a big download: Glb.round_off)
+LIGHT = ("triceratops", "blob", "swim_dino")   # (its many shapes would make it a big download: Glb.round_off)
 TAIL = 0.92           # the tail fades into its ball over this share of its length
 FOOT = {"flyno": 0.42, "run_dino": 0.50, "": 0.36}   # a leg's color fades slowly out to this high up (m)
 BALL = (0.05, 0.75)   # the tail ball fades from the accent color to the wings', from where it joins (0) to its far side (1)
@@ -262,6 +262,9 @@ def add(path, kind=""):
                     show = frill_tips(g.moved(n, "lean_power") + at[i], np.concatenate(grown))
             elif kind == "swim_dino":
                 show = ease(W[:, 1], *EARS)
+                if "TEXCOORD_0" in prim["attributes"]:   # (…and what its second evolutions bring: swim_evolutions.py has painted that)
+                    old = np.minimum(g.read(prim["attributes"]["TEXCOORD_0"]).astype(float), 0.0)
+                    show, nail = np.where(show > 0.0, show, old[:, 0]), old[:, 1]
             elif kind in ("flyno", "run_dino"):
                 show = tips(P, tri)
             g.put(prim, np.stack([show, nail], 1))

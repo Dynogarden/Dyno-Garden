@@ -659,11 +659,12 @@ def learn_growing(body, legs):
         SKINS.append(([v.co + hip for v in leg.data.vertices], faces(leg), [q + hip2 for q in grown_leg_skin(leg, k[0] == "B")]))
 
 
-def grown_cloth(obj, off, leg=0, pts=None):
+def grown_cloth(obj, off, leg=0, pts=None, start=None):
     """Where the points of something it wears go once it's grown: along with the
     skin near them, evenly, and no closer to it than they were. off: from the
     object's own points to the model's; leg: the one (in SKINS) a trouser leg is on.
-    pts: where its points are, if not as it stands (blob_evolutions.py)."""
+    pts: where its points are, if not as it stands (blob_evolutions.py). start: how far each goes before it's fitted
+    to the skin, snugly, if not along with the skin near it (a scarf on a neck that stretches: swim_evolutions.py)."""
     pts = pts or [v.co + off for v in obj.data.vertices]
     near = {}
     for i in {0, leg}:
@@ -685,7 +686,7 @@ def grown_cloth(obj, off, leg=0, pts=None):
             go += by[j] * w
             all_ += w
         return go / all_
-    go = [moved(p, leg).lerp(moved(p, 0), 1.0 - on_leg(p)) for p in pts]
+    go = start or [moved(p, leg).lerp(moved(p, 0), 1.0 - on_leg(p)) for p in pts]
     nbrs = [[] for _ in pts]
     for e in obj.data.edges:
         x, y = e.vertices
@@ -699,13 +700,13 @@ def grown_cloth(obj, off, leg=0, pts=None):
     loose = obj.name[4:] in ("swim_ring", "tutu")   # (round its legs as well)
     round_ = [(tree_of(a, f), tree_of(b, f)) for a, f, b in SKINS] if loose else []
     go = even(go, 10)
-    for times in ((40, 30, 20, 12, 6) if loose else (6, 2, 0)):   # (off the skin, as far as it was on the baby)
+    for times in ((40, 30, 20, 12, 6) if loose else (30, 20, 12, 6, 2) if start else (6, 2, 0)):   # (off the skin, as far as it was on the baby)
         push = []
         for p, d in zip(pts, go):
             i = leg if on_leg(p) > 0.5 else 0
             far = min(way_out([w for w, _n in round_] or [near[i][2]], p)[0], 0.07)
             now, n = way_out([n for _w, n in round_] or [near[i][3]], p + d)
-            push.append(n * min(far - now, 0.06) if far > 0.0 and now < far else Vector())
+            push.append(n * max(-0.06, min(far - now, 0.06)) if far > 0.0 and (now < far or start) else Vector())
         go = [d + q for d, q in zip(go, even(push, times))]
     return [p + d for p, d in zip(pts, go)]
 
@@ -2047,6 +2048,9 @@ def build_dino(species):
     if species == "blob":
         legs = [p for p in parts if p.name.startswith("Leg")]
         learn_growing(body, legs)
+    swims = swim_evolutions() if species == "swim_dino" else None
+    if swims:
+        swims.get_ready(globals(), body)
     gear = build_accessories(body, species, bare or body)
     parts += gear
     skin_n = len(body.data.vertices)   # (spikes and a crest come after these)
@@ -2060,6 +2064,9 @@ def build_dino(species):
         scales = evolves.learn(body, bare, legs, tail, horns)
         evolves.note_today(next(p for p in parts if p.name == "WingR_nub").location)
         parts.append(scales)
+    if swims:   # and the swim dino's
+        legs = [p for p in parts if p.name.startswith("Leg")]
+        parts += [o for o in swims.learn(body, legs, tail) if o.parent is None]
     if species == "run_dino":
         run_spikes(body, tail)   # after the accessories, so they sit on the skin, not the spikes
     if species == "flyno":
@@ -2068,6 +2075,8 @@ def build_dino(species):
     add_swing_keys(body, species)
     if evolves:
         evolves.shape_skin(body, legs, tail, scales)
+    if swims:
+        swims.shape_skin(body, legs, tail)
     if species == "blob":
         add_grown_keys(body)
         add_grown_leg_keys(legs)
@@ -2088,7 +2097,10 @@ def build_dino(species):
     if leans:
         leans.shape_clothes(gear, legs, [k for k in ("bandana", "scarf") if NAP_NECK.get(species) == 0.0])
         leans.write()
-    rest_on_ground(gear, REST_SINK.get(species, 0.25), leans)
+    if swims:
+        swims.shape_clothes(gear, legs)
+        swims.write()
+    rest_on_ground(gear, REST_SINK.get(species, 0.25), leans, {"lean_" + k: swims.lift_of(k) for k in swims.KEYS} if swims else None)
     if bare:
         bpy.data.objects.remove(bare, do_unlink=True)
     for g in gear:
@@ -2415,6 +2427,9 @@ class Skin:
         q, _n, i, _d = self.near.find_nearest(p)
         t = self.neck[i]
         w = barycentric_transform(q, *(Vector(self.stand[k]) for k in t), Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1)))
+        if any(not -0.01 <= x <= 1.01 for x in w):   # (a sliver with next to no width: its nearest corner)
+            near = min(range(3), key=lambda k: (Vector(self.stand[t[k]]) - q).length)
+            w = Vector([float(k == near) for k in range(3)])
         return t, w
 
 
@@ -2643,7 +2658,7 @@ REST_SINK = {"run_dino": 0.29, "swim_dino": 0.13}   # (Tune.CURL "SINK", less a 
 REST = {"on": ("tutu", "swim_ring"), "soft": 0.035, "tilt": 0.064, "up": 0.012}
 
 
-def rest_on_ground(gear, sink, blob=None):
+def rest_on_ground(gear, sink, blob=None, lifts=None):
     """The tutu and the swim ring never go into the grass: what would is pressed
     flat on it, standing or lying down (asleep the body comes down by `sink`,
     Tune.CURL, and tips forward a little)."""
@@ -2656,7 +2671,7 @@ def rest_on_ground(gear, sink, blob=None):
         o = g.location
         keys = g.data.shape_keys.key_blocks if g.data.shape_keys else {}
         curl, grown, both = (keys.get(k) for k in ("curl", "grown", "grown_curl"))
-        up = {"lean_" + k: blob.lift_of(k) / GROWN["head"] if blob else n.get("lift", 0.0) for k, n in evolutions().NUMBERS.items()}
+        up = lifts or {"lean_" + k: blob.lift_of(k) / GROWN["head"] if blob else n.get("lift", 0.0) for k, n in evolutions().NUMBERS.items()}
         for v in g.data.vertices:
             i, at = v.index, v.co.copy()
             still, lying = -o.z + REST["up"], sink + REST["up"] - o.z - REST["tilt"] * at.y
@@ -4071,6 +4086,13 @@ def blob_evolutions():
     evolutions()   # (this folder's on the path from then on)
     import blob_evolutions
     return blob_evolutions
+
+
+def swim_evolutions():
+    """tools/swim_evolutions.py: what a swim dino leans toward as it trains."""
+    evolutions()
+    import swim_evolutions
+    return swim_evolutions
 
 
 def outfits():

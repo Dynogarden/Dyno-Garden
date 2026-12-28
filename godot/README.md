@@ -182,7 +182,7 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 - `scripts/tune.gd`: every tuning number, with notes (same values as the prototype).
 - `scripts/dino.gd`: a dino's model, colors, animations and behaviour.
 - `scripts/dino_data.gd`: what's saved per dino (needs, stats, grades, exp).
-- `scripts/evolved.gd`: a triceratops's second evolutions ("Second evolutions").
+- `scripts/evolved.gd`: a triceratops's, blob's and swim dino's second evolutions ("Second evolutions").
 - `scripts/garden.gd`: the 3D world, camera and touch.
 - `scripts/hud.gd`, `scripts/card.gd`: menus, trays and the dino card.
 - `scripts/game.gd`: coins, basket, saving (JSON in Godot's user folder, with backups).
@@ -1398,7 +1398,7 @@ changing it, rerun `make_dragons.py -- --only=triceratops` too.
 
 ## Second evolutions
 
-A triceratops and a grown blob keep changing with what they train (the owner's idea). The other dinos don't have this yet.
+A triceratops, a grown blob and a swim dino keep changing with what they train (the owner's idea). The flyno and run dino don't have this yet.
 
 The triceratops's looks are from `concepts/trike_evolutions_dynamic/`, where Fly and Run are "perfect": don't change those two.
 
@@ -1414,7 +1414,15 @@ trains mostly one stat becomes another kind of dino, so these are for the ones t
   ringed crest curling down behind its head (so nobody mixes it up with Fly's), lean, long legs, racing streaks.
   **Power**: an ankylosaur's blunt horns, armor and club tail, broad. All keep the round mouthless face and petal wings.
 
-How it works, for both:
+The swim dino's are from `concepts/swim_evolutions/` (`6_final_four.png`), each like a real reptile of the sea. Its tail
+ball always ends the tail and is easy to make out (the owner's wish), and the fins on its head differ for each (the owner's too):
+
+- **Swim**: an elasmosaurus's long swan neck, tall frilly head fins, dots along its sides. **Fly**: four broad fins like
+  wings, long head fins swept back. **Run**: an ichthyosaur, sleek, with a fin on its back and a tail curving up as half a
+  crescent with the ball at its point; low streamers on its head. **Power**: a henodus's tall, broad shell, short sturdy
+  paddles on its head. All keep the round mouthless face and nub wings.
+
+How it works, for all three:
 
 - **How far** (`Tune.LEANING`, `DinoData`): `align` says how much its training since it evolved has
   turned it toward each stat. Every section of exp, however it's earned, takes it `STEP` of what's left
@@ -1434,15 +1442,20 @@ How it works, for both:
   got at all is a part of its own, `Evo_<stat>_<what>`: crests, gills, sail, armor, webbed toes. They sit tucked away inside it,
   hidden until it leans that way, then grow out. Dots, streaks and wing tips are minus numbers in the UVs, shown by
   toon_dino.gdshader's `later`. Tools that load `blob.glb` have to skip the `Evo_` parts (`make_crowd.py` does).
+- **The swim dino's model**: the same again (`tools/swim_evolutions.py`, `KINDS`; each head fin is a line, a width and a wave,
+  `fronds`). Swim's head goes so far up that everything on it (eyes, hats, glasses) is moved by the game (`Evolved.head`,
+  `move_hats`). Asleep, its long neck has a sculpture of its own (`lying`, `LIE`): turned the usual way it got
+  pinched thin at the shoulders. Scarves and bandanas sit low on it, where the skin doesn't stretch: `NECKWEAR`, and
+  asleep `LOWER` in bake_naps.gd.
 - **In the game**: `scripts/evolved.gd` sets the keys and moves what isn't skin (legs, wings, tail, tail ball, how tall
-  it stands; a triceratops's eyes) from `models/trike_evolutions.json` / `blob_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
+  it stands; a triceratops's eyes) from `models/trike_evolutions.json` / `blob_evolutions.json` / `swim_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
   A blob's sail or armor makes way for a shell, dragon spines or clothes in the same spot (`make_room`), and a party hat tips
-  forward of a crest (blob_evolutions.py's `TIP`).
+  forward of a crest (blob_evolutions.py's `TIP`). The swim dino's shell makes way for a snail shell, tutu or swim ring too.
 - **After changing a shape**: `make_models.py -- --only=triceratops`, `make_dragons.py -- --only=triceratops`,
-  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops` (or `blob` in all three).
+  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops` (or `blob` or `swim_dino` in all three).
   `accents.py` rounds its points off (`LIGHT`), so all those shapes stay a small download.
 - Test: `--lean=run:1` or `--lean=swim:.5,power:.5` (with `--focus=0`, `--sleep`, `--dragon=moon`, `--race=…`);
-  `--evolving=blob` for a blob.
+  `--evolving=blob` or `--evolving=swim_dino` for the others.
 
 ## 🐉 Dragonfruit
 
