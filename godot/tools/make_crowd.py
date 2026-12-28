@@ -51,7 +51,7 @@ for kind in KINDS:
     head = None
     for o in new:
         n = o.name.split(".")[0]
-        if o.type != "MESH" or n.startswith(("Acc_", "Squint", "Wobble", "Frown", "Plain_", "TailHeart")):
+        if o.type != "MESH" or n.startswith(("Acc_", "Squint", "Wobble", "Frown", "Plain_", "TailHeart", "Evo_")):
             continue
         if n.startswith("Wing") and not n.endswith("_" + WINGS.get(kind, "nub")):
             continue

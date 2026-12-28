@@ -18,6 +18,8 @@ uniform vec4 heart_color : source_color = vec4(0.97, 0.52, 0.70, 1.0);
 uniform float flash = 0.0;          // a pink glow when petted (0 to 1)
 uniform float grown = 0.0;          // how far a blob has its grown shape: freckles come in down its back (Tune.GROWN)
 uniform float accent_in = 0.0;      // a triceratops leaning toward Power: the accent color reaches less far in (0 to 1)
+uniform vec2 later = vec2(0.0);     // paint that only comes with a second evolution (minus numbers in the UVs): how much of x's and of y's shows
+uniform float specks = 1.0;         // how much of its speckles show
 uniform float finish = 0.0;         // 0 plain, 1 shiny (a glossy gleam), 2 jewel (glassy, sparkling)
 
 uniform float shadow_strength = 0.28;        // how much darker the shadow band is
@@ -54,10 +56,11 @@ void fragment() {
 	float pale = smoothstep(0.4, 0.6, mask.r);
 	float wing = smoothstep(0.4, 0.6, mask.b);
 	float nail = smoothstep(0.4, 0.6, extra.y);
-	float speck = smoothstep(0.4, 0.6, max(mask.g, (1.0 - mask.a) * grown)) * (1.0 - pale) * (1.0 - extra.x);
+	float speck = smoothstep(0.4, 0.6, max(mask.g * specks, (1.0 - mask.a) * grown)) * (1.0 - pale) * (1.0 - max(extra.x, 0.0));
 	vec3 c = mix(main_color.rgb, tummy_color.rgb, pale);
 	c = mix(c, wing_color.rgb, wing);
 	float tint = clamp((extra.x - accent_in) / (1.0 - accent_in), 0.0, 1.0);
+	tint = max(tint, max(max(-extra.x, 0.0) * later.x, max(-extra.y, 0.0) * later.y));
 	c = mix(c, accent_color.rgb, tint);
 	c = mix(c, nail_color.rgb, nail);
 	c = mix(c, heart_color.rgb, pale * wing);   // red + blue: the tail's pink heart

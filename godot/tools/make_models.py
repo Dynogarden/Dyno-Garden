@@ -659,11 +659,12 @@ def learn_growing(body, legs):
         SKINS.append(([v.co + hip for v in leg.data.vertices], faces(leg), [q + hip2 for q in grown_leg_skin(leg, k[0] == "B")]))
 
 
-def grown_cloth(obj, off, leg=0):
+def grown_cloth(obj, off, leg=0, pts=None):
     """Where the points of something it wears go once it's grown: along with the
     skin near them, evenly, and no closer to it than they were. off: from the
-    object's own points to the model's; leg: the one (in SKINS) a trouser leg is on."""
-    pts = [v.co + off for v in obj.data.vertices]
+    object's own points to the model's; leg: the one (in SKINS) a trouser leg is on.
+    pts: where its points are, if not as it stands (blob_evolutions.py)."""
+    pts = pts or [v.co + off for v in obj.data.vertices]
     near = {}
     for i in {0, leg}:
         a, f, b = SKINS[i]
@@ -737,7 +738,7 @@ def add_grown_leg_keys(legs):
         hip = Vector((*BABY["legs"][leg.name[3:]], BABY["hip_z"]))
         x, y = GROWN["legs"][leg.name[3]]
         hip2 = Vector((math.copysign(x, hip.x), y, GROWN["hip"])) / GROWN["head"]
-        for o in [leg] + [c for c in leg.children if c.type == "MESH"]:
+        for o in [leg] + [c for c in leg.children if c.type == "MESH" and not c.name.startswith("Evo_")]:
             off = o.matrix_world.translation - hip
             if not o.data.shape_keys:
                 o.shape_key_add(name="Basis", from_mix=False)
@@ -2050,6 +2051,10 @@ def build_dino(species):
     parts += gear
     skin_n = len(body.data.vertices)   # (spikes and a crest come after these)
     evolves = evolutions() if species == "triceratops" else None
+    leans = blob_evolutions() if species == "blob" else None
+    if leans:   # the grown blob's second evolutions
+        extras = leans.learn(globals(), body, legs, tail)
+        parts += [o for o in extras if o.parent is None]
     if evolves:   # its second evolutions
         legs = [p for p in parts if p.name.startswith("Leg")]
         scales = evolves.learn(body, bare, legs, tail, horns)
@@ -2069,6 +2074,7 @@ def build_dino(species):
         grown_freckles(body)
         grown_tail(tail)
         write_grown(grown_wing_roots(body))
+        leans.shape_skin(body, legs, tail, [p for p in parts if p.name.startswith("Wing")])
     for g in gear:
         if g.parent:   # (trouser legs: they ride on the leg)
             continue
@@ -2079,7 +2085,10 @@ def build_dino(species):
     if evolves:
         evolves.shape_clothes(gear, legs, [k for k in ("bandana", "scarf") if NAP_NECK[species] == 0.0])
         evolves.write()
-    rest_on_ground(gear, REST_SINK.get(species, 0.25))
+    if leans:
+        leans.shape_clothes(gear, legs, [k for k in ("bandana", "scarf") if NAP_NECK.get(species) == 0.0])
+        leans.write()
+    rest_on_ground(gear, REST_SINK.get(species, 0.25), leans)
     if bare:
         bpy.data.objects.remove(bare, do_unlink=True)
     for g in gear:
@@ -2634,7 +2643,7 @@ REST_SINK = {"run_dino": 0.29, "swim_dino": 0.13}   # (Tune.CURL "SINK", less a 
 REST = {"on": ("tutu", "swim_ring"), "soft": 0.035, "tilt": 0.064, "up": 0.012}
 
 
-def rest_on_ground(gear, sink):
+def rest_on_ground(gear, sink, blob=None):
     """The tutu and the swim ring never go into the grass: what would is pressed
     flat on it, standing or lying down (asleep the body comes down by `sink`,
     Tune.CURL, and tips forward a little)."""
@@ -2647,7 +2656,7 @@ def rest_on_ground(gear, sink):
         o = g.location
         keys = g.data.shape_keys.key_blocks if g.data.shape_keys else {}
         curl, grown, both = (keys.get(k) for k in ("curl", "grown", "grown_curl"))
-        up = {"lean_" + k: n.get("lift", 0.0) for k, n in evolutions().NUMBERS.items()}
+        up = {"lean_" + k: blob.lift_of(k) / GROWN["head"] if blob else n.get("lift", 0.0) for k, n in evolutions().NUMBERS.items()}
         for v in g.data.vertices:
             i, at = v.index, v.co.copy()
             still, lying = -o.z + REST["up"], sink + REST["up"] - o.z - REST["tilt"] * at.y
@@ -2659,7 +2668,9 @@ def rest_on_ground(gear, sink):
             keys["Basis"].data[i].co = now
             for k, d in old.items():
                 k.data[i].co = now + d
-                if k.name in up:   # (a triceratops leaning toward Run stands taller)
+                if k.name in up and blob:   # (on top of being grown)
+                    k.data[i].co = now + press(at + old[grown] + d, still - up[k.name]) - press(at + old[grown], still)
+                elif k.name in up:   # (a triceratops leaning toward Run stands taller)
                     k.data[i].co = press(at + d, still - up[k.name])
             c = d_g = Vector()
             if curl:
@@ -4053,6 +4064,13 @@ def evolutions():
         sys.path.insert(0, here)
     import trike_evolutions
     return trike_evolutions
+
+
+def blob_evolutions():
+    """tools/blob_evolutions.py: what a grown blob leans toward as it trains."""
+    evolutions()   # (this folder's on the path from then on)
+    import blob_evolutions
+    return blob_evolutions
 
 
 def outfits():

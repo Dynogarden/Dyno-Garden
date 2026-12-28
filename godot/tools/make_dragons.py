@@ -524,14 +524,15 @@ def dragon(species, look):
                 key = o.shape_key_add(name="grown", from_mix=False)
                 for v in o.data.vertices:
                     key.data[v.index].co = grown_tail_at(v.co + off) - off
+                blob_evolutions().shape_tail_bits(o)
     # What sits on the body moves with it: its shape keys, copied over.
     for o in descendants(root):
         if o.type == "MESH" and o.name.startswith("Dg"):
             follow_body_keys(o, body, swing_moves(species))
             for kb in o.data.shape_keys.key_blocks:
                 kb.value = 0.0
-    if species == "triceratops":   # (…and with its second evolutions: trike_evolutions.py)
-        evolutions().shape_clothes([o for o in descendants(root) if o.type == "MESH" and o.name.startswith("Dg")],
+    if species in ("triceratops", "blob"):   # (…and with its second evolutions: trike_evolutions.py, blob_evolutions.py)
+        (evolutions() if trike else blob_evolutions()).shape_clothes([o for o in descendants(root) if o.type == "MESH" and o.name.startswith("Dg")],
                                    [bpy.data.objects["Leg" + n] for n in BABY["legs"]])
         for o in descendants(root):
             if o.type == "MESH" and o.data.shape_keys:

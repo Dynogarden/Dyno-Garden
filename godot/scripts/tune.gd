@@ -1207,8 +1207,6 @@ const GROWN := {
 	"SECONDS": 2.5,                          # growing up, it stretches out all the way in this long
 	"EAT": {"HEAD": 0.60, "BOW": 0.21, "FEET": 0.30},   # bending down to the grass (EATING.POSE's names)
 	"LINE": 0.14,                            # its ink line sits this far behind it (m; other dinos: Look.DINO_LINE_PUSH)
-	"WIDE": 1.0, "BACK": 1.04,               # its body reaches this much further out, and back, than a baby's
-	"TOP": 0.92,                             # how tall it stands, as a share of the box round all its shapes
 }
 
 # ---- Species ----
@@ -1275,14 +1273,15 @@ const EVOLVE := {
 # A triceratops keeps changing with what it trains: toward Swim, Fly, Run or Power, or a bit
 # of each. How much shows = how far its training has turned it that way × how old it is.
 const LEANING := {
-	"SPECIES": ["triceratops"],
+	"SPECIES": ["triceratops", "blob"],
 	"STATS": ["swim", "fly", "run", "power"],
 	"STEP": 0.006,               # each section of exp turns it this much of the way that's left toward its stat (about 115 sections, 14 levels, to get halfway)
 	"AGE": [0.33, 1.5],          # years: it shows least at the first (about when they grow up), and fully from the second
 	"YOUNG": 0.35,               # …and this much of it shows then
 	"FAST": 10.0,                # with "Fast growing" on in Settings (for testing): turns this many times as fast, and age doesn't matter
 	"SHOWS": 0.08, "FULL": 0.75, # the dino card mentions it from here, and calls it evolved from here
-	"TALLER": {"swim": 0.14, "fly": 0.24, "run": 0.22, "power": 0.24},   # m: how much higher its horns and frill reach then (the zoomed-in camera and its portrait leave room)
+	"TALLER": {"triceratops": {"swim": 0.14, "fly": 0.24, "run": 0.22, "power": 0.24},   # m: how much higher its horns and frill, or its crest, reach then (the zoomed-in camera and its portrait leave room)
+		"blob": {"swim": 0.16, "fly": 0.38, "run": 0.24, "power": 0.0}},
 	"SLOWLY": 0.25,              # the shape itself changes this much a second at most, so it's never sudden
 }
 const GRADE_ORDER := ["E", "D", "C", "B", "A", "S"]

@@ -4020,12 +4020,12 @@ func _run_test(delta: float) -> void:
 		for k in ["name", "species", "color", "tummy", "frown", "accessories", "baby", "grow", "build", "late_training"]:
 			d0.data.set(k, b.get(k))
 		d0._build_model()
-	# --lean=run:1 or swim:.5,power:.5: dino 0 (or --focus) is a triceratops that far into its second
-	# evolution, old enough for all of it to show.
+	# --lean=run:1 or swim:.5,power:.5: dino 0 (or --focus) is a triceratops (a blob with --evolving=blob) that
+	# far into its second evolution, old enough for all of it to show.
 	if _shot.has("lean") and not _shot.has("leaned") and _shot.t > 0.2 and dinos.size() > 0:
 		_shot["leaned"] = true
 		var who: Dino = dinos[int(_shot.get("focus", 0))]
-		who.data.species = "triceratops"
+		who.data.species = String(_shot.get("evolving", "triceratops"))
 		who.data.baby = false
 		who.data.age_min = maxf(who.data.age_min, 2.0 * Game.year_min)
 		who.data.birthdays = 2

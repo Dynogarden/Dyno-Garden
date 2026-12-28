@@ -294,8 +294,9 @@ taper, a tail curving up to a bigger ball, and freckles down its back.
   new things worn on the head there). The whole model is drawn `HEAD` as big.
 - `CHIN` is how much more the head rose than the hips did (on the model).
 - The freckles are in the skin's alpha, shown by toon_dino.gdshader's `grown`.
-- After changing the shape: rebuild the blob, its dragon parts and the crowd, in
-  that order, and check it eating (`Tune.GROWN.EAT`), asleep and in a bout.
+- What it can grow into from there: "Second evolutions".
+- After changing the shape: rebuild the blob, its dragon parts, its sleeping bandanas (`tools/bake_naps.gd`) and the
+  crowd, in that order, and check it eating (`Tune.GROWN.EAT`), asleep and in a bout.
 
 Every dino but the swim dino has three little toes on each foot, in its tummy's
 color, babies too (`TOES`, `add_toes` in make_models.py: part of the leg's mesh, so
@@ -366,7 +367,7 @@ own save on each device (saves are per address).
   Greek pillars and the bell). Props in `blocks` are walked round.
   - Frosty Field (id "frost") is the Orchard flipped left to right (`mirrored`), under
 	snow. Its pines are the owner's two pine models powdered with snow, like the
-    other trees there (`"model"` / `"snow"` / `"little"` in `Tune.DECOR`), and so is
+	other trees there (`"model"` / `"snow"` / `"little"` in `Tune.DECOR`), and so is
 	the shop's Snowy pine: no other pine model.
   - Beach: low dunes, sand, a big turquoise lagoon, no river.
   - Temple Garden: a long pond from cave to cave, two marble overpasses
@@ -533,13 +534,13 @@ personality nudges stack on their own. (Rebirth: "A dino's life".) Test: `--echo
   - Accent (`Look.accent`): one of the main color's harmonies (`Tune.HARMONY`: analogous, triadic,
     square, split, complementary), picked at hatching and saved as a turn round the color wheel
     (`DinoData.accent`), so it follows the main color when dyed. Dinos from older saves and share
-    codes, and racers without one, get one by who they are, always the same (`accent_turn`). It's a
-    little less colorful than the main color (`ACCENT.SOFT`) and fades in slowly over a good part of the legs, the
-    frill, crests, spikes, ears and the tail; the tail ball then fades from it to the wings' color.
+	codes, and racers without one, get one by who they are, always the same (`accent_turn`). It's a
+	little less colorful than the main color (`ACCENT.SOFT`) and fades in slowly over a good part of the legs, the
+	frill, crests, spikes, ears and the tail; the tail ball then fades from it to the wings' color.
   - Horns and nails (`Look.nails`): between white, beige, brown and black (`Tune.NAILS`), a bit paler than the
     main color, toward beige, so they stay close to it like real horns.
   - Where the accent and nails show is in the models' UVs, painted by `tools/accents.py`
-    (make_models.py's export runs it; to change only that, run it by itself, import, then `make_crowd.py`).
+	(make_models.py's export runs it; to change only that, run it by itself, import, then `make_crowd.py`).
 	Rivals: `"accent"` in `Tune.CUPS.CAST`, costume wings and Holly's cane horns in `Tune.LOOKS`.
   - The crowd's shader has its own short version (`crowd.gdshader`). After changing any of this, rerun
     `tools/make_loading.py` and `tools/make_icons.py`.
@@ -1397,12 +1398,24 @@ changing it, rerun `make_dragons.py -- --only=triceratops` too.
 
 ## Second evolutions
 
-A triceratops keeps changing with what it trains (the owner's idea; the looks are from
-`concepts/trike_evolutions_dynamic/`, where Fly and Run are "perfect": don't change those two):
+A triceratops and a grown blob keep changing with what they train (the owner's idea). The other dinos don't have this yet.
+
+The triceratops's looks are from `concepts/trike_evolutions_dynamic/`, where Fly and Run are "perfect": don't change those two.
 
 - **Swim**: wave horns, a webbed frill on spines, webbed feet. **Fly**: tall harp horns, a wavy
   airy frill, bigger wings. **Run**: horns and a spiky frill streaming back, leaner, longer legs.
   **Power**: bull horns, stockier, thick pointed scales round the frill. All keep the frill, horns and tail.
+
+The blob's are the owner's picks from `concepts/blob_evolutions/` (`8_final_four.png`), each like a real dinosaur. A baby that
+trains mostly one stat becomes another kind of dino, so these are for the ones that stay blobs:
+
+- **Swim**: a spinosaur's low striped sail and an axolotl's frilly gills, a paddle of a tail, webbed feet, dots along its
+  sides. **Fly**: a pteranodon's long crest, long wings with colored tips, a kite for a tail ball. **Run**: a parasaurolophus's
+  ringed crest curling down behind its head (so nobody mixes it up with Fly's), lean, long legs, racing streaks.
+  **Power**: an ankylosaur's blunt horns, armor and club tail, broad. All keep the round mouthless face and petal wings.
+
+How it works, for both:
+
 - **How far** (`Tune.LEANING`, `DinoData`): `align` says how much its training since it evolved has
   turned it toward each stat. Every section of exp, however it's earned, takes it `STEP` of what's left
   of the way (`lean_toward`) and as much off the others, so the four never add up to more than 1 and it can always change its mind.
@@ -1411,18 +1424,25 @@ A triceratops keeps changing with what it trains (the owner's idea; the looks ar
   Reborn dinos start again; dinos from before this get theirs worked out from their exp (`_lean_from_before`).
   It's saved, and it's in share codes. The card's About page says "Leaning toward Swim and Fly".
   Rivals with a look of their own, and Bramble, never lean.
-- **The model**: one `triceratops.glb` with four shape keys, `lean_swim` / `_fly` / `_run` / `_power`, on
+- **The triceratops's model**: one `triceratops.glb` with four shape keys, `lean_swim` / `_fly` / `_run` / `_power`, on
   the skin, horns, legs, tail, scales and everything it wears. `tools/trike_evolutions.py` (used by
   make_models.py) sculpts each kind whole (`NUMBERS`, `HORNS`) and lays today's skin onto it (it prints
   how well each fits: "LAID"). `lean_…_curl` and `lean_…_swing` are what a kind changes about
   curling up and swinging its head. The frill has extra points for the spikes (`finer`), and the scales are a part of
   their own, "Studs", tucked inside the rim until it leans toward Power.
-- **In the game**: `scripts/evolved.gd` sets the keys and moves what isn't skin (eyes, legs, wings,
-  tail ball, a shell, how tall it stands) from `models/trike_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
+- **The blob's model**: the same four keys, on top of its "grown" shape (`tools/blob_evolutions.py`, `KINDS`). What today's blob hasn't
+  got at all is a part of its own, `Evo_<stat>_<what>`: crests, gills, sail, armor, webbed toes. They sit tucked away inside it,
+  hidden until it leans that way, then grow out. Dots, streaks and wing tips are minus numbers in the UVs, shown by
+  toon_dino.gdshader's `later`. Tools that load `blob.glb` have to skip the `Evo_` parts (`make_crowd.py` does).
+- **In the game**: `scripts/evolved.gd` sets the keys and moves what isn't skin (legs, wings, tail, tail ball, how tall
+  it stands; a triceratops's eyes) from `models/trike_evolutions.json` / `blob_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
+  A blob's sail or armor makes way for a shell, dragon spines or clothes in the same spot (`make_room`), and a party hat tips
+  forward of a crest (blob_evolutions.py's `TIP`).
 - **After changing a shape**: `make_models.py -- --only=triceratops`, `make_dragons.py -- --only=triceratops`,
-  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops`.
+  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops` (or `blob` in all three).
   `accents.py` rounds its points off (`LIGHT`), so all those shapes stay a small download.
-- Test: `--lean=run:1` or `--lean=swim:.5,power:.5` (with `--focus=0`, `--sleep`, `--dragon=moon`, `--race=…`).
+- Test: `--lean=run:1` or `--lean=swim:.5,power:.5` (with `--focus=0`, `--sleep`, `--dragon=moon`, `--race=…`);
+  `--evolving=blob` for a blob.
 
 ## 🐉 Dragonfruit
 

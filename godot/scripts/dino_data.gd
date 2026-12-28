@@ -727,7 +727,7 @@ static func from_dict(src: Dictionary) -> DinoData:
 	var lt: Dictionary = src.get("lateTraining", {})
 	for k in lt:
 		d.late_training[k] = int(lt[k])
-	if src.get("align") is Dictionary:
+	if src.get("align") is Dictionary and not src.align.is_empty():
 		for k in src.align:
 			if k in Tune.LEANING.STATS:
 				d.align[k] = clampf(float(src.align[k]), 0.0, 1.0)

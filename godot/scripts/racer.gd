@@ -190,16 +190,20 @@ func setup(d: DinoData) -> void:
 		for n in ["TailBall", "TailHeart"]:
 			if _parts.has(n):
 				_parts[n].transform = _rest[n]
-	if _parts.has("Studs"):   # a triceratops's second evolutions (like dino.gd's _show_evolved)
+	if Evolved.on(_parts):   # second evolutions (like dino.gd's _show_evolved)
 		_evo = d.leaning()
-		_moved = Evolved.place(_parts, _rest.duplicate(), _rest, _evo)
-		_up = Evolved.lift(_evo) * _model.scale.x
-		_gear.append(_parts["Studs"])
+		var so_far := _moved
+		_moved = Evolved.place(d.species, _parts, _rest.duplicate(), _rest, _evo)
+		for n in so_far:
+			_moved[n] = so_far[n] + _moved.get(n, Vector3.ZERO)
+		_up = Evolved.lift(d.species, _evo) * _model.scale.x
+		_gear.append_array(Evolved.on_body(_parts))
+		Evolved.make_room(_parts, d.accessories, d)
 		Evolved.shape(body, _evo)
-		Evolved.wear(_gear, _evo, 0.0)
+		Evolved.wear(d.species, _gear, _evo, 0.0)
 		for mi in _skin:
 			if not mi.has_meta("dragon"):
-				Evolved.skin(mi, _evo, _rest[mi.name].origin.y if _rest.has(mi.name) else mi.position.y)
+				Evolved.skin(d.species, mi, _evo, _rest[mi.name].origin.y if _rest.has(mi.name) else mi.position.y, _grown)
 		for n in _rest:
 			if n.begins_with("Tail") or n.begins_with("Wing") or n.begins_with("Leg"):
 				_parts[n].transform = _rest[n]
@@ -486,7 +490,7 @@ func reach(head := 0.0, lean := 0.0) -> float:
 func _gather_points() -> void:
 	var ahead := Grown.move() * _grown   # (a grown blob: its head is what reaches furthest)
 	for mi in Look.meshes(_model):
-		if not mi.visible or not mi.mesh or mi.name.begins_with("Tail") or mi.name.begins_with("Wing"):
+		if not mi.visible or not mi.mesh or mi.name.begins_with("Tail") or mi.name.begins_with("Wing") or mi.name.begins_with("Evo_"):
 			continue
 		var at := mi.transform
 		var up := mi.get_parent() as Node3D

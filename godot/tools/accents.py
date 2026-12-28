@@ -17,7 +17,7 @@ import numpy as np
 
 BASE = {"thistle": "flyno", "edelweiss": "flyno", "burr": "run_dino", "teasel": "run_dino", "nettle": "swim_dino", "sundew": "swim_dino", "holly": "triceratops"}
 DINOS = ("blob", "triceratops", "flyno", "run_dino", "swim_dino")
-LIGHT = ("triceratops",)   # (its many shapes would make it a big download: Glb.round_off)
+LIGHT = ("triceratops", "blob")   # (its many shapes would make it a big download: Glb.round_off)
 TAIL = 0.92           # the tail fades into its ball over this share of its length
 FOOT = {"flyno": 0.42, "run_dino": 0.50, "": 0.36}   # a leg's color fades slowly out to this high up (m)
 BALL = (0.05, 0.75)   # the tail ball fades from the accent color to the wings', from where it joins (0) to its far side (1)
@@ -229,12 +229,16 @@ def add(path, kind=""):
             col = g.read(prim["attributes"]["COLOR_0"]).astype(float)
             W = P + at[i]
             show, nail = np.zeros(len(P)), np.zeros(len(P))
+            if kind == "blob" and part == "Body":   # (only what its second evolutions bring: blob_evolutions.py has painted that)
+                continue
             if part == "TailBall":
                 tail = next(j for j, m in enumerate(nodes) if m["name"] == "Tail")
                 T = g.read(g.j["meshes"][nodes[tail]["mesh"]]["primitives"][0]["attributes"]["POSITION"]).astype(float) + at[tail]
                 T = T[np.argsort(((T - at[i]) ** 2).sum(1))[:60]].mean(0) - at[i]   # (the end of the tail, from the ball's middle)
                 along = P @ (-T / np.linalg.norm(T))
                 show = 1.0 - ease((along - along.min()) / np.ptp(along), *BALL)
+                if kind == "blob" and "TEXCOORD_0" in prim["attributes"]:   # (…and the end of Fly's kite)
+                    nail = np.minimum(g.read(prim["attributes"]["TEXCOORD_0"])[:, 1].astype(float), 0.0)
             elif part.startswith("Horn"):
                 nail[:] = 1.0
             elif part == "Tail":

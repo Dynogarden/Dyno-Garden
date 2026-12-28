@@ -274,11 +274,8 @@ func _measure_footprint() -> void:
 	_foot_half_w = box.size.x * 0.5
 	_foot_front = box.end.z
 	_foot_back = box.position.z
-	if data.species == "blob":   # (that box has room for its grown shape)
-		_foot_half_w *= lerpf(1.0 / Tune.GROWN.WIDE, 1.0, _grown)
-		_foot_back *= lerpf(1.0 / Tune.GROWN.BACK, 1.0, _grown)
-	elif _evolves():   # (…or for all its second evolutions)
-		var reach := Evolved.box(_evo)
+	if _evolves():   # (that box has room for all its other shapes)
+		var reach := Evolved.box(data.species, _evo, _grown if data.species == "blob" else 1.0)
 		_foot_half_w = reach[0]
 		_foot_front = reach[1]
 		_foot_back = reach[2]
@@ -352,8 +349,8 @@ func dress() -> void:
 			var f := _fade
 			_fade = -1.0
 			set_fade(f)
-	if _parts.has("Studs"):   # (the scales on its frill follow the head like a hat)
-		_gear.append(_parts["Studs"])
+	_gear.append_array(Evolved.on_body(_parts))   # (the scales on its frill, or a crest, follow the head like a hat)
+	Evolved.make_room(_parts, worn, data)
 	Gear.set_shape(_gear, "curl", _curl)
 	Gear.nap(_gear, _curl)
 	if data.species == "blob":
@@ -449,45 +446,51 @@ func apply_size() -> void:
 			_reshape(n, Vector3.ONE * _dragon.wing_size)
 	if data.species == "blob":
 		_show_grown()
-	elif _evolves():
+	if _evolves():
 		_show_evolved()
 
 
 ## Does its model have second evolutions?
 func _evolves() -> bool:
-	return _parts.has("Studs")
+	return Evolved.on(_parts)
 
 
-## A triceratops, as far as it leans toward each stat (Tune.LEANING): its skin, its parts, what
-## it wears, and how it bends down to eat and curls up.
+## A triceratops or a blob, as far as it leans toward each stat (Tune.LEANING): its skin, its parts,
+## what it wears, and how it bends down to eat and curls up. (A blob's goes on top of being grown.)
 func _show_evolved() -> void:
-	_moved = Evolved.place(_parts, _base_rest, _rest, _evo)
-	_shape_lift = Evolved.lift(_evo)
-	_curl_cfg = Evolved.lie(_curl_own, _evo)
+	var who := data.species
+	var blob := who == "blob"
+	var so_far := _moved if blob else {}
+	_moved = Evolved.place(who, _parts, _rest.duplicate() if blob else _base_rest, _rest, _evo)
+	for n in so_far:
+		_moved[n] = so_far[n] + _moved.get(n, Vector3.ZERO)
+	if not blob or not data.baby:   # (a baby leaning toward an evolution has its own)
+		_shape_lift = Evolved.lift(who, _evo)
+	_curl_cfg = Evolved.lie(who, _curl_cfg if blob else _curl_own, _evo)
 	Evolved.shape(_body_mesh, _evo)
 	Evolved.curl(_body_mesh, _evo, _curl)
 	Evolved.swing(_body_mesh, _evo, sin(_head) / _swing_cfg.A)
-	Evolved.wear(_gear, _evo, _curl)
+	Evolved.wear(who, _gear, _evo, _curl)
 	for mi in _gear:
 		Evolved.swing(mi, _evo, sin(_head) / _swing_cfg.A)
 	for mi in _skin:
 		if is_instance_valid(mi) and not mi.has_meta("dragon"):
-			Evolved.skin(mi, _evo, _rest[mi.name].origin.y if _rest.has(mi.name) else mi.position.y)
+			Evolved.skin(who, mi, _evo, _rest[mi.name].origin.y if _rest.has(mi.name) else mi.position.y, _grown)
 	# On longer legs it bows further, down to the same fruit.
-	var cfg: Dictionary = Tune.EATING.POSE.merged(Tune.SPECIES.get(data.species, {}).get("eat", {}), true)
-	var mouth := _turned(_mouth(), cfg.HEAD)
+	var cfg: Dictionary = _eat_cfg.duplicate() if blob else Tune.EATING.POSE.merged(Tune.SPECIES.get(who, {}).get("eat", {}), true)
+	var mouth := _turned(_mouth(), cfg.HEAD) + Grown.move() * _grown
 	var low := _bowed(mouth, cfg.BOW).y
 	_eat_cfg.BOW = cfg.BOW
 	for i in 24:
-		if _bowed(mouth + Vector3(0, _shape_lift, 0), _eat_cfg.BOW).y <= low:
+		if data.baby or _bowed(mouth + Vector3(0, _shape_lift, 0), _eat_cfg.BOW).y <= low:
 			break
 		_eat_cfg.BOW += 0.01
 	_measure_footprint()
 
 
-## How much higher than usual its horns and frill reach (m), for the camera.
+## How much higher than usual its horns, frill or crest reach (m), for the camera.
 func taller() -> float:
-	return Evolved.taller(_evo) * _model.scale.y
+	return Evolved.taller(data.species, _evo) * _model.scale.y
 
 
 ## Its shape follows its training and its age, a little at a time.
@@ -581,7 +584,7 @@ func _hands_point() -> Vector3:
 func bite_reach() -> float:
 	if has_hands():
 		return 0.95 * _model.scale.x
-	var up := Vector3(0, _shape_lift if _evolves() else 0.0, 0)
+	var up := Vector3(0, _shape_lift if _evolves() and not data.baby else 0.0, 0)
 	var p := _bowed(_turned(_mouth(), _eat_cfg.HEAD) + Grown.move() * _grown + up, _eat_cfg.BOW)
 	return (p.z + float(_eat_cfg.PAST)) * _model.scale.x
 
@@ -1404,8 +1407,9 @@ func gesture(pose: Dictionary, seconds: float) -> void:
 
 ## How tall it stands, in the garden (m).
 func height() -> float:
-	var fits: float = Tune.GROWN.TOP if data.species == "blob" else 1.0   # (the box has room for its other shapes)
-	return (_body_mesh.transform * _body_mesh.mesh.get_aabb()).end.y * _model.scale.x * fits if _body_mesh and _body_mesh.mesh else 1.3
+	if data.species == "blob" and _evolves():   # (its mesh's box has room for all its other shapes)
+		return (float(Evolved.box("blob", _evo, _grown)[3]) + _shape_lift) * _model.scale.x + taller()
+	return (_body_mesh.transform * _body_mesh.mesh.get_aabb()).end.y * _model.scale.x if _body_mesh and _body_mesh.mesh else 1.3
 
 
 func _alive(job: int) -> bool:

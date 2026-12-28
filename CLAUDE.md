@@ -1327,7 +1327,13 @@ addresses, keys, or other people's material, in files or in messages.
   `concepts/trike_evolutions_dynamic/`. The owner calls Fly and Run perfect: don't change those two. Their
   rules: always keep its frill, horns and tail; Power's scales are the main color with accent tips. Whatever is
   added to a triceratops (clothes, dragon parts) has to follow the four shape keys: rebuild as the README says.
-  Only the triceratops has them so far. Test `--lean=run:1 --focus=0`.
+  Test `--lean=run:1 --focus=0`.
+- The grown blob has second evolutions too (`tools/blob_evolutions.py`; the owner's picks are in
+  `concepts/blob_evolutions/8_final_four.png`): Swim a spinosaur's sail with an axolotl's gills, Fly a pteranodon, Run a
+  parasaurolophus whose ringed crest curls down behind its head (so players can't mix it up with Fly's), Power an
+  ankylosaur (the owner's favorite: keep it as it is). Dinosaurs, not other animals, and easy to tell apart: the owner's rules for
+  the next dinos' too. All keep the round mouthless face and petal wings. Clothes and dragon parts follow all four:
+  rebuild as the README says. Test `--evolving=blob --lean=run:1 --focus=0`. The flyno, run dino and swim dino have none yet.
 - The regular trampoline (`trampoline_plain`) is back beside the cloud one. The
   owner's 2D drawing of a trampoline (`2dproto/assets/toys/`) has a rainbow rim and
   a yellow star, if they'd like the 3D one to match.

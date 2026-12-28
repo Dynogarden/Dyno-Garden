@@ -199,13 +199,17 @@ func _cut(skin: ArrayMesh) -> ArrayMesh:
 	for n: String in ["power", "run", "swim", "fly"]:
 		if n in names:
 			shapes[n] = _less(_lift(_shaped(skin, {"curl": 1.0, n: 1.0}), near, 0.0), asleep)
-	for n: String in ["lean_swim", "lean_fly", "lean_run", "lean_power"]:   # (a triceratops's second evolutions, asleep)
-		if n in names:
-			shapes[n] = _less(_lift(_shaped(skin, {"curl": 1.0, n: 1.0, n + "_curl": 1.0}), near, 0.0), asleep)
+	var lies := {"curl": 1.0}
+	var before := asleep
 	if "grown" in names:
 		shapes["grown"] = _less(_lift(_shaped(skin, {"grown": 1.0}), near, 0.0), base)
 		var both := _lift(_shaped(skin, {"curl": 1.0, "grown": 1.0, "grown_curl": 1.0}), near, 0.0)
 		shapes["grown_curl"] = _less(_less(both, asleep), shapes.grown)
+		lies = {"curl": 1.0, "grown": 1.0, "grown_curl": 1.0}
+		before = both
+	for n: String in ["lean_swim", "lean_fly", "lean_run", "lean_power"]:   # (second evolutions, asleep; a blob's go on top of being grown)
+		if n in names:
+			shapes[n] = _less(_lift(_shaped(skin, lies.merged({n: 1.0, n + "_curl": 1.0})), near, 0.0), before)
 	var drop := spots.map(func(s): return _on(s.at).y)   # (how far down the hanging end)
 	for go in CALM:
 		drop = range(drop.size()).map(func(i): return near[i].keys().reduce(func(sum, j): return sum + drop[j], drop[i]) / (near[i].size() + 1))
