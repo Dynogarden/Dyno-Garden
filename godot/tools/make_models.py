@@ -2048,7 +2048,7 @@ def build_dino(species):
     if species == "blob":
         legs = [p for p in parts if p.name.startswith("Leg")]
         learn_growing(body, legs)
-    swims = swim_evolutions() if species == "swim_dino" else None
+    swims = {"swim_dino": swim_evolutions, "run_dino": run_evolutions}.get(species, lambda: None)()
     if swims:
         swims.get_ready(globals(), body)
     gear = build_accessories(body, species, bare or body)
@@ -2064,7 +2064,7 @@ def build_dino(species):
         scales = evolves.learn(body, bare, legs, tail, horns)
         evolves.note_today(next(p for p in parts if p.name == "WingR_nub").location)
         parts.append(scales)
-    if swims:   # and the swim dino's
+    if swims:   # and the swim dino's or run dino's
         legs = [p for p in parts if p.name.startswith("Leg")]
         parts += [o for o in swims.learn(body, legs, tail) if o.parent is None]
     if species == "run_dino":
@@ -2100,6 +2100,8 @@ def build_dino(species):
     if swims:
         swims.shape_clothes(gear, legs)
         swims.write()
+        if species == "run_dino":
+            swims.shape_face([wob])
     rest_on_ground(gear, REST_SINK.get(species, 0.25), leans, {"lean_" + k: swims.lift_of(k) for k in swims.KEYS} if swims else None)
     if bare:
         bpy.data.objects.remove(bare, do_unlink=True)
@@ -4093,6 +4095,13 @@ def swim_evolutions():
     evolutions()
     import swim_evolutions
     return swim_evolutions
+
+
+def run_evolutions():
+    """tools/run_evolutions.py: what a run dino leans toward as it trains."""
+    swim_evolutions()
+    import run_evolutions
+    return run_evolutions
 
 
 def outfits():

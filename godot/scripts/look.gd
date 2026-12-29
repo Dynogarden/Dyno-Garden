@@ -208,8 +208,9 @@ static func bold_line(mi: MeshInstance3D) -> void:
 static func paint(skin_parts: Array[MeshInstance3D], d: DinoData) -> void:
 	var main := Color(d.color)
 	var wings := pale(main)
+	var tips := accent(main, d.accent_turn())
 	var colors := {"main_color": main, "wing_color": wings, "tummy_color": Color(d.tummy) if d.tummy != "" else tummy(main),
-		"accent_color": accent(main, d.accent_turn()), "nail_color": nails(main), "finish": Tune.FINISH_IDS.get(d.finish, 0.0)}
+		"accent_color": tips, "band_color": rich(main, tips), "nail_color": nails(main), "finish": Tune.FINISH_IDS.get(d.finish, 0.0)}
 	for mi in skin_parts:
 		for k in colors:
 			param(mi, k, colors[k])
@@ -229,6 +230,19 @@ static func accent(main: Color, turn: float) -> Color:
 		var up := main.ok_hsl_l < 0.72
 		light = maxf(light, main.ok_hsl_l + Tune.ACCENT.APART) if up else minf(light, main.ok_hsl_l - Tune.ACCENT.APART)
 	return Color.from_ok_hsl(c.ok_hsl_h, maxf(main.ok_hsl_s * Tune.ACCENT.SOFT, Tune.ACCENT.COLORFUL), light)
+
+
+## The band where the accent color starts: the main color, more vivid and a little deeper, leaning a touch away from the
+## accent color. White, gray and black dinos have no color to make richer: theirs is made from the accent color (Tune.BAND).
+static func rich(main: Color, tips: Color) -> Color:
+	var away := -signf(wrapf(tips.ok_hsl_h - main.ok_hsl_h, -0.5, 0.5)) * Tune.BAND.AWAY
+	var own_one := _richer(main, away)
+	return own_one.lerp(_richer(tips, 0.0), 1.0 - smoothstep(Tune.BAND.PLAIN[0], Tune.BAND.PLAIN[1], main.ok_hsl_s))
+
+
+static func _richer(c: Color, away: float) -> Color:
+	var b: Dictionary = Tune.BAND
+	return Color.from_ok_hsl(fposmod(c.ok_hsl_h + away, 1.0), clampf(c.ok_hsl_s * b.MORE, b.COLORFUL[0], b.COLORFUL[1]), clampf(c.ok_hsl_l - b.DEEPER, b.LIGHT[0], b.LIGHT[1]))
 
 
 ## Horns and nails: whichever color from white through beige and brown to black is about as

@@ -2,7 +2,8 @@
 
 Works on finished models (models/<dino>.glb): adds one more hidden layer of paint, the UVs, which
 dinos have no other use for. x = how much of the accent color shows (0 to 1: it fades in), y = 1
-on horns and nails. Nothing else in the file changes. make_models.py's export does this by
+on horns and nails. Legs, arms, the tail and a frill have a soft band of a richer color where the accent color starts
+(Look.rich): there y = MARK, and x runs from the band's outer edge (0) to the tip (1). Nothing else in the file changes. make_models.py's export does this by
 itself, for every dino and rival; to redo them all without rebuilding (after changing a number here):
 
     python godot/tools/accents.py
@@ -17,7 +18,7 @@ import numpy as np
 
 BASE = {"thistle": "flyno", "edelweiss": "flyno", "burr": "run_dino", "teasel": "run_dino", "nettle": "swim_dino", "sundew": "swim_dino", "holly": "triceratops"}
 DINOS = ("blob", "triceratops", "flyno", "run_dino", "swim_dino")
-LIGHT = ("triceratops", "blob", "swim_dino")   # (its many shapes would make it a big download: Glb.round_off)
+LIGHT = ("triceratops", "blob", "swim_dino", "run_dino")   # (its many shapes would make it a big download: Glb.round_off)
 TAIL = 0.92           # the tail fades into its ball over this share of its length
 FOOT = {"flyno": 0.42, "run_dino": 0.50, "": 0.36}   # a leg's color fades slowly out to this high up (m)
 BALL = (0.05, 0.75)   # the tail ball fades from the accent color to the wings', from where it joins (0) to its far side (1)
@@ -28,10 +29,53 @@ MIDDLE = 1.02         # how high the middle of the frill is (TRIKE["rim"])
 EARS = (1.04, 1.42)   # up the swim dino's ears (m)
 TIPS = (-0.15, 0.9)   # up a spike or crest feather
 
+# The soft band, and the fade after it: where the band starts, its middle, and where it's all accent color. (TAIL, FOOT and
+# HAND above still paint what second evolutions grow there: fins, webbing, armor. The shader draws those colors nearer the tips.)
+BAND_LEG = {"run_dino": (0.27, 0.165, 0.03), "": (0.24, 0.165, 0.03)}   # how high up a leg (m)
+BAND_TAIL = (0.53, 0.68, 0.97)    # along the tail
+BAND_HAND = (0.30, 0.52, 0.95)    # along an arm or flipper
+BAND_FRILL = (0.235, 0.150, 0.0)  # in from the frill's rim (m)
+EVEN = 0.04           # the frill's band has its corners rounded over about this far (m)
+MARK = 0.1            # y where there's a band
+# These three are toon_dino.gdshader's: keep them in step.
+BAND, FADE, SMALL = 0.35, 0.43, 0.38   # x at the band's middle (it's as wide on both sides); where the accent starts after it; and where it starts on parts with no band
+
 
 def ease(x, a, b):
     t = np.clip((x - a) / (b - a), 0.0, 1.0)
     return t * t * (3 - 2 * t)
+
+
+def even(x):
+    """What ease() turned into x (0 to 1), before it did."""
+    return 0.5 - np.sin(np.arcsin(np.clip(1.0 - 2.0 * x, -1.0, 1.0)) / 3.0)
+
+
+def band(at, where):
+    """x for a part with a band. where: one of the BAND_s."""
+    outer, middle, tip = where
+    way = np.sign(tip - outer)
+    return np.interp(np.asarray(at) * way, [outer * way, middle * way, tip * way], [0.0, BAND, 1.0])
+
+
+def shown(much):
+    """x that makes a part with no band show just this much of the accent color."""
+    return ease(np.where(much > 0.0, SMALL + (1.0 - SMALL) * even(much), 0.0), 0.0, 1.0)
+
+
+def frill_band(W, show):
+    """The frill's band, in one soft curve: every point takes the middle of what's around it, three times over."""
+    _, first, same = np.unique(np.round(W, 4), axis=0, return_index=True, return_inverse=True)
+    P, t, same = W[first], even(show)[first], same.reshape(-1)
+    up = np.where(P[:, 1] > 0.72)[0]
+    Q, many = P[up], []
+    for i in range(0, len(Q), 400):
+        many.append(np.exp(-((Q[i:i + 400, None] - Q[None]) ** 2).sum(2) / (2 * EVEN ** 2)))
+    many = np.concatenate(many)
+    many /= many.sum(1)[:, None]
+    for _ in range(3):
+        t[up] = many @ t[up]
+    return band((1.0 - t[same]) * FRILL[1], BAND_FRILL)
 
 
 class Glb:
@@ -118,6 +162,59 @@ class Glb:
                 for t in p.get("targets", ()):
                     for what, i in t.items():
                         to(i, 2.0 ** -13 if what == "POSITION" else 2.0 ** -7, 2.0 ** -13 if what == "POSITION" else 2.0 ** -6)
+
+    def normals(self, i, new=None):
+        """The slants written in an accessor (0 where nothing is); new: writes these instead. Gives the accessor they're in."""
+        a = self.j["accessors"][i]
+        n, some = a["count"], a.get("sparse")
+        if new is None:
+            out = self.read(i).astype(float).copy() if "bufferView" in a else np.zeros((n, 3))
+            if some:
+                def part(what, kind, wide):
+                    return np.frombuffer(bytes(self.bin), kind, some["count"] * wide, self.j["bufferViews"][some[what]["bufferView"]].get("byteOffset", 0) + some[what].get("byteOffset", 0))
+                out[part("indices", {5121: "u1", 5123: "<u2", 5125: "<u4"}[some["indices"]["componentType"]], 1)] += part("values", "<f4", 3).reshape(-1, 3)
+            return out
+        while len(self.bin) % 4:
+            self.bin.append(0)
+        data = new.astype("<f4").tobytes()
+        self.j["bufferViews"].append({"buffer": 0, "byteOffset": len(self.bin), "byteLength": len(data)})
+        self.bin += data
+        self.j["accessors"].append({"bufferView": len(self.j["bufferViews"]) - 1, "componentType": 5126, "count": n, "type": "VEC3"})
+        return len(self.j["accessors"]) - 1
+
+    def straighten(self, node):
+        """A part a second evolution grows is tucked away small and crumpled inside the dino until it shows, and the
+        way it faces was worked out from that: curled up asleep it came out scratchy, with black cracks. This works
+        it out from the part all grown instead."""
+        kind = node["name"].split("_")[1]
+        m = self.j["meshes"][node["mesh"]]
+        names = m.get("extras", {}).get("targetNames", [])
+        if "lean_" + kind not in names:
+            return
+        for p in m["primitives"]:
+            tri = self.read(p["indices"]).reshape(-1, 3).astype(int)
+            P = self.read(p["attributes"]["POSITION"]).astype(float)
+            by = {k: self.normals(t["POSITION"]) for k, t in zip(names, p["targets"])}
+
+            def faces(Q):
+                n = np.cross(Q[tri[:, 1]] - Q[tri[:, 0]], Q[tri[:, 2]] - Q[tri[:, 0]])
+                out = np.zeros_like(Q)
+                for k in range(3):
+                    np.add.at(out, tri[:, k], n)
+                return out / np.maximum(np.linalg.norm(out, axis=1), 1e-12)[:, None]
+            grown = P + by["lean_" + kind]
+            out = faces(grown)
+            p["attributes"]["NORMAL"] = self.normals(p["attributes"]["NORMAL"], out)
+            still = None
+            for k, t in zip(names, p["targets"]):
+                if "NORMAL" not in t:
+                    continue
+                more = {"curl": "_curl", "swing_a": "_swing"}.get(k)
+                if more or k == "swing_b":
+                    t["NORMAL"] = self.normals(t["NORMAL"], faces(grown + by[k] + by.get("lean_" + kind + str(more), 0.0)) - out)
+                else:   # (as it grows it faces the same way)
+                    still = self.normals(t["NORMAL"], np.zeros_like(P)) if still is None else still
+                    t["NORMAL"] = still
 
     def write(self, path):
         while len(self.bin) % 4:
@@ -208,8 +305,9 @@ def frill_tips(W, all=None):
     return np.where(past, 1.0, 1.0 - ease(gap, *FRILL)) * on
 
 
-def add(path, kind=""):
-    """Paints a model. kind: whose shape it is, if its file name doesn't say. False: not a dino."""
+def add(path, kind="", again=False):
+    """Paints a model. kind: whose shape it is, if its file name doesn't say. again: only the paint, over
+    the old (what its second evolutions grow has been straightened already). False: not a dino."""
     name = os.path.splitext(os.path.basename(path))[0]
     kind = kind or BASE.get(name, name)
     if kind not in DINOS:
@@ -221,7 +319,7 @@ def add(path, kind=""):
     scales = [g.read(p["attributes"]["POSITION"]).astype(float) + at[i] for i, n in enumerate(nodes) if n["name"] in ("Body", "Studs") for p in g.j["meshes"][n["mesh"]]["primitives"]]
     for i, n in enumerate(nodes):
         part = n["name"]
-        if "mesh" not in n or not (part in ("Body", "Tail", "TailBall", "Studs") or part.startswith(("Leg", "Horn"))):
+        if "mesh" not in n or not (part in ("Body", "Tail", "TailBall", "Studs") or part.startswith(("Leg", "Horn", "Evo_swim_Web"))):
             continue
         for prim in g.j["meshes"][n["mesh"]]["primitives"]:
             P = g.read(prim["attributes"]["POSITION"]).astype(float)
@@ -231,12 +329,14 @@ def add(path, kind=""):
             show, nail = np.zeros(len(P)), np.zeros(len(P))
             if kind == "blob" and part == "Body":   # (only what its second evolutions bring: blob_evolutions.py has painted that)
                 continue
-            if part == "TailBall":
+            if part.startswith("Evo_swim_Web"):   # (the webbing between its toes is all accent color)
+                show[:] = 1.0
+            elif part == "TailBall":
                 tail = next(j for j, m in enumerate(nodes) if m["name"] == "Tail")
                 T = g.read(g.j["meshes"][nodes[tail]["mesh"]]["primitives"][0]["attributes"]["POSITION"]).astype(float) + at[tail]
                 T = T[np.argsort(((T - at[i]) ** 2).sum(1))[:60]].mean(0) - at[i]   # (the end of the tail, from the ball's middle)
                 along = P @ (-T / np.linalg.norm(T))
-                show = 1.0 - ease((along - along.min()) / np.ptp(along), *BALL)
+                show = shown(1.0 - ease((along - along.min()) / np.ptp(along), *BALL))
                 if kind == "blob" and "TEXCOORD_0" in prim["attributes"]:   # (…and the end of Fly's kite)
                     nail = np.minimum(g.read(prim["attributes"]["TEXCOORD_0"])[:, 1].astype(float), 0.0)
             elif part.startswith("Horn"):
@@ -244,19 +344,23 @@ def add(path, kind=""):
             elif part == "Tail":
                 end = at[ball] - at[i]
                 along = (P @ end) / (end @ end)
-                show = np.maximum(ease(along, 1.0 - TAIL, 0.97), tips(P, tri))
+                x = band(along, BAND_TAIL)
+                own = pieces(P, tri) == 0   # (not the spikes along it: those only fade)
+                show = np.where(own, x, np.maximum(tips(P, tri), shown(ease(x, FADE, 1.0))))
+                nail = own * MARK
             elif part.startswith("Leg"):
                 if kind == "swim_dino" or (kind == "run_dino" and part[3] == "F"):
                     far = np.linalg.norm(P, axis=1)
-                    show = ease(far / far.max(), *HAND)
+                    show = band(far / far.max(), BAND_HAND)
                 elif name != "thistle":   # (his lower legs are dark)
-                    show = 1.0 - ease(W[:, 1], 0.03, FOOT.get(kind, FOOT[""]))
-                nail = (col[:, 2 if name == "thistle" else 0] > 0.5) * 1.0
+                    show = band(W[:, 1], BAND_LEG.get(kind, BAND_LEG[""]))
+                nail = np.where(col[:, 2 if name == "thistle" else 0] > 0.5, 1.0, 0.0 if name == "thistle" else MARK)
             elif kind == "triceratops":
                 show = frill_tips(W, np.concatenate(scales) if len(scales) > 1 else None)
                 if part == "Body":   # (broad shoulders that come up to the frill stay plain: they face up, the frill's underside down)
                     up = g.read(prim["attributes"]["NORMAL"])[:, 1].astype(float)
-                    show = show * np.where(W[:, 1] < SHOULDERS, 1.0 - ease(up, -0.15, 0.1), 1.0)
+                    show = frill_band(W, show * np.where(W[:, 1] < SHOULDERS, 1.0 - ease(up, -0.15, 0.1), 1.0))
+                    nail[:] = MARK
                 else:   # (scales that only grow as it leans toward Power: colored as they'll be, all grown)
                     grown = [g.moved(m, "lean_power") + at[i] for i, m in enumerate(nodes) if m["name"] in ("Body", "Studs")]
                     show = frill_tips(g.moved(n, "lean_power") + at[i], np.concatenate(grown))
@@ -267,7 +371,13 @@ def add(path, kind=""):
                     show, nail = np.where(show > 0.0, show, old[:, 0]), old[:, 1]
             elif kind in ("flyno", "run_dino"):
                 show = tips(P, tri)
+                if "TEXCOORD_0" in prim["attributes"]:   # (…and what a run dino's second evolutions bring: run_evolutions.py)
+                    old = np.minimum(g.read(prim["attributes"]["TEXCOORD_0"]).astype(float), 0.0)
+                    show, nail = np.where(show > 0.0, show, old[:, 0]), old[:, 1]
             g.put(prim, np.stack([show, nail], 1))
+    for n in nodes:
+        if n["name"].startswith("Evo_") and "mesh" in n and not again:
+            g.straighten(n)
     if name in LIGHT:
         g.round_off()
     g.write(path)
@@ -277,5 +387,5 @@ def add(path, kind=""):
 if __name__ == "__main__":
     here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
     for k in list(DINOS) + list(BASE):
-        add(os.path.join(here, k + ".glb"))
+        add(os.path.join(here, k + ".glb"), again=True)
         print("painted", k)

@@ -182,7 +182,7 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 - `scripts/tune.gd`: every tuning number, with notes (same values as the prototype).
 - `scripts/dino.gd`: a dino's model, colors, animations and behaviour.
 - `scripts/dino_data.gd`: what's saved per dino (needs, stats, grades, exp).
-- `scripts/evolved.gd`: a triceratops's, blob's and swim dino's second evolutions ("Second evolutions").
+- `scripts/evolved.gd`: a triceratops's, blob's, swim dino's and run dino's second evolutions ("Second evolutions").
 - `scripts/garden.gd`: the 3D world, camera and touch.
 - `scripts/hud.gd`, `scripts/card.gd`: menus, trays and the dino card.
 - `scripts/game.gd`: coins, basket, saving (JSON in Godot's user folder, with backups).
@@ -535,11 +535,15 @@ personality nudges stack on their own. (Rebirth: "A dino's life".) Test: `--echo
     square, split, complementary), picked at hatching and saved as a turn round the color wheel
     (`DinoData.accent`), so it follows the main color when dyed. Dinos from older saves and share
 	codes, and racers without one, get one by who they are, always the same (`accent_turn`). It's a
-	little less colorful than the main color (`ACCENT.SOFT`) and fades in slowly over a good part of the legs, the
-	frill, crests, spikes, ears and the tail; the tail ball then fades from it to the wings' color.
+	little less colorful than the main color (`ACCENT.SOFT`) and fades in softly over the feet, hands, the end of
+	the tail, and the tips of the frill, crests, spikes and ears; the tail ball then fades from it to the wings' color.
+  - Band (`Look.rich`, `Tune.BAND`): where the accent starts on the legs (at the ankles), arms, flippers, tail and frill, a
+	soft band of the main color, richer. White, gray and black dinos get a richer accent color there instead. Small things
+	(spikes, crests, ears, fins) have no band. Drafts: `concepts/accent_bands/`.
   - Horns and nails (`Look.nails`): between white, beige, brown and black (`Tune.NAILS`), a bit paler than the
     main color, toward beige, so they stay close to it like real horns.
-  - Where the accent and nails show is in the models' UVs, painted by `tools/accents.py`
+  - Where the accent, band and nails show is in the models' UVs (`BAND_LEG` to `BAND_FRILL` there; `BAND`, `FADE` and `SMALL`
+	must match `toon_dino.gdshader`), painted by `tools/accents.py`
 	(make_models.py's export runs it; to change only that, run it by itself, import, then `make_crowd.py`).
 	Rivals: `"accent"` in `Tune.CUPS.CAST`, costume wings and Holly's cane horns in `Tune.LOOKS`.
   - The crowd's shader has its own short version (`crowd.gdshader`). After changing any of this, rerun
@@ -1398,7 +1402,7 @@ changing it, rerun `make_dragons.py -- --only=triceratops` too.
 
 ## Second evolutions
 
-A triceratops, a grown blob and a swim dino keep changing with what they train (the owner's idea). The flyno and run dino don't have this yet.
+A triceratops, a grown blob, a swim dino and a run dino keep changing with what they train (the owner's idea). Only the flyno doesn't have this yet.
 
 The triceratops's looks are from `concepts/trike_evolutions_dynamic/`, where Fly and Run are "perfect": don't change those two.
 
@@ -1422,7 +1426,16 @@ ball always ends the tail and is easy to make out (the owner's wish), and the fi
   crescent with the ball at its point; low streamers on its head. **Power**: a henodus's tall, broad shell, short sturdy
   paddles on its head. All keep the round mouthless face and nub wings.
 
-How it works, for all three:
+The run dino's are from `concepts/run_evolutions/` (`1_in_color.png`; the helmet is C in `5_power_helmet.png`), each like a real
+dinosaur on two legs. The tail ball ends every tail:
+
+- **Swim**: a baryonyx's long snout and big hooked claws, one soft fin from its head to its tail, webbed feet, dots.
+  **Fly**: a microraptor's feathers down its arms, legs and tail, a tuft on its head. **Run**: a dilophosaurus's two tall
+  crests, long legs, racing stripes; compact and upright, its weight over its feet (a longer body looked about to topple over).
+  **Power**: a pachycephalosaurus's thick round helmet with a soft edge, bordered with knobs, and bumps down its back. The helmet
+  has to read as a helmet (not a buzz cut, not an eggshell) and line up with its forehead: nothing peeks out past it.
+
+How it works, for all four:
 
 - **How far** (`Tune.LEANING`, `DinoData`): `align` says how much its training since it evolved has
   turned it toward each stat. Every section of exp, however it's earned, takes it `STEP` of what's left
@@ -1447,15 +1460,22 @@ How it works, for all three:
   `move_hats`). Asleep, its long neck has a sculpture of its own (`lying`, `LIE`): turned the usual way it got
   pinched thin at the shoulders. Scarves and bandanas sit low on it, where the skin doesn't stretch: `NECKWEAR`, and
   asleep `LOWER` in bake_naps.gd.
+- **The run dino's model**: the same again (`tools/run_evolutions.py`, `KINDS`), its head moved by the game too. Today's spikes tuck themselves in as it
+  leans any way. Its mouths have a `lean_swim` key, for the longer snout (`shape_face`; `make_faces.py` makes them). Asleep, `fold` says how far its arms fold in:
+  its head lies on the right one, and a big hand or claw would poke up through it. The helmet has an ink line of its own round its rim (`Evolved.RIM_LINE`).
+- `accents.py` works out again which way every `Evo_` part faces from the part all grown (`straighten`): tucked away it's crumpled, and asleep
+  that came out scratchy, with black cracks. (The blob's and swim dino's get this the next time they're rebuilt.)
 - **In the game**: `scripts/evolved.gd` sets the keys and moves what isn't skin (legs, wings, tail, tail ball, how tall
-  it stands; a triceratops's eyes) from `models/trike_evolutions.json` / `blob_evolutions.json` / `swim_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
+  it stands; a triceratops's eyes) from `models/trike_evolutions.json` / `blob_evolutions.json` / `swim_evolutions.json` / `run_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
   A blob's sail or armor makes way for a shell, dragon spines or clothes in the same spot (`make_room`), and a party hat tips
   forward of a crest (blob_evolutions.py's `TIP`). The swim dino's shell makes way for a snail shell, tutu or swim ring too.
+  A run dino's crests, tuft or helmet go under a winter hat or flying cap; a small party hat sits between the crests, and a lily pad on top of them.
 - **After changing a shape**: `make_models.py -- --only=triceratops`, `make_dragons.py -- --only=triceratops`,
-  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops` (or `blob` or `swim_dino` in all three).
+  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops` (or `blob`, `swim_dino` or `run_dino` in all three; for the run dino
+  `make_faces.py -- --only=run_dino` too, if its snout changed).
   `accents.py` rounds its points off (`LIGHT`), so all those shapes stay a small download.
 - Test: `--lean=run:1` or `--lean=swim:.5,power:.5` (with `--focus=0`, `--sleep`, `--dragon=moon`, `--race=…`);
-  `--evolving=blob` or `--evolving=swim_dino` for the others.
+  `--evolving=blob`, `--evolving=swim_dino` or `--evolving=run_dino` for the others.
 
 ## 🐉 Dragonfruit
 

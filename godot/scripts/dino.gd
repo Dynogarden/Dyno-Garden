@@ -455,7 +455,7 @@ func _evolves() -> bool:
 	return Evolved.on(_parts)
 
 
-## A triceratops, a blob or a swim dino, as far as it leans toward each stat (Tune.LEANING): its skin, its parts,
+## A triceratops, a blob, a swim dino or a run dino, as far as it leans toward each stat (Tune.LEANING): its skin, its parts,
 ## what it wears, and how it bends down to eat and curls up. (A blob's goes on top of being grown.)
 func _show_evolved() -> void:
 	var who := data.species
@@ -582,7 +582,7 @@ func has_hands() -> bool:
 func _hands_point() -> Vector3:
 	var h: Vector2 = _eat_cfg.get("HOLD", Vector2(0.7, 0.7))
 	var up := 0.05 * _chewing()   # (up to the mouth for each bite)
-	return _model.global_transform * Vector3(0, h.x + 0.05 - up, h.y)
+	return _model.global_transform * (Vector3(0, h.x + 0.05 - up, h.y) + Evolved.hands(data.species, _evo))
 
 
 ## How far ahead of it (m) its mouth comes down to the grass.
@@ -829,8 +829,9 @@ func _animate(delta: float) -> void:
 			var walk: float = (swing if side[1] > 0.0 else -swing) * arm * (1.0 - h)
 			_set_part(side[0], Basis(Vector3.UP, side[1] * _eat_cfg.IN * h) * Basis(Vector3.RIGHT, walk - _eat_cfg.UP * h) * _longer(lerpf(1.0, _eat_cfg.STRETCH, h)))
 	else:
-		_leg("LegFL", (swing + dangle + paddle) * arm, -tuck)
-		_leg("LegFR", (-swing - dangle - paddle) * arm, -tuck)
+		var fold := Evolved.fold(data.species, _evo) if _curl > 0.0 else Vector2.ONE
+		_leg("LegFL", (swing + dangle + paddle) * arm, -tuck * fold.x)
+		_leg("LegFR", (-swing - dangle - paddle) * arm, -tuck * fold.y)
 	_leg("LegBR", swing + dangle + paddle, tuck)
 	_leg("LegBL", -swing - dangle - paddle, tuck)
 	if _hold <= 0.0:
@@ -1047,7 +1048,7 @@ func _ink_water() -> void:
 		return
 	_wet_ink = how
 	for mi in _skin:
-		if not is_instance_valid(mi) or mi.has_meta("dragon") or mi.name.contains("Horn") or mi.name.begins_with("Paint"):
+		if not is_instance_valid(mi) or mi.has_meta("dragon") or mi.name.contains("Horn") or mi.name.begins_with("Paint") or mi.name == "Evo_power_Helmet":
 			continue   # (little things have a line of their own: Look.fine_line)
 		var m := Look.own(mi)
 		if m == null or not m.next_pass is ShaderMaterial:
@@ -1139,7 +1140,7 @@ func _show_head() -> void:
 		_set_part("Frown", Basis())
 
 
-## A swim dino's head goes along with its neck as it leans, and so does what's on it.
+## A swim or run dino's head goes along with its neck as it leans, and so does what's on it.
 func _move_hats() -> void:
 	if Evolved.moves_head(data.species):
 		Evolved.move_hats(_gear, Evolved.head(data.species, _evo, _curl, _head))

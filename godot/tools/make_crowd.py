@@ -10,8 +10,10 @@ joined. Vertex colors are the dinos' own masks (red pale, green speckles, blue
 wings), all three for black (the eyes), red and green for horns; alpha: 1, less where the
 accent color shows (accents.py). UV: x = wing (how far out along
 it, + right, - left), y = how much it turns with the head."""
-import bpy, os, math, json
+import bpy, os, sys, math, json
 from mathutils import Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import accents
 MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
 # triangles for each kind of part
 BUDGET = {"Body": 430, "Leg": 34, "TailBall": 36, "Tail": 60, "Wing": 56, "Horn": 14, "Eye": 14}
@@ -44,6 +46,14 @@ def grow(o, n, me):
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 made = []
+
+
+def accent_of(x, y):
+    """How much of the accent color shows (toon_dino.gdshader's sum; the band is too fine to see from the track)."""
+    x = max(0.0, min(1.0, x))
+    return float(accents.ease(x, accents.FADE, 1.0) if y > accents.MARK / 2 else accents.ease(accents.even(x), accents.SMALL, 1.0))
+
+
 for kind in KINDS:
     bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, kind + ".glb"))
     new = [o for o in bpy.context.selected_objects]
@@ -51,7 +61,7 @@ for kind in KINDS:
     head = None
     for o in new:
         n = o.name.split(".")[0]
-        if o.type != "MESH" or n.startswith(("Acc_", "Squint", "Wobble", "Frown", "Plain_", "TailHeart", "Evo_")):
+        if o.type != "MESH" or n.startswith(("Acc_", "Squint", "Wobble", "Frown", "Plain_", "TailHeart", "Evo_", "Studs")):
             continue
         if n.startswith("Wing") and not n.endswith("_" + WINGS.get(kind, "nub")):
             continue
@@ -115,7 +125,7 @@ for kind in KINDS:
         if low.uv_layers and not eye:
             for lp in low.loops:
                 q = low.uv_layers[0].data[lp.index].uv
-                extra[lp.vertex_index] = (max(0.0, min(1.0, q[0])), 1.0 - q[1])
+                extra[lp.vertex_index] = (accent_of(q[0], 1.0 - q[1]), 1.0 - q[1])
         cols = [(1.0, 1.0, 0.0, 1.0) if x[1] > 0.5 else (q[0], q[1], q[2], 1.0 - x[0]) for q, x in zip(cols, extra)]
         for a in list(low.color_attributes):
             low.color_attributes.remove(a)

@@ -1166,6 +1166,7 @@ const COLORS := {
 #   tummy    only half as much lighter (TUMMY), or an egg's special second color
 #   accent   one of the main color's harmonies (HARMONY), picked when it hatches: the end of the
 #            tail (its ball fades on to the wings' color), and fading in on the feet and the tips of frills, crests, spikes and ears
+#   band     where it starts on legs, arms, tail and frill: a soft band of the main color, richer (BAND)
 #   nails    horns and nails: from white to black (NAILS), as light as the main color, so they never stand out much
 const TUMMY := 0.5       # the tummy goes this much of the way from the main color to the wings' (0 to 1)
 const HARMONY := [30, 330, 90, 180, 270, 120, 240, 150, 210]   # degrees round the color wheel: analogous (30, 330), square with complementary (90, 180, 270), triadic (120, 240), split (150, 210)
@@ -1174,6 +1175,16 @@ const ACCENT := {
 	"COLORFUL": 0.3,     # …but at least this colorful (0 to 1), so gray, white and brown dinos get a real color too
 	"APART": 0.12,       # analogous ones are this much lighter or darker too, or they'd hardly show
 	"LIGHT": [0.67, 0.8],   # as light as the main color, but no darker or lighter than these
+}
+# The soft band where the accent color starts (ankles, wrists, the tail, along the frill): the main color, richer (Look.rich).
+# Where it sits and how wide it is: tools/accents.py.
+const BAND := {
+	"MORE": 1.35,             # this much more colorful than the main color…
+	"COLORFUL": [0.42, 0.8],  # …but at least and at most this colorful (0 to 1), so it always shows and never looks neon
+	"DEEPER": 0.04,           # a little darker
+	"LIGHT": [0.45, 0.82],    # …within these (0 black, 1 white)
+	"AWAY": 0.022,            # its hue leans this far from the accent color's (1 = once round the color wheel)
+	"PLAIN": [0.12, 0.3],     # dinos less colorful than this (white, gray, black) get a richer accent color instead
 }
 const NAILS := ["#f8f5f0", "#e6d5b8", "#94765c", "#2d292d"]   # white, beige, brown, black: a dino's are along these
 const NAIL_LIFT := [-0.15, 0.24]   # …no lighter than a black dino, a bit paler than the rest (the owner likes them toward beige)
@@ -1270,10 +1281,10 @@ const EVOLVE := {
 	"GRADE_BONUS": {"blob": "stamina"},   # grade raised on growing up when nothing stood out
 }
 # Second evolutions (scripts/evolved.gd, DinoData.leaning; the shapes: tools/trike_evolutions.py).
-# A triceratops, a grown blob or a swim dino keeps changing with what it trains: toward Swim, Fly, Run or Power, or a bit
+# A triceratops, a grown blob, a swim dino or a run dino keeps changing with what it trains: toward Swim, Fly, Run or Power, or a bit
 # of each. How much shows = how far its training has turned it that way × how old it is.
 const LEANING := {
-	"SPECIES": ["triceratops", "blob", "swim_dino"],
+	"SPECIES": ["triceratops", "blob", "swim_dino", "run_dino"],
 	"STATS": ["swim", "fly", "run", "power"],
 	"STEP": 0.006,               # each section of exp turns it this much of the way that's left toward its stat (about 115 sections, 14 levels, to get halfway)
 	"AGE": [0.33, 1.5],          # years: it shows least at the first (about when they grow up), and fully from the second
@@ -1282,7 +1293,8 @@ const LEANING := {
 	"SHOWS": 0.08, "FULL": 0.75, # the dino card mentions it from here, and calls it evolved from here
 	"TALLER": {"triceratops": {"swim": 0.14, "fly": 0.24, "run": 0.22, "power": 0.24},   # m: how much higher its horns and frill, or its crest, reach then (the zoomed-in camera and its portrait leave room)
 		"blob": {"swim": 0.16, "fly": 0.38, "run": 0.24, "power": 0.0},
-		"swim_dino": {"swim": 0.36, "fly": 0.0, "run": 0.0, "power": 0.02}},
+		"swim_dino": {"swim": 0.36, "fly": 0.0, "run": 0.0, "power": 0.02},
+		"run_dino": {"swim": 0.0, "fly": 0.24, "run": 0.42, "power": 0.12}},
 	"SLOWLY": 0.25,              # the shape itself changes this much a second at most, so it's never sudden
 }
 const GRADE_ORDER := ["E", "D", "C", "B", "A", "S"]

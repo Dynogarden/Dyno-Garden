@@ -153,6 +153,8 @@ def faces(species):
         o = inked(m)
         bpy.context.view_layer.update()
         parent_keep(o, root)
+    if species == "run_dino":   # (its snout grows longer as it leans toward Swim)
+        run_evolutions().shape_face([o for o in root.children if o.name.startswith("Mouth")])
     for o in root.children:
         print("  %-14s %d" % (o.name, len(o.data.vertices)))
     export(root, "face_%s.glb" % species)

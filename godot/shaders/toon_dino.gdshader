@@ -2,7 +2,8 @@
 // owner's drawings. The models carry a hidden mask in their vertex colors:
 // red = the tummy's color (chest, belly), green = darker speckles, blue = the
 // wings' color; red and blue together = the pink heart. And in their UVs
-// (tools/accents.py): x = how much of the accent color shows, y = horns and nails. Each dino sets its own colors
+// (tools/accents.py): x = how much of the accent color shows, y = horns and nails (1), or a leg, arm, tail or frill (a
+// little): there x runs from where the band of rich color starts (0) to the tip (1). Each dino sets its own colors
 // (uniforms, so every dino shares one material). What alpha leaves out: the
 // freckles only a grown blob has.
 shader_type spatial;
@@ -13,11 +14,13 @@ uniform vec4 main_color : source_color = vec4(0.502, 0.659, 0.627, 1.0);
 uniform vec4 tummy_color : source_color = vec4(0.94, 0.92, 0.85, 1.0);
 uniform vec4 wing_color : source_color = vec4(0.84, 0.93, 0.99, 1.0);
 uniform vec4 accent_color : source_color = vec4(0.84, 0.6, 0.5, 1.0);
+uniform vec4 band_color : source_color = vec4(0.4, 0.66, 0.6, 1.0);   // a richer version of its main color (Look.rich): a soft band before the accent color
+uniform float band_wide = 1.0;      // …this much as wide as usual
 uniform vec4 nail_color : source_color = vec4(0.94, 0.92, 0.85, 1.0);
 uniform vec4 heart_color : source_color = vec4(0.97, 0.52, 0.70, 1.0);
 uniform float flash = 0.0;          // a pink glow when petted (0 to 1)
 uniform float grown = 0.0;          // how far a blob has its grown shape: freckles come in down its back (Tune.GROWN)
-uniform float accent_in = 0.0;      // a triceratops leaning toward Power: the accent color reaches less far in (0 to 1)
+uniform float accent_in = 0.0;      // the accent color keeps back this much (0 to 1; minus: it's there from the start)
 uniform vec2 later = vec2(0.0);     // paint that only comes with a second evolution (minus numbers in the UVs): how much of x's and of y's shows
 uniform float specks = 1.0;         // how much of its speckles show
 uniform float fades = 0.0;          // …a swim dino's: how much the ones on its sides (marked in the alpha) are gone, but not its cheeks and ears
@@ -58,10 +61,16 @@ void fragment() {
 	float wing = smoothstep(0.4, 0.6, mask.b);
 	float nail = smoothstep(0.4, 0.6, extra.y);
 	float speck = smoothstep(0.4, 0.6, max(mask.g * specks * (1.0 - fades * (1.0 - mask.a)), (1.0 - mask.a) * grown)) * (1.0 - pale) * (1.0 - max(extra.x, 0.0));
+	// (The numbers here are accents.py's BAND, FADE and SMALL.)
+	float x = clamp(extra.x, 0.0, 1.0);
+	float banded = smoothstep(0.02, 0.08, extra.y);
+	float band = banded * (1.0 - smoothstep(0.0, 0.35 * band_wide, abs(x - 0.35)));
+	float tips = mix(smoothstep(0.38, 1.0, 0.5 - sin(asin(1.0 - 2.0 * x) / 3.0)), smoothstep(0.43, 1.0, x), banded);
 	vec3 c = mix(main_color.rgb, tummy_color.rgb, pale);
 	c = mix(c, wing_color.rgb, wing);
-	float tint = clamp((extra.x - accent_in) / (1.0 - accent_in), 0.0, 1.0);
+	float tint = clamp((tips - accent_in) / (1.0 - accent_in), 0.0, 1.0);
 	tint = max(tint, max(max(-extra.x, 0.0) * later.x, max(-extra.y, 0.0) * later.y));
+	c = mix(c, band_color.rgb, band);
 	c = mix(c, accent_color.rgb, tint);
 	c = mix(c, nail_color.rgb, nail);
 	c = mix(c, heart_color.rgb, pale * wing);   // red + blue: the tail's pink heart
