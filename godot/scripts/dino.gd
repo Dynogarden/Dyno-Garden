@@ -915,7 +915,7 @@ func _animate(delta: float) -> void:
 	var fold: float = _curl * float(_curl_cfg.get("WING_FOLD", 0.0))   # asleep: folded back along the body
 	for w in _wings:
 		var side := 1.0 if w.begins_with("WingR") else -1.0
-		_set_part(w, Basis(Vector3.UP, side * swept) * Basis(Vector3.RIGHT, -fold) * Basis(Vector3.BACK, side * flap))
+		_set_part(w, Gait.wing(data.species, side, flap, swept, -fold))
 	if _cocoon and _cocoon.visible:
 		_cocoon.rotation.z = sin(_t * 2.3) * 0.06 + sin(_t * 9.0) * 0.02 * maxf(0.0, 3.0 - data.cocoon_left)
 		_cocoon.scale = Vector3.ONE * (1.0 + sin(_t * 1.7) * 0.02)
@@ -1384,6 +1384,7 @@ func _dye_word(c: Color) -> String:
 
 func _start_job(what: String) -> int:
 	_swimming = false
+	_exercising = ""
 	_on_back = false
 	if action == "float":
 		_blink = 0.0
@@ -1394,7 +1395,7 @@ func _start_job(what: String) -> int:
 	_perch_goal = 0.0
 	strike({})
 	_head_goal_up = 0.0
-	if action == "practice":   # (called away in mid-air, or from the pool)
+	if action in ["practice", "fly"]:   # (called away in mid-air, or from the pool)
 		_lift_goal = 0.0
 		_wade_goal = 0.0
 		_flap = 0.0
@@ -1565,11 +1566,8 @@ func _think() -> void:
 			return
 	if garden.nature.think(self):   # (something only a dino like this would do)
 		return
-	if randf() < Tune.POND.DIP_CHANCE * (1.0 + playful + data.lean("brave")):
-		if randf() < Tune.FLOAT.INSTEAD:
-			float_about()
-		else:
-			paddle(true)
+	if data.rest > 30.0 and data.fullness > 25.0 and randf() < Tune.EXERCISE.CHANCE * (1.0 + playful + data.lean("brave")):
+		exercise()
 		return
 	if _sulk <= 0.0 and randf() < (Tune.FLOAT.CHANCE if garden.floating_pals(self).is_empty() else Tune.FLOAT.JOIN) * (1.6 - data.rest / 100.0 + 0.5 * data.lean("shy") - 0.4 * data.lean("brave")):
 		float_about()
@@ -3020,6 +3018,153 @@ func practice_fly() -> void:
 	_done(job, 1.0)
 
 
+# ---- Keeping fit by itself (Tune.EXERCISE) ----
+
+var _exercising := ""     # the stat it's working on by the second
+var _last_exercise := ""
+
+
+## Something to keep fit, whatever it fancies: a dip, a run, flapping about or bonking a tree.
+func exercise() -> void:
+	var E: Dictionary = Tune.EXERCISE
+	var tree := _tree_to_bonk()
+	var odds := {}
+	for stat: String in ["swim", "run", "fly", "power"]:
+		if stat == "power" and tree == null:
+			continue
+		odds[stat] = float(E.OFTEN[stat]) * (1.0 + (E.LIKES if E.OWN.get(data.species, "") == stat else 0.0) + E.LEANS * float(data.align.get(stat, 0.0))) * (E.AGAIN if stat == _last_exercise else 1.0)
+	var sum := 0.0
+	for stat in odds:
+		sum += odds[stat]
+	var at := randf() * sum
+	for stat: String in odds:
+		at -= odds[stat]
+		if at <= 0.0:
+			_last_exercise = stat
+			break
+	match _last_exercise:
+		"swim": paddle(true)
+		"run": _run_about()
+		"fly": _flap_about()
+		"power": _bonk_tree(tree)
+
+
+func _exercise_tick(dt: float) -> void:
+	_work_t += dt
+	_work_s += dt
+	if _work_t >= Tune.EXERCISE.EXP_EVERY:
+		_work_t -= Tune.EXERCISE.EXP_EVERY
+		Game.train(data, _exercising, 1)
+	if _work_s >= Tune.EXERCISE.STAMINA_EVERY:
+		_work_s -= Tune.EXERCISE.STAMINA_EVERY
+		Game.train(data, "stamina", 1)
+
+
+func _begin_exercise(stat: String) -> void:
+	_exercising = stat
+	_work_t = 0.0
+	_work_s = 0.0
+
+
+## A run round the lawn, just because.
+func _run_about() -> void:
+	var job := _start_job("play")
+	garden.pastimes._tell(self, false, "%s is off for a run! 💨" % data.name)
+	_begin_exercise("run")
+	var till := _t + randf_range(Tune.EXERCISE.SECONDS[0], Tune.EXERCISE.SECONDS[1])
+	while _t < till:
+		var from := position
+		if not await _walk(job, garden.random_lawn_point(position, 7.0), Tune.IDLE.RUN_SPEED):
+			return
+		if position.distance_to(from) < 0.3 and not await _wait(job, 0.3):   # (nowhere to go just there)
+			return
+	_exercising = ""
+	_happy = 2.0
+	hop()
+	Game.live(data, "jog")
+	_done(job, 1.0)
+
+
+## Flapping about: hops and flutters while it's still learning, up over the lawn once it can.
+func _flap_about() -> void:
+	var job := _start_job("fly")
+	garden.pastimes._tell(self, false, "%s is practicing its flapping! 🪽" % data.name)
+	_begin_exercise("fly")
+	var till := _t + randf_range(Tune.EXERCISE.SECONDS[0], Tune.EXERCISE.SECONDS[1])
+	var high: float = Gait.of(data, "fly").height
+	if high < 0.5:
+		var n := 0
+		while _t < till:
+			_flap = 0.9
+			hop(4.0)
+			n += 1
+			if n % 3 == 0:
+				_face_goal = _face + randf_range(-1.2, 1.2)
+			if not await _wait(job, 0.95 if n % 3 else 1.6):   # (a breather after every third)
+				return
+	else:
+		hop(2.5)
+		_flap = 0.4
+		_lift_goal = high
+		if not await _wait(job, 0.6):
+			return
+		while _t < till:
+			if not await _walk(job, garden.random_lawn_point(position, 3.0 + high * 1.5), Tune.IDLE.RUN_SPEED):
+				return
+			if not await _wait(job, 0.1):
+				return
+		_lift_goal = 0.0
+		if not await _wait(job, 0.6):
+			return
+	_exercising = ""
+	Game.live(data, "flutter")
+	apply_size()   # (its wings may have grown)
+	_done(job, 1.0)
+
+
+## The nearest tree on this side of the river that nobody's at.
+func _tree_to_bonk() -> Plant:
+	var best: Plant = null
+	for p in garden.plants:
+		if not p.is_tree() or p.has_meta("held") or GardenMap.side(p.position) != GardenMap.side(position):
+			continue
+		var far: float = p.position.distance_to(position)
+		if far < (best.position.distance_to(position) if best else float(Tune.EXERCISE.TREE)) \
+				and not garden.dinos.any(func(o): return o != self and o.action in ["bash", "sleep"] and o.position.distance_to(p.position) < 2.2):
+			best = p
+	return best
+
+
+## Practices its bonk on a tree: gently, so its fruit stays up there.
+func _bonk_tree(tree: Plant) -> void:
+	var job := _start_job("bash")
+	if not await _walk(job, tree.front_spot(position), Tune.IDLE.WALK_SPEED * 1.3):
+		return
+	if not is_instance_valid(tree):   # (it's been put away)
+		_done(job)
+		return
+	garden.pastimes._tell(self, false, "%s is practicing its bonk on the %s. 💪" % [data.name, String(tree.info.model).replace("_", " ")])
+	for i in int(Tune.EXERCISE.BONKS):
+		if not is_instance_valid(tree):
+			_done(job)
+			return
+		_face_toward(tree.global_position)
+		if not await _wait(job, 0.8):
+			return
+		_lunge = 1.0
+		if not await _wait(job, 0.2):
+			return
+		Game.train(data, "power", 1)
+		if i % 2 == 1:
+			Game.train(data, "stamina", 1)
+		if is_instance_valid(tree):
+			Sfx.play("bonk")
+			tree.shake()
+	_happy = 2.0
+	Game.live(data, "bash")
+	_done(job, 1.0)
+
+
 ## A paddle in the pond: asked for (Swim + Stamina) or a dip on its own.
 func paddle(on_own: bool, already_in := false) -> void:
 	if not on_own and not already_in and not _ready_to_train("paddle"):
@@ -3041,7 +3186,7 @@ func paddle(on_own: bool, already_in := false) -> void:
 	_wade_goal = 1.0
 	Sfx.play("splash")
 	Game.say("%s %s 🌊" % [data.name, "went for a little dip." if on_own else "is paddling around the pond!"])
-	for lap in Tune.POND.LAPS:
+	for lap in Tune.POND.DIP_LAPS if on_own else Tune.POND.LAPS:
 		var gone := 0.0
 		while gone < Tune.POND.LAP:   # (in short stretches, so it curves round)
 			var to := c
@@ -3189,7 +3334,7 @@ func _swim_in_sea(job: int, on_own: bool, already_in: bool) -> void:
 	Sfx.play("splash")
 	Game.say("%s %s 🌊" % [data.name, "went for a little dip in the sea." if on_own else "is swimming in the sea!"])
 	var along := clampf((position - GardenMap.pond_center()).dot(Vector3(-GardenMap.sea_normal().y, 0, GardenMap.sea_normal().x)), -6.0, 6.0)
-	for lap in Tune.POND.LAPS:
+	for lap in Tune.POND.DIP_LAPS if on_own else Tune.POND.LAPS:
 		along = clampf(along + randf_range(2.5, 4.5) * (1.0 if lap % 2 else -1.0), -7.0, 7.0)
 		if not await _walk(job, GardenMap.sea_spot(along, randf_range(1.5, 4.5)), 0.9, true):
 			_wade_goal = 0.0
@@ -3265,6 +3410,8 @@ func _physics_process(delta: float) -> void:
 		_lane = INF
 	if _swimming and _wade_goal > 0.0:
 		_swim_tick(delta)
+	elif _exercising != "":
+		_exercise_tick(delta)
 
 
 # ---- Growing up and evolving ----

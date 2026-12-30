@@ -785,7 +785,7 @@ func _process(delta: float) -> void:
 	for w in _wings:
 		var side := 1.0 if w.begins_with("WingR") else -1.0
 		# (flying fast: swept back and held there, just trembling)
-		_set_part(w, Basis(Vector3.UP, side * maxf(Tune.RACE_SKILL.RUSH.SWEEP * _rush_k, gr.sweep if mode == "run" else 0.0)) * Basis(Vector3.RIGHT, feather) * Basis(Vector3.BACK, side * lerpf(flap, 0.12 + sin(_t * 40.0) * 0.06, _rush_k)))
+		_set_part(w, Gait.wing(data.species, side, lerpf(flap, 0.12 + sin(_t * 40.0) * 0.06, _rush_k), maxf(Tune.RACE_SKILL.RUSH.SWEEP * _rush_k, gr.sweep if mode == "run" else 0.0), feather))
 	# Tail wags; the ball turns into a heart for a winner.
 	if _parts.has("Tail"):
 		var wag := sin(_t * (14.0 if mode == "cheer" else 5.0)) * (0.5 if mode == "cheer" else (float(gr.tail) if mode == "run" else (float(gs.tail) if mode == "swim" else 0.15)))

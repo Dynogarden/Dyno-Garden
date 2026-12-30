@@ -37,6 +37,8 @@ BAND_TAIL = (0.53, 0.68, 0.97)    # along the tail
 BAND_HAND = (0.30, 0.52, 0.95)    # along an arm or flipper
 BAND_FRILL = (0.235, 0.150, 0.0)  # in from the frill's rim (m)
 EVEN = 0.04           # the frill's band has its corners rounded over about this far (m)
+KEYS = ("swim", "fly", "run", "power")
+BUDS = {"Evo_power_Knobs": "Body", "Evo_power_Bumps": "Body", "Evo_power_TailBumps": "Tail"}   # what swells up out of the skin, and where (Glb.bud)
 MARK = 0.1            # y where there's a band
 # These three are toon_dino.gdshader's: keep them in step.
 BAND, FADE, SMALL = 0.35, 0.43, 0.38   # x at the band's middle (it's as wide on both sides); where the accent starts after it; and where it starts on parts with no band
@@ -216,6 +218,96 @@ class Glb:
                 else:   # (as it grows it faces the same way)
                     still = self.normals(t["NORMAL"], np.zeros_like(P)) if still is None else still
                     t["NORMAL"] = still
+
+    def over(self, i, new):
+        """Writes these over what an accessor has, where they fit (only the points it moves are written down in most). Gives the accessor they're in."""
+        a = self.j["accessors"][i]
+        some = a.get("sparse")
+        new = np.round(new * 2.0 ** 13) / 2.0 ** 13
+        if some and "bufferView" not in a:
+            v = self.j["bufferViews"][some["indices"]["bufferView"]]
+            at = np.frombuffer(bytes(self.bin), {5121: "u1", 5123: "<u2", 5125: "<u4"}[some["indices"]["componentType"]], some["count"], v.get("byteOffset", 0) + some["indices"].get("byteOffset", 0)).astype(int)
+            rest = np.ones(len(new), bool)
+            rest[at] = False
+            if np.abs(new[rest]).max(initial=0.0) > 0.0:
+                return self.normals(i, new)
+            v, off, data = self.j["bufferViews"][some["values"]["bufferView"]], some["values"].get("byteOffset", 0), new[at]
+        elif "bufferView" in a and not some:
+            v, off, data = self.j["bufferViews"][a["bufferView"]], a.get("byteOffset", 0), new
+        else:
+            return self.normals(i, new)
+        data = data.astype("<f4").tobytes()
+        self.bin[v.get("byteOffset", 0) + off:v.get("byteOffset", 0) + off + len(data)] = data
+        if "min" in a:
+            a["min"], a["max"] = new.min(0).tolist(), new.max(0).tolist()
+        return i
+
+    def shrink_spikes(self, node):
+        """A run dino's spikes make way for its second evolution: each one shrinks into the spot it stands on, still a little
+        spike all the way. (Only sunk into the skin, they broke up into flat flecks of color halfway.)"""
+        m = self.j["meshes"][node["mesh"]]
+        names = m.get("extras", {}).get("targetNames", [])
+        for p in m["primitives"]:
+            P, N = self.read(p["attributes"]["POSITION"]).astype(float), self.read(p["attributes"]["NORMAL"]).astype(float)
+            who = pieces(P, self.read(p["indices"]).reshape(-1, 3).astype(int))
+            to = {k: self.normals(t["POSITION"]) for k, t in zip(names, p["targets"])}
+            faces = {k: self.normals(t["NORMAL"]) for k, t in zip(names, p["targets"]) if "NORMAL" in t}
+            skin = np.where(who == 0)[0]
+            for k in range(1, who.max() + 1):
+                mine = np.where(who == k)[0]
+                far = np.array([((P[skin] - q) ** 2).sum(1).min() for q in P[mine]])
+                foot = P[mine][far <= np.quantile(far, 0.4)].mean(0)
+                root = skin[np.argsort(((P[skin] - foot) ** 2).sum(1))[:8]]
+                on = lambda v: v[root].mean(0)
+                for kind in KEYS:
+                    n = on(N + faces["lean_" + kind])
+                    to["lean_" + kind][mine] = on(P + to["lean_" + kind]) - n / np.linalg.norm(n) * 0.03 + (P[mine] - foot) * 0.02 - P[mine]
+                    faces["lean_" + kind][mine] = 0.0
+                    for end, own in (("_curl", "curl"), ("_swing", "swing_a")):   # (…and goes wherever that spot does)
+                        if "lean_" + kind + end in to:
+                            to["lean_" + kind + end][mine] = on(to[own] + to["lean_" + kind + end]) - to[own][mine]
+                            faces["lean_" + kind + end][mine] = 0.0
+            for k, t in zip(names, p["targets"]):
+                if k.startswith("lean_"):
+                    t["POSITION"] = self.over(t["POSITION"], to[k])
+                    if k in faces:
+                        t["NORMAL"] = self.over(t["NORMAL"], faces[k])
+
+    def bud(self, node, on):
+        """Knobs and bumps start as tiny buds right at the skin and swell from there, always round. (Rising up from deep under
+        it, they were flat spots halfway.) on: the part they stand on."""
+        kind = node["name"].split("_")[1]
+        m = self.j["meshes"][node["mesh"]]
+        names = m["extras"]["targetNames"]
+        q = self.j["meshes"][on["mesh"]]["primitives"][0]
+        S, N = self.read(q["attributes"]["POSITION"]).astype(float), self.read(q["attributes"]["NORMAL"]).astype(float)
+        skin = pieces(S, self.read(q["indices"]).reshape(-1, 3).astype(int)) == 0
+        S, N = S[skin], N[skin]
+        for p in m["primitives"]:
+            P = self.read(p["attributes"]["POSITION"]).astype(float)
+            to = {k: self.normals(t["POSITION"]) for k, t in zip(names, p["targets"])}
+            full = P + to["lean_" + kind]
+            who = pieces(full, self.read(p["indices"]).reshape(-1, 3).astype(int))
+            for k in range(who.max() + 1):
+                mine = np.where(who == k)[0]
+                c = P[mine].mean(0)
+                i = ((S - c) ** 2).sum(1).argmin()
+                up = S[i] - N[i] * 0.012 - c
+                P[mine] += up
+                to["lean_" + kind][mine] -= up
+                F = full[mine] - full[mine].mean(0)
+                for own, end in (("curl", "_curl"), ("swing_a", "_swing")):   # (as it curls up, that step turns too)
+                    if own in to and "lean_" + kind + end in to:
+                        T = full[mine] + to[own][mine] + to["lean_" + kind + end][mine]
+                        U, _s, V = np.linalg.svd(F.T @ (T - T.mean(0)))
+                        turned = V.T @ np.diag([1.0, 1.0, np.sign(np.linalg.det(V.T @ U.T))]) @ U.T @ up - up
+                        to[own][mine] += turned
+                        to["lean_" + kind + end][mine] -= turned
+            a = p["attributes"]
+            a["POSITION"] = self.normals(a["POSITION"], P)
+            self.j["accessors"][a["POSITION"]].update(min=P.min(0).tolist(), max=P.max(0).tolist())
+            for k, t in zip(names, p["targets"]):
+                t["POSITION"] = self.over(t["POSITION"], to[k])
 
     def write(self, path):
         while len(self.bin) % 4:
@@ -397,6 +489,10 @@ def add(path, kind="", again=False):
     for n in nodes:
         if n["name"].startswith("Evo_") and "mesh" in n and not again:
             g.straighten(n)
+            if n["name"] in BUDS:
+                g.bud(n, next(m for m in nodes if m["name"] == BUDS[n["name"]]))
+        if kind == "run_dino" and n["name"] in ("Body", "Tail") and "lean_run" in g.j["meshes"][n["mesh"]].get("extras", {}).get("targetNames", []):
+            g.shrink_spikes(n)
     if name in LIGHT:
         g.round_off()
     g.write(path)

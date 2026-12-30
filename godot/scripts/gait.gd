@@ -40,6 +40,16 @@ static func spread(d: DinoData) -> float:
 	return Tune.GAITS.SPREAD.get(d.species, Tune.GAITS.SPREAD_REST)
 
 
+## How a wing turns. flap: + up, - down (rad); swept: pressed back; tilt: slicing up or pushing down. An upstroke eases
+## off where the wings stand upright (further, they folded in over the neck: into the back of the head, and each
+## other), and a downstroke reaches further instead. Everything that moves wings goes through here.
+static func wing(species: String, side: float, flap: float, swept := 0.0, tilt := 0.0) -> Basis:
+	var W: Dictionary = Tune.WING_TURN
+	var top: float = W.TOP.get(species, W.TOP_REST)
+	var a := top * (1.0 - exp(-flap / top)) if flap > 0.0 else flap * float(W.DOWN)
+	return Basis(Vector3.UP, side * swept * W.SWEPT.x) * Basis(Vector3.RIGHT, tilt - swept * W.SWEPT.y) * Basis(Vector3.BACK, side * (a - swept * W.SWEPT.z))
+
+
 ## "gallops like the wind", for its card.
 static func words(d: DinoData, kind: String) -> String:
 	return Tune.GAITS[kind].NAMES[clampi(roundi(level(float(d.stats.get(kind, 0))) - 0.12), 0, 3)]

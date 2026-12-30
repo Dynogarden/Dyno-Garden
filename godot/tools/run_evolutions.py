@@ -568,6 +568,7 @@ def add_keys(obj, P, kind, to, turns=None, sway=None, turns_to=None):
             key.data[i].co = obj.data.vertices[i].co + d
 
 
+# (accents.py, which runs after this, makes each spike shrink where it stands instead: Glb.shrink_spikes.)
 def spikes_in(P, n, at, out, kind):
     """Where today's spikes (the points after the first n) go: in under the skin they stand on. Gives each one's spot on the skin too."""
     kd = KDTree(n)

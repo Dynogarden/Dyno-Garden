@@ -119,6 +119,13 @@ const LAWN := {
 	"CLEAR": 0.9,                          # no blades this close to a decoration (× its radius)
 }
 
+# ---- How wings turn (Gait.wing) ----
+const WING_TURN := {
+	"TOP": {"flyno": 0.24}, "TOP_REST": 0.42,   # an upstroke never gets past this (rad): about upright, clear of the head and of each other
+	"DOWN": 1.25,                       # a downstroke goes this much further, so a beat is still a big one
+	"SWEPT": Vector3(0.37, 0.5, 0.85),  # pressed back: how much of it turns them in toward the tail, tips them back, and lowers them so they don't cross
+}
+
 # ---- Wings grow with Fly ----
 const WING_STAGES := [["nub", 0], ["small", 25], ["medium", 45], ["big", 70]]
 const WINGS := {
@@ -141,24 +148,36 @@ const POND := {
 	"SWIM_EXP": 2,                  # a paddle you ask for is worth at least this much Swim, however quick...
 	"STAMINA_EXP": 1,               # ...and this much Stamina
 	"REST": 5, "FULLNESS": 5, "AFFECTION": 2,  # what a paddle costs / gives
-	"DIP_CHANCE": 0.05,             # chance per idle moment a dino goes for a dip (playful more)
-	"DIP_SWIM_EXP": 1,              # ...worth at least this much Swim
+	"DIP_LAPS": 2, "DIP_SWIM_EXP": 1,   # a dip on its own (EXERCISE): laps, and at least this much Swim
 	"LAP": 3.1,                     # how far a lap goes round the pond (m): all the same way round, so they don't bump
 	"APART": 1.9,                   # dinos who are floating pick spots this far from each other
 }
 # Floating about in the water, just because it's nice: no exp at all, and it costs
 # nothing. A little rest and a happier dino is all that comes of it.
 const FLOAT := {
-	"CHANCE": 0.03,                 # chance per idle moment (more for a tired or shy dino, less for a brave one)...
-	"JOIN": 0.10,                   # ...if a friend's floating already
-	"INSTEAD": 0.35,                # how often a dip on its own is a float instead...
-	"STAY": 0.35,                   # ...and how often a dino has a float after its swim
+	"CHANCE": 0.02,                 # chance per idle moment (more for a tired or shy dino, less for a brave one)...
+	"JOIN": 0.06,                   # ...if a friend's floating already
+	"STAY": 0.25,                   # how often a dino has a float after its swim
 	"SECONDS": [25.0, 50.0],        # how long
 	"REST": 0.3, "AFFECTION": 3,    # Rest a second (a nap gives 6.6); Love, once
 	"FRIEND": 3.4, "FRIENDSHIP": 0.08,   # floating within this many m of each other: friendlier, this much a second
 	"ON_BACK": 0.5,                 # how often it's on its back, toes up (playful dinos more; never in a swim ring)
 	"TIP": 1.92, "TIPS": {"swim_dino": 2.2, "flyno": 2.15}, "HIGH": 0.12,      # on its back: how far it tips (rad), and how high its tummy floats (of its size)
 	"BOB": 0.035, "ROCK": 0.05, "DRIFT": 0.16,   # up and down (m), side to side (rad), m a second
+}
+# What dinos do to keep fit when nobody asks: a dip, a run round the lawn, flapping about or bonking a tree. Each
+# is about as likely as the others and worth about as much, so a dino left to itself grows evenly (once a dip was the only
+# one always on offer, and nine tenths of what they learned by themselves was Swim). They cost nothing.
+const EXERCISE := {
+	"CHANCE": 0.05,                 # chance per idle moment (playful and brave dinos more)
+	"OFTEN": {"swim": 1.0, "run": 0.5, "fly": 1.2, "power": 1.6},   # (tag is running too; and there isn't always a tree near)
+	"OWN": {"swim_dino": "swim", "run_dino": "run", "flyno": "fly", "triceratops": "power"},
+	"LIKES": 0.3,                   # its own kind's is this much likelier…
+	"LEANS": 0.5,                   # …and what it leans toward (a second evolution), up to this much: your training still decides
+	"AGAIN": 0.3,                   # what it did last time is this much as likely: a bit of everything
+	"SECONDS": [12.0, 18.0],        # a run, or a while in the air
+	"EXP_EVERY": 3.0, "STAMINA_EVERY": 6.0,   # seconds per exp section, like the workouts (TOYS) and swimming
+	"BONKS": 5, "TREE": 20.0,       # bonks against a tree (one section each), and how far off it can be (m)
 }
 const FLY_PRACTICE := {"FLY": 2, "STAMINA": 1, "REST": 6, "FULLNESS": 6, "AFFECTION": 2}
 const BASH := {"POWER_EXP": 2, "UNRIPE_POWER_EXP": 1}
@@ -1443,7 +1462,7 @@ const NATURE := {
 	"FROM": {
 		"pet": {"social": 0.004, "shy": -0.002}, "hand_fed": {"social": 0.005}, "hello": {"social": 0.002}, "huddle": {"social": 0.006},
 		"play": {"playful": 0.012}, "tag": {"playful": 0.006, "social": 0.003}, "bounce": {"playful": 0.004}, "ball": {"playful": 0.004}, "fetch": {"playful": 0.006, "social": 0.002}, "pounce": {"playful": 0.005}, "castle": {"playful": 0.004, "curious": 0.003}, "snowman": {"social": 0.004}, "peekaboo": {"playful": 0.005}, "lounge": {"shy": -0.002}, "minigame": {"playful": 0.012}, "prank": {"playful": 0.005},
-		"fly": {"brave": 0.012}, "race": {"brave": 0.012}, "won": {"brave": 0.010}, "bout": {"brave": 0.015}, "comfort": {"brave": 0.008}, "bash": {"brave": 0.003}, "sled": {"brave": 0.006}, "statue": {"brave": 0.004}, "bell": {"brave": 0.003, "curious": 0.003},
+		"fly": {"brave": 0.012}, "race": {"brave": 0.012}, "won": {"brave": 0.010}, "bout": {"brave": 0.015}, "comfort": {"brave": 0.008}, "bash": {"brave": 0.003}, "jog": {"playful": 0.004}, "flutter": {"brave": 0.004}, "sled": {"brave": 0.006}, "statue": {"brave": 0.004}, "bell": {"brave": 0.003, "curious": 0.003},
 		"inspect": {"curious": 0.003}, "explore": {"curious": 0.012}, "paddle": {"curious": 0.006}, "float": {"shy": -0.002, "social": 0.002}, "track": {"curious": 0.008}, "new_garden": {"curious": 0.03}, "strange_food": {"curious": 0.010},
 		"coaxed": {"shy": -0.012, "curious": 0.004}, "soothed": {"shy": -0.008}, "scared": {"shy": 0.004}, "lonely": {"shy": 0.004},
 	},

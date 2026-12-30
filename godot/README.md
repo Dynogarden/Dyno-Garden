@@ -1013,7 +1013,7 @@ do by itself, so it keeps moving while the game is too busy to draw. The game's 
 
 - The dino is a film of the real 3D baby: a dozen poses, all in one small picture
   (`loading/hop.webp`), played like a flip book. `python godot/tools/make_loading.py` films it
-  (`tools/film_loading.gd`: `POSES`, and `FLAPS` for the flutter) and packs it; run it again
+  (`tools/film_loading.gd`: `POSES`, `FLAPS` for the flutter, and `FAR`, how high the wing behind goes) and packs it; run it again
   after changing the baby blob. The hop itself is in loading.js: `HOP` (which pose when) and
   `MOVES` (how high, and how it squashes and stretches).
 - Keep it this light: one picture, nothing going by, a plain sky and hill. An earlier one ran past
@@ -1097,11 +1097,29 @@ back when somebody's right in front. Walks go round the pond by the shortest dry
 (`garden._round_pond`), and dinos get in and out at the nearest bank
 (`GardenMap.bank_near`).
 
+## How wings turn
+
+Everything that moves a wing goes through `Gait.wing` (`Tune.WING_TURN`): the garden, races and the loading film. An upstroke eases off where
+the wings stand upright (`TOP`; a flyno's stand up tall already, so it has its own). Any further and they folded in over the neck, into the
+back of the head (worst on the baby) and each other; a downstroke reaches further instead, so a beat is as big as before. Pressed back
+(galloping, or through a ring) they tip back and down rather than turning in, or they'd cross behind the back. After changing wings, a head or
+how something flaps, look at the top, bottom and swept-back ends of a beat from behind and above, at every wing size.
+
+## Keeping fit by themselves
+
+Left alone, a dino now and then does a little training of its own (`Dino.exercise`, `Tune.EXERCISE`): a dip in the
+pond (Swim), a run round the lawn (Run), flapping about, or a real flight once it can (Fly), or practicing its bonk on a
+tree, gently, so the fruit stays up (Power). It costs nothing. All four are worth about the same, and none
+is a favorite: its own kind's and the one it leans toward are only a bit likelier, and what it did last time is less likely. (A dip
+used to be the only one always on offer: nine tenths of what dinos learned by themselves was Swim.) `OFTEN` evens them out, as
+tag counts as running too. After changing it, or adding something dinos train at by themselves, let a few gardens run fast with nobody
+in them and count what each stat got (`Game.trained`): they should come out about even, over 20 minutes or more.
+
 ## Floating
 
 Just lying about in the water (`Dino.float_about`, `Tune.FLOAT`): no exp at all, and it
-costs nothing; a little Rest and Love is all that comes of it. It's always the dino's own idea (a dip
-that turns into a float, staying in after a swim, or joining a friend who's floating):
+costs nothing; a little Rest and Love is all that comes of it. It's always the dino's own idea (a fancy
+for it, staying in after a swim, or joining a friend who's floating), about a tenth of its time or less:
 the owner took its button off the card, so don't bring one back. Each picks a quiet spot clear of the others
 and the lily pads (`garden.water_patch`; the pads are in the layout's `pads`), then lies on
 its tummy or its back, toes up, eyes mostly shut, drifting and slowly turning so its head
@@ -1497,7 +1515,11 @@ How it works, for all four:
   asleep `LOWER` in bake_naps.gd.
 - **The run dino's model**: the same again (`tools/run_evolutions.py`, `KINDS`), its head moved by the game too. Today's spikes tuck themselves in as it
   leans any way. Its mouths have a `lean_swim` key, for the longer snout (`shape_face`; `make_faces.py` makes them). Asleep, `fold` says how far its arms fold in:
-  its head lies on the right one, and a big hand or claw would poke up through it. The helmet has an ink line of its own round its rim (`Evolved.RIM_LINE`).
+  its head lies on the right one, and a big hand or claw would poke up through it. The helmet has an ink line of its own round its rim (`Evolved.RIM_LINE`),
+  drawn in only once the rim stands clear of the head (`RIM_FROM`), and it stays hidden before that (`SHOWS_LATER`): sooner, the line came through the skin
+  as black gashes. Other new parts' lines grow with them (`LINE_GROWS`). Half-grown shapes were broken bits of spikes and knobs, so
+  `tools/accents.py` (which make_models.py runs) makes each spike shrink where it stands (`shrink_spikes`) and knobs and bumps swell from buds (`bud`).
+  After changing any of this, look at leans of .1 to .7 and mixes, not just the finished shapes, from behind and above too.
 - `accents.py` works out again which way every `Evo_` part faces from the part all grown (`straighten`): tucked away it's crumpled, and asleep
   that came out scratchy, with black cracks. (The blob's and swim dino's get this the next time they're rebuilt.)
 - **In the game**: `scripts/evolved.gd` sets the keys and moves what isn't skin (legs, wings, tail, tail ball, how tall

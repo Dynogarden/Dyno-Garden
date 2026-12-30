@@ -9,6 +9,7 @@ const INK := 2.9            # the ink line, times the garden's
 const LINE := {"push_widths": 0.0, "depth_push": 0.14, "sole": -100.0}   # the line: no grass here to stay out of, and a flat camera
 const TURNED := 0.8         # how far it's turned from facing us
 const WINGS := 40.0         # its Fly, so its wings are big enough to see
+const FAR := -0.1           # how high its far wing goes
 const FLAPS := 8            # pictures in one beat of its wings
 # The poses that aren't fluttering: [front legs, back legs (+ = back), wings (+ = up), tail (+ = up), nose (+ = down)].
 # In the page's order: standing, about to jump, pushing off, [the flutter], about to land. (How it
@@ -111,7 +112,7 @@ func _pose(p: Array) -> void:
 	for leg in who.LEGS:
 		who._set_part(leg, Basis(Vector3.RIGHT, p[0] if leg.begins_with("LegF") else p[1]))
 	for w in who._wings:
-		who._set_part(w, Basis(Vector3.BACK, (1.0 if w.begins_with("WingR") else -1.0) * p[2]))
+		who._set_part(w, load("res://scripts/gait.gd").wing("blob", 1.0 if w.begins_with("WingR") else -1.0, p[2] if w.begins_with("WingL") else minf(p[2], FAR)))   # (the far one stays lower: raised, only a sliver of its line showed behind the head)
 	who._set_part("Tail", Basis(Vector3.RIGHT, p[3]))
 
 

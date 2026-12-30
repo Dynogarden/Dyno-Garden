@@ -20,8 +20,12 @@ const LEGS := ["LegFL", "LegFR", "LegBL", "LegBR"]
 
 const FILES := {"triceratops": "res://models/trike_evolutions.json", "blob": "res://models/blob_evolutions.json", "swim_dino": "res://models/swim_evolutions.json", "run_dino": "res://models/run_evolutions.json"}
 const SHOWS_FROM := 0.02     # a part of its own is there from this much of a lean
+const SHOWS_LATER := {"Evo_power_Helmet": 0.3, "Evo_power_Knobs": 0.2, "Evo_power_Bumps": 0.2, "Evo_power_TailBumps": 0.2}   # …these a bit later: under the skin until then, or only specks
 const FINE := 8.0            # …and keeps its fine shape from this much further off (Godot goes by its size tucked away)
-const RIM_LINE := [-0.014, -100.0]   # the helmet's ink line isn't pushed back into it like the other parts' (depth_push, push_widths)
+const RIM_LINE := [-0.014, -100.0]   # the helmet's ink line isn't pushed back into it like the other parts' (depth_push, push_widths)…
+const RIM_FROM := [0.30, 0.60]       # …once its rim stands clear of the head: it's drawn in from the first of these leans to the second (sooner, it showed through the skin as a black gash)
+const LINE_THICK := 0.025            # (m)
+const LINE_GROWS := 0.7              # a run dino's new parts get their ink line at its full width from this lean: before that a line as fat as they are hid them
 const DRAGON_WINGS := 0.4    # a blob's dragon wings are big already: they grow this much of what its own would
 
 static var _at := {}   # species -> what's in its file
@@ -269,10 +273,16 @@ static func _neck_skin(who: String, mi: MeshInstance3D, lean: Dictionary, high: 
 	var on_it := mi.get_parent() as MeshInstance3D   # (the ones on its tail)
 	if n.begins_with("Evo_"):
 		mi.lod_bias = FINE
-		mi.visible = float(lean.get(n.get_slice("_", 1), 0.0)) > SHOWS_FROM and not mi.has_meta("covered")
+		mi.visible = float(lean.get(n.get_slice("_", 1), 0.0)) > float(SHOWS_LATER.get(n, SHOWS_FROM) if who == "run_dino" else SHOWS_FROM) and not mi.has_meta("covered")
+		if who == "run_dino" and n != "Evo_power_Helmet":
+			var big := clampf(float(lean.get(n.get_slice("_", 1), 0.0)) / LINE_GROWS, 0.0, 1.0)
+			Look.param(mi, "most", 100.0 if big >= 1.0 else big * LINE_THICK, true)
 		if n == "Evo_power_Helmet":
-			Look.param(mi, "depth_push", RIM_LINE[0], true)
-			Look.param(mi, "push_widths", RIM_LINE[1], true)
+			var much: float = lean.get("power", 0.0)
+			var line := smoothstep(RIM_FROM[0], RIM_FROM[1], much)
+			Look.param(mi, "depth_push", lerpf(Look.DINO_LINE_PUSH, RIM_LINE[0], line), true)   # (at first only round the outside of its head, then all along the rim)
+			Look.param(mi, "push_widths", RIM_LINE[1] if line >= 1.0 else 0.0, true)
+			Look.param(mi, "accent_in", 0.99 * (1.0 - smoothstep(0.3, 0.7, much)))   # (…and its top takes its color as it rises)
 	elif n == "Body":
 		Look.param(mi, "fades", minf(1.0, 1.4 * (float(lean.get("swim", 0.0)) + float(lean.get("run", 0.0)) + float(lean.get("power", 0.0)) + (float(lean.get("fly", 0.0)) if who == "run_dino" else 0.0))))
 		Look.param(mi, "later", Vector2(_soon(lean, "swim"), _soon(lean, "run")))

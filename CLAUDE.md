@@ -1295,6 +1295,9 @@ addresses, keys, or other people's material, in files or in messages.
 - More rivals saved for later, both liked: **Briar** (Power: Bramble's big, glamorous sister, a
   gold bandana under her champion's belt) and **Dandelion** (Fly: a scatterbrained
   mail carrier who goes from golden flower to white fluff to one big sneeze).
+- Wings only ever turn through `Gait.wing` (README "How wings turn"): it keeps them out of the head and each other.
+- Dinos left alone train all four stats about evenly (README "Keeping fit by themselves", `Dino.exercise`,
+  `Tune.EXERCISE`): the owner noticed they were always off swimming. Keep it even when adding things they train at by themselves.
 - Floating (README "Floating", `Dino.float_about`, `Tune.FLOAT`): the owner wanted swim time
   that's just for relaxing, so it must never give exp, and only ever as the dinos' own idea (no button on the card). The ponds were made bigger so several dinos fit; after
   changing a pond, use `--keep-scenery` (README) or moved flowers and stones in saves get mixed up.
