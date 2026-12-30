@@ -1854,7 +1854,7 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
 - 🏁 Races (on the dino card, or the tray): Beginner cups for Run, Swim, Fly
   and Power, five races each; race 1 is open and winning a race opens the
   next. Winning a cup's 5th race the first time gives its prize (`Tune.CUPS.PRIZES`:
-  eggs, some two-tone, shiny or jewel; heart fruit). Winning a Beginner cup
+  eggs, some two-tone, Pearl or Opal; heart fruit). Winning a Beginner cup
   opens that event's Intermediate cup; all four open the Mixed cup (run →
   swim → fly → climb a wall). Progress is per dino (`DinoData.cups`).
 - Rules (`Tune.RACE`) follow the prototype: speed from the stat, hold Space or
@@ -1865,7 +1865,7 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
   `egg.gd` (an egg in the garden: tap to rock it).
 - 🛒 The Shop is a screen of its own (`scripts/shop.gd`, `garden.open_shop`; the
   garden pauses outside). Tabs: Eggs (three, restocked every 5–6 min: rarer
-  colors, rare mixes, two-tone, ✨ shiny and 💎 jewel finishes cost more,
+  colors, rare mixes, two-tone, 🐚 Pearl and ✨ Opal finishes cost more,
   `Tune.EGGS`), Treats (heart fruit, dragonfruit, dye bundles), Accessories,
   Plants & toys (what dinos use, and the race tracks) and Decorations (this
   garden's own first). A list on one side, a card about the picked thing on
@@ -1874,6 +1874,13 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
   from `_stock(tab)`: add new things there. Decorations go into your things,
   with "Place it now" to put one down. Arrow keys, Enter (buy) and Esc work.
   Test: `--shop=eggs`.
+- Pearl and Opal (`Tune.EGGS.FINISHES`, the end of `shaders/toon_dino.gdshader`; every kind that was drafted:
+  `concepts/sheen/NOTES.md`). Pearl: the soft pink, peach, sky and lavender of the inside of a shell, drifting round
+  the edges. Opal: pearl with glitter. Every fleck is a tiny mirror fixed to the skin and tilted its own way, so it
+  only flashes when it throws the sun or a lantern into the camera, and stays quiet in the shade. At most one
+  fleck in each little box of space, so the graphics chip looks only once per size (phones). Nearly white dinos are painted a
+  touch deeper, or it wouldn't show; horns and nails stay plain. In saves, share codes, `Tune.CUPS.PRIZES` and
+  the test flags they keep their first names, "shiny" and "jewel": don't rename those.
 - Timing presses (`Tune.RACE_SKILL`; ⬆ = Up arrow, W, or the button bottom
   right): Run, jump each log (clear it mid-jump for a little burst; miss
   and you trip). Fly, every ring gives a speed burst, ⬆ as you pass

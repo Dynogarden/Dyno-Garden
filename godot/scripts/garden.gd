@@ -2706,7 +2706,7 @@ func _hatch(egg: Egg) -> void:
 		Game.say("%s 🐣 %s" % [who, "Tap it to pet it." if not eggs.is_empty() else "Double-tap a dino to see its card."])
 		Game.save_game()
 		return
-	Game.say("%s %s" % [who, "It has tiny dragon horns, just like its parent! 🐉" if not d.dragon.is_empty() else ("What a sparkly baby! ✨" if d.finish != "plain" else takes_after if takes_after != "" else "Say hello! 🐣")])
+	Game.say("%s %s" % [who, "It has tiny dragon horns, just like its parent! 🐉" if not d.dragon.is_empty() else (Tune.EGGS.FINISHES[d.finish].baby if d.finish != "plain" else takes_after if takes_after != "" else "Say hello! 🐣")])
 	Game.save_game()
 
 

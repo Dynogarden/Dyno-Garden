@@ -405,7 +405,7 @@ logs "already in use" and exits.
   (Beginner run/swim/fly/power, Intermediate + Mixed, Expert, Grand Tour; five races each, the
   5th gives a prize the first time; `scripts/race.gd`, `cups.gd`,
   `Tune.CUPS`); the shop's 🥚 tab sells heart fruit and eggs (rarity,
-  two-tone, shiny/jewel finishes; `eggs.gd`, `Tune.EGGS`) that sit in the
+  two-tone, Pearl / Opal finishes, "shiny" / "jewel" in saves; `eggs.gd`, `Tune.EGGS`) that sit in the
   garden until they hatch (`egg.gd`). See the README's test flags. Accessories (bandana, scarf,
   party hat, earmuffs, swimming goggles, sunglasses, sweater, a winter hat knitted to match it, and a snail shell
   on the back from the owner's sketchover: `SHELL` in make_models.py) in every dino
@@ -1377,6 +1377,9 @@ addresses, keys, or other people's material, in files or in messages.
   would love to do today, by personality. A suggestion, never a chore: no penalty,
   no streaks, at most two at a time in a garden. When adding something new to do,
   think about a wish for it. Never one that gives a surprise away.
+- Pearl and Opal dinos (README "Pearl and Opal"; once Shiny and Jewel, which looked like balloon animals): Pearl is the
+  owner's favorite, and Opal is pearl with glitter that flashes only where the light catches it (the owner's wish). The
+  other sheens drafted, all liked and kept for later, are in `concepts/sheen/` (`NOTES.md`).
 - Long-neck dinos: the owner plans a long-neck shape key for bronto-like dinos.
   The swim dino's first, long-necked body and its measurements are kept in
   `godot/backups/swim_dino_long_neck/` as the starting point (the game's swim

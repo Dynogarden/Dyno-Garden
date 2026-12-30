@@ -13,7 +13,7 @@ var species := "blob"
 var color := "#80a8a0"        # main color (hex)
 var tummy := ""               # second color for the pale parts, "" = a lighter shade of its own color (Look.tummy)
 var accent := -1              # its accent color: how far round the color wheel from its main one (degrees, one of Tune.HARMONY; -1: not picked, see accent_turn)
-var finish := "plain"         # plain, shiny or jewel (from its egg)
+var finish := "plain"         # plain, shiny (Pearl) or jewel (Opal), from its egg
 var times := {}               # its best time in each race it's run (s): Cups.time_key -> seconds
 var cups := {}                # races won per cup: "beginner_run" -> 0 to 5
 var accessories := {}         # what it wears: slot -> "kind:color" (Gear)
@@ -832,7 +832,7 @@ static func breed_egg(a: DinoData, b: DinoData) -> Dictionary:
 	if not tummies.is_empty() and randf() < Tune.BREED.TUMMY_INHERIT:
 		e.tummy = tummies.pick_random()
 	if a.finish != "plain" or b.finish != "plain":
-		e.finish = [a.finish, b.finish].pick_random()   # a shiny parent may pass its gleam on
+		e.finish = [a.finish, b.finish].pick_random()   # a Pearl or Opal parent may pass it on
 	var g := {}
 	for s in Tune.STATS:
 		if randf() < Tune.BREED.GRADE_MUTATION:

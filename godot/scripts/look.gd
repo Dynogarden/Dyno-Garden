@@ -214,6 +214,7 @@ static func paint(skin_parts: Array[MeshInstance3D], d: DinoData) -> void:
 	for mi in skin_parts:
 		for k in colors:
 			param(mi, k, colors[k])
+		param(mi, "sheen_much", 0.45 if mi.name.begins_with("Leg") else 1.0)
 
 
 ## Is an egg's special tummy color hardly different from this main color (passed on by a parent, or after dye)?

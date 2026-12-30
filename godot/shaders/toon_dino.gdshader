@@ -25,7 +25,8 @@ uniform float accent_in = 0.0;      // the accent color keeps back this much (0 
 uniform vec2 later = vec2(0.0);     // paint that only comes with a second evolution (minus numbers in the UVs): how much of x's and of y's shows
 uniform float specks = 1.0;         // how much of its speckles show
 uniform float fades = 0.0;          // …a swim dino's: how much the ones on its sides (marked in the alpha) are gone, but not its cheeks and ears
-uniform float finish = 0.0;         // 0 plain, 1 shiny (a glossy gleam), 2 jewel (glassy, sparkling)
+uniform float finish = 0.0;         // 0 plain, 1 Pearl, 2 Opal: pearl with glitter (Tune.FINISH_IDS)
+uniform float sheen_much = 1.0;     // how much of pearl's soft glow shows (legs: less, or it would show where they join the body)
 
 uniform float shadow_strength = 0.28;        // how much darker the shadow band is
 uniform float speck_dark = 0.84;             // speckles are this much of the skin color
@@ -37,17 +38,64 @@ varying vec4 mask;
 varying vec2 extra;
 varying flat float v_finish;
 varying vec3 v_world;
+varying vec3 v_at;      // where this is on the part itself: the glitter stays put on the skin
+varying vec3 v_tilt;    // glitter: which way the fleck here faces…
+varying vec4 v_fleck;   // …its color, and how much of it is here…
+varying float v_star;   // …and a little four-pointed gleam round it, for when it flashes brightest
 
 void vertex() {
 	mask = COLOR;
 	extra = UV;
 	v_finish = finish;
 	v_tucked = tucked(UV2.x);
+	v_at = VERTEX;
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
-float hash3(vec3 p) {
-	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+vec3 hash33(vec3 p) {
+	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yxz + 33.33);
+	return fract((p.xxy + p.yxx) * p.zyx);
+}
+
+// Round the soft colors of the inside of a shell: pink, peach, sky, lavender.
+vec3 shell(float t) {
+	t = fract(t) * 4.0;
+	const vec3 pink = vec3(1.0, 0.50, 0.68);
+	vec3 a = t < 1.0 ? pink : (t < 2.0 ? vec3(1.0, 0.76, 0.60) : (t < 3.0 ? vec3(0.48, 0.86, 0.98) : vec3(0.62, 0.56, 1.0)));
+	vec3 b = t < 1.0 ? vec3(1.0, 0.76, 0.60) : (t < 2.0 ? vec3(0.48, 0.86, 0.98) : (t < 3.0 ? vec3(0.62, 0.56, 1.0) : pink));
+	return mix(a, b, smoothstep(0.0, 1.0, fract(t)));
+}
+
+// Glitter: every fleck is a tiny mirror fixed to the skin, tilted its own way. It only flashes when it
+// throws a light into the camera: this much of it.
+float flash_of(vec3 l, vec3 v) {
+	float a = max(dot(v_tilt, normalize(l + v)), 0.0);
+	float bright = smoothstep(0.965, 0.995, a);
+	return v_fleck.a * (bright + smoothstep(0.86, 0.97, a) * 0.10) + v_star * bright * bright * 0.9;
+}
+
+// One size of flecks: at most one in each little box of space, never reaching past its box, so
+// one look is enough (phones). The boxes stand askew so no rows show.
+void flecks(vec3 at, float many, float size, float stars, vec3 normal, mat4 to_view, float shows, inout vec4 fleck, inout float gleam, inout vec3 tilt) {
+	const mat3 askew = mat3(vec3(0.36, 0.48, -0.8), vec3(-0.8, 0.6, 0.0), vec3(0.48, 0.64, 0.6));
+	vec3 q = askew * at * many + 57.0;
+	float w = max(length(fwidth(q)), 0.02);
+	vec3 h = hash33(floor(q));
+	float room = mix(0.27, 0.36, stars);
+	vec3 to = fract(q) - mix(vec3(room), vec3(1.0 - room), fract(h * vec3(13.7, 29.3, 41.1) + h.yzx * 5.3));
+	float far = length(to);
+	shows *= step(0.08, h.y) * smoothstep(1.9, 0.7, w);
+	size *= 0.6 + 0.7 * h.x;
+	float here = (1.0 - smoothstep(size - w * 0.5, size + w * 0.5, far)) * shows;
+	vec2 a = abs((to_view * vec4(to * askew, 0.0)).xy);
+	float star = max(exp(-a.x * 7.0 - a.y * 46.0), exp(-a.y * 7.0 - a.x * 46.0)) * smoothstep(room, room * 0.5, far) * shows * stars;
+	if (max(here, star) > max(fleck.a, gleam)) {
+		vec3 own = fract(h * vec3(17.3, 31.7, 23.9) + h.zxy * 7.1) * 2.0 - 1.0;
+		tilt = normalize(normal + normalize((to_view * vec4(own, 0.0)).xyz) * length(own) * 0.5);
+		fleck = vec4(shell(h.z * 3.0), here);
+		gleam = star;
+	}
 }
 
 void fragment() {
@@ -81,20 +129,39 @@ void fragment() {
 	c = mix(c, heart_color.rgb, pale * wing);   // red + blue: the tail's pink heart
 	c *= mix(1.0, speck_dark, speck);
 	c = mix(c, vec3(1.0, 0.62, 0.78), flash * 0.35);
-	float shiny = step(0.5, v_finish) * step(v_finish, 1.5);
-	float jewel = step(1.5, v_finish);
-	c = mix(c, min(c * 1.12 + 0.06, vec3(1.0)), jewel);   // jewel: lighter, like colored glass
+	float skin = 1.0 - nail;
+	float white_one = 0.0;
+	if (v_finish > 0.5) {
+		// (Nothing can be lighter than white: a nearly white dino is painted a touch deeper, so the sheen shows.)
+		white_one = smoothstep(0.68, 0.85, dot(main_color.rgb, vec3(0.3, 0.6, 0.1))) * (1.0 - wing) * skin;
+		c *= mix(vec3(1.0), vec3(0.88, 0.885, 0.92), white_one);
+	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = c * fres * rim;
-	// Shiny: a bright glossy edge. Jewel: lit from inside, a glassy white
-	// edge and little twinkling sparkles.
-	EMISSION += shiny * vec3(1.0) * fres * 0.18;
-	float cell = hash3(floor(v_world * 16.0));
-	float twinkle = step(0.975, cell) * (0.5 + 0.5 * sin(TIME * 5.0 + cell * 60.0));
-	EMISSION += jewel * (c * (1.0 - fres) * 0.12 + vec3(1.0) * fres * 0.28 + vec3(1.0) * twinkle * 0.8);
+	if (v_finish > 0.5) {
+		// Pearl: the soft colors of the inside of a shell, drifting round the edges as it turns.
+		float edge = smoothstep(0.10, 0.80, 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0));
+		float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+		vec3 p = shell(edge * 0.75 + up * 0.35 + 0.1);
+		ALBEDO = mix(c, mix(p, c * p * 1.5, 0.35), (0.05 + 0.47 * edge) * skin);
+		EMISSION += p * edge * 0.10 * skin;
+		if (v_finish > 1.5) {   // Opal: glitter over the pearl
+			vec4 fleck = vec4(0.0);
+			vec3 tilt = NORMAL;
+			float gleam = 0.0;
+			mat4 to_view = VIEW_MATRIX * MODEL_MATRIX;
+			flecks(v_at, 12.0, 0.15, 1.0, NORMAL, to_view, skin, fleck, gleam, tilt);
+			flecks(v_at.zxy + 3.1, 20.0, 0.17, 0.0, NORMAL, to_view, skin, fleck, gleam, tilt);
+			flecks(v_at.yzx + 7.7, 33.0, 0.21, 0.0, NORMAL, to_view, skin, fleck, gleam, tilt);
+			ALBEDO = mix(ALBEDO, mix(ALBEDO, fleck.rgb, mix(0.13, 0.42, white_one)), fleck.a);
+			v_fleck = fleck;
+			v_star = gleam;
+			v_tilt = tilt;
+		}
+	}
 	EMISSION += glow_on(c, v_world, normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz));
 }
 
@@ -104,16 +171,21 @@ void light() {
 		// not the sun's hard cartoon edge.
 		float wrap = 0.35 + 0.65 * smoothstep(-0.2, 0.4, dot(NORMAL, LIGHT));
 		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * wrap / PI;
+		if (v_finish > 1.5) {   // glitter by lantern light
+			SPECULAR_LIGHT += mix(v_fleck.rgb, vec3(1.0), 0.5) * flash_of(LIGHT, VIEW) * smoothstep(-0.1, 0.2, dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR / PI * 4.0;
+		}
 	} else {
 		float ndl = dot(NORMAL, LIGHT);
 		float lit = smoothstep(0.0, 0.06, ndl) * smoothstep(0.35, 0.5, ATTENUATION);
 		vec3 dark = (1.0 - shadow_strength) * mix(vec3(1.0), shadow_tint.rgb, 0.4);
 		DIFFUSE_LIGHT += mix(dark, vec3(1.0), lit) * LIGHT_COLOR / PI;
 		if (v_finish > 0.5) {
-			// A crisp cartoon highlight for shiny and jewel finishes.
-			vec3 h = normalize(LIGHT + VIEW);
-			float s = smoothstep(0.985, 0.99, dot(NORMAL, h)) * lit;
-			SPECULAR_LIGHT += s * LIGHT_COLOR / PI * (v_finish > 1.5 ? 0.8 : 0.65);
+			// Pearl's soft glow, in a lighter version of its own color; and glitter in the sun (none in the shade).
+			float glow = pow(smoothstep(0.66, 1.0, max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0)), 2.0) * 0.45;
+			SPECULAR_LIGHT += mix(ALBEDO, vec3(1.0), 0.45) * glow * smoothstep(0.0, 0.35, ndl) * lit * sheen_much * (1.0 - smoothstep(0.4, 0.6, extra.y) * 0.7) * LIGHT_COLOR / PI;
+			if (v_finish > 1.5) {
+				SPECULAR_LIGHT += mix(v_fleck.rgb, vec3(1.0), 0.5) * flash_of(LIGHT, VIEW) * smoothstep(-0.05, 0.15, ndl) * lit * LIGHT_COLOR / PI * 4.0;
+			}
 		}
 	}
 }

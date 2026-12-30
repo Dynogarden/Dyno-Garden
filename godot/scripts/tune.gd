@@ -1588,11 +1588,12 @@ const EGGS := {
 	"RARE_MIX_CHANCE": 1.0 / 5.0,    # an egg is a mix of two colors
 	"TWO_TONE_CHANCE": 1.0 / 8.0,    # an egg is two-tone
 	"TWO_TONE_PRICE": 500,
-	# Finishes ("materials"): shiny has a glossy gleam, jewel is glassy and sparkles.
+	# Finishes: Pearl has the soft drifting colors of the inside of a shell; Opal is pearl with glitter that flashes where
+	# the light catches it. (Saves and share codes call them "shiny" and "jewel", their first names: keep those.)
 	"FINISHES": {
 		"plain": {"label": "", "price": 0, "chance": 0.0},
-		"shiny": {"label": "Shiny", "icon": "✨", "price": 600, "chance": 1.0 / 10.0},
-		"jewel": {"label": "Jewel", "icon": "💎", "price": 900, "chance": 1.0 / 16.0},
+		"shiny": {"label": "Pearl", "icon": "🐚", "baby": "What a pearly baby! 🐚", "price": 600, "chance": 1.0 / 10.0},
+		"jewel": {"label": "Opal", "icon": "✨", "baby": "What a glittering baby! ✨", "price": 900, "chance": 1.0 / 16.0},
 	},
 }
 const FINISH_IDS := {"plain": 0.0, "shiny": 1.0, "jewel": 2.0}   # the shader's numbers
@@ -1939,7 +1940,7 @@ const CUPS := {
 		"free": {"label": "Your own", "icon": "🔀", "about": "Flip the turntables and make your own race."},
 	},
 	# Prizes for winning a cup's last race (the first time, per dino). Eggs:
-	# "two_tone", "rare" (black or white), "mix", "finish": shiny / jewel.
+	# "two_tone", "rare" (black or white), "mix", "finish": "shiny" (Pearl) / "jewel" (Opal).
 	"PRIZES": {
 		"beginner_run": {"egg": {"two_tone": true}},
 		"beginner_swim": {"fruit": {"heart": 2}},

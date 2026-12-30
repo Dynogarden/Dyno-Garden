@@ -1,7 +1,7 @@
 class_name Eggs
 extends RefCounted
 ## Egg kinds: a color (plain or a rare mix of two), maybe a tummy color
-## (two-tone), and a finish (plain, shiny, jewel). Used by the shop, race
+## (two-tone), and a finish (plain, Pearl, Opal: Tune.EGGS.FINISHES). Used by the shop, race
 ## prizes and hatching. An egg is a Dictionary:
 ## {"color": hex, "tummy": hex or "", "finish": id, "mix": bool, "rarity": id}
 
@@ -60,7 +60,7 @@ static func price(e: Dictionary) -> int:
 	return p
 
 
-## "a jewel egg with a blue tummy" and the like.
+## "an ✨ opal egg with a blue tummy" and the like.
 static func describe(e: Dictionary) -> String:
 	if e.has("parents"):
 		return "%s and %s's egg" % [e.parents[0].name, e.parents[1].name]
@@ -72,7 +72,7 @@ static func describe(e: Dictionary) -> String:
 		bits.append("rare mix")
 	elif e.get("rare", false) or e.get("rarity", "") == "rare":
 		bits.append("rare")
-	return ("a " + " ".join(bits) + " egg" if bits.size() else "an egg") + tummy_words(e)
+	return (("an " if f.label.left(1) in ["A", "E", "I", "O", "U"] else "a ") + " ".join(bits) + " egg" if bits.size() else "an egg") + tummy_words(e)
 
 
 ## " with a blue tummy" for a two-tone egg: its tummy has a color of its own ("" for the rest).

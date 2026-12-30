@@ -446,7 +446,7 @@ func _pic(it: Dictionary, edge: float) -> PanelContainer:
 	return p
 
 
-## A little sign in a picture's corner (a shiny egg's ✨).
+## A little sign in a picture's corner (a Pearl egg's 🐚).
 func _mark(sign: String, px: int) -> Label:
 	var l := Label.new()
 	l.text = sign
