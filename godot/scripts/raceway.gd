@@ -203,20 +203,13 @@ func spot(s: float, side := 0.0) -> Vector3:
 	var id: String = course[i]
 	var e: Dictionary = net().edges[id]
 	var in_it := s - _starts[i]
-	var p := _on(id, in_it)
+	var c := _climb_at(id, in_it)
+	var p: Vector3 = _on(id, in_it) if c < 0.0 else _between(_climb.at, c)
 	if in_it > float(e.m):   # over the line: straight on
 		p += ahead(length) * (in_it - float(e.m))
 	if side != 0.0:
 		var a := ahead(s)
 		p += Vector3(-a.z, 0, a.x) * side
-	for d in e.does:   # up the wall's face, then over its top
-		if d[0] == "climb" and in_it > d[1] and in_it < d[2]:
-			var foot := _on(id, d[1])
-			var top := _on(id, d[2])
-			var u: float = (in_it - d[1]) / (d[2] - d[1])
-			var face := foot - (top - foot) * Vector3(1, 0, 1) * 0.12
-			var out := face.lerp(top, smoothstep(0.84, 1.0, u))
-			p += Vector3(out.x, lerpf(foot.y, top.y, minf(1.0, u / 0.9)), out.z) - _on(id, in_it)
 	for k in range(1, _starts.size(), 2):   # (up on the turntables they cross)
 		var wide := FLOAT if course[k - 1] == "lagoon" else WIDE
 		p.y += DISC * smoothstep(wide + 0.7, wide - 0.1, absf(s - _starts[k]))
@@ -232,7 +225,87 @@ func ahead(s: float) -> Vector3:
 	for o in [1.0, 2.5, 4.0]:
 		d += _flat(s + o) - _flat(s - o)
 	d.y = 0.0
-	return d.normalized() if d.length() > 0.001 else Vector3.FORWARD
+	d = d.normalized() if d.length() > 0.001 else Vector3.FORWARD
+	var i := piece_at(clampf(s, 0.0, length))
+	var c := _climb_at(course[i], s - _starts[i])
+	if c >= 0.0:   # (everybody squarely up the wall, the outside lanes too)
+		d = d.slerp(_climb.way, minf(smoothstep(0.0, float(_climb.foot), c), smoothstep(float(_climb.at.size() - 1), float(_climb.top), c)))
+	return d
+
+
+# ---- Up the climbing wall ----
+
+# The way up it (m from its foot: in past its face, and up): curving up off the
+# track, up the holds, over the lip and along its top.
+const CLIMB_WAY := [[-0.85, -0.36], [-0.42, 0.02], [-0.27, 0.6], [-0.25, 1.4], [-0.25, 2.4], [-0.30, 3.15], [-0.14, 3.68], [0.35, 3.80], [0.95, 3.60], [1.9, 3.55], [2.8, 3.54]]
+const CLIMB_FROM := 1.6          # it leaves the track's own line this far before the foot (m)…
+const CLIMB_TO := 4.0            # …and is back on it this far after the climb
+const CLIMB_TOP := 7.0           # how far along that way they are when the climb is over (m: on top, running)
+const CLIMB_STEP := 0.1
+static var _climb := {}          # every CLIMB_STEP: "at" where, "tilt" how steep; and "way", "foot", "top"
+
+
+## Which step of the climb this is (with its fraction), or -1 if it isn't one.
+static func _climb_at(id: String, in_it: float) -> float:
+	if id != "wall":
+		return -1.0
+	if _climb.is_empty():
+		_make_climb()
+	var c: float = (in_it - _climb.from) / CLIMB_STEP
+	return c if c >= 0.0 and c <= _climb.at.size() - 1 else -1.0
+
+
+static func _between(list: Array, c: float) -> Variant:
+	var i := mini(int(c), list.size() - 2)
+	return lerp(list[i], list[i + 1], c - i)
+
+
+static func _make_climb() -> void:
+	var does: Array = net().edges.wall.does[1]
+	var a: float = does[1]
+	var b: float = does[2]
+	var foot := _on("wall", a)
+	var top := _on("wall", b)
+	var on := ((top - foot) * Vector3(1, 0, 1)).normalized()
+	var line := Curve3D.new()
+	line.bake_interval = 0.04
+	var pts: Array[Vector3] = []
+	for s in [a - CLIMB_FROM - 0.4, a - CLIMB_FROM]:
+		pts.append(_on("wall", s))
+	for q in CLIMB_WAY:
+		pts.append(foot + on * q[0] + Vector3.UP * q[1])
+	var s := b + 0.5
+	while s < b + CLIMB_TO + 0.6:
+		pts.append(_on("wall", s))
+		s += 0.5
+	for i in range(1, pts.size() - 1):   # (a smooth line through them all)
+		var t := (pts[i + 1] - pts[i - 1]).normalized() / 3.0
+		line.add_point(pts[i], -t * pts[i].distance_to(pts[i - 1]), t * pts[i].distance_to(pts[i + 1]))
+	var long := line.get_baked_length()
+	var n := roundi((b + CLIMB_TO - a + CLIMB_FROM) / CLIMB_STEP)
+	var u_top := (b - a + CLIMB_FROM) / CLIMB_STEP / n
+	var pace := Curve.new()   # how far along it, for how far along the course: no jumps in speed
+	pace.max_value = long
+	var before := CLIMB_TOP / u_top
+	var after := (long - CLIMB_TOP) / (1.0 - u_top)
+	pace.add_point(Vector2(0, 0), before, before)
+	pace.add_point(Vector2(u_top, CLIMB_TOP), (before + after) * 0.5, (before + after) * 0.5)
+	pace.add_point(Vector2(1, long), after, after)
+	var at := []
+	var tilt := []
+	for i in n + 1:
+		var far := pace.sample(float(i) / n)
+		at.append(line.sample_baked(far, true))
+		var d := line.sample_baked(minf(far + 0.3, long), true) - line.sample_baked(maxf(far - 0.3, 0.0), true)   # (about as long as a dino's stance)
+		tilt.append(atan2(d.y, Vector2(d.x, d.z).length() * signf(d.dot(on) + 0.0001)))
+	_climb = {"from": a - CLIMB_FROM, "at": at, "tilt": tilt, "way": on, "foot": CLIMB_FROM / CLIMB_STEP, "top": (b - a + CLIMB_FROM) / CLIMB_STEP}
+
+
+## How steep the climb is there (0 level, PI / 2 straight up), or -1 away from the wall.
+func climbing(s: float) -> float:
+	var i := piece_at(clampf(s, 0.0, length))
+	var c := _climb_at(course[i], s - _starts[i])
+	return maxf(0.0, _between(_climb.tilt, c)) if c >= 0.0 else -1.0
 
 
 # ---- Flying off the top of the Waterfall Slide (Tune.RACEWAY.LEAP) ----

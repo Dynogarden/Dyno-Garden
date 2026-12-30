@@ -1708,6 +1708,14 @@ to the stadium or on to the next area by one of two ways:
   `_goal`; `Raceway.shoves`, one stretch on into the next is one long push):
   through the quarry, down Goal Rush into the net at the finish, and to the
   foot of the climbing wall.
+- Up the climbing wall (raceway.gd "Up the climbing wall"): `CLIMB_WAY` is the way
+  a dino goes, measured from the wall's foot: curving up off the track, up the
+  holds, over the lip and along its top, in one smooth line that joins the track's
+  at both ends. The whole dino leans with it (`Raceway.climbing`, `race._place_all`),
+  so special moves stay in front of the bricks. It only changes how a climb looks:
+  how fast it goes is still `CLIMB_SPEED`. After changing the wall's size
+  (`tools/bake_raceway.gd`), check `CLIMB_WAY` against it. Roly-Poly lifts a
+  little while it's head down, so its head clears the ground everywhere.
 - The props (cones, buoys, flags, arches, hoops, barriers) and the brushed
   strokes and curbs of the tracks are in the gardens' style: `scripts/race_shapes.gd`
   builds them with their bands and shade painted in, so each stays one cheap piece

@@ -918,7 +918,8 @@ func _shove(r: Dictionary, v: float) -> void:
 func _mode_for(r: Dictionary) -> String:
 	if r.place >= 0:
 		return "cheer" if r.place == 0 else "stand"
-	return {"swim": "swim", "fly": "fly", "shove": "push" if r.ball else "run", "climb": "climb", "soar": "fly"}.get(_doing(r), "run")
+	return {"swim": "swim", "fly": "fly", "shove": "push" if r.ball else "run", "climb": "climb" if way.climbing(r.pos) > 0.5 else "run",   # (running again once it's over the top)
+			 "soar": "fly"}.get(_doing(r), "run")
 
 
 func _place_all(delta: float) -> void:
@@ -934,9 +935,13 @@ func _place_all(delta: float) -> void:
 			var you := _cam.global_position - n.position
 			n.rotation.y = lerp_angle(n.rotation.y, atan2(you.x, you.z), smoothstep(0.0, 1.0, r.turn))
 		var tip := 0.0   # (nose up or down the slope it's on)
-		if r.pos < _len and n.mode != "climb":
+		var steep := way.climbing(r.pos)
+		if r.pos < _len and steep < 0.0:
 			tip = -clampf(way.leap_slope(r.pos, _fly(r)), -0.7, 0.6) * 0.7 if soars else -clampf(way.slope(r.pos), -1.1, 0.9) * 0.85
-		n.rotation.x = lerp_angle(n.rotation.x, tip, minf(1.0, delta * 8.0))
+		if steep >= 0.0:   # (all of it leans with the wall, so its special moves stay in front of it too)
+			n.rotation.x = lerp_angle(n.rotation.x, -steep * 0.87, minf(1.0, delta * 25.0))
+		else:
+			n.rotation.x = lerp_angle(n.rotation.x, tip, minf(1.0, delta * 8.0))
 		if r.ball:
 			var was: float = r.ball_s
 			r.ball_s += (r.ball_target - r.ball_s) * minf(1.0, delta * 4.0)

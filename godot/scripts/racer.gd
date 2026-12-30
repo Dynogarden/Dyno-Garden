@@ -639,8 +639,6 @@ func _process(delta: float) -> void:
 			pitch = gf.pitch + Tune.RACE_SKILL.RUSH.DIVE * _rush_k
 		"push":
 			pitch = 0.18 + lunge * 0.25
-		"climb":
-			pitch = -1.35   # nose up the wall
 		"cheer":
 			lift = absf(sin(_t * 5.0)) * 0.35 * ps.bounce
 		"nap":   # curled low, breathing slowly
@@ -667,7 +665,7 @@ func _process(delta: float) -> void:
 				lift += _beat.z * _move_k   # (each beat lifts it)
 				if mode in ["run", "push", "swim"]:
 					lift += (0.95 + sin(_t * 3.0) * 0.08) * _move_k
-				pitch = lerpf(pitch, (0.05 - _beat.z * 0.5) if mode != "climb" else pitch, _move_k)
+				pitch = lerpf(pitch, 0.05 - _beat.z * 0.5, _move_k)
 				roll += sin(_t * 2.4) * 0.16 * _move_k
 			"Dolphin Dive":
 				if mode == "swim":   # up out of the water and under again
@@ -727,7 +725,7 @@ func _process(delta: float) -> void:
 		var mid := Vector3(0, 0.62 * _model.scale.x, 0)
 		var by := Basis(Vector3.RIGHT, _roll_turn)
 		_pivot.basis = by * _pivot.basis
-		_pivot.position = by * (_pivot.position - mid) + mid
+		_pivot.position = by * (_pivot.position - mid) + mid + Vector3.UP * 0.36 * _model.scale.x * smoothstep(0.0, 1.0, 1.0 - cos(_roll_turn))   # (up, so its head clears the ground)
 	if _spin > 0.0:   # a barrel roll round its middle (not its feet), easing out of the last turn
 		var turn := TAU * (_spin if _spin > 1.0 else _spin * _spin * (3.0 - 2.0 * _spin))
 		var mid := Vector3(0, 0.75 * _model.scale.x, 0)
