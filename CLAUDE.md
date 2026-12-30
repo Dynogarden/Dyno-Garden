@@ -34,7 +34,9 @@ logs "already in use" and exits.
   `godot/tools/check_scripts.tscn` (`-- --check`: loads every script with the
   autoloads present; `Game` neither reads nor writes a save in `--check`), because
   Godot exports broken scripts without complaint; then a debug web export into
-  `web_build/builds/<n>/`. Only a clean build goes live; a failed one is thrown
+  `web_build/builds/<n>/`, packed into a smaller download by `tools/squeeze/`
+  (it remembers unchanged models in `web_build/squeezed/`, so only the first time or a changed
+  model takes a while; if it can't, the log says NOT SQUEEZED and the build goes live unpacked). Only a clean build goes live; a failed one is thrown
   away, the last good one stays, and open games show a red note with the
   mistake (knock-on errors from scripts that use the broken one are left
   out). Logs: `web_build/server.log`, `web_build/build_<n>.log`; state in
@@ -392,7 +394,7 @@ logs "already in use" and exits.
   models are kept in `godot/backups/`. Dino colors follow
   the owner's rules, for every new dino, rival and draft too (README "A dino's colors", `Look.paint`,
   `tools/accents.py`): the wings a much lighter, softer version of the main color; the tummy half as
-  much lighter; a soft accent color picked from the main color's harmonies at hatching, fading in softly over just the
+  much lighter (it must show on pale dinos too: `Tune.TUMMY_SHOWS`); a soft accent color picked from the main color's harmonies at hatching, fading in softly over just the
   feet, hands, end of the tail and tips of frill, crest, spikes and ears (the tail ball fades on to the wings' color); where it starts on
   legs, arms, tail and frill, a soft band of a richer main color (`Look.rich`, `Tune.BAND`; the owner's pick, never neon); horns
   and nails between white, beige, brown and black, a bit paler than the body so they never stand out much. Asleep, the head and neck tip down
@@ -1234,7 +1236,8 @@ addresses, keys, or other people's material, in files or in messages.
   (https://dynogarden.github.io/Dyno-Garden/), on every push to `main` or by
   hand (Actions → "Publish the game" → Run workflow). It imports a fresh copy,
   runs the script check, exports a release build and adds `godot/web_shell/`,
-  like the test server but without its dev extras (build number, auto-reload).
+  like the test server but without its dev extras (build number, auto-reload),
+  and packs it smaller with `tools/squeeze/` (which knows Godot 4.8's pack format; check it when Godot is updated).
   A build with mistakes doesn't go out. Pages must be set to "GitHub Actions"
   once (Settings → Pages). When Godot is updated, change the version and
   checksums at the top of that file. Saves are per web address, so the
@@ -1356,6 +1359,10 @@ addresses, keys, or other people's material, in files or in messages.
   jacket, which is only ever won, and only in the toughest contests, so it lives up to its name
   (the owner's wish): Expert cups, Top rivals, Grand Tour, the Colosseum's Champion
   tier (`Tune.CUPS.JACKETS`).
+- Bows, hats and things for the back (README "Bows, hats and things for the back",
+  `tools/make_wear.py`: rerun it for a dino whose shape changed; pictures in `concepts/bows_and_more/`).
+  The owner's wish: hats sit straight on the middle of the head (on the triceratops they
+  slope with its frill, without cutting into it); bows stay by the ear.
 - Decor of the Beach, Frosty Field and Temple (`tools/decor_models.py`: low poly
   with a tad more detail, the owner's wish) and what dinos do with it (README
   "Pastimes", `scripts/pastimes.gd`, `Tune.PASTIMES`): sandcastle, snowman, igloo,

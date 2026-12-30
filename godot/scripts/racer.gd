@@ -109,7 +109,7 @@ func setup(d: DinoData) -> void:
 		_gait[k] = Gait.of(d, k)
 	_swing_cfg = Tune.HEAD_SWING.duplicate()
 	_swing_cfg.merge(sp.get("swing", {}), true)
-	var gear := Gear.dress(_model, d.accessories)
+	var gear := Gear.dress(_model, d.accessories, "", sp.get("model", d.species))
 	_gear = gear
 	for mi in Look.meshes(_model):
 		if mi.name.begins_with("Acc_"):
@@ -208,6 +208,7 @@ func setup(d: DinoData) -> void:
 		for n in _rest:
 			if n.begins_with("Tail") or n.begins_with("Wing") or n.begins_with("Leg"):
 				_parts[n].transform = _rest[n]
+	Gear.ride(_gear, 0.0)
 	_sweat = _label("💦", 48)
 	_sweat.position = Vector3(0.45, 1.6, 0)
 	_zzz = _label("💤", 56)
@@ -822,6 +823,7 @@ func _process(delta: float) -> void:
 			if ouch:
 				_set_part(e, Basis())
 	_mouth.show(mode == "cheer", ouch)
+	Gear.ride(_gear, delta, _streaming if mode != "swim" else _streaming * 0.5, 1.0 if mode == "nap" else 0.0)
 	var glow := 0.25 + 0.15 * sin(_t * 18.0) if boosting else 0.0
 	for mi in _skin:
 		Look.param(mi, "flash", glow)

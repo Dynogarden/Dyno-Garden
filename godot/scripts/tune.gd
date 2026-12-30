@@ -400,6 +400,7 @@ const SHOP := {
 	"EGG_SLOTS": 3,              # eggs on sale at a time
 	"GEAR_SLOTS": 6,             # accessories on sale at a time (each one kind in one color, all different kinds)
 	"GEAR_HOME_WEIGHT": 3.0,     # a garden's own accessories (Neon Night's) turn up this much more often there
+	"GEAR_NEW_WEIGHT": 2.0,      # (…and one you have none of yet)
 	"RESTOCK_MIN": [5.0, 6.0],   # minutes between restocks (picked at random between these)
 }
 # A new garden: the four fruit plants plus a few pines and flowers,
@@ -1060,6 +1061,41 @@ const ACCESSORIES := {
 	"snail_shell": {"label": "Snail shell", "icon": "🐚", "slot": "back", "price": 260, "part": "#2b1b1a", "side_view": true, "first": "brown",
 		"looks": {"brown": {"main": "#9b7e70", "trim": "#874134"}, "cream": {"label": "cream and coral", "main": "#fbe8c4", "trim": "#ff9f88"}},
 		"about": "An oversized shell for a dino's back. Slow and steady!"},
+	# Bows, hats and things for the back (tools/make_wear.py; wear: fitted over the finished dinos, Gear.ride).
+	"bow": {"wear": true, "default": "pink", "label": "Bow", "icon": "🎀", "slot": "head", "price": 140,
+		"view": Vector3(-0.5, 0.45, 0.7), "about": "One plump bow, just by the ear."},
+	"bow_dots": {"wear": true, "default": "red", "label": "Polka dot bow", "icon": "🎀", "slot": "head", "price": 160, "mesh": "bow", "pattern": 2, "trim": "#fffaf0",
+		"view": Vector3(-0.5, 0.45, 0.7), "about": "The same plump bow, only dottier."},
+	"ribbon_bow": {"wear": true, "default": "purple", "label": "Ribbon bow", "icon": "🎀", "slot": "head", "price": 170,
+		"view": Vector3(-0.5, 0.45, 0.7), "about": "Tied from one long ribbon, with both ends left hanging."},
+	"big_bow": {"wear": true, "default": "pink", "label": "Great big bow", "icon": "🎀", "slot": "head", "price": 190,
+		"view": Vector3(-0.5, 0.45, 0.7), "about": "More bow. Sometimes that's what's needed."},
+	"flower_crown": {"wear": true, "default": "pink", "label": "Flower crown", "icon": "🌸", "slot": "head", "price": 210, "trim": "#ffd9e6", "trim_else": "#fff0a8",
+		"about": "Roses and daisies, picked that very morning."},
+	"straw_hat": {"wear": true, "default": "red", "label": "Straw hat", "icon": "👒", "slot": "head", "price": 190,
+		"about": "Wide, floppy and full of summer. The ribbon comes in every color."},
+	"top_hat": {"wear": true, "label": "Tiny top hat", "icon": "🎩", "slot": "head", "price": 220, "trim": "#f58fb2", "trim_else": "#fffaf0", "first": "midnight",
+		"looks": {"midnight": {"label": "midnight", "main": "#4a4560"}}, "about": "Very small, very proper, with a daisy in the band."},
+	"little_crown": {"wear": true, "label": "Little crown", "icon": "👑", "slot": "head", "price": 400, "part": "#c9485f", "part_else": "#7a5bb0", "first": "golden",
+		"looks": {"golden": {"label": "golden", "main": "#f2b92f"}}, "about": "Pearls on every point. Royalty, or close enough."},
+	"propeller_cap": {"wear": true, "default": "red", "label": "Propeller cap", "icon": "🧢", "slot": "head", "price": 220, "trim": "#ffd05a", "trim_else": "#ff9c5b", "part": "#5fb7e6", "part_else": "#fffaf0",
+		"about": "It whirls when they run. It doesn't really help them fly. Don't tell them."},
+	"toadstool": {"wear": true, "default": "red", "label": "Toadstool cap", "icon": "🍄", "slot": "head", "price": 210, "trim": "#fffaf0",
+		"about": "Spotty, round and rainproof."},
+	"bowtie": {"wear": true, "default": "blue", "label": "Bowtie", "icon": "🎀", "slot": "neck", "price": 150,
+		"about": "For when a dino means business."},
+	"bowtie_dots": {"wear": true, "default": "red", "label": "Polka dot bowtie", "icon": "🎀", "slot": "neck", "price": 170, "mesh": "bowtie", "pattern": 2, "trim": "#fffaf0",
+		"about": "For when a dino means funny business."},
+	"smart_bowtie": {"wear": true, "default": "black", "label": "Bowtie and collar", "icon": "🎀", "slot": "neck", "price": 190, "trim": "#fffaf0",
+		"about": "A crisp white collar and everything. Very grown up."},
+	"backpack": {"wear": true, "default": "orange", "label": "Backpack", "icon": "🎒", "slot": "back", "price": 240, "trim": "#7c5a48", "trim_else": "#f6efdf", "part": "#7ec4c1", "part_else": "#ffb3c4",
+		"view": Vector3(0.4, 0.35, -1.0), "about": "A blanket rolled up on top, and snacks inside. Probably."},
+	"wind_up_key": {"wear": true, "label": "Wind-up key", "icon": "🗝️", "slot": "back", "price": 230, "first": "brass",
+		"looks": {"brass": {"label": "brass", "main": "#f2b92f"}}, "view": Vector3(-0.8, 0.32, 0.51), "about": "It turns as they walk. Nobody remembers winding it."},
+	"back_bow": {"wear": true, "default": "pink", "label": "Sash with a bow", "icon": "🎀", "slot": "back", "price": 220,
+		"view": Vector3(0.3, 0.35, -1.0), "about": "A sash round the tummy, tied in a great big bow behind."},
+	"balloons": {"wear": true, "default": "pink", "label": "Balloons", "icon": "🎈", "slot": "back", "price": 250, "trim": "#ffcf5c", "trim_else": "#fffaf0", "part": "#74bdea", "part_else": "#8bd08a",
+		"view": Vector3(0.6, 0.2, 0.8), "about": "Three of them, tied on tight so nobody floats away."},
 	# 🌴 Neon Night things (garden: turn up more often in the shop while
 	# you're there). glow_*: how much that part shines, pulsing to the music.
 	# base: a fixed cloth color, the item's color going to its trim instead.
@@ -1072,6 +1108,12 @@ const ACCESSORIES := {
 		"part": "#3a3260", "glow_main": 0.85, "garden": "neon",   # (the cups' shells glow in the headphones' color; the speaker faces dark)
 		"about": "Big comfy headphones, glowing in their color to the beat."},
 }
+# How the moving ones move (Gear.ride).
+const WEAR := {
+	"SPIN": {"propeller_cap__blades": [0.5, 17.0], "wind_up_key": [0.0, 2.2]},   # how fast they turn standing about, and going fast (radians a second)
+	"BALLOONS": {"TRAIL": 0.42, "SWAY": 0.055},   # how far they lean back when it runs, and sway (radians)
+}
+
 const GEAR := {
 	"PALE": [0.42, 0.92],             # a paler version of a color (the slick shades' gleam): this × as colorful, and this far toward full brightness
 	"RICHER": 1.35,                   # accessory colors: the dino palette, this much more colorful
@@ -1169,6 +1211,12 @@ const COLORS := {
 #   band     where it starts on legs, arms, tail and frill: a soft band of the main color, richer (BAND)
 #   nails    horns and nails: from white to black (NAILS), as light as the main color, so they never stand out much
 const TUMMY := 0.5       # the tummy goes this much of the way from the main color to the wings' (0 to 1)
+const TUMMY_SHOWS := {   # …but on a pale dino that would hardly show, so there:
+	"APART": 0.08,       # it's about this much lighter than the main color…
+	"TO": 0.97,          # …no lighter than this (0 black, 1 white)
+	"COLORFUL": 0.35,    # and up to this much less colorful, so next to a pale pink it's nearly cream
+	"ALIKE": 0.06,       # an egg's special tummy color this close to the main one (0 to 1) counts as none
+}
 const HARMONY := [30, 330, 90, 180, 270, 120, 240, 150, 210]   # degrees round the color wheel: analogous (30, 330), square with complementary (90, 180, 270), triadic (120, 240), split (150, 210)
 const ACCENT := {
 	"SOFT": 0.6,         # this much as colorful as the main color…

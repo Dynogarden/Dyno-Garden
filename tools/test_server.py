@@ -69,6 +69,9 @@ SKIP_DIRS = {".godot", "tools"}
 # The installable app's files (manifest, service worker, icons): not part of
 # Godot's project (it has a .gdignore), but copied next to every build, so watched.
 WEB_SHELL = PROJECT / "web_shell"
+SQUEEZE = ROOT / "tools" / "squeeze"   # packs each build into a smaller download
+SQUEEZED = OUT / "squeezed"            # what it already packed, so the next build is quick
+SQUEEZED_MAX = 600_000_000             # bytes: started over when it's more than this
 SKIP_SUFFIXES = {".import", ".uid", ".md", ".tmp"}
 SKIP_FILES = {"export_presets.cfg"}
 # Lines in Godot's output that mean the build is broken even if it finished.
@@ -245,6 +248,7 @@ def build(sources: str) -> None:
             save_state()
         log(f"Build {n} FAILED after {took:.0f} s: {problem} (full output: web_build/build_{n}.log)")
         return
+    squeeze(godot, out)
     if WEB_SHELL.is_dir():   # the installable app's files go next to the game
         shutil.copytree(WEB_SHELL, out, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".gdignore"))
     etags = {p.relative_to(out).as_posix(): file_hash(p) for p in out.rglob("*") if p.is_file()}
@@ -254,6 +258,21 @@ def build(sources: str) -> None:
         save_state()
     log(f"Build {n} is live ({took:.0f} s).")
     tidy_builds(n)
+
+
+def squeeze(godot: str, out: pathlib.Path) -> None:
+    """Makes the build a smaller download (tools/squeeze), like the published game. If that
+    doesn't work, the build goes live as Godot made it."""
+    if SQUEEZED.is_dir() and sum(p.stat().st_size for p in SQUEEZED.iterdir()) > SQUEEZED_MAX:
+        shutil.rmtree(SQUEEZED, ignore_errors=True)   # (full of old models; it fills again by itself)
+    try:
+        run = subprocess.run(
+            [godot, "--headless", "--path", str(SQUEEZE), "--script", "squeeze.gd", "--", str(out), str(SQUEEZED)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=BUILD_TIMEOUT_S, **NO_WINDOW)
+        said = [l for l in (run.stdout + run.stderr).splitlines() if "SQUEEZED" in l]
+        log(said[0] if said else "NOT SQUEEZED: tools/squeeze said nothing")
+    except (subprocess.TimeoutExpired, OSError) as e:
+        log(f"NOT SQUEEZED: {e}")
 
 
 def tidy_builds(live: int) -> None:

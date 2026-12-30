@@ -1,0 +1,11 @@
+config_version=5
+
+; Only here so squeeze.gd packs as tightly as it can (compression_level); not part of the game.
+[application]
+
+config/name="Squeeze"
+config/features=PackedStringArray("4.8")
+
+[compression]
+
+formats/zstd/compression_level=19

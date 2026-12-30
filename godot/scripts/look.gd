@@ -209,17 +209,25 @@ static func paint(skin_parts: Array[MeshInstance3D], d: DinoData) -> void:
 	var main := Color(d.color)
 	var wings := pale(main)
 	var tips := accent(main, d.accent_turn())
-	var colors := {"main_color": main, "wing_color": wings, "tummy_color": Color(d.tummy) if d.tummy != "" else tummy(main),
+	var colors := {"main_color": main, "wing_color": wings, "tummy_color": tummy(main) if d.tummy == "" or _alike(main, Color(d.tummy)) else Color(d.tummy),
 		"accent_color": tips, "band_color": rich(main, tips), "nail_color": nails(main), "finish": Tune.FINISH_IDS.get(d.finish, 0.0)}
 	for mi in skin_parts:
 		for k in colors:
 			param(mi, k, colors[k])
 
 
-## The tummy's color: part of the way to the wings' (Tune.TUMMY).
+## Is an egg's special tummy color hardly different from this main color (passed on by a parent, or after dye)?
+static func _alike(a: Color, b: Color) -> bool:
+	return maxf(absf(a.r - b.r), maxf(absf(a.g - b.g), absf(a.b - b.b))) < Tune.TUMMY_SHOWS.ALIKE
+
+
+## The tummy's color: part of the way to the wings' (Tune.TUMMY), and always enough to show (Tune.TUMMY_SHOWS).
 static func tummy(main: Color) -> Color:
 	var p: Dictionary = Tune.PALE
-	return Color.from_ok_hsl(main.ok_hsl_h, main.ok_hsl_s * lerpf(1.0, p.COLORFUL, Tune.TUMMY), lerpf(main.ok_hsl_l, p.TO, p.UP * Tune.TUMMY))
+	var t: Dictionary = Tune.TUMMY_SHOWS
+	var up := lerpf(main.ok_hsl_l, p.TO, p.UP * Tune.TUMMY)
+	var short := clampf(1.0 - (up - main.ok_hsl_l) / t.APART, 0.0, 1.0)   # (a pale dino's would hardly show)
+	return Color.from_ok_hsl(main.ok_hsl_h, main.ok_hsl_s * lerpf(1.0, p.COLORFUL, Tune.TUMMY) * lerpf(1.0, t.COLORFUL, short), lerpf(up, maxf(up, minf(main.ok_hsl_l + t.APART, t.TO)), short))
 
 
 ## The color this many degrees round the color wheel from the main one (Tune.HARMONY, Tune.ACCENT).

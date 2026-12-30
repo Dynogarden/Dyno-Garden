@@ -18,6 +18,7 @@ import numpy as np
 
 BASE = {"thistle": "flyno", "edelweiss": "flyno", "burr": "run_dino", "teasel": "run_dino", "nettle": "swim_dino", "sundew": "swim_dino", "holly": "triceratops"}
 DINOS = ("blob", "triceratops", "flyno", "run_dino", "swim_dino")
+SPIKY = ("run_dino", "flyno")   # (things on their heads that hats go over: tag)
 LIGHT = ("triceratops", "blob", "swim_dino", "run_dino")   # (its many shapes would make it a big download: Glb.round_off)
 TAIL = 0.92           # the tail fades into its ball over this share of its length
 FOOT = {"flyno": 0.42, "run_dino": 0.50, "": 0.36}   # a leg's color fades slowly out to this high up (m)
@@ -305,6 +306,22 @@ def frill_tips(W, all=None):
     return np.where(past, 1.0, 1.0 - ease(gap, *FRILL)) * on
 
 
+def tag(g, prim):
+    """Numbers the spikes on a dino's head, for hats to go over (UV2.x; shaders/under_hat.gdshaderinc). 0 is
+    the dino itself. (A swim dino's two fins are part of its skin: they stick up through a hat like ears.)"""
+    P = g.read(prim["attributes"]["POSITION"]).astype(float)
+    who = pieces(P, g.read(prim["indices"]).reshape(-1, 3).astype(int)).astype(float)
+    uv = np.stack([who, np.zeros(len(P))], 1)
+    if "TEXCOORD_1" in prim["attributes"]:
+        a = g.j["accessors"][prim["attributes"]["TEXCOORD_1"]]
+        at = g.j["bufferViews"][a["bufferView"]].get("byteOffset", 0) + a.get("byteOffset", 0)
+        data = uv.astype("<f4").tobytes()
+        g.bin[at:at + len(data)] = data
+    else:
+        prim["attributes"]["TEXCOORD_1"] = g.add(uv)
+    return who
+
+
 def add(path, kind="", again=False):
     """Paints a model. kind: whose shape it is, if its file name doesn't say. again: only the paint, over
     the old (what its second evolutions grow has been straightened already). False: not a dino."""
@@ -375,6 +392,8 @@ def add(path, kind="", again=False):
                     old = np.minimum(g.read(prim["attributes"]["TEXCOORD_0"]).astype(float), 0.0)
                     show, nail = np.where(show > 0.0, show, old[:, 0]), old[:, 1]
             g.put(prim, np.stack([show, nail], 1))
+            if part == "Body" and kind in SPIKY:
+                tag(g, prim)
     for n in nodes:
         if n["name"].startswith("Evo_") and "mesh" in n and not again:
             g.straighten(n)

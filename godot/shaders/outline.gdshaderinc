@@ -2,6 +2,7 @@
 #include "res://shaders/dither_fade.gdshaderinc"
 #include "res://shaders/ink_width.gdshaderinc"
 #include "res://shaders/flutter.gdshaderinc"
+#include "res://shaders/under_hat.gdshaderinc"
 
 uniform float width = 3.0;                    // line width in pixels (at 720 px tall)
 uniform vec4 color : source_color = vec4(0.06, 0.05, 0.06, 1.0);
@@ -24,6 +25,7 @@ uniform vec3 pleat;    // how the pleats go up and down: the line runs straight 
 #endif
 
 void vertex() {
+	v_tucked = tucked(UV2.x);
 #ifdef SHEET
 	VERTEX -= pleat * (COLOR.a > 0.98 ? 0.0 : COLOR.a - 0.5);
 #endif
@@ -63,6 +65,9 @@ void vertex() {
 
 void fragment() {
 	dither_fade(FRAGCOORD.xy);
+	if (v_tucked > 0.5) {
+		discard;
+	}
 	ALBEDO = color.rgb;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	ALPHA = 1.0;   // (as solid as ever, but browsers then leave it out of the shadows' drawings, where nobody sees it: Look._ink)

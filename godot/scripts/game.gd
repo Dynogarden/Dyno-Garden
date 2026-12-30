@@ -381,13 +381,14 @@ func _restock() -> void:
 
 func _roll_gear() -> Array:
 	var pool := {}   # kind -> weight (kinds that are open and have a color you don't own)
+	var have := wardrobe.map(func(it): return Gear.kind_of(it))
 	for kind in Tune.ACCESSORIES:
 		if not Gear.unlocked(kind):
 			continue
 		for cid in Gear.colors(kind):
 			if not wardrobe.has(Gear.item(kind, cid)):
 				var home: bool = Tune.ACCESSORIES[kind].get("garden", "") == garden_id
-				pool[kind] = Tune.SHOP.GEAR_HOME_WEIGHT if home else 1.0
+				pool[kind] = (Tune.SHOP.GEAR_HOME_WEIGHT if home else 1.0) * (1.0 if kind in have else Tune.SHOP.GEAR_NEW_WEIGHT)
 				break
 	var out := []
 	while out.size() < Tune.SHOP.GEAR_SLOTS and not pool.is_empty():

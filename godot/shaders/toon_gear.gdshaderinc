@@ -3,6 +3,7 @@
 uniform vec4 main_color : source_color = vec4(0.8, 0.3, 0.3, 1.0);
 uniform vec4 trim_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform vec4 part_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float own = 0.0;            // 1: where vertex alpha is 0, the vertex color is just that color (petals, straw: tools/make_wear.py)
 uniform float part_glass = 0.0;     // 1: the blue parts are glass (a glint)
 // Patterns drawn on top (the bandanas): 0 = the model's own trim, 1 = solid,
 // 2 = polka dots, 3 = diagonal stripes, 4 = gingham checks, in trim_color.
@@ -105,6 +106,13 @@ void fragment() {
 	}
 	c = mix(c, part_color.rgb, part);
 	c *= mix(1.0, knit_dark, knit) * mix(1.0, 0.55, knot_line);
+	if (own > 0.5 && mask.a < 0.5) {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		c = pow(mask.rgb, vec3(1.0 / 2.2));   // (browsers work in plain screen colors)
+#else
+		c = mask.rgb;
+#endif
+	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;

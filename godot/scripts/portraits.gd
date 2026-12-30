@@ -48,7 +48,7 @@ static func _leaning(d: DinoData) -> Dictionary:
 
 ## Is this part of a dino on its head? (Not its wings, tail, legs, spines or shell.)
 static func _on_head(part: String) -> bool:
-	for n in ["Wing", "Tail", "Leg", "DgSpine", "DgTail", "DgWing", "Acc_snail_shell", "Paint_Leg", "Plain_Leg", "Paint_Tail", "Paint_Hairs", "Paint_Burrs", "Paint_Ruff", "Paint_Barnacles", "Paint_Watch", "Evo_swim_Sail", "Evo_swim_Web", "Evo_swim_Tail", "Evo_power_Armor", "Evo_power_Tail", "Evo_power_Shell", "Evo_run_BackFin", "Evo_run_Tail", "Evo_fly_ArmWing", "Evo_fly_CalfWing", "Evo_fly_TailFan", "Evo_swim_Claw", "Evo_power_Bumps"]:
+	for n in ["Wing", "Tail", "Leg", "DgSpine", "DgTail", "DgWing", "Acc_snail_shell", "Acc_backpack", "Acc_wind_up_key", "Acc_back_bow", "Acc_balloons", "Paint_Leg", "Plain_Leg", "Paint_Tail", "Paint_Hairs", "Paint_Burrs", "Paint_Ruff", "Paint_Barnacles", "Paint_Watch", "Evo_swim_Sail", "Evo_swim_Web", "Evo_swim_Tail", "Evo_power_Armor", "Evo_power_Tail", "Evo_power_Shell", "Evo_run_BackFin", "Evo_run_Tail", "Evo_fly_ArmWing", "Evo_fly_CalfWing", "Evo_fly_TailFan", "Evo_swim_Claw", "Evo_power_Bumps"]:
 		if part.begins_with(n):
 			return false
 	return true
@@ -99,7 +99,7 @@ func _photograph_gear(it: String) -> SubViewport:
 	var model: Node3D = load("res://models/blob.glb").instantiate()   # (they're modeled on the dinos: only the accessory shows)
 	vp.add_child(model)
 	var pts := PackedVector3Array()   # (its real points: its box also counts the shapes it can stretch into)
-	Gear.dress(model, {Gear.slot_of(it): it})
+	Gear.ride(Gear.dress(model, {Gear.slot_of(it): it}), 0.0)
 	for mi in Look.meshes(model):
 		if not mi.name.begins_with("Acc_"):
 			mi.visible = false

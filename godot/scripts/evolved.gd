@@ -123,6 +123,8 @@ static func move_hats(meshes: Array[MeshInstance3D], by: Vector3) -> void:
 
 
 static func _on_head(mi: MeshInstance3D) -> bool:
+	if mi.has_meta("ride"):   # (it goes along by itself: Gear.ride)
+		return false
 	if not mi.has_meta("on_head"):
 		var n := String(mi.name)
 		var hat := n.begins_with("DgHorn") or n.begins_with("DgBud") or n.begins_with("DgWhisker") or n.begins_with("DgFin")
@@ -214,7 +216,7 @@ static func wear(who: String, meshes: Array[MeshInstance3D], lean: Dictionary, c
 			if not mi.has_meta("sits"):
 				mi.set_meta("sits", mi.position)
 			mi.position = mi.get_meta("sits") + _go(who, lean, "shell")
-		if mi.name.begins_with("Acc_") and mi.visible:
+		if mi.name.begins_with("Acc_") and mi.visible and not mi.has_meta("ride"):
 			Look.param(mi, "sole", -mi.position.y - lift(who, lean), true)
 
 
@@ -300,11 +302,14 @@ static func make_room(parts: Dictionary, worn: Dictionary, d: DinoData) -> void:
 	var back: bool = worn.get("back", "") != ""                                   # a shell…
 	var spines: bool = d.dragon_look("spines") != "" and not back                 # …a dragon's spines down its back…
 	var ball: bool = d.dragon_look("tail") != ""                                  # …or its own kind of tail
-	var hood: bool = String(worn.get("head", "")).get_slice(":", 0) in ["winter_hat", "flying_cap"]   # (they go right over a run dino's crests, tuft or helmet)
+	var hat := String(worn.get("head", "")).get_slice(":", 0)
+	var hood := hat in ["winter_hat", "flying_cap"]   # (they go right over a run dino's crests, tuft or helmet)
+	var low := hood or hat in ["straw_hat", "propeller_cap", "toadstool", "flower_crown"]   # (…these where its helmet is…)
+	var over := hood or hat in ["straw_hat", "propeller_cap", "toadstool", "top_hat", "little_crown"]   # (…and these between its crests)
 	var round_it: bool = String(worn.get("body", "")).get_slice(":", 0) in ["tutu", "swim_ring"]   # (they go right round where a swim dino's shell is)
 	var hide := {"Evo_swim_Sail": back or spines, "Evo_power_Armor": back, "Evo_power_ArmorFront": back or worn.get("body", "") != "", "Evo_swim_TailSail": ball and spines,
 		"Evo_power_Shell": back or round_it, "Evo_run_BackFin": back or spines, "Evo_swim_TailFin": ball and spines,
-		"Evo_swim_BackFin": back or spines, "Evo_power_Bumps": back or spines, "Evo_fly_Tuft": hood, "Evo_run_Crests": hood, "Evo_power_Helmet": hood, "Evo_power_Knobs": hood}
+		"Evo_swim_BackFin": back or spines, "Evo_power_Bumps": back or spines, "Evo_fly_Tuft": hood, "Evo_run_Crests": over, "Evo_power_Helmet": low, "Evo_power_Knobs": low}
 	for n: String in hide:
 		if parts.has(n):
 			if hide[n]:

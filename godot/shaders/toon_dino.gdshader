@@ -9,6 +9,7 @@
 shader_type spatial;
 render_mode cull_back;
 #include "res://shaders/dither_fade.gdshaderinc"
+#include "res://shaders/under_hat.gdshaderinc"
 
 uniform vec4 main_color : source_color = vec4(0.502, 0.659, 0.627, 1.0);
 uniform vec4 tummy_color : source_color = vec4(0.94, 0.92, 0.85, 1.0);
@@ -41,6 +42,7 @@ void vertex() {
 	mask = COLOR;
 	extra = UV;
 	v_finish = finish;
+	v_tucked = tucked(UV2.x);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
@@ -50,6 +52,9 @@ float hash3(vec3 p) {
 
 void fragment() {
 	dither_fade(FRAGCOORD.xy);
+	if (v_tucked > 0.5) {
+		discard;
+	}
 	// A reshaped surface (shape keys stacked, e.g. the sleepy curl) can now
 	// and then end up with no facing at all, which lights as pure black:
 	// face the camera instead.

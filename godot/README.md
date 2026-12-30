@@ -266,7 +266,8 @@ have its own sleepy curl (`Tune.SPECIES` "curl", `CURLS` in the script).
 Test flags: `--baby=power|run|swim|fly|none` (adds a leaning baby; `none`:
 no lean), `--grow=0.9`,
 `--evolve`, `--cocoon=SECONDS`, `--fly=N` (sets every dino's Fly),
-`--species=run_dino,swim_dino` (turns the dinos into these). Test runs
+`--species=run_dino,swim_dino` (turns the dinos into these),
+`--colors=#f6d3ea,#eeebe4` (their colors). Test runs
 use their own save (`test_save.json`), never your real one.
 - `art/`: the owner's 2D drawings the 3D game uses (card pieces, buttons,
   hand, clouds, fruit icons), copied by `python godot/tools/sync_art.py`.
@@ -530,7 +531,9 @@ personality nudges stack on their own. (Rebirth: "A dino's life".) Test: `--echo
 - A dino's colors (the owner's rules; `Look.paint` puts them on, numbers in `Tune.PALE` to `NAIL_LIFT`):
   - Wings (`Look.pale`): the main color, much lighter and less colorful, but clear of white because the
     sun brightens it.
-  - Tummy (`Look.tummy`): half as much lighter (`Tune.TUMMY`), or a two-tone dino's second color.
+  - Tummy (`Look.tummy`): half as much lighter (`Tune.TUMMY`), or a two-tone dino's second color. It has to show on every dino
+    (the owner's wish): on pale ones it's nearly cream (`Tune.TUMMY_SHOWS`), and a second color that hardly differs
+    from the main one counts as none.
   - Accent (`Look.accent`): one of the main color's harmonies (`Tune.HARMONY`: analogous, triadic,
     square, split, complementary), picked at hatching and saved as a turn round the color wheel
     (`DinoData.accent`), so it follows the main color when dyed. Dinos from older saves and share
@@ -812,6 +815,34 @@ with the snail shell). The first pictures are in `concepts/body_wear/`.
 
 Test: `--wardrobe=body --wear=overalls:blue`.
 
+## Bows, hats and things for the back
+
+Four bows, flower crown, straw hat, tiny top hat, little crown, propeller cap, toadstool cap
+(head), three bowties (neck), backpack, wind-up key, sash with a bow, balloons (back).
+The approved pictures are in `concepts/bows_and_more/`.
+
+- They're not inside the dino models like the older ones (`"wear": true` in
+  `Tune.ACCESSORIES`): `tools/make_wear.py` fits them over each finished dino and
+  writes `models/wear/<species>.glb` + `.json`. After changing a dino's shape, rerun
+  it for that dino (from the project's top folder), then `godot --headless --path godot --import`:
+  `blender -b --factory-startup --python godot/tools/make_wear.py -- run_dino`
+- **Hats sit straight, on the middle of the head** (the owner's wish), bows by the ear:
+  `AT` in make_wear.py, per species. `TWEAKS` moves one for a second evolution that grows
+  something right there. On the triceratops they tip forward about 25 degrees to lie along its
+  frill (the owner's pick, B in `concepts/bows_and_more/5_sloped_hats.png`), still centered from side
+  to side. `rest` bends a brim up wherever a head or frill would come through it.
+- Solid pieces (hats, bows, the pack) keep their shape and go along with the skin under
+  them (`Gear.ride`, from the `.json`): growing up, evolving, asleep. Bands, straps
+  and sashes stretch with the body's own shape keys.
+- Hats go over head spikes: whole spikes under one aren't drawn
+  (`shaders/under_hat.gdshaderinc`; accents.py `tag` numbers them on the run dino
+  and flyno). The run dino's crests, helmet and tuft: `Evolved.make_room`. A
+  swim dino's fins stick up through a hat like ears.
+- The propeller and the key turn faster the faster a dino goes, and balloons pull
+  straight up, trail behind and sway (`Tune.WEAR`).
+
+Test: `--focus=0 --wear=propeller_cap:red,bowtie:blue,balloons:pink`, `--sleep`, `--lean=run:1`.
+
 ## Wishes
 
 Now and then a dino has something it would love to do today (`scripts/wishes.gd`,
@@ -956,6 +987,10 @@ it's built. Test: `--track` (or `--practice=…`) gives you all of them.
 - Models are imported without `create_shadow_meshes` (extra copies used only for
   drawing shadows: 30 MB of the download, and no slower without them). New ones
   get that from `importer_defaults` in project.godot.
+- Every web build is packed again by `tools/squeeze/squeeze.gd` (in the project's top folder), both the test server's and
+  the published one: Godot packs models in slices of 4 KB, which packs badly; as one piece each they're a third smaller
+  and exactly the same once unpacked (the tool checks). 153 MB became 111. Most of what's left is the
+  dinos, each with all its evolutions' shapes and its clothes fitted to them.
 - Scripts that use Tune a lot start with `const Tune := preload("res://scripts/tune.gd")`:
   the same settings, but the game is read in much faster (each mention of an
   autoload by its own name costs half a millisecond). Do that in new scripts.
@@ -1872,7 +1907,8 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
   rotating stock: `Tune.SHOP.GEAR_SLOTS` (6) different kinds, each in one
   color you don't own, picked again at every restock with the eggs
   (`Game.shop_gear`, `_roll_gear`; a garden's own kinds turn up
-  `GEAR_HOME_WEIGHT` times as often there). Owned items go in
+  `GEAR_HOME_WEIGHT` times as often there, and a kind you have none of
+  `GEAR_NEW_WEIGHT` times as often). Owned items go in
   `Game.wardrobe`; worn from the dino card's 🧣 Wear page (one per slot,
   `DinoData.accessories`). Buying one never puts it on: the player does that
   from the card (the owner asked for this).

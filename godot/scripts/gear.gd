@@ -16,6 +16,8 @@ const NAP_LINE_PUSH := 0.3     # …and further asleep, where the neck is all fo
 
 static var _materials := {}
 
+static var _shelf := {}    # species -> what goes with models/wear/<species>.glb: {"at": its .json, "things": kind -> [[name, mesh, where], …]}
+
 
 ## two_sided: cloth wrapped over the body (the sweater) is drawn from both
 ## sides, with no outline (its edges are the cuffs).
@@ -82,7 +84,7 @@ static func grow(meshes: Array[MeshInstance3D], g: float, curled: float, fresh :
 			if not fresh.is_empty():
 				Grown.shape(mi, "grown", g)
 			Grown.shape(mi, "grown_curl", g * curled)
-		elif mi.name.begins_with("Acc_") and not mi.get_parent().name.begins_with("Leg"):   # (trouser legs go with the legs)
+		elif mi.name.begins_with("Acc_") and not mi.has_meta("ride") and not mi.get_parent().name.begins_with("Leg"):   # (trouser legs go with the legs)
 			if not mi.has_meta("sits"):
 				mi.set_meta("sits", mi.position)
 			mi.position = mi.get_meta("sits") + up
@@ -255,7 +257,8 @@ static func label(it: String) -> String:
 
 ## Shows the worn accessories on a dino model (and hides the rest).
 ## Returns every accessory mesh, so their shape keys can follow the body's.
-static func dress(model: Node, worn: Dictionary, on := "") -> Array[MeshInstance3D]:   # (on: which model it is, if it may lie down to sleep)
+## who: its species, for what's fitted over the finished dinos.
+static func dress(model: Node, worn: Dictionary, on := "", who := "blob") -> Array[MeshInstance3D]:   # (on: which model it is, if it may lie down to sleep)
 	var all: Array[MeshInstance3D] = []
 	var wearing := {}
 	for slot in worn:
@@ -263,6 +266,7 @@ static func dress(model: Node, worn: Dictionary, on := "") -> Array[MeshInstance
 		if it != "" and Tune.ACCESSORIES.has(kind_of(it)):
 			wearing[mesh_of(kind_of(it))] = it   # (patterned bandanas share one mesh)
 	var thick := wearing.values().any(func(it): return Tune.ACCESSORIES[kind_of(it)].get("over", false))
+	_fetch(model, wearing, who)
 	for mi in Look.meshes(model):
 		if mi.has_meta("standing"):   # (what it slept in before)
 			mi.get_parent().remove_child(mi)
@@ -297,6 +301,14 @@ static func dress(model: Node, worn: Dictionary, on := "") -> Array[MeshInstance
 		Look.param(mi, "pattern", 0.0 if mend else float(info.get("pattern", 0)))
 		Look.param(mi, "glow", Vector3(info.get("glow_main", 0.0), info.get("glow_trim", 0.0), info.get("glow_part", 0.0)))
 		Look.param(mi, "pulse", Tune.GEAR_PULSE)
+		if info.get("wear", false):
+			Look.param(mi, "own", 1.0)
+			Look.param(mi, "by_uv", 1.0 if info.get("pattern", 0) == 2 else 0.0)
+			if mi.name.ends_with("__strings"):   # (too fine for an ink line)
+				Look.own(mi).next_pass = null
+			if mi.has_meta("ride"):
+				(mi.get_meta("ride") as Ride).thick = thick
+				continue
 		if on != "" and mend:
 			mi.set_meta("mend", true)
 		elif on != "" and info.slot == "neck":
@@ -316,6 +328,127 @@ static func dress(model: Node, worn: Dictionary, on := "") -> Array[MeshInstance
 				ink.set_shader_parameter("middle", mi.mesh.get_aabb().get_center())
 				ink.set_shader_parameter("pleat", _pleat(mi.mesh))
 	return all
+
+
+# ---- Fitted over the finished dinos (tools/make_wear.py: Tune.ACCESSORIES "wear") ----
+
+## A solid piece (a hat, a bow, the backpack): it's never bent, it goes wherever the
+## bit of skin it sits on goes, for each of the body's shapes.
+class Ride:
+	var at := []            # where it is on the plain body: [x, y, z, and how it's turned: an axis as long as the angle]
+	var keys := []          # [the shape's place in the body's list, how much that adds to `at`, its size then]
+	var spin := Vector3.ZERO
+	var over := Vector3.ZERO
+	var under := 0.0        # how far below its knot the dino's tummy is (balloons)
+	var thick := false      # a sweater's under it
+	var hides := 0         # the head spikes a hat goes over: a bit for each (under_hat.gdshaderinc)
+	var told: Material      # …and the skin that knows
+	var turned := 0.0
+	var pose := Transform3D.IDENTITY
+	var was := []
+
+	## Where it is now, as far as each shape goes at the moment.
+	func place(body: MeshInstance3D) -> Transform3D:
+		var now := keys.map(func(k): return body.get_blend_shape_value(k[0]))
+		now.append(thick)
+		if now != was:
+			was = now
+			var a := at.duplicate()
+			var size := 1.0
+			for i in keys.size():
+				if now[i] != 0.0:
+					for j in 6:
+						a[j] += keys[i][1][j] * now[i]
+					size *= lerpf(1.0, keys[i][2], now[i])
+			var turn := Vector3(a[3], a[4], a[5])
+			var b := Basis(turn.normalized(), turn.length()) if turn.length() > 0.0001 else Basis()
+			pose = Transform3D(b.scaled(Vector3.ONE * size), Vector3(a[0], a[1], a[2]) + (b * over if thick else Vector3.ZERO))
+		return pose
+
+
+static func _on_shelf(who: String) -> Dictionary:
+	if not _shelf.has(who):
+		var things := {}
+		var root: Node = load("res://models/wear/%s.glb" % who).instantiate()
+		for mi in Look.meshes(root):
+			var kind := mi.name.trim_prefix("Acc_").get_slice("__", 0)
+			if not things.has(kind):
+				things[kind] = []
+			things[kind].append([String(mi.name), mi.mesh, mi.transform])
+		root.free()
+		_shelf[who] = {"things": things, "at": JSON.parse_string(FileAccess.get_file_as_string("res://models/wear/%s.json" % who))}
+	return _shelf[who]
+
+
+## Gives a dino its pieces of what it's wearing (and takes back what it no longer is).
+static func _fetch(model: Node, wearing: Dictionary, who: String) -> void:
+	for mi in Look.meshes(model):
+		if mi.has_meta("wear"):
+			mi.get_parent().remove_child(mi)
+			mi.queue_free()
+	var body := model.find_child("Body", true, false) as MeshInstance3D
+	if body:
+		Look.param(body, "hat_hides", 0, true)
+	for kind: String in wearing:
+		if not Tune.ACCESSORIES[kind_of(wearing[kind])].get("wear", false):
+			continue
+		var shelf := _on_shelf(who)
+		for t: Array in shelf.things.get(kind, []):
+			var mi := MeshInstance3D.new()
+			mi.name = t[0]
+			mi.mesh = t[1]
+			mi.transform = t[2]
+			mi.set_meta("wear", true)
+			if shelf.at.has(t[0]):
+				var info: Dictionary = shelf.at[t[0]]
+				var r := Ride.new()
+				r.at = info.rest
+				for k: String in info.keys:
+					var i := body.find_blend_shape_by_name(k)
+					if i >= 0:
+						r.keys.append([i, info["keys"][k], float(info.get("size", {}).get(k, 1.0))])
+				if info.has("spin"):
+					r.spin = Vector3(info.spin[0], info.spin[1], info.spin[2])
+				if info.has("over"):
+					r.over = Vector3(info.over[0], info.over[1], info.over[2])
+				r.under = info.get("under", 0.0)
+				r.hides = int(info.get("hides", 0))
+				mi.set_meta("ride", r)
+			body.get_parent().add_child(mi)
+
+
+## Every frame: solid pieces go along with the skin they sit on, and the propeller,
+## the key and the balloons do their thing (Tune.WEAR). going: how fast it's on its way
+## (0 to 1); still: how fast asleep.
+static func ride(meshes: Array[MeshInstance3D], delta: float, going := 0.0, still := 0.0) -> void:
+	for mi in meshes:
+		if not mi.has_meta("ride") or not mi.visible:
+			continue
+		var r: Ride = mi.get_meta("ride")
+		var body: MeshInstance3D = mi.get_parent().get_node("Body")
+		var t := r.place(body)
+		if r.hides and r.told != Look.own(body):
+			r.told = Look.own(body)
+			Look.param(body, "hat_hides", r.hides, true)
+		if r.spin != Vector3.ZERO:
+			var fast: Array = Tune.WEAR.SPIN[mi.name.trim_prefix("Acc_")]
+			r.turned = fmod(r.turned + delta * lerpf(fast[0], fast[1], going) * (1.0 - still), TAU)
+			t.basis *= Basis(r.spin, r.turned)
+		elif r.under > 0.0 and mi.is_inside_tree():
+			t = _afloat(t, r, mi.get_parent(), going)
+		if mi.transform != t:
+			mi.transform = t
+
+
+## Balloons always pull straight up, whichever way up the dino is. They trail behind as
+## it goes, and sway a little. (On its back in the pond, they're tied on over its tummy.)
+static func _afloat(t: Transform3D, r: Ride, on: Node3D, going: float) -> Transform3D:
+	var W: Dictionary = Tune.WEAR.BALLOONS
+	var up := (on.global_basis.orthonormalized().inverse() * Vector3.UP).normalized()
+	var now := Time.get_ticks_msec() / 1000.0 + float(on.get_instance_id() % 97)
+	var sway := Basis(Vector3.RIGHT, -W.TRAIL * going + sin(now * 1.3) * W.SWAY) * Basis(Vector3.BACK, sin(now * 0.9 + 1.0) * W.SWAY)
+	var stand := Basis(Quaternion(Vector3.UP, up)) if up.y > -0.999 else Basis(Vector3.BACK, PI)
+	return Transform3D((stand * sway).scaled(Vector3.ONE * t.basis.get_scale().x), t.origin - Vector3(0, r.under * smoothstep(0.2, -0.6, up.y), 0))
 
 
 ## Which way a frill's pleats go up and down, and how far, worked out from how high on

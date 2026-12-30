@@ -340,7 +340,7 @@ func dress() -> void:
 	var worn := data.accessories.duplicate()
 	if _hat_on != "":
 		worn["head"] = _hat_on
-	_gear = Gear.dress(_model, worn, model_name(data))
+	_gear = Gear.dress(_model, worn, model_name(data), Tune.SPECIES.get(data.species, {}).get("model", data.species))
 	if _dragon or not data.dragon.is_empty():
 		_dragon = Dragon.fit(_model, _parts, [_base_rest, _rest], data)
 		_gear.append_array(_dragon.keyed)
@@ -956,6 +956,7 @@ func _animate(delta: float) -> void:
 				_set_part(e, Basis())
 	_look_on.show(_happy > 0.0, oops or (_sulk > 0.0 and not is_asleep()))
 
+	Gear.ride(_gear, delta, _streaming, _curl)
 	for mi in _skin:
 		Look.param(mi, "flash", _flash)
 	_zzz.visible = is_asleep()

@@ -4305,6 +4305,14 @@ func _run_test(delta: float) -> void:
 			"fruit": target = ground_fruit[0] if not ground_fruit.is_empty() else null
 		if target:
 			_update_hover(camera.unproject_position(target.global_position + Vector3(0, 0.5, 0)))
+	if _shot.has("colors") and not _shot.has("colored"):
+		# Testing: --colors=#f6d3ea,#eeebe4 gives the dinos these colors (put --species along with it to see them).
+		_shot["colored"] = true
+		var hues: PackedStringArray = String(_shot.colors).split(",")
+		for i in mini(hues.size(), dinos.size()):
+			dinos[i].data.color = hues[i]
+			dinos[i].data.tummy = ""
+			dinos[i]._build_model()
 	if _shot.has("species") and not _shot.has("speciesed"):
 		# Testing: --species=run_dino,swim_dino turns the dinos into these.
 		_shot["speciesed"] = true
