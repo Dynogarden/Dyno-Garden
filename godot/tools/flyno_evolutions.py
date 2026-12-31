@@ -262,7 +262,7 @@ def parts_of(kind, skin, tail):
     over = lambda t: X.cross(way(t)).normalized() * (1 if X.cross(way(t)).z > 0 else -1)
     top = lambda x, y: G["surface_point"](skin, (x, y, 2.4), (x, y, 0.4 if y < -0.1 else 0.2))
     hip = lambda n: hip_of(kind, n)
-    tips = lambda p0, a_, b_, much=1.0: (lambda v, q=Vector(p0): much * ease((v - q).length, a_, b_))
+    tips = lambda p0, a_, b_, much=1.0: (lambda v, q=Vector(p0): much * ease((v - q).length, min(a_, b_), max(a_, b_)))   # (the accent color is at the tips, never where it grows from)
     line4, line5 = (0, 0.33, 0.67, 1.0), (0, 0.25, 0.5, 0.75, 1.0)
 
     # Round its neck: g is 0 up the back of it, pi under the chin, + on its left.
