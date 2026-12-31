@@ -17,7 +17,7 @@ var boosting := false
 var winded := false
 var lunge := 0.0          # a shove at the Power race's ball (1, fading)
 var trip := 0.0           # tripped over a log (1, fading)
-var fond := false         # Thistle: he likes you, so his shades are up on his forehead
+var fond := false         # Riff: he likes you, so his shades are up on his forehead
 var teeter := false       # the Colosseum: wobbling on the very edge
 
 # Its manner (its strongest trait: Cups.manner), which shows on the starting
@@ -81,7 +81,7 @@ var _beat := Vector3.ZERO # …and the wings now: angle, tilt, and how far the b
 var _roll_turn := 0.0     # Roly-Poly: how far it's tumbled
 var _streaks: Array[MeshInstance3D] = []
 var _streak_at := []      # each streak's place round the body: [angle, how far out, where along, how fast]
-var _shades: Node3D       # Thistle's (Tune.LOOKS): they slide up when he's `fond`
+var _shades: Node3D       # Riff's (Tune.LOOKS): they slide up when he's `fond`
 var _shades_up := 0.0     # 0 on his nose, 1 on his forehead
 var _shades_cfg: Dictionary = {}
 var _blush: Array[Node3D] = []
@@ -111,13 +111,14 @@ func setup(d: DinoData) -> void:
 	_swing_cfg.merge(sp.get("swing", {}), true)
 	var gear := Gear.dress(_model, d.accessories, "", sp.get("model", d.species))
 	_gear = gear
+	_gear.append_array(Gear.chest(_parts, d.accessories))
 	for mi in Look.meshes(_model):
 		if mi.name.begins_with("Acc_"):
 			continue
 		if mi.name.begins_with("Eye") or mi.name == "Frown" or mi.name.begins_with("Squint") or mi.name == "Wobble":
 			mi.material_override = Look.eye()
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF   # (inside the head's own shadow anyway)
-		elif mi.name.begins_with("Ink"):   # (Thistle's smirk)
+		elif mi.name.begins_with("Ink"):   # (Riff's smirk)
 			mi.material_override = Look.flat(Color("#0d0a14"))
 		elif mi.name.begins_with("Paint") or mi.name.begins_with("Plain"):   # (…his shades, cuffs and wing panels)
 			mi.material_override = Look.scenery(0.0 if mi.name.begins_with("Plain") else 2.4)

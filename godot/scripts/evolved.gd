@@ -1,14 +1,14 @@
 class_name Evolved
 extends RefCounted
-## Second evolutions: a triceratops, a grown blob, a swim dino or a run dino leans toward Swim, Fly, Run and Power, each as
+## Second evolutions: a triceratops, a grown blob, a swim dino, a run dino or a flyno leans toward Swim, Fly, Run and Power, each as
 ## far as DinoData.leaning says (its training since it became one, and its age: Tune.LEANING).
 ## The skin, horns, legs, tail and clothes carry each as a shape key, "lean_<stat>", with
 ## "…_curl" and "…_swing" for what it changes about curling up and swinging the head
-## (tools/trike_evolutions.py, blob_evolutions.py, swim_evolutions.py and run_evolutions.py; the blob's go on top of its "grown"
+## (tools/trike_evolutions.py, blob_evolutions.py, swim_evolutions.py, run_evolutions.py and flyno_evolutions.py; the blob's go on top of its "grown"
 ## shape: grown.gd first, then this). What it grows that it hasn't got at all (crests, gills, a sail,
 ## armor, a shell, a helmet) are parts named "Evo_<stat>_…", only shown once it leans that way. This sets all that, and
 ## moves what isn't skin: where the legs, wings and tail ball join, from models/trike_evolutions.json and
-## blob_, swim_ and run_evolutions.json (written along with the models). A swim or run dino's whole head moves
+## blob_, swim_, run_ and flyno_evolutions.json (written along with the models). A swim dino's, run dino's or flyno's whole head moves
 ## with its neck, and everything on it: `head`. `who`: which species it is.
 ## Used by the garden's dinos (dino.gd) and by racers (racer.gd).
 
@@ -18,15 +18,20 @@ const KEYS := ["swim", "fly", "run", "power"]
 const LONG_LEGS := 0.45     # on a run dino with Run's or Fly's long legs, the band of color is drawn this much as wide
 const LEGS := ["LegFL", "LegFR", "LegBL", "LegBR"]
 
-const FILES := {"triceratops": "res://models/trike_evolutions.json", "blob": "res://models/blob_evolutions.json", "swim_dino": "res://models/swim_evolutions.json", "run_dino": "res://models/run_evolutions.json"}
+const FILES := {"triceratops": "res://models/trike_evolutions.json", "blob": "res://models/blob_evolutions.json", "swim_dino": "res://models/swim_evolutions.json", "run_dino": "res://models/run_evolutions.json", "flyno": "res://models/flyno_evolutions.json"}
 const SHOWS_FROM := 0.02     # a part of its own is there from this much of a lean
-const SHOWS_LATER := {"Evo_power_Helmet": 0.3, "Evo_power_Knobs": 0.2, "Evo_power_Bumps": 0.2, "Evo_power_TailBumps": 0.2}   # …these a bit later: under the skin until then, or only specks
+const SHOWS_LATER := {"Evo_power_Helmet": 0.3, "Evo_power_Knobs": 0.2, "Evo_power_Bumps": 0.2, "Evo_power_TailBumps": 0.2,
+	"Evo_fly_Kite": 0.45, "Evo_power_BootFL": 0.4, "Evo_power_BootFR": 0.4, "Evo_power_BootBL": 0.4, "Evo_power_BootBR": 0.4, "Evo_power_Mane": 0.15, "Evo_power_ManeTop": 0.15}   # …these a bit later: under the skin until then, or only specks
 const FINE := 8.0            # …and keeps its fine shape from this much further off (Godot goes by its size tucked away)
 const RIM_LINE := [-0.014, -100.0]   # the helmet's ink line isn't pushed back into it like the other parts' (depth_push, push_widths)…
 const RIM_FROM := [0.30, 0.60]       # …once its rim stands clear of the head: it's drawn in from the first of these leans to the second (sooner, it showed through the skin as a black gash)
 const LINE_THICK := 0.025            # (m)
-const LINE_GROWS := 0.7              # a run dino's new parts get their ink line at its full width from this lean: before that a line as fat as they are hid them
-const DRAGON_WINGS := 0.4    # a blob's dragon wings are big already: they grow this much of what its own would
+const LINE_GROWS := 0.7              # a run dino's or flyno's new parts get their ink line at its full width from this lean: before that a line as fat as they are hid them
+const RUFF_GONE := 0.6       # a flyno's plain fluffy chest shrinks away by this much of a lean, sooner than the rest: its new mane grows in there
+const DRAGON_WINGS := 0.4    # a blob's or flyno's dragon wings are big already: they grow this much of what its own would
+
+const FULL_SOON := ["Evo_swim_Brolly", "Evo_fly_Cloud", "Evo_run_Bands", "Evo_power_Mane", "Evo_power_ManeTop"]
+const MANES := ["Evo_swim_Brolly", "Evo_fly_Cloud", "Evo_run_Bands", "Evo_power_Mane"]   # what each flyno has on its chest
 
 static var _at := {}   # species -> what's in its file
 
@@ -39,7 +44,7 @@ static func _numbers(who: String) -> Dictionary:
 
 ## Does this model have second evolutions? (parts: its parts by name)
 static func on(parts: Dictionary) -> bool:
-	return parts.has("Studs") or parts.has("Evo_power_Armor") or parts.has("Evo_power_Shell") or parts.has("Evo_power_Helmet")
+	return parts.has("Studs") or parts.has("Evo_power_Armor") or parts.has("Evo_power_Shell") or parts.has("Evo_power_Helmet") or parts.has("Evo_power_Mane")
 
 
 static func _sum(who: String, lean: Dictionary, what: String) -> float:
@@ -83,12 +88,12 @@ static func box(who: String, lean: Dictionary, grown := 1.0) -> Array:
 	return b
 
 
-## Does its head move as it leans (a swim or run dino's, on its neck), instead of changing shape?
+## Does its head move as it leans (a swim dino's, run dino's or flyno's, on its neck), instead of changing shape?
 static func moves_head(who: String) -> bool:
-	return who == "swim_dino" or who == "run_dino"
+	return who == "swim_dino" or who == "run_dino" or who == "flyno"
 
 
-## How far a swim or run dino's head is from where it is today, curled up this much (0 to 1) and tipped on its neck
+## How far a swim dino's, run dino's or flyno's head is from where it is today, curled up this much (0 to 1) and tipped on its neck
 ## by `tip`: its face, hats and glasses and a dragon's horns go along.
 static func head(who: String, lean: Dictionary, curled := 0.0, tip := 0.0) -> Vector3:
 	if lean.is_empty() or not moves_head(who):
@@ -174,8 +179,11 @@ static func place(who: String, parts: Dictionary, base: Dictionary, rest: Dictio
 			var size := 1.0
 			for k: String in lean:
 				size += (float(_numbers(who)[k].wing_size) - 1.0) * lean[k]
-			if who == "blob" and n.ends_with("_dragon"):
+			if n.ends_with("_dragon") and (who == "blob" or who == "flyno"):
 				size = 1.0 + (size - 1.0) * DRAGON_WINGS
+			elif who == "flyno":   # (its own have a shape for each: longer, taller, swept back)
+				size = 1.0
+				shape(parts[n], lean)
 			rest[n] = Transform3D(Basis(up.cross(back), _sum(who, lean, "wing_lean")) * rest[n].basis * Basis.from_scale(Vector3.ONE * size), base[n].origin + by[n])
 	for n in ["Tail", "TailBall", "HornL", "HornR", "HornNose"] + LEGS:
 		if parts.has(n):
@@ -203,10 +211,21 @@ static func swing(mi: Node, lean: Dictionary, a: float, b := 0.0) -> void:
 
 static func _set_all(mi: Node, lean: Dictionary, what: String, by: float) -> void:
 	if mi is MeshInstance3D and mi.mesh:
+		if mi.name == "Ruff":
+			var all := 0.0
+			for k: String in lean:
+				all += lean[k]
+			by *= minf(1.0 / RUFF_GONE, 1.0 / maxf(all, 0.001))
+		var own := String(mi.name).get_slice("_", 1) if mi.name in FULL_SOON else ""
 		for k: String in KEYS:
 			var i: int = mi.find_blend_shape_by_name("lean_" + k + what)
 			if i >= 0:
-				Look.shape(mi, i, float(lean.get(k, 0.0)) * by)
+				Look.shape(mi, i, (_soon_full(lean, k) if k == own else float(lean.get(k, 0.0))) * by)
+
+
+## How far a flyno's new mane has grown in: sooner than the rest, so its chest is never half bare.
+static func _soon_full(lean: Dictionary, k: String) -> float:
+	return pow(float(lean.get(k, 0.0)), 0.6)
 
 
 ## What it wears and grows (dragon parts too), for how it leans and how far it's curled up.
@@ -266,15 +285,18 @@ static func _blob_skin(mi: MeshInstance3D, lean: Dictionary, high: float, grown:
 		Look.param(mi, "later", Vector2(0.0, _soon(lean, "fly")))
 
 
-## A swim dino's or run dino's: the parts it has grown show, and its speckles make way for Swim's dots, Run's stripes or Power's
-## shell (a run dino's for its feathers too). Power's helmet has an ink line round its rim, like a hat.
+## A swim dino's, run dino's or flyno's: the parts it has grown show, and its speckles make way for Swim's dots, Run's stripes or Power's
+## shell (a run dino's for its feathers too). Power's helmet has an ink line round its rim, like a hat. A flyno's plain chest
+## goes once its new mane covers it, its tail gets rings (Run), its wings colored tips (Fly), and the pale patch under Power's mane goes.
 static func _neck_skin(who: String, mi: MeshInstance3D, lean: Dictionary, high: float) -> void:
 	var n := String(mi.name)
 	var on_it := mi.get_parent() as MeshInstance3D   # (the ones on its tail)
 	if n.begins_with("Evo_"):
 		mi.lod_bias = FINE
-		mi.visible = float(lean.get(n.get_slice("_", 1), 0.0)) > float(SHOWS_LATER.get(n, SHOWS_FROM) if who == "run_dino" else SHOWS_FROM) and not mi.has_meta("covered")
-		if who == "run_dino" and n != "Evo_power_Helmet":
+		mi.visible = float(lean.get(n.get_slice("_", 1), 0.0)) > float(SHOWS_LATER.get(n, SHOWS_FROM) if who != "swim_dino" else SHOWS_FROM) and not mi.has_meta("covered")
+		if mi.has_meta("flat"):   # (a mane under a bandana)
+			Look.shape(mi, mi.find_blend_shape_by_name("flat"), _soon_full(lean, n.get_slice("_", 1)))
+		if (who == "run_dino" or who == "flyno") and n != "Evo_power_Helmet":
 			var big := clampf(float(lean.get(n.get_slice("_", 1), 0.0)) / LINE_GROWS, 0.0, 1.0)
 			Look.param(mi, "most", 100.0 if big >= 1.0 else big * LINE_THICK, true)
 		if n == "Evo_power_Helmet":
@@ -286,6 +308,21 @@ static func _neck_skin(who: String, mi: MeshInstance3D, lean: Dictionary, high: 
 	elif n == "Body":
 		Look.param(mi, "fades", minf(1.0, 1.4 * (float(lean.get("swim", 0.0)) + float(lean.get("run", 0.0)) + float(lean.get("power", 0.0)) + (float(lean.get("fly", 0.0)) if who == "run_dino" else 0.0))))
 		Look.param(mi, "later", Vector2(_soon(lean, "swim"), _soon(lean, "run")))
+	if who == "flyno":
+		if n == "Body":
+			Look.param(mi, "bib_off", smoothstep(0.05, 0.4, float(lean.get("power", 0.0))))
+		elif n == "Tail":
+			var ringed := _soon(lean, "run")
+			Look.param(mi, "rings", ringed)
+			Look.param(mi, "accent_in", 0.99 * ringed)   # (…in place of its fade and band)
+			Look.param(mi, "band_wide", maxf(0.01, 1.0 - ringed))
+		elif n.begins_with("Wing"):
+			Look.param(mi, "later", Vector2(_soon(lean, "fly"), 0.0))
+		elif n == "Ruff":
+			var all := 0.0
+			for k: String in lean:
+				all += lean[k]
+			mi.visible = all < RUFF_GONE and not mi.has_meta("covered")
 	if who == "run_dino" and n.begins_with("LegB"):   # (long legs would stretch the band round its ankles)
 		Look.param(mi, "band_wide", lerpf(1.0, LONG_LEGS, clampf(float(lean.get("run", 0.0)) + float(lean.get("fly", 0.0)), 0.0, 1.0)))
 	if n == "Body" or n.begins_with("Leg") or n.begins_with("Evo_"):
@@ -316,10 +353,27 @@ static func make_room(parts: Dictionary, worn: Dictionary, d: DinoData) -> void:
 	var hood := hat in ["winter_hat", "flying_cap"]   # (they go right over a run dino's crests, tuft or helmet)
 	var low := hood or hat in ["straw_hat", "propeller_cap", "toadstool", "flower_crown"]   # (…these where its helmet is…)
 	var over := hood or hat in ["straw_hat", "propeller_cap", "toadstool", "top_hat", "little_crown"]   # (…and these between its crests)
-	var round_it: bool = String(worn.get("body", "")).get_slice(":", 0) in ["tutu", "swim_ring"]   # (they go right round where a swim dino's shell is)
+	var on := String(worn.get("body", "")).get_slice(":", 0)
+	var behind := String(worn.get("back", "")).get_slice(":", 0)
+	var round_it: bool = on in ["tutu", "swim_ring"]   # (they go right round where a swim dino's shell is)
+	var dressed: bool = on != "" and not on in Gear.CHEST_FREE   # (…and others go over a flyno's mane)
+	var top := low and hat != "flower_crown" or hat in ["party_hat", "lily_pad", "top_hat", "little_crown"]   # (these sit where the middle of a flyno's crest is)
 	var hide := {"Evo_swim_Sail": back or spines, "Evo_power_Armor": back, "Evo_power_ArmorFront": back or worn.get("body", "") != "", "Evo_swim_TailSail": ball and spines,
 		"Evo_power_Shell": back or round_it, "Evo_run_BackFin": back or spines, "Evo_swim_TailFin": ball and spines,
-		"Evo_swim_BackFin": back or spines, "Evo_power_Bumps": back or spines, "Evo_fly_Tuft": hood, "Evo_run_Crests": over, "Evo_power_Helmet": low, "Evo_power_Knobs": low}
+		"Evo_swim_BackFin": back or spines, "Evo_power_Bumps": back or spines, "Evo_fly_Tuft": hood, "Evo_run_Crests": over, "Evo_power_Helmet": low, "Evo_power_Knobs": low,
+		"Evo_swim_SailTop": top, "Evo_run_MohawkTop": top, "Evo_power_Crown": top, "Evo_swim_Ears": hood or hat in ["earmuffs", "headphones"], "Evo_swim_Whiskers": d.dragon_look("horns") == "golden",
+		"Evo_run_Mohawk": back or spines, "Evo_power_Plates": back or spines, "Evo_run_TailFuzz": ball and spines, "Evo_power_TailPlates": ball and spines or behind in ["hero_cape", "back_bow"],
+		"Evo_power_BootBL": on == "overalls", "Evo_power_BootBR": on == "overalls"}
+	for n: String in MANES:
+		hide[n] = dressed
+		if parts.has(n):
+			if worn.get("neck", "") != "":   # (it lies flat under a bandana, and makes way for the sleeping one, cut from the skin)
+				parts[n].set_meta("flat", true)
+				parts[n].set_meta("under", not Gear.kind_of(worn.neck).contains("bowtie"))
+			elif parts[n].has_meta("flat"):
+				parts[n].remove_meta("flat")
+				parts[n].remove_meta("under")
+				Look.shape(parts[n], parts[n].find_blend_shape_by_name("flat"), 0.0)
 	for n: String in hide:
 		if parts.has(n):
 			if hide[n]:

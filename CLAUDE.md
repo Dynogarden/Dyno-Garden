@@ -379,8 +379,8 @@ logs "already in use" and exits.
   evolve in a blue cocoon (`Tune.EVOLVE`), raising the grade of the stat they
   evolved for (Run for a run dino, even if Stamina was trained more); the run dino (`RUN`) and swim dino
   (`SWIM`) have their own models from the owner's drawings, and flyno
-  (`FLY`: feather crest, angel wings `ANGEL`, puffball tail) from the
-  owner's concept `flyno_teal.psd`. Wings fold back asleep
+  (`FLY`) is built on Riff: a swooping crest, fluffy chest, soft round
+  wings (`SOFT_WING`), an arching tail with a puffball. Wings fold back asleep
   (`Tune.CURL.WING_FOLD`).
   See godot/README.md.
   Garden: a lawn ringed by layered cliffs with two
@@ -469,14 +469,14 @@ logs "already in use" and exits.
   (`Tune.CUPS.BRAMBLE`), a baby in the Beginner Power cup, then ⚔️ Rival
   races (level "rival"). Bandanas are solid; dots / stripes / gingham are
   drawn by the gear shader (`pattern`) and unlocked by beating Bramble
-  (`Tune.CUPS.CAST` "opens", `Game.unlocks`). Thistle, the Fly rival (the
-  owner's drawing; name suggested by Claude): an edgy flyno in black-rimmed
+  (`Tune.CUPS.CAST` "opens", `Game.unlocks`). Riff, the Fly rival (the
+  owner's drawing and name; he was Thistle, and "thistle" is still his id in the code and saves): an edgy flyno in black-rimmed
   sunglasses, a top fang, always a smug smirk, who shows his face only when
   you beat him in his 5th rival race (the owner wants the suspense; `race._unmask`,
   `tools/make_thistle.py`, `Tune.LOOKS`, `Tune.CUPS.CAST`).
   Burr (Run) and Nettle (Swim) are rivals too, and beating them in all five races
   opens the Top rivals, Teasel (Run) and Sundew (Swim): README "The Run and Swim
-  rivals", `Tune.CUPS.CAST`, `tools/make_rivals.py`. So do Bramble and Thistle:
+  rivals", `Tune.CUPS.CAST`, `tools/make_rivals.py`. So do Bramble and Riff:
   Holly (Power) and Edelweiss (Fly), `tools/make_top_rivals.py`.
   Balance: skills reach ~4000, rivals top out at 1700 (`OPPONENT_BEST`, the
   owner's number); race speed is a gentle curve (README "Balance"; simulate
@@ -486,7 +486,7 @@ logs "already in use" and exits.
   styles by skill (`gait.gd`, `Tune.GAITS`), and every egg hatches in its own
   tint (`Eggs.tint`).
   Rivals talk in a bubble beside a moving portrait (`RIVAL_LINES`: only
-  words said out loud go in the bubble, descriptions on their own line). README: "Dye fruit", "Bramble", "Thistle".
+  words said out loud go in the bubble, descriptions on their own line). README: "Dye fruit", "Bramble", "Riff".
   Races have timing presses (`Tune.RACE_SKILL`, ⬆ / W / button): jump logs
   (Run), ring dashes (Fly), run-up shoves with oomph (Power; Power stat sets
   shove distance), strokes on the beat with streaks (Swim). Repeat tarot cards in
@@ -622,7 +622,7 @@ logs "already in use" and exits.
   `_keep_smooth` softens the 3D on slow phones.
   How to play (the ? button under Decorate, `scripts/how_to.gd`): lessons with looping clips
   recorded from the real game (`tools/make_howto.py`; README "How to play").
-  Never mention the hole, Thistle's face or dragonfruit there: surprises.
+  Never mention the hole, Riff's face or dragonfruit there: surprises.
   The Shop is its own screen (`scripts/shop.gd`, `garden.open_shop`; README
   "Races, cups and the egg shop"): tabs, a list and a big card; new things to
   sell go in its `_stock`. Test `--shop[=eggs|treats|wear|use|decor]`. Buying
@@ -1325,9 +1325,9 @@ addresses, keys, or other people's material, in files or in messages.
   on: today's baby stays until they do.
 - The triceratops's wings grow less with Fly than the others' (`Tune.SPECIES` "wings_to"):
   the owner wants them clear of the frill.
-- Flyno stays as it is: the owner found the "Little dragon" drafts in
-  `concepts/flyno_dragon/` (longer legs, tucked waist) too tall. If it comes up again,
-  keep it about today's height.
+- Flyno is built on Riff now (README "Flyno"; the owner's pick, "swoops", with wings like his but smaller; Riff keeps
+  his big ones). Keep its height about as it is: the owner found the "Little dragon" drafts in
+  `concepts/flyno_dragon/` (longer legs, tucked waist) too tall.
 - Second evolutions (README "Second evolutions", `scripts/evolved.gd`, `Tune.LEANING`,
   `tools/trike_evolutions.py`): a triceratops leans toward Swim, Fly, Run or Power, or a mix, as far as
   its training since it evolved and its age say (`DinoData.align`, `leaning`). The looks are the approved draft,
@@ -1340,7 +1340,14 @@ addresses, keys, or other people's material, in files or in messages.
   parasaurolophus whose ringed crest curls down behind its head (so players can't mix it up with Fly's), Power an
   ankylosaur (the owner's favorite: keep it as it is). Dinosaurs, not other animals, and easy to tell apart: the owner's rules for
   the next dinos' too. All keep the round mouthless face and petal wings. Clothes and dragon parts follow all four:
-  rebuild as the README says. Test `--evolving=blob --lean=run:1 --focus=0`. Only the flyno has none yet.
+  rebuild as the README says. Test `--evolving=blob --lean=run:1 --focus=0`.
+- The flyno has second evolutions too (`tools/flyno_evolutions.py`; the owner's picks are in
+  `concepts/flyno_evolutions/12_final_four.png`), all with the feathered wings: Swim the sea dragon
+  (whiskers stay, no fins on its tail), Fly the sky dragon without horns (dragonfruit gives those), Run the feathered one, Power the
+  shaggy mane plus ridge plates. Each has its own chest mane: Swim fins opened out like an umbrella (body color,
+  a middle one, then pale), Fly a collar of cloud, Run bands of two colors like its tail. Power has no pale patch on its
+  chest (the owner's wish: it stuck out between the feathers). The earlier sets (6: feathered, 7: dragons) are kept there too.
+  Test `--evolving=flyno --lean=swim:1 --focus=0`; asleep and half-grown (.2, .45) too after changing a mane.
 - The swim dino has second evolutions too (`tools/swim_evolutions.py`; the owner's picks are in
   `concepts/swim_evolutions/6_final_four.png`), each a real sea reptile: Swim an elasmosaurus (a swan's neck), Fly four broad
   fins like wings, Run an ichthyosaur (its tail curves up as half a crescent with the ball at its point), Power a henodus

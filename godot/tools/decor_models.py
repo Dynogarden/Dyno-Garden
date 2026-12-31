@@ -662,7 +662,8 @@ def snowman(M, at, k):
     return out, 0.62 * k
 
 
-IGLOO = {"r": 1.60, "h": 1.62, "y": 0.36, "front": -1.80, "w": 0.70, "leg": 0.46}   # the dome, and its way in
+IGLOO = {"r": 1.70, "h": 1.90, "y": 0.36, "front": -1.86, "w": 0.80, "leg": 0.71}   # the dome, and its way in: roomy enough for
+#   every grown dino to crawl through with its wings tucked in (Tune.DECOR makes it 1.3 times as big: 2.1 m wide, 1.96 m high)
 
 
 def igloo(M):
@@ -760,7 +761,7 @@ def igloo(M):
                 kit.poly(q if c == 0 else q[::-1], SNOW_LOW)
     # Icicles over the way in, drifts round the foot, and a stripy rug (no ink line on these).
     walls, kit = kit, Kit(M)
-    for x, l in ((-0.40, 0.14), (-0.20, 0.20), (0.04, 0.12), (0.26, 0.22), (0.46, 0.11)):
+    for x, l in ((-0.46, 0.10), (-0.23, 0.14), (0.05, 0.08), (0.30, 0.15), (0.53, 0.08)):
         z = G["leg"] + math.sqrt(G["w"] ** 2 - x * x)
         kit.rings([[Vector((x + math.cos(-TAU * k / 5) * 0.001, front + 0.05, z - l)) for k in range(5)][::-1],
                    [Vector((x + math.cos(-TAU * k / 5) * 0.045, front + 0.05 + math.sin(-TAU * k / 5) * 0.045, z + 0.03)) for k in range(5)][::-1]],
@@ -783,7 +784,7 @@ def igloo(M):
         x = -0.40 + 0.1 * i
         kit.poly([(x - 0.02, y - 0.09, 0.012), (x + 0.02, y - 0.09, 0.012), (x + 0.028, y, 0.035), (x - 0.028, y, 0.035)], cream)
     stand = M["empty"]("Stand", (0, front + 0.42, 0.0))   # (lying in the way in, head out)
-    return [walls.object("Igloo"), kit.object("Plain_Igloo"), stand], 1.95
+    return [walls.object("Igloo"), kit.object("Plain_Igloo"), stand], 2.4
 
 
 def ice(M, at, k, seed=0):

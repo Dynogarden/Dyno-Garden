@@ -360,7 +360,7 @@ const DECOR := {
 	"snowy_pine": {"label": "Snowy pine", "price": 150, "icon": "🌲", "radius": 1.5, "garden": "frost", "model": "pine_tree", "snow": 1.0, "smooth_line": true, "about": "A big pine under powdery snow, wherever you plant it."},
 	"ice_crystals": {"label": "Ice crystals", "price": 90, "icon": "🧊", "radius": 0.55, "low": true, "garden": "frost", "about": "Tall blue crystals growing out of the snow."},
 	"sled": {"label": "Sled", "price": 110, "toy": "sled", "smooth_line": true, "icon": "🛷", "radius": 0.85, "low": true, "garden": "frost", "about": "A red sled with curly runners. Dinos hop on for a ride. Tap it to send yours."},
-	"igloo": {"label": "Igloo", "price": 300, "toy": "igloo", "smooth_line": true, "icon": "🧱", "radius": 1.95, "scale": 1.12, "garden": "frost", "about": "Snow blocks and a stripy rug. Dinos play peekaboo in it, and sleepy ones nap inside. Tap it to send yours."},
+	"igloo": {"label": "Igloo", "price": 300, "toy": "igloo", "smooth_line": true, "icon": "🧱", "radius": 2.4, "scale": 1.3, "garden": "frost", "about": "Snow blocks and a stripy rug. Dinos play peekaboo in it, and sleepy ones nap inside. Tap it to send yours."},
 	"pillar": {"label": "Greek pillar", "price": 160, "icon": "🏛️", "radius": 0.5, "garden": "hero", "about": "A fluted marble column with scrolls and gold trim."},
 	"broken_pillar": {"label": "Broken pillar", "price": 120, "toy": "statue", "smooth_line": true, "low": true, "icon": "🏛️", "radius": 0.8, "garden": "hero", "about": "The foot of an old column, just right for posing on like a statue. Tap it to send your dino."},
 	"amphora": {"label": "Amphora", "price": 90, "icon": "🏺", "radius": 0.42, "garden": "hero", "about": "A painted clay vase with two handles."},
@@ -1033,10 +1033,10 @@ const ACCESSORIES := {
 		"about": "Sharp, dark and very cool."},
 	"round_glasses": {"default": "black", "label": "Round glasses", "icon": "👓", "slot": "face", "price": 180,
 		"about": "No lenses in them. Somebody just thought they looked cute."},
-	# Opened by Thistle's rival races.
+	# Opened by Riff's rival races.
 	"slick_shades": {"default": "black", "label": "Slick shades", "icon": "🕶️", "slot": "face", "price": 240, "trim": "#150f28", "part": "#b38aff", "locked": true,
-		"part_pale": ["black"],   # (the gleam is a paler version of the frames' color, except on black: it keeps Thistle's light purple)
-		"about": "Slanted lenses with a bright gleam. Thistle had them first."},
+		"part_pale": ["black"],   # (the gleam is a paler version of the frames' color, except on black: it keeps Riff's light purple)
+		"about": "Slanted lenses with a bright gleam. Riff had them first."},
 	# Opened by the Run and Swim rivals' races (CAST "opens").
 	"nose_bandage": {"label": "Nose bandage", "icon": "🩹", "slot": "face", "price": 120, "part": "#fff3e0", "locked": true, "first": "classic",
 		"looks": {"classic": {"label": "classic", "main": "#f0b58a", "trim": "#d99a6c"}},
@@ -1348,10 +1348,10 @@ const EVOLVE := {
 	"GRADE_BONUS": {"blob": "stamina"},   # grade raised on growing up when nothing stood out
 }
 # Second evolutions (scripts/evolved.gd, DinoData.leaning; the shapes: tools/trike_evolutions.py).
-# A triceratops, a grown blob, a swim dino or a run dino keeps changing with what it trains: toward Swim, Fly, Run or Power, or a bit
+# A triceratops, a grown blob, a swim dino, a run dino or a flyno keeps changing with what it trains: toward Swim, Fly, Run or Power, or a bit
 # of each. How much shows = how far its training has turned it that way × how old it is.
 const LEANING := {
-	"SPECIES": ["triceratops", "blob", "swim_dino", "run_dino"],
+	"SPECIES": ["triceratops", "blob", "swim_dino", "run_dino", "flyno"],
 	"STATS": ["swim", "fly", "run", "power"],
 	"STEP": 0.006,               # each section of exp turns it this much of the way that's left toward its stat (about 115 sections, 14 levels, to get halfway)
 	"AGE": [0.33, 1.5],          # years: it shows least at the first (about when they grow up), and fully from the second
@@ -1361,7 +1361,8 @@ const LEANING := {
 	"TALLER": {"triceratops": {"swim": 0.14, "fly": 0.24, "run": 0.22, "power": 0.24},   # m: how much higher its horns and frill, or its crest, reach then (the zoomed-in camera and its portrait leave room)
 		"blob": {"swim": 0.16, "fly": 0.38, "run": 0.24, "power": 0.0},
 		"swim_dino": {"swim": 0.36, "fly": 0.0, "run": 0.0, "power": 0.02},
-		"run_dino": {"swim": 0.0, "fly": 0.24, "run": 0.42, "power": 0.12}},
+		"run_dino": {"swim": 0.0, "fly": 0.24, "run": 0.42, "power": 0.12},
+		"flyno": {"swim": 0.0, "fly": 0.03, "run": 0.05, "power": 0.08}},
 	"SLOWLY": 0.25,              # the shape itself changes this much a second at most, so it's never sudden
 }
 const GRADE_ORDER := ["E", "D", "C", "B", "A", "S"]
@@ -1405,7 +1406,7 @@ const PASTIMES := {
 	"snowman": {"CHANCE": 0.096, "LIKES": {"shy": 0.9, "playful": 0.6, "social": 0.4}, "LIVE": "snowman", "AFFECTION": 4,
 		"BONK": 0.35, "SECONDS": [8.0, 13.0], "REST": 1.0},   # BONK: how likely it's a bonk rather than a sit-down
 	"igloo": {"CHANCE": 0.096, "LIKES": {"playful": 0.9, "shy": 0.4, "social": 0.4}, "LIVE": "peekaboo", "AFFECTION": 4, "EXP": {"stamina": 1},
-		"DOOR": 1.12, "BOOS": 3, "NOTICED": 7.0, "FRIENDS": 1.5, "NAP_BELOW": 60.0},   # NAP_BELOW: tapped with less Rest than this, it goes in for a nap
+		"BOOS": 3, "NOTICED": 7.0, "FRIENDS": 1.5, "NAP_BELOW": 60.0},   # NAP_BELOW: tapped with less Rest than this, it goes in for a nap
 	"sled": {"CHANCE": 0.096, "LIKES": {"brave": 0.9, "playful": 0.7}, "LIVE": "sled", "AFFECTION": 5, "EXP": {"stamina": 1},
 		"LOOPS": [3.4, 2.8, 2.2, 1.7], "ROUNDS": 2, "SPEED": 5.2},   # LOOPS: how wide a circle (m, the first with room); m/s
 	"lounge": {"CHANCE": 0.112, "LIKES": {"shy": 0.4, "bossy": 0.5, "social": 0.2}, "LIVE": "lounge", "AFFECTION": 3,
@@ -2021,13 +2022,13 @@ const CUPS := {
 	# cups of their kind, instead of the sprinter). boost: their stats are
 	# this much over the race's scale. opens: race won (0-4) -> what it opens
 	# in the shop. accent: their accent color (from HARMONY).
-	# Thistle (the owner's drawing, concepts/rival): an edgy looking flyno in
+	# Riff (the owner's drawing and name, concepts/rival; "thistle" in the code and in saves, his first name): an edgy looking flyno in
 	# black-rimmed shades with a permanent smug smirk, friendlier than he seems.
 	# The Run and Swim ones: concepts/run_swim_rivals. Holly and Edelweiss:
 	# concepts/fly_power_rivals.
 	"CAST": {
 		"bramble": {"NAME": "Bramble", "boost": 1.08, "opens": {0: "bandana_dots", 2: "bandana_stripes", 4: "bandana_checks"}},
-		"thistle": {"NAME": "Thistle", "species": "flyno", "color": "#7779cc", "tummy": "#b4a8ea", "accent": 30, "look": "thistle", "style": "sprinter", "joins": "fly", "boost": 1.05, "opens": {2: "slick_shades"}},
+		"thistle": {"NAME": "Riff", "species": "flyno", "color": "#7779cc", "tummy": "#b4a8ea", "accent": 30, "look": "thistle", "style": "sprinter", "joins": "fly", "boost": 1.05, "opens": {2: "slick_shades"}},
 		"burr": {"NAME": "Burr", "species": "run_dino", "color": "#a9a661", "tummy": "", "accent": 330, "look": "burr", "build": 0.9, "style": "sprinter", "joins": "run", "boost": 1.05, "opens": {2: "nose_bandage"}},
 		"nettle": {"NAME": "Nettle", "species": "swim_dino", "color": "#c8605a", "tummy": "", "accent": 30, "look": "nettle", "style": "sprinter", "joins": "swim", "boost": 1.05, "opens": {2: "eyepatch"}},
 		"teasel": {"NAME": "Teasel", "species": "run_dino", "color": "#e58c4f", "tummy": "", "accent": 270, "look": "teasel", "style": "steady", "boost": 1.05, "opens": {2: "sweatband"}},
@@ -2106,13 +2107,13 @@ const CUPS := {
 			"lost": [["Thank you, that was such fun.", "%s isn't even out of breath."], ["Shall we go again? Do finish your biscuit first.", ""]],
 			"opens": "👑 You've been sent a very polite invitation… %s, the top Power rival, would love a race!"},
 		"edelweiss": {
-			"meet": [["I remember this wind when it was a breeze.", ""], ["Chin up, eyes forward. Never look down.", "He says it twice."], ["I taught young Thistle everything he knows.", "Thistle is pretending not to listen."],
+			"meet": [["I remember this wind when it was a breeze.", ""], ["Chin up, eyes forward. Never look down.", "He says it twice."], ["I taught young Riff everything he knows.", "Riff is pretending not to listen."],
 				["In my day the clouds were higher. And uphill.", ""], ["One more flight, then. Straight there, straight back.", "%s is looking very hard at the horizon."]],
 			"fond": [["Ah, my wingmate! You'll tell me when it's over?", "%s stands a little closer to you than he used to."]],
 			"won": [["Fine flying! I was saving my knees.", ""], ["You've a touch of the old days about you.", "%s's moustache twitches. That's high praise."], ["Every ace needs a proper cap. Take one.", ""],
 				["Fast? Of course I'm fast. I was on my way down.", "%s changes the subject."], ["I'm terrified of heights. There! I've said it.", "%s pulls down his goggles. So that's why he's so fast: he wants to land."]],
 			"again": [["Is it over? Are we down? Oh, marvelous.", ""], ["I looked down today. Only once. It was rather pretty.", ""]],
 			"lost": [["Experience, my dear. And a great wish to land.", ""], ["You'll have me one day soon. I feel it in my feathers.", ""]],
-			"opens": "👑 Thistle's old teacher has been watching the sky… %s, the top Fly rival, wants a race!"},
+			"opens": "👑 Riff's old teacher has been watching the sky… %s, the top Fly rival, wants a race!"},
 	},
 }

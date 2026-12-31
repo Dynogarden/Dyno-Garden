@@ -334,6 +334,7 @@ func party_hat(on: bool) -> void:
 	if to != _hat_on:
 		_hat_on = to
 		dress()
+		apply_size()   # (its dragon wings are new ones: as big as they'd grown)
 
 
 func dress() -> void:
@@ -345,12 +346,14 @@ func dress() -> void:
 		_dragon = Dragon.fit(_model, _parts, [_base_rest, _rest], data)
 		_gear.append_array(_dragon.keyed)
 		_skin.assign(_skin.filter(func(m): return is_instance_valid(m) and not m.has_meta("dragon")) + _dragon.skins)
+		Look.paint(_dragon.skins, data)   # (new each time: unpainted, the wings' bones were a sea green)
 		if _fade > 0.0:
 			var f := _fade
 			_fade = -1.0
 			set_fade(f)
 	_gear.append_array(Evolved.on_body(_parts))   # (the scales on its frill, or a crest, follow the head like a hat)
 	Evolved.make_room(_parts, worn, data)
+	_gear.append_array(Gear.chest(_parts, worn))
 	Gear.set_shape(_gear, "curl", _curl)
 	Gear.nap(_gear, _curl)
 	if data.species == "blob":
@@ -751,8 +754,8 @@ func _animate(delta: float) -> void:
 		_stride += _speed * delta
 	_wade = lerpf(_wade, _wade_goal, minf(1.0, delta * 3.0))
 	_deep = lerpf(_deep, _wade_goal if _wade_goal < 0.6 or garden.in_pond(position, -0.25) else 0.0, minf(1.0, delta * 6.0))
-	_curl = lerpf(_curl, 1.0 if is_asleep() else 0.0, minf(1.0, delta * 3.0))
-	if _t >= _next_blink:
+	_curl = lerpf(_curl, 1.0 if is_asleep() and not _in_igloo() else 0.0, minf(1.0, delta * 3.0))
+	if _t >= _next_blink and _curl < 0.02:
 		_blink = maxf(_blink, 0.14)
 		_next_blink = _t + randf_range(2.5, 6.0)
 
@@ -911,8 +914,11 @@ func _animate(delta: float) -> void:
 		var hold: float = gf.glide * smoothstep(-0.2, 0.5, sin(_t * 1.5))
 		flap = lerpf(flap, lerpf(sin(_t * gf.rate) * gf.flap + minf(Gait.spread(data), 0.0) * 0.4, Gait.spread(data) + sin(_t * 2.5) * 0.05, hold), aloft)
 	flap = lerpf(flap, 0.62, float(_pose.get("wings", 0.0)))
+	var tucked := float(_pose.get("tuck", 0.0))
+	flap = lerpf(flap, 1.2, tucked)
 	var swept: float = gr.sweep * going
 	var fold: float = _curl * float(_curl_cfg.get("WING_FOLD", 0.0))   # asleep: folded back along the body
+	fold = lerpf(fold, 1.15, tucked)
 	for w in _wings:
 		var side := 1.0 if w.begins_with("WingR") else -1.0
 		_set_part(w, Gait.wing(data.species, side, flap, swept, -fold))
@@ -942,10 +948,10 @@ func _animate(delta: float) -> void:
 			_set_part(h, Basis())
 
 	# Eyes: blinking, closed asleep, happy squint.
-	var closed := _curl > 0.5 or ((_blink > 0.0 or _happy > 0.25) and not _look_on.beaming)
+	var closed := _curl > 0.5 or is_asleep() and _in_igloo() or ((_blink > 0.0 or _happy > 0.25) and not _look_on.beaming)
 	var oops := _oops > 0.0 and _parts.has("SquintL")
 	for e in ["EyeL", "EyeR"]:
-		_set_part(e, Basis.from_scale(Vector3(1, 0.14 if closed else 1.0, 1)))
+		_set_part(e, Basis.from_scale(Vector3(1, 0.14 if closed else lerpf(1.0, 0.14, smoothstep(0.08, 0.5, _curl)), 1)))   # (waking up, they open slowly)
 		if _parts.has(e):
 			_parts[e].visible = not oops
 	for e in ["SquintL", "SquintR", "Wobble"]:   # >~<
@@ -999,6 +1005,7 @@ func _tail_ball(delta: float, wag: float) -> void:
 		k *= 1.0 + 0.08 * maxf(0.0, sin(_t * TAU * t.HEART_BEAT)) * pop
 		heart.visible = k > 0.02
 		if heart.visible:
+			heart.position = rb.origin   # (right where the ball was: a grown or evolved dino's tail ends somewhere else than a baby's)
 			var cam: Vector3 = garden.camera_position()
 			var dir := cam - heart.global_position
 			var yaw := atan2(dir.x, dir.z)
@@ -1020,6 +1027,8 @@ func _leg(n: String, swing: float, tuck: float) -> void:
 	if _bow != 0.0:   # bowing: the legs stay upright, the front ones bending short
 		var hip: Vector3 = _rest[n].origin
 		turn = turn * Basis.from_scale(Vector3(1, clampf(_bowed(hip, _bow).y / maxf(hip.y, 0.05), 0.45, 1.15), 1))
+	if data.species == "swim_dino" and _pose.has("tuck"):   # (flippers folded back along its sides)
+		turn = Basis(Vector3.UP, (1.0 if n.ends_with("R") else -1.0) * 0.6 * float(_pose.tuck)) * turn
 	_set_part(n, turn)
 
 
@@ -1196,7 +1205,10 @@ func _curled(t: Transform3D) -> Transform3D:
 	var turn := Basis(Vector3.UP, c.TURN * w)
 	var pivot := Vector3(0, 0, -c.PIVOT_Y)
 	var full := Transform3D(turn * b, turn * (p - pivot) + pivot + Vector3(c.OUT * w, -c.DROP * w, 0))
-	return t.interpolate_with(full, _curl)
+	# Straight across, like the skin's own points (turning there instead, its face slid off its head halfway: a smile hanging from its chin).
+	for i in 3:
+		b[i] = t.basis[i].lerp(full.basis[i], _curl)
+	return Transform3D(b, t.origin.lerp(full.origin, _curl))
 
 
 # ---- Jobs (cancelable little scripts) ----
@@ -1415,7 +1427,7 @@ func _start_job(what: String) -> int:
 
 ## Takes up a pose, all of these 0 to 1 (or rad): "sit" on its behind, "pitch"
 ## nose up, "rear" up on its back legs, "flop" flat on its tummy, legs out
-## front and back, "paw" one raised, "paws" both, "wings" spread, "head" down
+## front and back, "paw" one raised, "paws" both, "wings" spread, "tuck" wings folded away, "head" down
 ## (up if below 0), "tilt", "small" (squeezing through a door). {}: back to standing. still: like a statue.
 func strike(pose: Dictionary, still := false) -> void:
 	_pose_goal = pose
@@ -1808,7 +1820,9 @@ func nap(nest: Decor = null) -> void:
 	data.asleep = true
 	Sfx.play("yawn")
 	Game.say("%s is worn out and curled up for a nap. 💤" % data.name)
-	if _nest == null or _nest.toy() != "igloo":   # (there's only room for one in there)
+	if _in_igloo():   # (flat on its tummy, head out of the door: curled up it's wider than the way in)
+		strike(garden.pastimes._duck(self))
+	else:   # (there's only room for one in there)
 		garden.invite_snuggle(self)
 
 
@@ -2163,6 +2177,10 @@ func stand_up_for(target: Dino, bully_dino: Dino) -> bool:
 	strike({"rear": 0.38, "head": 0.12, "wings": 1.0, "paws": 1.0}, true)   # as tall as it'll go, paws up: that's enough
 	Sfx.play("hop", 0.8)
 	return await _wait(job, 1.0)
+
+
+func _in_igloo() -> bool:
+	return _nest != null and is_instance_valid(_nest) and _nest.toy() == "igloo"
 
 
 func _leave_nest() -> void:

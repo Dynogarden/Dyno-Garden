@@ -100,6 +100,18 @@ static func nap(meshes: Array[MeshInstance3D], curl: float) -> void:
 		var both := mi.find_blend_shape_by_name("nap_over") if mi.visible and mi.mesh else -1
 		if both >= 0:   # (over a sweater, it needs tucking in further)
 			Look.shape(mi, both, curl * mi.get_blend_shape_value(mi.find_blend_shape_by_name("over")))
+		if mi.name == "Ruff" and mi.has_meta("under"):   # (its fluffy chest under a bandana, which is cut from the skin itself now)
+			if mi.get_meta("under"):
+				mi.visible = curl <= NAP_FROM
+			else:   # (a bowtie's band is thin: the fluff comes back over it)
+				Look.shape(mi, mi.find_blend_shape_by_name("flat"), 1.0 - down)
+		elif mi.has_meta("under") and mi.get_meta("under"):   # (an evolved one's mane does the same)
+			if curl > NAP_FROM and mi.visible:
+				mi.visible = false
+				mi.set_meta("tucked", true)
+			elif curl <= NAP_FROM and mi.has_meta("tucked"):
+				mi.visible = true
+				mi.remove_meta("tucked")
 		if mi.has_meta("standing") and is_instance_valid(mi.get_meta("standing")):
 			mi.visible = curl > NAP_FROM
 			mi.get_meta("standing").visible = not mi.visible
@@ -330,6 +342,29 @@ static func dress(model: Node, worn: Dictionary, on := "", who := "blob") -> Arr
 	return all
 
 
+## The flyno's fluffy chest makes room for clothes: tucked away under a sweater, lying flat under a bandana.
+## Returns it (it takes the body's shapes, like gear does), or nothing.
+const CHEST_FREE := ["tutu", "swim_ring"]   # clothes that leave the chest bare
+
+static func chest(parts: Dictionary, worn: Dictionary) -> Array[MeshInstance3D]:
+	var ruff := parts.get("Ruff") as MeshInstance3D
+	var flat := ruff.find_blend_shape_by_name("flat") if ruff else -1
+	if flat < 0:
+		return []
+	var on := String(worn.get("body", "")).get_slice(":", 0)
+	ruff.visible = on == "" or on in CHEST_FREE
+	if ruff.visible:
+		ruff.remove_meta("covered")
+	else:
+		ruff.set_meta("covered", true)   # (evolved.gd shows it again only without this)
+	Look.shape(ruff, flat, 1.0 if worn.get("neck", "") != "" else 0.0)
+	if ruff.visible and worn.get("neck", "") != "":
+		ruff.set_meta("under", not kind_of(worn.neck).contains("bowtie"))
+	else:
+		ruff.remove_meta("under")
+	return [ruff]
+
+
 # ---- Fitted over the finished dinos (tools/make_wear.py: Tune.ACCESSORIES "wear") ----
 
 ## A solid piece (a hat, a bow, the backpack): it's never bent, it goes wherever the
@@ -380,6 +415,11 @@ static func _on_shelf(who: String) -> Dictionary:
 	return _shelf[who]
 
 
+## The crest feathers that hats modeled along with the dino go over (the others' are worked out by make_wear.py).
+## Which is which: accents.py, `tag`: down the middle, front to back, 4 6 5 3 2, and one to each side, 1 and 7.
+const HAT_OVER := {"flyno": {"winter_hat": [1, 2, 3, 4, 5, 6, 7], "flying_cap": [1, 2, 3, 4, 5, 6, 7], "party_hat": [4, 6], "lily_pad": [1, 3, 4, 5, 6, 7]}}
+
+
 ## Gives a dino its pieces of what it's wearing (and takes back what it no longer is).
 static func _fetch(model: Node, wearing: Dictionary, who: String) -> void:
 	for mi in Look.meshes(model):
@@ -388,7 +428,11 @@ static func _fetch(model: Node, wearing: Dictionary, who: String) -> void:
 			mi.queue_free()
 	var body := model.find_child("Body", true, false) as MeshInstance3D
 	if body:
-		Look.param(body, "hat_hides", 0, true)
+		var hides := 0
+		for kind: String in wearing:
+			for k: int in HAT_OVER.get(who, {}).get(kind, []):
+				hides |= 1 << k
+		Look.param(body, "hat_hides", hides, true)
 	for kind: String in wearing:
 		if not Tune.ACCESSORIES[kind_of(wearing[kind])].get("wear", false):
 			continue

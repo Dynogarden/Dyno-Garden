@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import accents
 MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
 # triangles for each kind of part
-BUDGET = {"Body": 430, "Leg": 34, "TailBall": 36, "Tail": 60, "Wing": 56, "Horn": 14, "Eye": 14}
+BUDGET = {"Body": 430, "Leg": 34, "TailBall": 36, "Tail": 60, "Wing": 56, "Horn": 14, "Eye": 14, "Ruff": 90}
 WINGS = {"flyno": "big"}
 KINDS = ("blob", "triceratops", "flyno", "run_dino", "swim_dino")
 

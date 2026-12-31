@@ -4020,7 +4020,7 @@ func _run_test(delta: float) -> void:
 		for k in ["name", "species", "color", "tummy", "frown", "accessories", "baby", "grow", "build", "late_training"]:
 			d0.data.set(k, b.get(k))
 		d0._build_model()
-	# --lean=run:1 or swim:.5,power:.5: dino 0 (or --focus) is a triceratops (or --evolving=blob, swim_dino or run_dino) that
+	# --lean=run:1 or swim:.5,power:.5: dino 0 (or --focus) is a triceratops (or --evolving=blob, swim_dino, run_dino or flyno) that
 	# far into its second evolution, old enough for all of it to show.
 	if _shot.has("lean") and not _shot.has("leaned") and _shot.t > 0.2 and dinos.size() > 0:
 		_shot["leaned"] = true

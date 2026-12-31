@@ -164,6 +164,16 @@ def hip_of(kind, n):
         return Vector({**S["legs"], **S["arms"]}[n]) - up(kind)
 
 
+def no_toes(target, toes):
+    """(The skin settles on the foot, not on its toes.)"""
+    bm = bmesh.new()
+    bm.from_mesh(target.data)
+    bm.verts.ensure_lookup_table()
+    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in toes], context="VERTS")
+    bm.to_mesh(target.data)
+    bm.free()
+
+
 def leg_of(kind, leg):
     """Where a leg's (or arm's) points go, from its hip."""
     n, now = leg.name[3:], [v.co.copy() for v in leg.data.vertices]
@@ -180,12 +190,7 @@ def leg_of(kind, leg):
         target = G["run_leg"]("Target", b[2])
     red = lambda o: [i for i, c in enumerate(o.data.color_attributes["Col"].data) if c.color[0] > 0.5]
     toes, to = red(leg), [target.data.vertices[i].co.copy() for i in red(target)]
-    bm = bmesh.new()   # (the skin settles on the foot, not on its toes)
-    bm.from_mesh(target.data)
-    bm.verts.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[bm.verts[i] for i in red(target)], context="VERTS")
-    bm.to_mesh(target.data)
-    bm.free()
+    no_toes(target, red(target))
     out = [Vector(q) for q in T.carried(np.array([p[:] for p in now]), a[:2], b[:2])]
     for i, q in G["settle"](leg.data, list(out), target, sorted(set(range(len(now))) - set(toes))).items():
         out[i] = q
@@ -227,10 +232,11 @@ def tail_points(P, kind):
 # ---- What's new on each: parts of their own, as in the draft ----
 
 class Part:
-    """One part of a kind, standing on it (z up from the ground it stands on). roots: where each point grows from."""
-    def __init__(self, name, on, pts, faces, roots, show=lambda p: 0.0, nail=lambda p: 0.0, hard=False, under=UNDER, small=0.10):
+    """One part of a kind, standing on it (z up from the ground it stands on). roots: where each point grows from.
+    tone: how much of the wings' color each point has (0: the dino's own)."""
+    def __init__(self, name, on, pts, faces, roots, show=lambda p: 0.0, nail=lambda p: 0.0, hard=False, under=UNDER, small=0.10, tone=lambda p: 0.0):
         self.name, self.on, self.pts, self.faces, self.roots, self.hard, self.under, self.small = name, on, [Vector(p) for p in pts], faces, roots, hard, under, small
-        self.show, self.nail = [show(p) for p in self.pts], [nail(p) for p in self.pts]
+        self.show, self.nail, self.tone = ([f(p) for p in self.pts] for f in (show, nail, tone))
 
 
 def joined(name, parts):
@@ -240,7 +246,7 @@ def joined(name, parts):
     for q in parts:
         n = len(out.pts)
         out.faces += [tuple(i + n for i in f) for f in q.faces]
-        out.pts, out.roots, out.show, out.nail = out.pts + q.pts, out.roots + q.roots, out.show + q.show, out.nail + q.nail
+        out.pts, out.roots, out.show, out.nail, out.tone = out.pts + q.pts, out.roots + q.roots, out.show + q.show, out.nail + q.nail, out.tone + q.tone
     return out
 
 
@@ -443,8 +449,8 @@ def make(kind, part, legs, tail):
     for f in me.polygons:
         f.use_smooth = True
     col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
-    for c in col.data:
-        c.color = (0, 0, 0, 1)
+    for c, k in zip(col.data, part.tone, strict=True):
+        c.color = (0, 0, k, 1)
     paint_uvs(me, list(zip(part.show, part.nail)))
     o = bpy.data.objects.new("Evo_%s_%s" % (kind, part.name), me)
     bpy.context.scene.collection.objects.link(o)
@@ -489,7 +495,7 @@ def learn(body, legs, tail):
     SKIN.update({"at": P0, "faces": faces(body), "tail_faces": faces(tail), "turns": [T.head_turns(p) for p in P0], "sways": [sways(p) for p in P0]})
     AT[None] = {"body": P0, "legs": {leg.name: points(leg) for leg in legs}, "tail": points(tail), "ball": points(ball)}
     for kind in KEYS:
-        k = tail_mid(kind)[5] / G["RUN"]["tail_ball"]
+        k = tail_mid(kind)[5] / tail_mid(None)[5]
         AT[kind] = {"body": body_of(kind, body, P), "legs": {leg.name: leg_of(kind, leg) for leg in legs}, "tail": tail_points(AT[None]["tail"], kind), "ball": [p * k for p in AT[None]["ball"]]}
     for kind, A in AT.items():
         A["hips"] = {leg.name: hip_of(kind, leg.name[3:]) for leg in legs}

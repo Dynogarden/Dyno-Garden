@@ -1,4 +1,4 @@
-"""Builds Thistle, the Fly rival (models/thistle.glb), from the owner's flying
+"""Builds Riff ("thistle" in the code), the Fly rival (models/thistle.glb), from the owner's flying
 drawing (concepts/rival/0_your_drawing.png): the Flyno's body and head with a
 swept mane, a fluffy chest, big butterfly-feather wings with an inner panel
 (traced from the drawing), dark lower legs in studded cuffs, a long tail with

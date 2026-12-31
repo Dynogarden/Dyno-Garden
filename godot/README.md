@@ -228,7 +228,7 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 	They grow smoothly with Fly: each has a "grow" shape key that turns it
 	into the next stage, a new swoop budding out of the last one
 	(`wing_loops`, `carried`; `DinoData.grow_wing`), and the big ones keep
-	getting bigger up to `Tune.WINGS.BIGGEST`. Flyno keeps its angel wings.
+	getting bigger up to `Tune.WINGS.BIGGEST`. The flyno has its own (`SOFT_WING`).
 	Run `make_crowd.py` after changing them.
   - The painted lawn (`scripts/lawn.gd`, `Tune.LAWN`; the Orchard and Temple
 	Terrace), from the owner's grass sketch (drafts in `concepts/grass/`,
@@ -247,7 +247,9 @@ Whatever interrupts eating stands it up again (`_drop_held_fruit`, from
 	no specks show.
   - Asleep, the head and neck tip down to the side as one piece, chin on the
 	ground (the `curl` shape key; `CURL` in the script and `Tune.CURL`, kept
-	in step).
+	in step). Halfway down or up, a shape key slides the skin in straight lines, so the
+	face slides the same way (`Dino._curled`; turning it instead left the smile hanging off
+	the chin). Waking, the eyes open slowly, and don't blink until the head is up.
 
 ## Growing up and evolving
 
@@ -301,7 +303,7 @@ taper, a tail curving up to a bigger ball, and freckles down its back.
 
 Every dino but the swim dino has three little toes on each foot, in its tummy's
 color, babies too (`TOES`, `add_toes` in make_models.py: part of the leg's mesh, so
-they cost nothing extra to draw). The run dino's are on its big feet; Thistle's
+they cost nothing extra to draw). The run dino's are on its big feet; Riff's
 are pale like his wings; Burr's and Teasel's are inside their socks and shoes. The
 crowd has none (too small to see).
 
@@ -526,14 +528,15 @@ personality nudges stack on their own. (Rebirth: "A dino's life".) Test: `--echo
   or +/- (zoom); W A S D (move); H (whole garden). Buttons at the top right.
 - Dino style follows the owner's baby paintover and 3D mock-up (pale chest
   shield, petal wings and tail ball, short upturned tail). The tail ball pops into a pink
-  heart when petted or very happy (`Tune.TAIL`). Backups of earlier dino
+  heart when petted or very happy (`Tune.TAIL`), always right where the ball was
+  (`Dino._tail_ball`): grown and evolved dinos' tails end somewhere else than a baby's. Backups of earlier dino
   models: `backups/` (with the script that made each).
 - A dino's colors (the owner's rules; `Look.paint` puts them on, numbers in `Tune.PALE` to `NAIL_LIFT`):
   - Wings (`Look.pale`): the main color, much lighter and less colorful, but clear of white because the
     sun brightens it.
   - Tummy (`Look.tummy`): half as much lighter (`Tune.TUMMY`), or a two-tone dino's second color. It has to show on every dino
-    (the owner's wish): on pale ones it's nearly cream (`Tune.TUMMY_SHOWS`), and a second color that hardly differs
-    from the main one counts as none.
+	(the owner's wish): on pale ones it's nearly cream (`Tune.TUMMY_SHOWS`), and a second color that hardly differs
+	from the main one counts as none.
   - Accent (`Look.accent`): one of the main color's harmonies (`Tune.HARMONY`: analogous, triadic,
     square, split, complementary), picked at hatching and saved as a turn round the color wheel
     (`DinoData.accent`), so it follows the main color when dyed. Dinos from older saves and share
@@ -606,15 +609,25 @@ anything that would now stand in the water steps onto the bank. Then run
   `backups/trees_before_revamp/`. Fruit shine like the owner's models: a
   crisp highlight (`gloss`) and a soft rim (`sheen`), per fruit in
   `Tune.FRUIT_SHINE`.
-- Flyno (`FLY` in make_models.py, from the owner's concept): leaner and
+- Flyno (`FLY` in make_models.py, built on Riff: the owner's idea, drafts in
+  `concepts/flyno_evolutions/`, sheet 5, "swoops"): leaner and
   longer than the blob, with an animal's lines (`FLY["frame"]`, laid over
   `BABY`'s measurements by `frame_of`: a deep chest, a tucked-up waist,
   round hips with `thigh`s, slim legs, a long tail flowing out of the
-  hips; an even tube looked like CatDog), a crest of feather leaves
-  swept back (`fly_crest`, `feather_bm`), angel wings (`ANGEL`,
-  `angel_wing`: an arched edge with long flight feathers) and a puffball
-  tail (`tail_puff`). Wings fold back along the body asleep
-  (`Tune.CURL.WING_FOLD`).
+  hips; never an even tube), Riff's mane with its points rounded off (`fly_crest`,
+  `soft_leaf`), a fluffy chest (`fly_ruff`), his wing shape at an everyday size
+  (`SOFT_WING`, `soft_wing`; the small inner feathers have a blush of the accent color:
+  accents.py `WING`) and his long arching tail, with a puffball at its tip (`tail_puff`).
+  Wings fold back along the body asleep (`Tune.CURL.WING_FOLD`).
+  - The chest is a part of its own, "Ruff", so clothes can go over it (`Gear.chest`): put away under a
+    sweater and the like, lying flat (its "flat" shape) under a bandana, scarf or bowtie. Asleep each tuft
+    folds over whole (`fold_ruff`). New clothes that leave the chest bare go in `Gear.CHEST_FREE`.
+  - Hats modeled along with the dino (winter hat, flying cap, party hat, lily pad) say which crest feathers they go over in
+    `Gear.HAT_OVER`.
+  - Its first look (`FLY_FIRST`: a leafy crest, angel wings `ANGEL`, a tail sweeping up) is in
+    `backups/flyno_first/`. Edelweiss still has those wings; Riff has his own of everything.
+  - After changing its body: make_wear.py `-- flyno`, make_dragons.py `-- --only=flyno`, make_crowd.py, bake_naps.gd,
+    and make_thistle.py and make_top_rivals.py if the head or frame changed.
 - Nests (`NEST`): a hay bed with a jagged straw edge, loose straws and
   clover leaves; the old one is in `backups/nest_before_straw/`.
 - Each garden's lantern is modeled in `tools/lantern_models.py`, in the style of
@@ -863,7 +876,7 @@ with a Go button that starts it.
   it comes true when they live in the same one.
 - A new kind: a line in `KINDS`, when it's possible, what Go does (`start`), and
   `Wishes.did` where it happens. Nothing that gives a surprise away (the hole,
-  Thistle's face, dragonfruit).
+  Riff's face, dragonfruit).
 - Saved per dino (`wish`, `wishes`: how many came true, on the About page).
 
 Test: `--wish=swim` (or any other kind).
@@ -1159,7 +1172,7 @@ opened once (`Game.unlocks` "how_to"). The
 clips are recorded from the real game with the owner's hand showing the taps:
 `python godot/tools/make_howto.py [names]` (what happens in each:
 `tools/record_howto.gd`); do it again when what they show changes. The hole,
-Thistle's face and dragonfruit are left out on purpose: they're surprises.
+Riff's face and dragonfruit are left out on purpose: they're surprises.
 
 ## What can be picked
 
@@ -1193,9 +1206,10 @@ next race, Start bout, Again after a minigame, "Play this one" for a save, home
 from the fortune teller; it also puts down what you're placing, picks on the
 wheel and enters from the plaza. Typing a name, Enter only saves the name.
 
-## Thistle, the Fly rival
+## Riff, the Fly rival
 
-From the owner's flying drawing (`concepts/rival/0_your_drawing.png`): an edgy
+He was called Thistle until the owner renamed him: "thistle" is still his id in the code, his files
+and saves, so nobody loses their races with him. From the owner's flying drawing (`concepts/rival/0_your_drawing.png`): an edgy
 flyno in black-rimmed sunglasses (they are glasses, not eyes) with one fang
 pointing down from his top lip and always a smug smirk, friendlier than he
 seems. `models/thistle.glb` is built by `tools/make_thistle.py` (rerun it after
@@ -1217,13 +1231,13 @@ Rivals talk (`HudParts.Says`): a speech bubble beside a moving portrait
 (`Portraits.live`) on the map before the race and with the results. What they
 say is in `Tune.CUPS.RIVAL_LINES` ("meet", "fond", "won", "lost", "opens"),
 each [words, description]. The owner wants only words said out loud in the
-bubble: no "says Thistle", and what they're doing goes on its own line under it. Test: `--race=rival,fly,2 --go --auto --stats=400`.
+bubble: no "says Riff", and what they're doing goes on its own line under it. Test: `--race=rival,fly,2 --go --auto --stats=400`.
 
 ## The Run and Swim rivals
 
 From `concepts/run_swim_rivals`: **Burr** (Run: small, scruffy, can't stand still)
 and **Nettle** (Swim: a pirate captain whose eyepatch swaps eyes race by race) sit
-beside Bramble and Thistle under Rivals. Beat one in all five of their races and the
+beside Bramble and Riff under Rivals. Beat one in all five of their races and the
 **Top rivals** level (`"toprival"`) opens for that event: **Teasel** (Run: a track star
 who times everything; `{gap}` in a line is the race's real gap, `Cups.gap_words`) and **Sundew** (Swim: fast asleep, a frog on her lily pad hat).
 Everyone is in `Tune.CUPS.CAST` (name, colors, look, what they open in the shop:
@@ -1235,8 +1249,8 @@ cups. Models: `tools/make_rivals.py` (rerun after changing the run or swim dino'
 body). Burr wears no burrs or tufts on his chest and a calm polka dot sock (the
 owner's wishes). Test: `--race=toprival,swim,4 --go --auto --stats=3000`.
 
-The other two Top rivals, from `concepts/fly_power_rivals`, open by beating Thistle
-and Bramble: **Edelweiss** (Fly: the grand old ace who taught Thistle; after race 5 he
+The other two Top rivals, from `concepts/fly_power_rivals`, open by beating Riff
+and Bramble: **Edelweiss** (Fly: the grand old ace who taught Riff; after race 5 he
 owns up to being scared of heights) and **Holly** (Power: dainty, perfectly polite,
 hugely strong; after race 5 she laughs until she snorts and her bow goes crooked).
 Holly's horns are candy canes, a red and a green stripe winding once round over white,
@@ -1309,6 +1323,11 @@ to send yours. Bought ones and the gardens' own work the same.
   only goes round the outside: round each eye, cheek and button it looked uncanny.
 - **Igloo**: peekaboo from the door, or a nap inside (tired dinos use it like a
   nest). They crawl through the tunnel (`_duck`), and walks go round it.
+  It's big enough for every dino as it is (they used to shrink to get in): the way in is about 2.1 m wide and
+  2 m high in the game (`IGLOO` in decor_models.py, `Tune.DECOR` "scale"). They crawl in flat on their tummies with
+  their wings folded away (`pastimes._duck`, the "tuck" pose; the swim dino's flippers fold back), come right out
+  of the tunnel for the "boo", and nap flat with their head out of the door instead of curled up, which is
+  wider than the tunnel (`Dino._in_igloo`). Only the very biggest wings brush the arch for a moment.
 - **Sled**: a ride in circles, as wide as there's room for (`LOOPS`).
 - **Deck chair, umbrella's towel, stone bench** (`lounge`): laze about for Rest.
 - **Broken pillar** (`statue`): climbs up and strikes poses.
@@ -1455,7 +1474,7 @@ changing it, rerun `make_dragons.py -- --only=triceratops` too.
 
 ## Second evolutions
 
-A triceratops, a grown blob, a swim dino and a run dino keep changing with what they train (the owner's idea). Only the flyno doesn't have this yet.
+A triceratops, a grown blob, a swim dino, a run dino and a flyno keep changing with what they train (the owner's idea).
 
 The triceratops's looks are from `concepts/trike_evolutions_dynamic/`, where Fly and Run are "perfect": don't change those two.
 
@@ -1488,7 +1507,17 @@ dinosaur on two legs. The tail ball ends every tail:
   **Power**: a pachycephalosaurus's thick round helmet with a soft edge, bordered with knobs, and bumps down its back. The helmet
   has to read as a helmet (not a buzz cut, not an eggshell) and line up with its forehead: nothing peeks out past it.
 
-How it works, for all four:
+The flyno's are from `concepts/flyno_evolutions/` (`12_final_four.png`), livelier and a little like dragons, all with its round
+feathered wings. Each has a chest mane of its own (the owner's idea), and the puffball ends every tail:
+
+- **Swim**: a sea dragon: a wavy fin from its brow to its hips, webbed ears and feet, dots, whiskers (the owner is fine with those),
+  and fins on its chest opened out like an umbrella, from its own color through one between to the pale of its wings. No fins on its tail.
+  **Fly**: a sky dragon: great wings with colored tips, its crest as it is, a collar of cloud, a small kite of a fin on its tail. No horns:
+  dragonfruit gives those. **Run**: a crest swept back all the way down, a ringed tail, feathers at its heels, wings swept back,
+  its chest in bands of two colors. **Power**: a great shaggy mane, a crown of a crest, feather boots, plates down its back and tail. The pale
+  patch on its chest goes: it peeked out between the top feathers (the owner's wish).
+
+How it works, for all of them:
 
 - **How far** (`Tune.LEANING`, `DinoData`): `align` says how much its training since it evolved has
   turned it toward each stat. Every section of exp, however it's earned, takes it `STEP` of what's left
@@ -1520,19 +1549,27 @@ How it works, for all four:
   as black gashes. Other new parts' lines grow with them (`LINE_GROWS`). Half-grown shapes were broken bits of spikes and knobs, so
   `tools/accents.py` (which make_models.py runs) makes each spike shrink where it stands (`shrink_spikes`) and knobs and bumps swell from buds (`bud`).
   After changing any of this, look at leans of .1 to .7 and mixes, not just the finished shapes, from behind and above too.
+- **The flyno's model**: the same again (`tools/flyno_evolutions.py`, `KINDS`), borrowing most of run_evolutions.py (it has a copy of its own with
+  the flyno's numbers and body put in). Its wings are the flyno's own, with a shape for each kind. Its plain chest ("Ruff") shrinks away early (`RUFF_GONE`) while the
+  new mane grows in sooner than the rest (`FULL_SOON`), so a half-grown chest is never bare; the crest shrinks for all but Fly. Under a bandana, scarf or bowtie the mane
+  lies flat (its "flat" key), and it's put away under a sleeping one. Asleep, Run's bands stick to the skin (`stuck_on`) and Swim's fin lies
+  down where the neck bends (`rounded_off`): turned the usual way they tore. The tail's rings and the pale patch are in UV2.y (accents.py), shown by
+  toon_dino.gdshader's `rings` and `bib_off`. Riff and Edelweiss never lean.
 - `accents.py` works out again which way every `Evo_` part faces from the part all grown (`straighten`): tucked away it's crumpled, and asleep
   that came out scratchy, with black cracks. (The blob's and swim dino's get this the next time they're rebuilt.)
 - **In the game**: `scripts/evolved.gd` sets the keys and moves what isn't skin (legs, wings, tail, tail ball, how tall
-  it stands; a triceratops's eyes) from `models/trike_evolutions.json` / `blob_evolutions.json` / `swim_evolutions.json` / `run_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
+  it stands; a triceratops's eyes) from `models/trike_evolutions.json` / `blob_evolutions.json` / `swim_evolutions.json` / `run_evolutions.json` / `flyno_evolutions.json`. Garden dinos change slowly (`SLOWLY`).
   A blob's sail or armor makes way for a shell, dragon spines or clothes in the same spot (`make_room`), and a party hat tips
   forward of a crest (blob_evolutions.py's `TIP`). The swim dino's shell makes way for a snail shell, tutu or swim ring too.
   A run dino's crests, tuft or helmet go under a winter hat or flying cap; a small party hat sits between the crests, and a lily pad on top of them.
+  On a flyno, clothes with a front go over the mane (Power keeps the feathers behind its head), most hats over the crest, something on its back takes the place of
+  what grows there, and a cape or back bow puts Power's tail plates away.
 - **After changing a shape**: `make_models.py -- --only=triceratops`, `make_dragons.py -- --only=triceratops`,
-  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops` (or `blob`, `swim_dino` or `run_dino` in all three; for the run dino
+  `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops` (or `blob`, `swim_dino`, `run_dino` or `flyno` in all three; `make_wear.py -- flyno` too, before importing; for the run dino
   `make_faces.py -- --only=run_dino` too, if its snout changed).
   `accents.py` rounds its points off (`LIGHT`), so all those shapes stay a small download.
 - Test: `--lean=run:1` or `--lean=swim:.5,power:.5` (with `--focus=0`, `--sleep`, `--dragon=moon`, `--race=…`);
-  `--evolving=blob`, `--evolving=swim_dino` or `--evolving=run_dino` for the others.
+  `--evolving=blob`, `--evolving=swim_dino`, `--evolving=run_dino` or `--evolving=flyno` for the others.
 
 ## 🐉 Dragonfruit
 
@@ -1855,7 +1892,7 @@ code somewhere inside.
 In the plaza's two rival levels, whoever you'd race stands out in front of the
 gate with their name (`plaza._show_rival`): the one whose ticket the mouse is
 over, else the picked one. Ones your dino can't race yet are only a shadow and a
-"?". Thistle keeps his shades on till he's fond of that dino, as in the races.
+"?". Riff keeps his shades on till he's fond of that dino, as in the races.
 
 ## Names and best times
 
@@ -1957,7 +1994,7 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
   `wardrobe.kind`). The owner asked for this: keep it for anything new to wear.
 - The slick shades' gleam is a much lighter, less colorful version of the frames'
   own color (`"part_pale"`, `Tune.GEAR.PALE`, `Gear.part`); only the black pair
-  keeps Thistle's light purple.
+  keeps Riff's light purple.
 - 🧣 The wardrobe (`scripts/wardrobe.gd`, `garden.open_wardrobe`): a screen of its
   own like the shop, opened from the Wear page. The dino turns on the shop's
   stand (drag it round); tabs per slot plus its dragon parts, a tap puts a

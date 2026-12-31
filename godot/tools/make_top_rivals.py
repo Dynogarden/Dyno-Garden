@@ -87,7 +87,7 @@ class Kind(Base):
         FRILL = None
         self.species = species
         trike = species == "triceratops"
-        self.spec = dict(TRIKE_FACE if trike else FLY)
+        self.spec = dict(TRIKE_FACE if trike else dict(FLY, **FLY_FIRST))   # (Edelweiss keeps the flyno's first wings and tail)
         self.spec["eye_size"] = self.spec["eye_size"] * eyes
         HEAD = Vector((0, -0.42, 1.05)) if trike else Vector(FLY["head"])
         CURL = CURLS.get(species, CURL_BABY)

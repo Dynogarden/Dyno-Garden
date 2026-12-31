@@ -1329,6 +1329,12 @@ def dino_wings(side, body, spec=None):
     root = hit - normal * 0.025
     k = spec.get("wing_size", 1.0)
     wings = []
+    if spec.get("soft_wing"):
+        u = Vector((s * spec["wing_up"][0], *spec["wing_up"][1:])).normalized()
+        b = Vector((s * 0.10, 1, 0.1))
+        b = (b - u * b.dot(u)).normalized()
+        out = u.cross(b)
+        return [soft_wing("Wing%s_big" % side, hit - normal * 0.03, u, b, out if out.x * s > 0 else -out, k)]
     if spec.get("angel"):
         ux, uy, uz = spec["wing_up"]
         u = Vector((s * ux, uy, uz)).normalized()
@@ -1381,7 +1387,63 @@ def dino_wings(side, body, spec=None):
     return wings
 
 
-# Angel wings (Flyno): an arched leading edge rising off the shoulder and
+# The flyno's wings: Riff's shape at an everyday size (the owner's pick). One soft sheet with a scalloped edge, and a
+# smaller row of scallops lying on each side of it, in a blush of the accent color (accents.py). Outlines: (back, up) in m
+# from the shoulder; a third number marks a notch between two feathers.
+SOFT_WING = {
+    "edge": [(0.0, 0.0), (0.00, 0.20), (0.05, 0.42), (0.15, 0.62), (0.28, 0.75), (0.41, 0.79), (0.50, 0.73), (0.515, 0.64), (0.475, 0.575, 1),
+             (0.55, 0.53), (0.585, 0.44), (0.56, 0.355), (0.485, 0.325, 1), (0.53, 0.26), (0.53, 0.175), (0.475, 0.11), (0.39, 0.105, 1), (0.385, 0.04), (0.325, -0.015), (0.23, -0.02), (0.10, -0.03)],
+    "pane": [(0.045, 0.06), (0.075, 0.24), (0.145, 0.42), (0.235, 0.525), (0.315, 0.525), (0.340, 0.455), (0.300, 0.405, 1),
+             (0.365, 0.365), (0.370, 0.285), (0.305, 0.245, 1), (0.335, 0.195), (0.315, 0.125), (0.245, 0.105, 1), (0.215, 0.055), (0.13, 0.03)],
+    "thick": (0.034, 0.026), "puff": (0.085, 0.050), "lift": 0.048, "step": 0.024, "bow": 0.10,
+}
+
+
+def soft_wing(name, root, u, b, out, k):
+    """A flyno's wing standing at `root`: u up along it, b back, out away from the body."""
+    W = SOFT_WING
+    bm = bmesh.new()
+
+    def sheet(points, thick, puff, lift):
+        loop = wing_curve(points)
+        n, step = len(loop), W["step"]
+        pts = list(loop)
+        y, row = min(p.y for p in loop), 0
+        while y < max(p.y for p in loop):
+            x = min(p.x for p in loop) + (step / 2 if row % 2 else 0)
+            while x < max(p.x for p in loop):
+                p = Vector((x, y))
+                if in_loop(p, loop) and loop_dist(p, loop) > step * 0.45:
+                    pts.append(p)
+                x += step
+            y += step * 0.87
+            row += 1
+        vs, _e, fs, *_ = delaunay_2d_cdt(pts, [], [list(range(n))], 1, 1e-6)
+        sides = []
+        for face in (1, -1):
+            side = []
+            for i, p in enumerate(vs):
+                q = 0.0 if i < n else loop_dist(p, loop)
+                h = face * (thick * math.sqrt(max(0.0, 1 - (1 - min(1.0, q / puff)) ** 2)) + 0.004) + lift
+                side.append(bm.verts.new(u * (p.y * k) + b * (p.x * k) + out * (k * (h + W["bow"] * p.length_squared))))
+            sides.append(side)
+        top, bot = sides
+        faces = [bm.faces.new([top[i] for i in f]) for f in fs] + [bm.faces.new([bot[i] for i in reversed(f)]) for f in fs]
+        faces += [bm.faces.new((top[(i + 1) % n], top[i], bot[i], bot[(i + 1) % n])) for i in range(n)]
+        bmesh.ops.recalc_face_normals(bm, faces=faces)
+    sheet(W["edge"], W["thick"][0], W["puff"][0], 0.0)
+    for face in (1, -1):
+        sheet(W["pane"], W["thick"][1], W["puff"][1], face * W["lift"])
+    wing = bm_object(name, bm)
+    wing.location = root
+    paint(wing, solid(ACCENT))
+    material(wing, "Skin")
+    for f in wing.data.polygons:
+        f.use_smooth = True
+    return wing
+
+
+# Angel wings (the flyno's first ones; Edelweiss's): an arched leading edge rising off the shoulder and
 # sweeping back, with a row of long rounded flight feathers hanging from
 # it (longest at the tip) over a soft layer of short covert feathers.
 ANGEL_STAGES = {"nub": 0.55, "small": 0.7, "medium": 0.85, "big": 1.0}   # (the flyno always shows "big")
@@ -1470,15 +1532,107 @@ def add_feathers(obj, spots, color=(0.0, 0.0, 1.0, 1.0)):
         f.use_smooth = True
 
 
+def soft_leaf(bm, col, line, wide, thick, shape, face_to, color):
+    """A plump leaf along a line (a list of points) added to `bm`: half as wide as `wide` says at most (times shape(t), root
+    0 to tip 1), its flat side looking toward face_to."""
+    P = [Vector(p) for p in line]
+    P = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]
+    fine = []
+    for a, b, c, d in zip(P, P[1:], P[2:], P[3:]):
+        fine += [0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) for t in (q / 10 for q in range(10))]
+    L = even_points(fine + [P[-2]], 22)
+    n, segs, rings = len(L) - 1, 16, []
+    for i, p in enumerate(L):
+        go = (L[min(n, i + 1)] - L[max(0, i - 1)]).normalized()
+        side = Vector(face_to).cross(go).normalized()
+        flat = go.cross(side).normalized()
+        k = max(0.03, shape(i / n))
+        th = thick * (0.45 + 0.55 * k) * (1 - 0.45 * i / n) if k > 0.031 else thick * 0.03
+        rings.append([p + side * math.cos(a) * wide * k + flat * math.copysign(abs(math.sin(a)) ** 1.15, math.sin(a)) * min(th, wide * k) for a in (math.tau * j / segs for j in range(segs))])
+    rows = [[bm.verts.new(p) for p in r] for r in rings]
+    for r in rows:
+        for v in r:
+            v[col] = tuple(color) + (1.0,)
+    faces = [bm.faces.new((a[j], a[(j + 1) % segs], b[(j + 1) % segs], b[j])) for a, b in zip(rows, rows[1:]) for j in range(segs)]
+    faces += [bm.faces.new(rows[0]), bm.faces.new(rows[-1])]
+    bmesh.ops.recalc_face_normals(bm, faces=faces)
+    mid = sum(L, Vector()) / len(L)
+    if sum((f.calc_center_median() - mid).dot(f.normal) * f.calc_area() for f in faces) < 0:   # (a thin one can come out inside out)
+        bmesh.ops.reverse_faces(bm, faces=faces)
+
+
+def round_tip(t):
+    """soft_leaf's shape: fuller toward its end, which is round."""
+    return (0.60 + 0.40 * smoothstep(0.0, 0.55, t)) * math.sqrt(max(0.0, 1 - max(0.0, (t - 0.56) / 0.44) ** 2.2))
+
+
 def fly_crest(body):
-    spots = []
-    for (x, y), d, L, W in FLY["crest"]:
-        hit, nrm = surface_point(body, (x, y, 2.0), (x, y, 0.5))
-        if hit is None:
-            continue
-        d = Vector(d).normalized()
-        spots.append((hit - nrm * 0.05, d, L, W, Vector((0, 0.4, -1.0)) if abs(d.x) < 0.3 else Vector((0, 0, -1.0))))
-    add_feathers(body, spots)
+    """The flyno's crest, part of its body's own mesh so it bends with it (the sleepy curl); each feather is a
+    piece of its own, for hats to go over (accents.py, `tag`)."""
+    bpy.context.view_layer.update()
+    roots = [surface_point(body, (*c[0], 2.4), (*c[0], 0.5)) for c in FLY["crest"]]
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    col = bm.verts.layers.float_color.get("Col")
+    for (p, n), ((x, _y), way, curl, much, long, wide) in zip(roots, FLY["crest"]):
+        way, curl = Vector(way).normalized(), Vector(curl).normalized()
+        q = p - n * 0.06 - body.location
+        flat = Vector((1, 0, 0)) if abs(x) < 0.01 else Vector((math.copysign(0.9, x), 0.1, 0.55))
+        soft_leaf(bm, col, [q + way * long * t + curl * long * much * t * t for t in (0, 0.25, 0.5, 0.75, 1.0)], wide, 0.062, round_tip, flat, ACCENT)
+    bm.to_mesh(body.data)
+    bm.free()
+    for f in body.data.polygons:
+        f.use_smooth = True
+
+
+def fly_ruff(body):
+    """The flyno's fluffy chest: tufts lying over each other, down from under its chin. Its own part ("Ruff"), so clothes
+    can cover it; its "flat" shape lies close to the skin, under a bandana or scarf (evolved.gd, make_room)."""
+    bpy.context.view_layer.update()
+    skin = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    bm = bmesh.new()
+    col = bm.verts.layers.float_color.new("Col")
+    shape = lambda t: (0.70 + 0.30 * smoothstep(0.0, 0.35, t)) * max(0.0, 1 - max(0.0, (t - 0.38) / 0.62) ** 2.3) ** 0.62
+    seats = []   # (each tuft's three points on the skin: its root, further down, and off to the side)
+    for row, (z, half, count, L, W) in enumerate(FLY["ruff"]):
+        for i in range(count):
+            a = math.radians(-half + 2 * half * i / (count - 1))
+            at = lambda h: surface_point(body, Vector((math.sin(a) * 0.8, -0.24 - math.cos(a) * 0.8, h)), Vector((0, -0.24, h)))
+            hit, n = at(z)
+            if hit is None or hit.y < -0.52:   # (that's its chin)
+                hit, n = at(z - 0.07)
+            way = (Vector((math.sin(a) * 0.35, 0.45 * abs(math.sin(a)) ** 2, -1.0)) + n * (0.30 + 0.03 * row)).normalized()
+            p, long = hit - n * 0.040 + Vector((0, 0, 0.05)), L * (1.0 - 0.12 * (i % 2))
+            soft_leaf(bm, col, [p + way * long * t - n * 0.03 * t * t for t in (0, 0.33, 0.67, 1.0)], W, 0.050, shape, n, ACCENT)
+            seats.append([skin.find_nearest(q)[0] for q in (hit, hit + way * long * 0.5, hit + n.cross(way).normalized() * W)])
+    o = bm_object("Ruff", bm)
+    use_colors(o)
+    material(o, "Skin")
+    for f in o.data.polygons:
+        f.use_smooth = True
+    low = []
+    for v in o.data.vertices:
+        near, n, _i, _d = skin.find_nearest(v.co)
+        up = (v.co - near).dot(n)
+        low.append(near + n * (0.005 + 0.10 * max(0.0, up) if up > 0 else max(up, -0.02)))
+    return o, low, seats
+
+
+def fold_ruff(ruff, seats):
+    """Asleep, each tuft of the chest goes over whole with the skin it grows from (stretched along with every
+    fold of the neck, they came out as streaks)."""
+    k, rest = ruff.data.shape_keys.key_blocks["curl"], ruff.data.shape_keys.key_blocks["Basis"]
+    each = len(rest.data) // len(seats)
+
+    def frame(a, b, c):
+        x = (b - a).normalized()
+        z = x.cross(c - a).normalized()
+        return Matrix((x, z.cross(x), z)).transposed()
+    for i, at in enumerate(seats):
+        to = [curled(q, 0.0, None) for q in at]
+        turn = frame(*to) @ frame(*at).inverted()
+        for j in range(i * each, (i + 1) * each):
+            k.data[j].co = to[0] + turn @ (rest.data[j].co - at[0])
 
 
 def dino_eyes(body, spec=None):
@@ -1726,11 +1880,11 @@ SWIM = {   # proportions from the owner's sketch (concepts/swim_dino, take B; it
     "wing_up": (0.55, 0.35, 0.76),
     "wing_size": 0.95,
 }
-# Flyno: from the owner's concept (flyno_teal.psd): the baby's four-legged
-# body, a bit lighter, with less forehead, a slimmer, slightly pointed
-# muzzle, a crest of pale feathers swept back over the head, big angelic
-# feathered wings (fixed: they grow gently with Fly), a long tail and a
-# puffball at its tip.
+# Flyno: the baby's four-legged body, a bit lighter, with less forehead and a
+# slimmer, slightly pointed muzzle. Built on Riff, the Fly rival (the owner's
+# idea and drawing): his mane with its points rounded off, a fluffy chest,
+# his wing shape at an everyday size (fixed: they grow gently with Fly) and
+# his long arching tail, with a puffball at its tip.
 FLY = {
     # The head has the shape of the owner's rival drawing (concepts/rival):
     # round and high, dipping at the eyes to a short soft muzzle.
@@ -1740,16 +1894,14 @@ FLY = {
     "jaw": ((0, -0.51, 0.885), (0.275, 0.24, 0.150)),
     "snout": ((0, -0.67, 0.925), (0.255, 0.215, 0.175)),
     "nose": ((0, -0.82, 0.905), (0.190, 0.125, 0.130)),
-    # Crest feathers: where on the head (x, y; a ray from above finds the
-    # skin), which way they sweep (x, y, z), length, width.
-    # Crest feathers (big rounded leaves, like the drawing): where on the
-    # head (x, y; a ray from above finds the skin), which way they sweep
-    # (x, y, z), length, width.
-    "crest": (((0.0, -0.52), (0, 0.45, 0.89), 0.24, 0.11),
-              ((0.0, -0.38), (0, 0.80, 0.60), 0.33, 0.13),
-              ((0.0, -0.22), (0, 1.0, 0.18), 0.31, 0.12),
-              ((-0.16, -0.32), (-0.45, 0.85, 0.15), 0.25, 0.105),
-              ((0.16, -0.32), (0.45, 0.85, 0.15), 0.25, 0.105)),
+    # Its crest: Riff's mane with every point rounded off (the owner's pick, "swoops"). Each feather: where on the head it
+    # starts (x, y), which way it sets off, which way it curls and how much, its length, half its width.
+    "crest": (((0.0, -0.50), (0, -0.25, 0.97), (0, -0.80, -0.65), 0.85, 0.29, 0.120), ((0.0, -0.43), (0, 0.22, 0.97), (0, 0.6, -0.8), 0.48, 0.33, 0.128),
+              ((0.0, -0.34), (0, 0.72, 0.70), (0, 0.4, -0.9), 0.42, 0.40, 0.126), ((0.0, -0.22), (0, 0.95, 0.28), (0, 0.1, -1.0), 0.40, 0.38, 0.116),
+              ((0.0, -0.13), (0, 0.95, -0.20), (0, 0.0, -1.0), 0.25, 0.30, 0.100),
+              ((-0.11, -0.37), (-0.42, 0.80, 0.42), (0, 0.2, -1.0), 0.40, 0.30, 0.090), ((0.11, -0.37), (0.42, 0.80, 0.42), (0, 0.2, -1.0), 0.40, 0.30, 0.090)),
+    # His fluffy chest, softer: rows of round-ended tufts (how high, how far round to each side in degrees, how many, length, half its width).
+    "ruff": ((0.50, 26, 3, 0.25, 0.092), (0.60, 52, 5, 0.27, 0.098), (0.70, 84, 6, 0.27, 0.104)),
     # Leaner and longer than the blob (over BABY's measurements), with an
     # animal's lines, not a tube's: a deep chest, a waist tucked up behind
     # it, round hips with real thighs, slim legs, and a long tail that
@@ -1770,11 +1922,11 @@ FLY = {
         "foot": (0.092, 0.122, 0.082),
         "speckles": ((0.36, 0.66, 0.030), (0.42, 0.58, 0.019), (0.27, 0.62, 0.025)),
     },
-    "tail_base": (0, 0.48, 0.60),
-    "tail_tip": (0, 1.34, 0.95),
-    "tail_bend": (0, 0.05, -0.17),
-    "tail_r": (0.150, 0.112, 0.078, 0.054, 0.038),
-    "tail_ball": 0.12,
+    "tail_base": (0, 0.48, 0.60),   # (Riff's long tail, arching over and down)
+    "tail_tip": (0, 1.38, 0.60),
+    "tail_bend": (0, 0.03, 0.15),
+    "tail_r": (0.150, 0.110, 0.080, 0.058, 0.042),
+    "tail_ball": 0.135,
     "tail_puff": True,             # a fluffy puffball, not a smooth ball
     "head": (0, -0.42, 1.0),   # (its middle: the eyes aim from here)
     "eye_aim": RUN["eye_aim"],
@@ -1782,8 +1934,10 @@ FLY = {
     "shoulder": (-0.04, 0.70),
     "wing_up": (0.34, 0.10, 0.93),  # standing up high off the back
     "wing_size": 1.0,
-    "angel": True,                  # feathered angel wings (angel_wing)
+    "soft_wing": True,              # Riff's wings at an everyday size (soft_wing)
 }
+# Its first look (from the owner's concept, flyno_teal.psd): angel wings and a tail that sweeps up. Edelweiss still has them.
+FLY_FIRST = {"soft_wing": False, "angel": True, "tail_tip": (0, 1.34, 0.95), "tail_bend": (0, 0.05, -0.17), "tail_r": (0.150, 0.112, 0.078, 0.054, 0.038), "tail_ball": 0.12}
 FLY_HEAD = [FLY[k] for k in ("skull", "dome", "nape", "jaw", "snout", "nose")]
 SPECS = {"run_dino": RUN, "swim_dino": SWIM, "flyno": FLY}
 
@@ -2048,7 +2202,7 @@ def build_dino(species):
     if species == "blob":
         legs = [p for p in parts if p.name.startswith("Leg")]
         learn_growing(body, legs)
-    swims = {"swim_dino": swim_evolutions, "run_dino": run_evolutions}.get(species, lambda: None)()
+    swims = {"swim_dino": swim_evolutions, "run_dino": run_evolutions, "flyno": flyno_evolutions}.get(species, lambda: None)()
     if swims:
         swims.get_ready(globals(), body)
     gear = build_accessories(body, species, bare or body)
@@ -2064,19 +2218,21 @@ def build_dino(species):
         scales = evolves.learn(body, bare, legs, tail, horns)
         evolves.note_today(next(p for p in parts if p.name == "WingR_nub").location)
         parts.append(scales)
-    if swims:   # and the swim dino's or run dino's
+    if swims:   # and the swim dino's, run dino's or flyno's
         legs = [p for p in parts if p.name.startswith("Leg")]
         parts += [o for o in swims.learn(body, legs, tail) if o.parent is None]
     if species == "run_dino":
         run_spikes(body, tail)   # after the accessories, so they sit on the skin, not the spikes
     if species == "flyno":
         fly_crest(body)
+        ruff, ruff_low, seats = fly_ruff(body)
+        parts.append(ruff)
     add_curl_key(body)   # last: raycasts onto the body see the evaluated mesh
     add_swing_keys(body, species)
     if evolves:
         evolves.shape_skin(body, legs, tail, scales)
     if swims:
-        swims.shape_skin(body, legs, tail)
+        swims.shape_skin(body, legs, tail, *([[p for p in parts if p.name.startswith("Wing")]] if species == "flyno" else []))
     if species == "blob":
         add_grown_keys(body)
         add_grown_leg_keys(legs)
@@ -2084,6 +2240,13 @@ def build_dino(species):
         grown_tail(tail)
         write_grown(grown_wing_roots(body))
         leans.shape_skin(body, legs, tail, [p for p in parts if p.name.startswith("Wing")])
+    if species == "flyno":
+        follow_body_keys(ruff, body, swing_moves(species))
+        fold_ruff(ruff, seats)
+        k = ruff.shape_key_add(name="flat", from_mix=False)
+        for v, q in zip(ruff.data.vertices, ruff_low):
+            k.data[v.index].co = q
+        swims.shape_ruff(ruff, seats)
     for g in gear:
         if g.parent:   # (trouser legs: they ride on the leg)
             continue
@@ -2948,7 +3111,7 @@ SHADES = [(0, .125), (16, .135), (80, .235), (72, .05), (50, -.155), (24, -.03),
 SHADES_LENS = [(9, .106), (17, .112), (68, .182), (63, .04), (49.5, -.112), (27, -.01), (14, .083)]
 
 
-# Slick shades (Thistle's): a slanted lens per eye, high at the temples and
+# Slick shades (Riff's): a slanted lens per eye, high at the temples and
 # low by the nose, with a streak of light down each.
 SLICK = [(17, .030), (40, .078), (71, .135), (73, .06), (67, -.085), (45, -.092), (22, -.085)]
 SLICK_STREAK = [(37, .062), (52, .090), (46, .02), (50, -.082), (35, -.082), (40, .0)]
@@ -3763,7 +3926,7 @@ def acc_sweatband(body, species):
 
 
 # Where the lily pad sits: how far along the head (y), how far it leans back, its radius.
-LILY = {"blob": (-0.44, 0.10, 0.31), "triceratops": (-0.46, -0.05, 0.27), "flyno": (-0.50, -0.06, 0.28), "run_dino": (-0.62, -0.22, 0.27), "swim_dino": (-0.40, 0.0, 0.33)}
+LILY = {"blob": (-0.44, 0.10, 0.31), "triceratops": (-0.46, -0.05, 0.27), "flyno": (-0.41, 0.0, 0.29), "run_dino": (-0.62, -0.22, 0.27), "swim_dino": (-0.40, 0.0, 0.33)}
 
 
 def acc_lily_pad(body, species):
@@ -4095,6 +4258,13 @@ def swim_evolutions():
     evolutions()
     import swim_evolutions
     return swim_evolutions
+
+
+def flyno_evolutions():
+    """tools/flyno_evolutions.py: what a flyno leans toward as it trains."""
+    swim_evolutions()
+    import flyno_evolutions
+    return flyno_evolutions
 
 
 def run_evolutions():

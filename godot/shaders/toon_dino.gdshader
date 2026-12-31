@@ -23,6 +23,8 @@ uniform float flash = 0.0;          // a pink glow when petted (0 to 1)
 uniform float grown = 0.0;          // how far a blob has its grown shape: freckles come in down its back (Tune.GROWN)
 uniform float accent_in = 0.0;      // the accent color keeps back this much (0 to 1; minus: it's there from the start)
 uniform vec2 later = vec2(0.0);     // paint that only comes with a second evolution (minus numbers in the UVs): how much of x's and of y's shows
+uniform float rings = 0.0;          // …and how much of the rings on a flyno's tail shows (UV2.y)
+uniform float bib_off = 0.0;        // how much of the pale patch on a flyno's chest is gone (UV2.y there): under Power's mane
 uniform float specks = 1.0;         // how much of its speckles show
 uniform float fades = 0.0;          // …a swim dino's: how much the ones on its sides (marked in the alpha) are gone, but not its cheeks and ears
 uniform float finish = 0.0;         // 0 plain, 1 Pearl, 2 Opal: pearl with glitter (Tune.FINISH_IDS)
@@ -36,6 +38,7 @@ uniform float rim = 0.18;                    // a soft light edge
 #include "res://shaders/glow_light.gdshaderinc"   // (lit by glowing things nearby)
 varying vec4 mask;
 varying vec2 extra;
+varying float also;
 varying flat float v_finish;
 varying vec3 v_world;
 varying vec3 v_at;      // where this is on the part itself: the glitter stays put on the skin
@@ -46,6 +49,7 @@ varying float v_star;   // …and a little four-pointed gleam round it, for when
 void vertex() {
 	mask = COLOR;
 	extra = UV;
+	also = UV2.y;
 	v_finish = finish;
 	v_tucked = tucked(UV2.x);
 	v_at = VERTEX;
@@ -110,7 +114,7 @@ void fragment() {
 		NORMAL = VIEW;
 	}
 	NORMAL = normalize(NORMAL);
-	float pale = smoothstep(0.4, 0.6, mask.r);
+	float pale = smoothstep(0.4, 0.6, mask.r) * (1.0 - bib_off * also);
 	float wing = smoothstep(0.4, 0.6, mask.b);
 	float nail = smoothstep(0.4, 0.6, extra.y);
 	float speck = smoothstep(0.4, 0.6, max(mask.g * specks * (1.0 - fades * (1.0 - mask.a)), (1.0 - mask.a) * grown)) * (1.0 - pale) * (1.0 - max(extra.x, 0.0));
@@ -123,6 +127,7 @@ void fragment() {
 	c = mix(c, wing_color.rgb, wing);
 	float tint = clamp((tips - accent_in) / (1.0 - accent_in), 0.0, 1.0);
 	tint = max(tint, max(max(-extra.x, 0.0) * later.x, max(-extra.y, 0.0) * later.y));
+	tint = max(tint, also * rings);
 	c = mix(c, band_color.rgb, band);
 	c = mix(c, accent_color.rgb, tint);
 	c = mix(c, nail_color.rgb, nail);

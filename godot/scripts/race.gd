@@ -1076,7 +1076,7 @@ func _finish() -> void:
 
 
 ## Beaten in all five of their races, a rival shows you their other side
-## (Tune.LOOKS "REVEAL"). Thistle finally shows his face: a breath, a drum
+## (Tune.LOOKS "REVEAL"). Riff finally shows his face: a breath, a drum
 ## roll, and his shades slide slowly up. (Until then nobody has seen it: they
 ## stay down however often you beat him.) Nettle takes off her patch and
 ## Sundew wakes up the same way; Teasel just smiles; Burr drops off to sleep.

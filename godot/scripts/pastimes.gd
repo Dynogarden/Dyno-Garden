@@ -334,10 +334,16 @@ func _door(toy: Decor) -> Vector3:
 	return toy.to_global(Vector3(0, 0, toy.radius() + 0.45)) * Vector3(1, 0, 1)
 
 
-## Crawling, head down, and squeezed small enough to fit through the tunnel.
-func _duck(d: Dino, toy: Decor) -> Dictionary:
-	var room: float = Tune.PASTIMES.igloo.DOOR * toy._base_scale.y
-	return {"flop": 0.7, "head": 0.3, "small": clampf(1.0 - room / maxf(0.1, d.height() * 0.84), 0.0, 0.4)}
+## Crawling flat on its tummy, head down and wings tucked in: every dino fits through the tunnel like that (decor_models.py
+## IGLOO). One with a tall crest pointing back (a blob that leans to Fly) keeps its chin up instead, so the crest goes under.
+func _duck(d: Dino) -> Dictionary:
+	var crest: float = d.data.leaning().get("fly", 0.0) if d.data.species == "blob" else 0.0
+	return {"flop": 1.0, "head": lerpf(0.8, -0.35, crest), "tuck": 1.0}
+
+
+## The middle of the igloo, under its dome.
+func _inside(toy: Decor) -> Vector3:
+	return toy.to_global(Vector3(0, 0, -0.45)) * Vector3(1, 0, 1)
 
 
 ## In it goes… and out pops a head: BOO!
@@ -352,9 +358,9 @@ func peekaboo(d: Dino, toy: Decor, asked: bool) -> void:
 	if job < 0:
 		return
 	_tell(d, asked, "%s crawled into the igloo… 👀" % d.data.name)
-	var inside: Vector3 = toy.to_global(Vector3(0, 0, -0.3)) * Vector3(1, 0, 1)
-	var peek: Vector3 = (toy.stand() + toy.global_basis.z * 0.45) * Vector3(1, 0, 1)   # (far enough out to clear the arch)
-	d.strike(_duck(d, toy))
+	var inside := _inside(toy)
+	var peek: Vector3 = (toy.stand() + toy.global_basis.z * 1.45) * Vector3(1, 0, 1)   # (far enough out to clear the arch)
+	d.strike(_duck(d))
 	if not await _step(d, job, inside, 1.6):
 		return
 	d._face_goal = toy.global_rotation.y   # (turning round in there)
@@ -363,7 +369,7 @@ func peekaboo(d: Dino, toy: Decor, asked: bool) -> void:
 			return
 		if not await _step(d, job, peek, 4.2):
 			return
-		d.strike({"rear": 0.12, "head": -0.16, "wings": 1.0, "paws": 0.8})   # BOO! (up it pops, paws and wings out)
+		d.strike({"rear": 0.12, "head": -0.16, "wings": 1.0, "paws": 0.8, "tuck": 0.6 * float(d.data.leaning().get("fly", 0.0))})   # BOO! (up it pops, paws and wings out)
 		d._happy = 1.3
 		d.hop(1.6)
 		Sfx.play("pop", 1.2 + 0.1 * i)
@@ -379,7 +385,7 @@ func peekaboo(d: Dino, toy: Decor, asked: bool) -> void:
 		d.strike({"flop": 0.4, "tilt": 0.8 if i % 2 else -0.8})   # (hehe)
 		if not await d._wait(job, 0.8):
 			return
-		d.strike(_duck(d, toy))
+		d.strike(_duck(d))
 		if i < int(P.BOOS) - 1 and not await _step(d, job, inside, 2.6, true):
 			return
 	if not await _step(d, job, door, 1.8):
@@ -393,8 +399,8 @@ func peekaboo(d: Dino, toy: Decor, asked: bool) -> void:
 
 ## A sleepy dino (dino.gd nap) crawls in and lies down with its head out of the door.
 func tuck_in(d: Dino, job: int, toy: Decor) -> bool:
-	d.strike(_duck(d, toy))
-	if not await _step(d, job, toy.to_global(Vector3(0, 0, -0.3)) * Vector3(1, 0, 1), 1.4):
+	d.strike(_duck(d))
+	if not await _step(d, job, _inside(toy), 1.4):
 		return false
 	d._face_goal = toy.global_rotation.y
 	if not await d._wait(job, 0.5):

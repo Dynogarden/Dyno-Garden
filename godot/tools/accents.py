@@ -19,7 +19,7 @@ import numpy as np
 BASE = {"thistle": "flyno", "edelweiss": "flyno", "burr": "run_dino", "teasel": "run_dino", "nettle": "swim_dino", "sundew": "swim_dino", "holly": "triceratops"}
 DINOS = ("blob", "triceratops", "flyno", "run_dino", "swim_dino")
 SPIKY = ("run_dino", "flyno")   # (things on their heads that hats go over: tag)
-LIGHT = ("triceratops", "blob", "swim_dino", "run_dino")   # (its many shapes would make it a big download: Glb.round_off)
+LIGHT = ("triceratops", "blob", "swim_dino", "run_dino", "flyno")   # (its many shapes would make it a big download: Glb.round_off)
 TAIL = 0.92           # the tail fades into its ball over this share of its length
 FOOT = {"flyno": 0.42, "run_dino": 0.50, "": 0.36}   # a leg's color fades slowly out to this high up (m)
 BALL = (0.05, 0.75)   # the tail ball fades from the accent color to the wings', from where it joins (0) to its far side (1)
@@ -29,6 +29,12 @@ SHOULDERS = 0.78      # no shoulder comes up higher than this (m)
 MIDDLE = 1.02         # how high the middle of the frill is (TRIKE["rim"])
 EARS = (1.04, 1.42)   # up the swim dino's ears (m)
 TIPS = (-0.15, 0.9)   # up a spike or crest feather
+WING = 0.86           # the inner feathers of a flyno's wings
+WING_TIPS = (0.50, 0.77)   # …and as it leans toward Fly, their tips: from this far out (m)
+RINGS = (0.30, 0.47, 0.63, 0.78)   # …toward Run, rings round its tail: how far along it…
+RING_LONG = 0.90      # (m: today's tail, from where it joins to its tip)
+RING, RING_END = (0.052, 0.030), (0.90, 0.96)   # …how wide (a soft edge, from there to there), and its very end
+BIB = (0.44, 0.52)    # …toward Power, the pale patch on its chest goes, from this high up (m): it peeked out between the feathers of its mane
 
 # The soft band, and the fade after it: where the band starts, its middle, and where it's all accent color. (TAIL, FOOT and
 # HAND above still paint what second evolutions grow there: fins, webbing, armor. The shader draws those colors nearer the tips.)
@@ -242,8 +248,8 @@ class Glb:
             a["min"], a["max"] = new.min(0).tolist(), new.max(0).tolist()
         return i
 
-    def shrink_spikes(self, node):
-        """A run dino's spikes make way for its second evolution: each one shrinks into the spot it stands on, still a little
+    def shrink_spikes(self, node, kinds=KEYS):
+        """A run dino's spikes (and a flyno's crest) make way for its second evolution: each one shrinks into the spot it stands on, still a little
         spike all the way. (Only sunk into the skin, they broke up into flat flecks of color halfway.)"""
         m = self.j["meshes"][node["mesh"]]
         names = m.get("extras", {}).get("targetNames", [])
@@ -259,7 +265,7 @@ class Glb:
                 foot = P[mine][far <= np.quantile(far, 0.4)].mean(0)
                 root = skin[np.argsort(((P[skin] - foot) ** 2).sum(1))[:8]]
                 on = lambda v: v[root].mean(0)
-                for kind in KEYS:
+                for kind in kinds:
                     n = on(N + faces["lean_" + kind])
                     to["lean_" + kind][mine] = on(P + to["lean_" + kind]) - n / np.linalg.norm(n) * 0.03 + (P[mine] - foot) * 0.02 - P[mine]
                     faces["lean_" + kind][mine] = 0.0
@@ -398,12 +404,13 @@ def frill_tips(W, all=None):
     return np.where(past, 1.0, 1.0 - ease(gap, *FRILL)) * on
 
 
-def tag(g, prim):
+def tag(g, prim, also=0.0):
     """Numbers the spikes on a dino's head, for hats to go over (UV2.x; shaders/under_hat.gdshaderinc). 0 is
-    the dino itself. (A swim dino's two fins are part of its skin: they stick up through a hat like ears.)"""
+    the dino itself. (A swim dino's two fins are part of its skin: they stick up through a hat like ears.)
+    also: UV2.y, what else a flyno's second evolutions change (toon_dino.gdshader's rings and bib_off)."""
     P = g.read(prim["attributes"]["POSITION"]).astype(float)
     who = pieces(P, g.read(prim["indices"]).reshape(-1, 3).astype(int)).astype(float)
-    uv = np.stack([who, np.zeros(len(P))], 1)
+    uv = np.stack([who, np.zeros(len(P)) + also], 1)
     if "TEXCOORD_1" in prim["attributes"]:
         a = g.j["accessors"][prim["attributes"]["TEXCOORD_1"]]
         at = g.j["bufferViews"][a["bufferView"]].get("byteOffset", 0) + a.get("byteOffset", 0)
@@ -428,7 +435,9 @@ def add(path, kind="", again=False):
     scales = [g.read(p["attributes"]["POSITION"]).astype(float) + at[i] for i, n in enumerate(nodes) if n["name"] in ("Body", "Studs") for p in g.j["meshes"][n["mesh"]]["primitives"]]
     for i, n in enumerate(nodes):
         part = n["name"]
-        if "mesh" not in n or not (part in ("Body", "Tail", "TailBall", "Studs") or part.startswith(("Leg", "Horn", "Evo_swim_Web"))):
+        if part.startswith("Evo_") and name == "flyno":   # (flyno_evolutions.py has painted those)
+            continue
+        if "mesh" not in n or not (part in ("Body", "Tail", "TailBall", "Studs") or part.startswith(("Leg", "Horn", "Evo_swim_Web")) or part.startswith("Wing") and name == "flyno"):
             continue
         for prim in g.j["meshes"][n["mesh"]]["primitives"]:
             P = g.read(prim["attributes"]["POSITION"]).astype(float)
@@ -438,7 +447,9 @@ def add(path, kind="", again=False):
             show, nail = np.zeros(len(P)), np.zeros(len(P))
             if kind == "blob" and part == "Body":   # (only what its second evolutions bring: blob_evolutions.py has painted that)
                 continue
-            if part.startswith("Evo_swim_Web"):   # (the webbing between its toes is all accent color)
+            if part.startswith("Wing"):   # (the flyno's: a blush on the small feathers that lie on each side)
+                show[:] = np.where(pieces(P, tri) > 0, WING, -ease(np.linalg.norm(P, axis=1), *WING_TIPS) if name == "flyno" else 0.0)
+            elif part.startswith("Evo_swim_Web"):   # (the webbing between its toes is all accent color)
                 show[:] = 1.0
             elif part == "TailBall":
                 tail = next(j for j, m in enumerate(nodes) if m["name"] == "Tail")
@@ -457,6 +468,9 @@ def add(path, kind="", again=False):
                 own = pieces(P, tri) == 0   # (not the spikes along it: those only fade)
                 show = np.where(own, x, np.maximum(tips(P, tri), shown(ease(x, FADE, 1.0))))
                 nail = own * MARK
+                if name == "flyno":
+                    t = along * np.linalg.norm(end) / RING_LONG
+                    tag(g, prim, np.max([ease(-np.abs(t - r), -RING[0], -RING[1]) for r in RINGS] + [ease(t, *RING_END)], 0))
             elif part.startswith("Leg"):
                 if kind == "swim_dino" or (kind == "run_dino" and part[3] == "F"):
                     far = np.linalg.norm(P, axis=1)
@@ -485,7 +499,7 @@ def add(path, kind="", again=False):
                     show, nail = np.where(show > 0.0, show, old[:, 0]), old[:, 1]
             g.put(prim, np.stack([show, nail], 1))
             if part == "Body" and kind in SPIKY:
-                tag(g, prim)
+                tag(g, prim, ease(W[:, 1], *BIB) * (W[:, 2] > 0.0) if name == "flyno" else 0.0)
     for n in nodes:
         if n["name"].startswith("Evo_") and "mesh" in n and not again:
             g.straighten(n)
@@ -493,6 +507,8 @@ def add(path, kind="", again=False):
                 g.bud(n, next(m for m in nodes if m["name"] == BUDS[n["name"]]))
         if kind == "run_dino" and n["name"] in ("Body", "Tail") and "lean_run" in g.j["meshes"][n["mesh"]].get("extras", {}).get("targetNames", []):
             g.shrink_spikes(n)
+        if name == "flyno" and n["name"] == "Body" and "lean_run" in g.j["meshes"][n["mesh"]].get("extras", {}).get("targetNames", []) and not again:
+            g.shrink_spikes(n, ("swim", "run", "power"))   # (Fly keeps it)
     if name in LIGHT:
         g.round_off()
     g.write(path)

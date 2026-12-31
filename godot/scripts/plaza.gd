@@ -245,7 +245,7 @@ func _put_me() -> void:
 
 ## In the rival levels, whoever you'd race comes out in front of the Stadium:
 ## the one whose ticket the mouse is over, else the picked one. Ones your dino
-## can't race yet are only a shadow (who they are is a surprise). Thistle's
+## can't race yet are only a shadow (who they are is a surprise). Riff's
 ## shades stay on till he's fond of you, as in the races.
 func _show_rival() -> void:
 	var ev := _over if _over != "" and not _keyed else event_id
