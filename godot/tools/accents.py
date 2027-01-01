@@ -31,6 +31,7 @@ EARS = (1.04, 1.42)   # up the swim dino's ears (m)
 TIPS = (-0.15, 0.9)   # up a spike or crest feather
 WING = 0.86           # the inner feathers of a flyno's wings
 WING_TIPS = (0.50, 0.77)   # …and as it leans toward Fly, their tips: from this far out (m)
+WING_TIPS_GROWN = (0.58, 0.88)   # …the same on Edelweiss, who was built with them grown
 RINGS = (0.30, 0.47, 0.63, 0.78)   # …toward Run, rings round its tail: how far along it…
 RING_LONG = 0.90      # (m: today's tail, from where it joins to its tip)
 RING, RING_END = (0.052, 0.030), (0.90, 0.96)   # …how wide (a soft edge, from there to there), and its very end
@@ -437,7 +438,7 @@ def add(path, kind="", again=False):
         part = n["name"]
         if part.startswith("Evo_") and name == "flyno":   # (flyno_evolutions.py has painted those)
             continue
-        if "mesh" not in n or not (part in ("Body", "Tail", "TailBall", "Studs") or part.startswith(("Leg", "Horn", "Evo_swim_Web")) or part.startswith("Wing") and name == "flyno"):
+        if "mesh" not in n or not (part in ("Body", "Tail", "TailBall", "Studs") or part.startswith(("Leg", "Horn", "Evo_swim_Web")) or part.startswith("Wing") and name in ("flyno", "edelweiss")):
             continue
         for prim in g.j["meshes"][n["mesh"]]["primitives"]:
             P = g.read(prim["attributes"]["POSITION"]).astype(float)
@@ -448,7 +449,7 @@ def add(path, kind="", again=False):
             if kind == "blob" and part == "Body":   # (only what its second evolutions bring: blob_evolutions.py has painted that)
                 continue
             if part.startswith("Wing"):   # (the flyno's: a blush on the small feathers that lie on each side)
-                show[:] = np.where(pieces(P, tri) > 0, WING, -ease(np.linalg.norm(P, axis=1), *WING_TIPS) if name == "flyno" else 0.0)
+                show[:] = np.where(pieces(P, tri) > 0, WING, -ease(np.linalg.norm(P, axis=1), *WING_TIPS) if name == "flyno" else ease(np.linalg.norm(P, axis=1), *WING_TIPS_GROWN))
             elif part.startswith("Evo_swim_Web"):   # (the webbing between its toes is all accent color)
                 show[:] = 1.0
             elif part == "TailBall":
@@ -509,6 +510,10 @@ def add(path, kind="", again=False):
             g.shrink_spikes(n)
         if name == "flyno" and n["name"] == "Body" and "lean_run" in g.j["meshes"][n["mesh"]].get("extras", {}).get("targetNames", []) and not again:
             g.shrink_spikes(n, ("swim", "run", "power"))   # (Fly keeps it)
+    if name == "flyno" and not again:   # (how its chest manes tuck into clothes, fitted to the clothes just built)
+        import tuck_manes
+        tuck_manes.learn(os.path.dirname(path))
+        tuck_manes.add(g, at, pieces)
     if name in LIGHT:
         g.round_off()
     g.write(path)

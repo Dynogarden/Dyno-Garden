@@ -93,6 +93,7 @@ var _names: Control            # names and buttons over the map
 var _pins: Array = []          # [what, where on the island, its kind]
 var _result_panel: HudParts.Sheet
 
+const PAST := 2.1              # how far past the line they stop: on the green, the longest tail clear of the podium
 const REACH := 1.5             # how far ahead of a dino its ball sits when shoved
 const BALL := 0.7              # a ball's size (m from its middle)
 
@@ -292,7 +293,7 @@ func _process(delta: float) -> void:
 				_big.text = ""
 			for r in _racers:   # (whoever's just come in still gets clear of the line)
 				if r.pos >= _len - 0.01:
-					r.pos = move_toward(r.pos, _len + (0.0 if r.ball else 3.0), delta * 2.0)
+					r.pos = move_toward(r.pos, _len + (0.0 if r.ball else PAST), delta * 2.0)
 	_cue_t -= delta
 	if _cue and _cue_t <= 0.0:
 		_cue.text = ""
@@ -342,7 +343,7 @@ func _step(delta: float) -> void:
 	for r in _racers:
 		if r.place >= 0:
 			# Over the line: ease to a stop a little past it.
-			r.pos = move_toward(r.pos, _len + (0.0 if r.ball else 3.0), delta * 2.0)   # (not into the goal after its ball)
+			r.pos = move_toward(r.pos, _len + (0.0 if r.ball else PAST), delta * 2.0)   # (not into the goal after its ball)
 			continue
 		# Pace wobbles now and then.
 		if _t >= r.pace_next:
@@ -930,7 +931,7 @@ func _place_all(delta: float) -> void:
 		n.position = way.leap(r.pos, _fly(r), _side(r.lane)) if soars else way.spot(r.pos, _side(r.lane))
 		var a := way.ahead(clampf(way.under(r.pos, _fly(r)) if soars else r.pos, 0.0, _len))
 		n.rotation.y = atan2(a.x, a.z)
-		if r.place >= 0 and r.pos >= _len + (0.0 if r.ball else 2.9):   # (past the line: round to face you)
+		if r.place >= 0 and r.pos >= _len + (0.0 if r.ball else PAST - 0.1):   # (past the line: round to face you)
 			r.turn = move_toward(r.turn, 1.0, delta * 1.4)
 			var you := _cam.global_position - n.position
 			n.rotation.y = lerp_angle(n.rotation.y, atan2(you.x, you.z), smoothstep(0.0, 1.0, r.turn))
@@ -1184,6 +1185,8 @@ func _warm() -> void:
 		_bit(at, Vector3.UP * 0.1, RAINBOW[i], 0.05)
 	_bit(at, Vector3.UP * 0.1, Color("#e4f8ff"), 0.05)
 	_me().node.warm()
+	for r in _racers:
+		r.node.find_feet()
 	_ripple.position = at
 	_ripple.visible = true
 	for r in _racers:

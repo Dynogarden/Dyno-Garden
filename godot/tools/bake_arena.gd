@@ -34,7 +34,7 @@ var glow: Array = []        # the lamps' light
 var wet: Array[Vector3] = []   # what stands in the water: (x, how big round, z)
 var seats := []             # {"at", "turn", "block", "front", "sure"}
 var rng := RandomNumberGenerator.new()
-var plants := {}            # kind -> where each stands (the game draws the garden's own models there)
+var plants := {}            # kind -> where each stands (the game draws them there)
 
 
 func _initialize() -> void:
@@ -284,14 +284,14 @@ func _shore() -> ImageTexture:
 # ---- Trees behind ----
 
 func _trees() -> void:
-	var i := 0
-	for q in [[-11.0, -14.5, 1.15], [-7.4, -18.5, 1.25], [-3.4, -20.0, 1.2], [3.8, -20.0, 1.25], [7.6, -18.2, 1.2], [11.2, -14.3, 1.15], [-14.5, -10.0, 1.15], [14.8, -9.6, 1.15], [-15.5, -17.0, 1.4], [15.5, -17.0, 1.4], [0.2, -23.0, 1.4],
-			[-16.2, -3.6, 1.15], [16.4, -3.2, 1.15]]:
-		_grow(["peach_tree", "apple_tree"][i % 2], Vector3(q[0], 1.85, q[1]), q[2], i * 1.3)
-		i += 1
-	for q in [[-9.2, -16.5], [-5.2, -16.0], [5.4, -16.2], [9.4, -16.6], [-13.0, -12.5], [13.2, -12.2], [-15.0, -6.8], [15.2, -6.4]]:
-		_grow("blueberry_bush" if i % 2 else "raspberry_bush", Vector3(q[0], 1.85, q[1]), 1.15, i * 2.1)
-		i += 1
+	# [x, z, size, which (tools/plant_models.py's "grove_…"), turned]: the big ones at the back, little ones in front.
+	for q in [[-11.0, -14.5, 0.95, "cherry_windswept", 0.2], [-7.6, -19.6, 1.3, "apple", 0.5], [-3.6, -19.0, 0.95, "cherry", -0.2], [4.0, -19.4, 0.95, "cherry_twin", 0.1], [8.4, -17.8, 0.95, "cherry", 0.3],
+			[11.8, -15.0, 1.1, "apple_twin", 0.0], [-14.5, -10.0, 0.9, "apple", 2.6], [14.8, -9.6, 1.0, "cherry", 2.9], [-15.5, -17.0, 1.55, "cherry_umbrella", 0.3], [15.5, -17.0, 1.6, "apple_windswept", 0.1], [0.2, -23.0, 1.5, "apple_umbrella", 0.2],
+			[-16.2, -3.6, 1.15, "cherry_twin", 1.2], [16.4, -3.2, 1.0, "apple", 0.8],
+			[-7.1, -15.5, 0.85, "cherry_young", 0.4], [1.7, -18.6, 0.75, "apple_young", 1.4], [7.3, -15.2, 0.75, "cherry_young", 0.3], [-1.4, -19.4, 0.9, "cherry_young", 2.2], [9.8, -21.5, 1.35, "apple", 2.0], [-11.8, -20.5, 1.45, "cherry_twin", 0.1],
+			[-9.2, -16.5, 1.25, "raspberry", 0.2], [-5.2, -16.0, 0.9, "blueberry", 0.1], [5.4, -16.2, 1.3, "blueberry", 0.0], [9.4, -16.6, 1.15, "raspberry", 0.3], [-13.0, -12.5, 1.3, "blueberry", 0.4], [13.2, -12.2, 1.3, "raspberry", -0.3],
+			[-15.0, -6.8, 1.25, "raspberry", 0.9], [15.2, -6.4, 1.1, "blueberry", -0.9], [-2.6, -15.9, 0.65, "raspberry", 0.0], [3.2, -15.9, 0.7, "raspberry", 1.0], [-10.9, -12.4, 0.65, "raspberry", 0.6], [10.6, -12.9, 0.7, "blueberry", 0.2]]:
+		_grow("grove_" + q[3], Vector3(q[0], 1.85, q[1]), q[2], q[4])
 
 
 func _grow(kind: String, at: Vector3, k: float, turn: float) -> void:

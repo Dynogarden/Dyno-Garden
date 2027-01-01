@@ -594,19 +594,29 @@ anything that would now stand in the water steps onto the bank. Then run
   (`build_water_sheet`): it knows where the real waterline is, so the foam
   follows the shore and the pool runs smoothly into the river. The banks are
   damp, darker grass.
-- Fruit trees and berry bushes (`tools/plant_models.py`: `TREES`, `BUSHES`), low
-  poly with a tad more detail, like the decor: round, even crowns of faceted
-  puffs (`crown`; nothing juts out, the owner's wish, and as tall as they are
-  round) shingled with chunky leaves, a trunk with ridged bark, roots and a
-  fork, blossoms, and fruit where you can see them (`"spots"`, five on a tree,
-  three on a bush: saves count on that). One ink line runs round the whole
-  crown, leaves and all (`Look.dress_plant`): it's pushed back (`Tune.INK`
-  `CROWN_PUSH`), or it fills the creases with dark specks from far off. Look at
-  changes at the garden's usual zoom, not just up close. How much a leaf faces up is in its color's alpha (`soften`), so snow
-  lies on the clumps in soft caps (`toon.gdshader`). Rebuild with
-  `--only=apple_tree,peach_tree,blueberry_bush,raspberry_bush`, then rerun
-  `tools/draw_things.gd` for the shop's pictures. Earlier trees are in
-  `backups/trees_before_revamp/`. Fruit shine like the owner's models: a
+- Fruit trees and berry bushes (`tools/plant_models.py`): "cloud boughs", the owner's
+  pick (drafts of these and the ones not picked: `concepts/tree_styles/`). Trees are
+  round clouds of leaves on curving branches, smoothly shaded with the color painted
+  on, in four grown shapes (`SHAPES`; `<kind>_tree.glb`, `…_umbrella`, `…_windswept`,
+  `…_twin`). Each tree gets a shape when it's first planted, one its garden has
+  fewest of, and everything that grows fruit its own size (`Plant._settle_on`,
+  `Tune.PLANT_SHAPES`); both are saved with it ("shape", "size"), and older saves get
+  theirs the first time they're opened. Bushes are one simple round dome with soft
+  puffs (`BUSH`): never lumpy, and low, with just a hint of stem (the owner's
+  wishes). Fruit hang where you can see them (five on a tree, three on a bush:
+  saves count on that).
+- Scenery trees and bushes (the koi pond, the plaza) are lighter ones without fruit,
+  `grove_….glb`, with real cherry trees and a young shape too, placed in mixed shapes
+  and sizes by `tools/bake_arena.gd` (`_trees`) and `tools/bake_plaza.gd` (`_grove`)
+  and drawn in batches (`Look.grove`; cherry trees take turns in two pinks).
+  Raceway island's apple trees take turns in the gardens' shapes.
+- One ink line runs round a whole crown (`Look.dress_plant`): it's pushed back
+  (`Tune.INK` `CROWN_PUSH`), or it fills the creases with dark specks from far off.
+  Look at changes at the garden's usual zoom, not just up close. How much a leaf faces
+  up is in its color's alpha (`Shape.object`), so snow lies on the clouds in soft caps
+  (`toon.gdshader`). Sunlit leaves must stay clearly green, or Neon Night leaves them
+  gray. Rebuild with `--only=plants`, import, then rerun `tools/draw_things.gd` for
+  the shop's pictures. Earlier trees are in `backups/trees_before_revamp/`. Fruit shine like the owner's models: a
   crisp highlight (`gloss`) and a soft rim (`sheen`), per fruit in
   `Tune.FRUIT_SHINE`.
 - Flyno (`FLY` in make_models.py, built on Riff: the owner's idea, drafts in
@@ -619,15 +629,14 @@ anything that would now stand in the water steps onto the bank. Then run
   (`SOFT_WING`, `soft_wing`; the small inner feathers have a blush of the accent color:
   accents.py `WING`) and his long arching tail, with a puffball at its tip (`tail_puff`).
   Wings fold back along the body asleep (`Tune.CURL.WING_FOLD`).
-  - The chest is a part of its own, "Ruff", so clothes can go over it (`Gear.chest`): put away under a
-    sweater and the like, lying flat (its "flat" shape) under a bandana, scarf or bowtie. Asleep each tuft
-    folds over whole (`fold_ruff`). New clothes that leave the chest bare go in `Gear.CHEST_FREE`.
+  - The chest is a part of its own, "Ruff", so it can tuck into clothes like the evolved ones' manes (`Gear.chest`,
+	"Manes and clothes" below). Asleep each tuft folds over whole (`fold_ruff`). New clothes that leave the chest bare go in `Gear.CHEST_FREE`.
   - Hats modeled along with the dino (winter hat, flying cap, party hat, lily pad) say which crest feathers they go over in
-    `Gear.HAT_OVER`.
-  - Its first look (`FLY_FIRST`: a leafy crest, angel wings `ANGEL`, a tail sweeping up) is in
-    `backups/flyno_first/`. Edelweiss still has those wings; Riff has his own of everything.
+	`Gear.HAT_OVER`.
+  - Its first look (a leafy crest, angel wings, a tail sweeping up) is in `backups/flyno_first/`. Riff has his own
+	of everything; Edelweiss is a flyno in its Fly evolution (make_top_rivals.py).
   - After changing its body: make_wear.py `-- flyno`, make_dragons.py `-- --only=flyno`, make_crowd.py, bake_naps.gd,
-    and make_thistle.py and make_top_rivals.py if the head or frame changed.
+	and make_thistle.py and make_top_rivals.py if the head or frame changed.
 - Nests (`NEST`): a hay bed with a jagged straw edge, loose straws and
   clover leaves; the old one is in `backups/nest_before_straw/`.
 - Each garden's lantern is modeled in `tools/lantern_models.py`, in the style of
@@ -1253,6 +1262,10 @@ The other two Top rivals, from `concepts/fly_power_rivals`, open by beating Riff
 and Bramble: **Edelweiss** (Fly: the grand old ace who taught Riff; after race 5 he
 owns up to being scared of heights) and **Holly** (Power: dainty, perfectly polite,
 hugely strong; after race 5 she laughs until she snorts and her bow goes crooked).
+Edelweiss is a flyno all the way into its Fly evolution (the owner's idea), built that way
+(`Kind("flyno", leans="fly")`, from flyno_evolutions.py): the big feathered wings with
+accent tips, the kite before his flower tail, and a collar of cloud with the petals of an
+edelweiss lying on it. His flying cap takes the place of the crest. He never leans in the game itself.
 Holly's horns are candy canes, a red and a green stripe winding once round over white,
 with one sprig of holly and nothing else on her head: the owner found more too busy.
 She has a soft little v for a mouth (Bramble's frown, the other way up), no eyebrows,
@@ -1514,7 +1527,7 @@ feathered wings. Each has a chest mane of its own (the owner's idea), and the pu
   and fins on its chest opened out like an umbrella, from its own color through one between to the pale of its wings. No fins on its tail.
   **Fly**: a sky dragon: great wings with colored tips, its crest as it is, a collar of cloud, a small kite of a fin on its tail. No horns:
   dragonfruit gives those. **Run**: a crest swept back all the way down, a ringed tail, feathers at its heels, wings swept back,
-  its chest in bands of two colors. **Power**: a great shaggy mane, a crown of a crest, feather boots, plates down its back and tail. The pale
+  its chest in frills of two colors, each melting into the next and the top one out of its neck (the owner's pick, F in `concepts/flyno_run_fade/`). **Power**: a great shaggy mane, a crown of a crest, feather boots, plates down its back and tail. The pale
   patch on its chest goes: it peeked out between the top feathers (the owner's wish).
 
 How it works, for all of them:
@@ -1551,10 +1564,16 @@ How it works, for all of them:
   After changing any of this, look at leans of .1 to .7 and mixes, not just the finished shapes, from behind and above too.
 - **The flyno's model**: the same again (`tools/flyno_evolutions.py`, `KINDS`), borrowing most of run_evolutions.py (it has a copy of its own with
   the flyno's numbers and body put in). Its wings are the flyno's own, with a shape for each kind. Its plain chest ("Ruff") shrinks away early (`RUFF_GONE`) while the
-  new mane grows in sooner than the rest (`FULL_SOON`), so a half-grown chest is never bare; the crest shrinks for all but Fly. Under a bandana, scarf or bowtie the mane
-  lies flat (its "flat" key), and it's put away under a sleeping one. Asleep, Run's bands stick to the skin (`stuck_on`) and Swim's fin lies
+  new mane grows in sooner than the rest (`FULL_SOON`), so a half-grown chest is never bare; the crest shrinks for all but Fly. Asleep, Run's bands stick to the skin (`stuck_on`) and Swim's fin lies
   down where the neck bends (`rounded_off`): turned the usual way they tore. The tail's rings and the pale patch are in UV2.y (accents.py), shown by
   toon_dino.gdshader's `rings` and `bib_off`. Riff and Edelweiss never lean.
+- **Manes and clothes** (the owner's idea: tucked in, never just gone): `tools/tuck_manes.py` fits each mane against the clothes themselves as flyno.glb is
+  saved, and `_tuck` in evolved.gd picks a shape. "band": pressed down only right under a scarf, bowtie or cape, fluffy above and below; "kerchief": the same
+  under a bandana's corner; "tuck": in a sweater and the like, the lower rows go inside and the top one folds out over the collar (from half grown, Power's a bit later, `TUCKS_FROM`; before
+  that it's all inside, and the plain fluffy chest stays over the collar, whole); "flat": all pressed down, for neckwear over a sweater. The plain flyno's chest ("Ruff") does all this too; its tuck is fitted so the middle tuft fills the gap between the two
+  above it (`MIDDLE`). Asleep it's all inside a sweater, put away under a sleeping bandana, and fluffs up over
+  a thin band. A new thing to wear on the neck or chest goes in that file's `BANDS`, `TOPS` or `UNDER`. How a row folds over: `LAPEL`, `FOLD`.
+  To try numbers quickly: `blender -b --python tools/tuck_manes.py -- models/flyno.glb OUT.glb`.
 - `accents.py` works out again which way every `Evo_` part faces from the part all grown (`straighten`): tucked away it's crumpled, and asleep
   that came out scratchy, with black cracks. (The blob's and swim dino's get this the next time they're rebuilt.)
 - **In the game**: `scripts/evolved.gd` sets the keys and moves what isn't skin (legs, wings, tail, tail ball, how tall
@@ -1562,7 +1581,7 @@ How it works, for all of them:
   A blob's sail or armor makes way for a shell, dragon spines or clothes in the same spot (`make_room`), and a party hat tips
   forward of a crest (blob_evolutions.py's `TIP`). The swim dino's shell makes way for a snail shell, tutu or swim ring too.
   A run dino's crests, tuft or helmet go under a winter hat or flying cap; a small party hat sits between the crests, and a lily pad on top of them.
-  On a flyno, clothes with a front go over the mane (Power keeps the feathers behind its head), most hats over the crest, something on its back takes the place of
+  On a flyno, the mane tucks into clothes (above), most hats go over the crest, something on its back takes the place of
   what grows there, and a cape or back bow puts Power's tail plates away.
 - **After changing a shape**: `make_models.py -- --only=triceratops`, `make_dragons.py -- --only=triceratops`,
   `godot --headless --path godot --import`, then `tools/bake_naps.gd -- --check --only=triceratops` (or `blob`, `swim_dino`, `run_dino` or `flyno` in all three; `make_wear.py -- flyno` too, before importing; for the run dino
@@ -1658,8 +1677,8 @@ marble, blue and gold among cherry trees.
   baking and painted into the pieces (`_mesh`, `_open`), so it costs nothing to draw.
   Marble is kept a shade darker than it should look: in full light, white loses its detail.
 - Six pieces (`Set`, `Lawn`, `Back`, `Stadium`, `Colosseum`, `Egg`): the game puts the
-  gates where the screen has room. Trees are the gardens' own models in batches
-  (`Look.grove`, also round the koi pond), pink by `Tune.PLAZA.BLOSSOM`; petals drift down
+  gates where the screen has room. Trees are `grove_cherry….glb` in batches
+  (`Look.grove`, also round the koi pond); petals drift down
   by `shaders/petals.gdshader` (`Tune.PLAZA.PETALS`).
 - About 390 drawing steps with six dinos in it (970 before). No ink lines: it's scenery.
 - Drafts: `concepts/calm_arenas/`. Test: `--plaza=stadium|colosseum[,LEVEL_EVENT]`.
@@ -1707,7 +1726,7 @@ the head moves: every dino's body and accessories have two shape keys,
 Where bouts are held: a round dock in a koi pond, with a lower ring all round it
 to land on (the owner's idea), the crowd on grassy banks and big lily pads. All
 of it is made ahead by `tools/bake_arena.gd` into `models/arena/pond.scn`, a few
-painted pieces (the trees and bushes behind are the gardens' own models, drawn in
+painted pieces (the trees and bushes behind are `grove_….glb`, drawn in
 batches). Rerun it after changing the dock. If `RING_R`, `MAT_Y` or `LOW_Y` change, change them there too.
 The water (`shaders/pond_water.gdshader`) has the Orchard's blues but costs
 little: how far the shore is comes ready-made. The koi (`Tune.COLOSSEUM.KOI`,
@@ -1907,6 +1926,18 @@ over, else the picked one. Ones your dino can't race yet are only a shadow and a
   ran it (`Game.records`). Each cup race has its own (its rivals set the pace);
   races of your own go by their course (`Cups.time_key`). The strip
   (`HudParts.Times`) shows in the plaza for the picked race and on the map.
+
+### Feet on the ground
+
+Whatever a racer does standing still (its winning, losing and ready poses, in races
+and the Colosseum), its lowest foot stays on the ground: it finds the bottoms of its
+own feet once, before the race shows (`Racer.find_feet`), and `_on_its_feet` puts it
+at the right height, so new poses and new dinos need no numbers of their own. Rearing
+up, its back feet stay flat and its tail lifts. To make a dino crouch, use a pose's
+`"crouch"`, never a negative `"lift"` (that sank its feet). The stadium's floor and
+the green in its middle are a little higher than the tracks (`Raceway.FLOOR`,
+`GREEN`: keep them in step with `tools/bake_raceway.gd`), and racers stop
+`race.PAST` over the line, where the longest tail stays clear of the podium.
 
 ## Races, cups and the egg shop
 

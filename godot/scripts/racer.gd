@@ -8,6 +8,8 @@ extends Node3D
 const Tune := preload("res://scripts/tune.gd")   # (the same one: named here, the game starts sooner)
 
 const LEGS := ["LegFL", "LegFR", "LegBL", "LegBR"]
+const SINKS := 0.012    # how deep its soles sit in the ground, standing (m): thick legs would go deeper
+const TAIL_UP := 0.75   # how far its tail comes up as it rears up (1: as far as its nose does)
 const WING_STAGES := ["nub", "small", "medium", "big"]
 
 var data: DinoData
@@ -90,6 +92,9 @@ var _just := 0.0         # it has only just shown its other side: drops are flyi
 var _look_cfg: Dictionary = {}   # its own look (Tune.LOOKS), {} for everyone else
 var _mood := ""           # which of its look's before / after parts are showing
 var _turn := 0            # whose turn it is among its "swap" parts (Nettle's patch: left or right)
+var _soles := PackedVector3Array()   # what it stands on: the undersides of its feet (_find_soles)
+var _sole_hip := PackedVector3Array()   # …the hip each one of a back foot turns round (zero: it isn't one)
+var _sole_y := 0.0                    # …and how high the lowest of them is, standing still
 var _points := PackedVector3Array()   # points on its skin (model space), and how much
 var _point_w := PackedFloat32Array()  # each moves with the head: for `reach`
 
@@ -340,7 +345,7 @@ func strike(what: String) -> void:
 ## This moment of its pose: how much to add to its lift, pitch, roll and turn,
 ## its head's angle, how fast its tail wags, and its wings (0 to 1, held out).
 func _strike_now(delta: float) -> Dictionary:
-	var p := {"lift": 0.0, "pitch": 0.0, "roll": 0.0, "yaw": 0.0, "head": 0.0, "wag": 0.0, "wings": 0.0, "bounce": 1.0}
+	var p := {"lift": 0.0, "pitch": 0.0, "roll": 0.0, "yaw": 0.0, "head": 0.0, "wag": 0.0, "wings": 0.0, "bounce": 1.0, "crouch": 0.0}
 	if _pose == "" or mode != ("cheer" if _pose == "won" else "stand"):
 		return p
 	_pose_t += delta
@@ -352,7 +357,7 @@ func _strike_now(delta: float) -> Dictionary:
 		"ready playful":    # can't keep still
 			p.merge({"lift": hops * 0.17, "roll": sin(t * 6.0) * 0.09, "wag": 1.0}, true)
 		"ready shy":        # small, trembling, a look to either side
-			p.merge({"lift": -0.05, "head": 0.34, "roll": sin(t * 34.0) * 0.012, "yaw": sin(t * 1.6) * 0.3}, true)
+			p.merge({"crouch": 0.06, "head": 0.34, "roll": sin(t * 34.0) * 0.012, "yaw": sin(t * 1.6) * 0.3}, true)
 		"ready social":     # hello! hello! to everyone in line
 			p.merge({"yaw": sin(t * 2.0) * 0.85, "wag": 1.0, "lift": hops * 0.05, "head": 0.12 * sin(t * 4.0)}, true)
 		"ready curious":    # what's this line made of?
@@ -379,7 +384,7 @@ func _strike_now(delta: float) -> Dictionary:
 		"lost playful":     # that was fun anyway
 			p.merge({"lift": hops * 0.15, "roll": sin(t * 8.0) * 0.13, "wag": 1.0}, true)
 		"lost shy":         # oh
-			p.merge({"lift": -0.07, "head": 0.5, "yaw": 0.7}, true)
+			p.merge({"crouch": 0.08, "head": 0.5, "yaw": 0.7}, true)
 		"lost social":      # hooray for the others
 			p.merge({"lift": hops * 0.12, "yaw": sin(t * 1.8) * 0.8, "wag": 0.8}, true)
 		"lost curious":     # hm. How did that happen?
@@ -392,6 +397,72 @@ func _strike_now(delta: float) -> Dictionary:
 	for n in p:
 		p[n] = lerpf(1.0, p[n], k) if n == "bounce" else p[n] * k
 	return p
+
+
+## However it's turned (by this much), its lowest foot stays on the ground: how far up it has to go for that.
+## up: how far it's reared up, on back feet that stay flat.
+func _on_its_feet(turned: Basis, up := 0.0) -> float:
+	find_feet()
+	var low := INF
+	var flat := Basis(Vector3.RIGHT, up)
+	for i in _soles.size():
+		var p := _soles[i]
+		if _sole_hip[i] != Vector3.ZERO:
+			p = _sole_hip[i] + flat * (p - _sole_hip[i])
+		low = minf(low, (turned * p).y)
+	return _sole_y - low
+
+
+## Finds its feet, if it hasn't yet (worth doing before anyone's watching: a phone takes a moment).
+func find_feet() -> void:
+	if _soles.is_empty():
+		_find_soles()
+
+
+## The points of its feet (and a swim dino's tummy, which it lies on) that can touch the ground first when
+## it leans, whichever way: only the ones that stick out farthest, down and to every side.
+func _find_soles() -> void:
+	var all := PackedVector3Array()
+	var hips := PackedVector3Array()
+	for n: String in LEGS + (["Body"] if data.species == "swim_dino" else []):
+		var mi := _parts.get(n) as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var at: Transform3D = _rest[n]
+		var up := mi.get_parent() as Node3D
+		while up and up != _pivot:
+			at = up.transform * at
+			up = up.get_parent() as Node3D
+		for v in Evolved.underside(mi, _evo, 0.12):
+			all.append(at * v)
+			hips.append(at.origin if n.begins_with("LegB") and data.species != "swim_dino" else Vector3.ZERO)
+	_soles.clear()
+	_sole_hip.clear()
+	if all.is_empty():
+		_soles.append(Vector3.ZERO)
+		_sole_hip.append(Vector3.ZERO)
+		_sole_y = 0.0
+		return
+	var ways := [Vector3.DOWN]
+	for i in 16:
+		var side := Vector3(cos(TAU * i / 16.0), 0, sin(TAU * i / 16.0))
+		for steep: float in [0.12, 0.35, 0.8]:
+			ways.append(side * steep + Vector3.DOWN)
+	_sole_y = INF
+	for w: Vector3 in ways:
+		for back: bool in [false, true]:   # (its back feet on their own: they can stay flat)
+			var best := -1
+			var far := -INF
+			for i in all.size():
+				if (hips[i] != Vector3.ZERO) == back and w.dot(all[i]) > far:
+					far = w.dot(all[i])
+					best = i
+			if best < 0:
+				continue
+			if not all[best] in _soles:
+				_soles.append(all[best])
+				_sole_hip.append(hips[best])
+			_sole_y = minf(_sole_y, all[best].y)
 
 
 ## The tail ball pops into a heart (winning).
@@ -679,7 +750,7 @@ func _process(delta: float) -> void:
 					roll += sin(_t * 9.0) * 0.07 * _move_k
 				else:
 					roll += sin(_t * 5.0) * 0.25 * _move_k
-	lift += sin(_hop * PI) * 0.7 + ps.lift + absf(sin(ps.pitch)) * 0.42 * _model.scale.x   # (rearing up, its back feet stay on the ground)
+	lift += sin(_hop * PI) * 0.7 + ps.lift
 	pitch += ps.pitch
 	roll += ps.roll
 	if teeter:   # arms-out wobble on the edge
@@ -694,7 +765,8 @@ func _process(delta: float) -> void:
 	_act_tick(delta)
 	if _act != "" or _lean != 0.0:
 		pitch += _lean
-		lift += absf(sin(_lean)) * 0.45 * _model.scale.x   # (leaning, its low feet stay on the ground)
+		if not mode in ["stand", "cheer"]:
+			lift += absf(sin(_lean)) * 0.45 * _model.scale.x   # (leaning, its low feet stay on the ground)
 	if _act == "knock":
 		var air := knock_time(_act_hard)
 		var u := _act_t / air
@@ -710,10 +782,14 @@ func _process(delta: float) -> void:
 		_was_in = not _was_in
 		_dip = _last_lift - lift
 	_last_lift = lift + _dip
-	_pivot.position = Vector3(0, lift + _dip + bob + _up, lunge * 0.3)
+	_pivot.position = Vector3(0, lift + _dip + bob + _up + maxf(0.0, -_sole_y - _up - SINKS), lunge * 0.3)
 	_dip *= exp(-9.0 * delta)
 	_pivot.rotation = Vector3(pitch, ps.yaw, roll)
+	squash += ps.crouch
+	var up := maxf(0.0, -pitch) if mode in ["stand", "cheer"] else 0.0   # how far it's reared up
 	_pivot.scale = Vector3(1.0 + squash * 0.5, 1.0 - squash, 1.0 + squash * 0.5)
+	if mode in ["stand", "cheer"] and (absf(pitch) > 0.001 or absf(roll) > 0.001 or squash > 0.0):
+		_pivot.position.y += _on_its_feet(_pivot.basis, up)
 	if _rush_k > 0.0:   # stretched out, slim and fast
 		var st: float = Tune.RACE_SKILL.RUSH.STRETCH * _rush_k
 		_pivot.scale *= Vector3(1.0 - st * 0.4, 1.0 - st * 0.4, 1.0 + st)
@@ -746,7 +822,7 @@ func _process(delta: float) -> void:
 		if mode == "fly":
 			a = lerpf((0.9 if not front else 0.5) + 0.35 * _rush_k, sin(_t * 9.0 + (0.0 if front else 1.6)) * 0.3, gf.dangle * (1.0 - _rush_k))
 		elif mode == "stand" or mode == "cheer":
-			a = 0.0
+			a = 0.0 if front or data.species == "swim_dino" else up   # (its back feet stay flat under it)
 		elif mode == "nap":
 			a = 0.9 if front else -0.7   # legs tucked
 		if gliding > 0.0:
@@ -792,7 +868,7 @@ func _process(delta: float) -> void:
 		var wag := sin(_t * (14.0 if mode == "cheer" else 5.0)) * (0.5 if mode == "cheer" else (float(gr.tail) if mode == "run" else (float(gs.tail) if mode == "swim" else 0.15)))
 		if ps.wag > 0.0:
 			wag = lerpf(wag, sin(_t * 13.0) * 0.5, ps.wag)
-		_set_part("Tail", Basis(Vector3.UP, wag))
+		_set_part("Tail", Basis(Vector3.UP, wag) * Basis(Vector3.RIGHT, up * TAIL_UP))   # (rearing up, it holds its tail clear of the ground)
 	if _parts.has("TailHeart") and _parts.has("TailBall"):
 		_parts.TailHeart.visible = _heart > 0.0
 		_parts.TailBall.visible = _heart <= 0.0

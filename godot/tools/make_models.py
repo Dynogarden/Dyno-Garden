@@ -1335,15 +1335,6 @@ def dino_wings(side, body, spec=None):
         b = (b - u * b.dot(u)).normalized()
         out = u.cross(b)
         return [soft_wing("Wing%s_big" % side, hit - normal * 0.03, u, b, out if out.x * s > 0 else -out, k)]
-    if spec.get("angel"):
-        ux, uy, uz = spec["wing_up"]
-        u = Vector((s * ux, uy, uz)).normalized()
-        back = Vector((0, 1, 0.1))
-        b = (back - u * back.dot(u)).normalized()
-        n = u.cross(b)
-        for stage, grow in ANGEL_STAGES.items():
-            wings.append(angel_wing("Wing%s_%s" % (side, stage), root, u, b, n, k * grow))
-        return wings
     step = 7.0
     for i, stage in enumerate(WING_STAGE_NAMES):
         A, B = wing_loops(i)
@@ -1443,53 +1434,6 @@ def soft_wing(name, root, u, b, out, k):
     return wing
 
 
-# Angel wings (the flyno's first ones; Edelweiss's): an arched leading edge rising off the shoulder and
-# sweeping back, with a row of long rounded flight feathers hanging from
-# it (longest at the tip) over a soft layer of short covert feathers.
-ANGEL_STAGES = {"nub": 0.55, "small": 0.7, "medium": 0.85, "big": 1.0}   # (the flyno always shows "big")
-ANGEL = {
-    "arm": ((0.0, 0.0), (0.34, 0.00), (0.58, 0.10), (0.68, 0.30)),   # leading edge: (up, back) along the wing
-    "arm_r": (0.060, 0.056, 0.050, 0.040),
-    # Flight feathers, from nearest the body to the tip: where along the
-    # leading edge (0..1), angle down from "back" (radians), length, width.
-    "feathers": ((0.15, 1.45, 0.30, 0.10), (0.32, 1.25, 0.38, 0.105), (0.48, 1.05, 0.44, 0.11),
-                 (0.62, 0.85, 0.50, 0.11), (0.75, 0.62, 0.52, 0.105), (0.87, 0.40, 0.50, 0.10),
-                 (0.97, 0.18, 0.44, 0.09)),
-    "coverts": 5,                  # the short soft feathers along the top
-}
-
-
-def angel_wing(name, root, u, b, n, k):
-    A = ANGEL
-    m = meta_object(name, location=root, resolution=0.011)
-    arm = [u * (a * k) + b * (c * k) for a, c in A["arm"]]
-    chain(m, [(tuple(p), r * k) for p, r in zip(arm, A["arm_r"])])
-
-    def along(t):   # a point on the leading edge, t from 0 (shoulder) to 1 (tip)
-        s = t * (len(arm) - 1)
-        i = min(int(s), len(arm) - 2)
-        return arm[i].lerp(arm[i + 1], s - i)
-    # Coverts: a soft scalloped layer just under the leading edge.
-    nc = A["coverts"]
-    for i in range(nc):
-        t = 0.12 + 0.85 * i / (nc - 1)
-        d = (b * 0.55 - u * 0.85).normalized()
-        w = n.cross(d).normalized()
-        oriented(m, tuple(along(t) + d * 0.07 * k), (0.10 * k, 0.075 * k, 0.045 * k), (d, w, n), stiffness=2.0)
-    wing = to_mesh(m)
-    paint(wing, solid(ACCENT))
-    material(wing, "Skin")
-    # Flight feathers: long rounded leaves hanging from the leading edge,
-    # each a little in front of the last so they overlap like shingles.
-    spots = []
-    for i, (t, ang, L, W) in enumerate(A["feathers"]):
-        d = (b * math.cos(ang) - u * math.sin(ang)).normalized()
-        start = root + along(t) - d * 0.03 * k + n * (0.012 * k * (i - 3))
-        spots.append((start, d, L * k, W * k, n.cross(d)))
-    add_feathers(wing, spots, color=ACCENT + (1.0,))
-    return wing
-
-
 def feather_bm(bm, root, d, L, W, T, sweep):
     """One soft leaf-shaped feather from `root` along `d`: broad across
     `sweep` (the way its tip curls), round-bellied, to a soft point."""
@@ -1507,29 +1451,6 @@ def feather_bm(bm, root, d, L, W, T, sweep):
         w = W * prof
         v.co = (root + d * (L * t) + sweep * (y * w + 0.30 * L * t * t)
                 + thin * (z * T * (0.35 + 0.65 * prof)))
-
-
-def add_feathers(obj, spots, color=(0.0, 0.0, 1.0, 1.0)):
-    """Feathers (accent color) added into an object's own mesh, so they bend
-    with it (the sleepy curl). spots: (root, dir, length, width, sweep)."""
-    bpy.context.view_layer.update()   # (so matrix_world below is current)
-    bm = bmesh.new()
-    bm.from_mesh(obj.data)
-    col = bm.verts.layers.float_color.get("Col")
-    before = set(bm.verts)
-    inv = obj.matrix_world.inverted()
-    rot = inv.to_3x3()
-    for root, d, L, W, sweep in spots:
-        feather_bm(bm, inv @ root, rot @ d, L, W, W * 0.38, rot @ sweep)
-    bm.verts.ensure_lookup_table()
-    bm.faces.ensure_lookup_table()
-    for v in bm.verts:   # (built facing out: no normal recalculation, which can flip thin shapes)
-        if v not in before:
-            v[col] = color
-    bm.to_mesh(obj.data)
-    bm.free()
-    for f in obj.data.polygons:
-        f.use_smooth = True
 
 
 def soft_leaf(bm, col, line, wide, thick, shape, face_to, color):
@@ -1587,7 +1508,7 @@ def fly_crest(body):
 
 def fly_ruff(body):
     """The flyno's fluffy chest: tufts lying over each other, down from under its chin. Its own part ("Ruff"), so clothes
-    can cover it; its "flat" shape lies close to the skin, under a bandana or scarf (evolved.gd, make_room)."""
+    can cover it; its "flat" shape lies close to the skin (tuck_manes.py adds the others: evolved.gd, tuck)."""
     bpy.context.view_layer.update()
     skin = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     bm = bmesh.new()
@@ -1936,8 +1857,6 @@ FLY = {
     "wing_size": 1.0,
     "soft_wing": True,              # Riff's wings at an everyday size (soft_wing)
 }
-# Its first look (from the owner's concept, flyno_teal.psd): angel wings and a tail that sweeps up. Edelweiss still has them.
-FLY_FIRST = {"soft_wing": False, "angel": True, "tail_tip": (0, 1.34, 0.95), "tail_bend": (0, 0.05, -0.17), "tail_r": (0.150, 0.112, 0.078, 0.054, 0.038), "tail_ball": 0.12}
 FLY_HEAD = [FLY[k] for k in ("skull", "dome", "nape", "jaw", "snout", "nose")]
 SPECS = {"run_dino": RUN, "swim_dino": SWIM, "flyno": FLY}
 
@@ -4292,22 +4211,17 @@ def vary(rgb, p, amount=0.06, seed=0.0):
     return tuple(max(0.0, min(1.0, c * (1 + amount * w))) for c in rgb)
 
 
-# The fruit trees and berry bushes: tools/plant_models.py (their shapes and
-# colors are its TREES and BUSHES).
+# The fruit trees, berry bushes and cherry trees: tools/plant_models.py (--only=plants).
 def plant_models():
     decor_models()   # (finds the tools folder)
     import plant_models as p
     return p
 
 
-def build_tree(name, seed):
-    clear_scene()
-    export(plant_models().tree(globals(), name, seed), name + ".glb")
-
-
-def build_bush(name, seed):
-    clear_scene()
-    export(plant_models().bush(globals(), name, seed), name + ".glb")
+def build_plants():
+    for name, make in plant_models().everything().items():
+        clear_scene()
+        export(make(globals()), name + ".glb")
 
 
 def build_minigame():
@@ -7374,9 +7288,7 @@ def main():
         pieces = {"nest": build_nest, "pond": build_pond, "terrain": build_terrain,
                   "beach": lambda: build_terrain("beach"), "frost": lambda: build_terrain("frost"),
                   "hero": lambda: build_terrain("hero"), "neon": lambda: build_terrain("neon"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg, "themed": build_themed_decor, "minigame": build_minigame,
-                  "lantern": build_lantern, "apple_tree": lambda: build_tree("apple_tree", 3), "peach_tree": lambda: build_tree("peach_tree", 11),
-                  "blueberry_bush": lambda: build_bush("blueberry_bush", 5),
-                  "raspberry_bush": lambda: build_bush("raspberry_bush", 9)}
+                  "lantern": build_lantern, "plants": build_plants}
         for k in DECO_PROPS:
             pieces[k] = (lambda n: lambda: build_deco_prop(n))(k)
         if only[0] == "deco":
@@ -7405,10 +7317,7 @@ def main():
     build_nest()
     if "--land-only" in sys.argv:
         return
-    build_tree("apple_tree", 3)
-    build_tree("peach_tree", 11)
-    build_bush("blueberry_bush", 5)
-    build_bush("raspberry_bush", 9)
+    build_plants()
     for kind in ("blueberry", "raspberry"):   # apples and peaches: the owner's models (import_models.py)
         build_fruit(kind, kind)
     build_pond()

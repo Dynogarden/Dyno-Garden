@@ -347,9 +347,9 @@ static func flat(color: Color, line := 0.0) -> ShaderMaterial:
 	return m
 
 
-## Many of one garden plant (its .glb's name), standing at `where`, drawn as one batch
-## without ink or shadows; `leaf` recolors its leaves ("#8a5c6a": a cherry tree in bloom).
-static func grove(kind: String, where: Array, leaf := "") -> MultiMeshInstance3D:
+## Many of one plant (its .glb's name: the "grove_…" ones are made for this), standing at
+## `where`, drawn as one batch without ink or shadows. Cherry trees take turns in two pinks.
+static func grove(kind: String, where: Array) -> MultiMeshInstance3D:
 	var model: Node3D = load("res://models/%s.glb" % kind).instantiate()
 	var whole := SurfaceTool.new()
 	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
@@ -357,23 +357,15 @@ static func grove(kind: String, where: Array, leaf := "") -> MultiMeshInstance3D
 	model.free()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true   # (all white: see Crowd.fill)
+	mm.use_colors = true
 	mm.mesh = whole.commit()
 	mm.instance_count = where.size()
 	for i in where.size():
 		mm.set_instance_transform(i, where[i])
-		mm.set_instance_color(i, Color.WHITE)
-	var m: ShaderMaterial = scenery(0.0)
-	if leaf != "":
-		m = m.duplicate()
-		var c := Color(leaf)
-		if RenderingServer.get_current_rendering_method() != "gl_compatibility":   # (off the web, light adds up differently: brighter here, to look the same)
-			c = Color(c.r * 1.8, c.g * 1.8, c.b * 1.8)
-		m.set_shader_parameter("leaf_tint", c)
-		m.set_shader_parameter("leaf_amount", 0.88)
+		mm.set_instance_color(i, Color(1.0, 0.90, 0.95) if "cherry" in kind and (i + kind.length()) % 2 == 1 else Color.WHITE)
 	var out := MultiMeshInstance3D.new()
 	out.multimesh = mm
-	out.material_override = m
+	out.material_override = scenery(0.0)
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return out
 

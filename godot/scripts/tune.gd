@@ -323,6 +323,15 @@ const GARDEN := {
 # things"). radius: how much room it needs; plant: fruit trees and bushes
 # grow fruit; walk_over: dinos don't walk around it; line: ink outline width
 # (0: none).
+# Fruit trees come in a few shapes and everything that grows fruit varies a bit in size, so no two
+# beside each other look the same. Each is given its own when it's first planted, and keeps it
+# (Plant._settle_on). The shapes: tools/plant_models.py ("" is the plain one, apple_tree.glb).
+const PLANT_SHAPES := {
+	"tree": ["", "_umbrella", "_windswept", "_twin"],
+	"bush": [""],
+	"SIZES": [0.92, 1.08],
+}
+
 const DECOR := {
 	"apple_tree": {"label": "Apple tree", "price": 400, "icon": "🍎", "plant": "tree", "fruit": "apple", "radius": 1.3, "about": "Grows apples. Tap it to send your dino to bash it."},
 	"peach_tree": {"label": "Peach tree", "price": 400, "icon": "🍑", "plant": "tree", "fruit": "peach", "radius": 1.3, "about": "Grows peaches."},
@@ -1774,7 +1783,6 @@ const HEAD_SWING := {"PIVOT": [-0.12, 0.74], "PLANE": [-0.10, 0.82, -0.406, 0.91
 
 # 🌸 The race plaza's garden square (tools/bake_plaza.gd).
 const PLAZA := {
-	"BLOSSOM": {"peach_tree": "#8a5c6a", "apple_tree": "#8f4a62"},   # its trees in two pinks (a leaf's light doubles this)
 	"PETALS": 44,               # drifting down at once
 }
 
@@ -1834,7 +1842,6 @@ const COLOSSEUM := {
 	"KNOCK_PAST": 0.3,          # a knocked-back dino flies up to this much farther, then steps in again
 	"OUT_PAST": 1.05,           # out of the ring: it lands this far past the edge, on the lower ring
 	# The koi: each swims round its own oval. [its middle x, z, half its width, half its depth (m), size, way round (1 or -1)]
-	"BLOSSOM": {"peach_tree": "#8a5c6a"},   # trees behind the pond in pink (a leaf's light doubles this)
 	"KOI_SPEED": 0.55,          # m a second
 	"KOI": [[0, 0.2, 6.9, 5.2, 0.9, 1], [0, 0.3, 6.2, 4.6, 0.8, 1], [0, 0.3, 7.3, 5.6, 0.95, -1], [0, 0.2, 6.0, 4.7, 0.75, -1],
 		[0, 0.3, 6.5, 4.9, 0.85, 1], [0, 0.2, 7.1, 5.5, 0.8, -1], [-3.4, 5.6, 1.5, 0.7, 0.8, 1], [3.4, 5.8, 1.5, 0.7, 0.85, -1],

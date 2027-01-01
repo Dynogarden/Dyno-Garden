@@ -27,7 +27,9 @@ func setup(e: Dictionary) -> void:
 	name = info.model
 	position = Vector3(float(e.x), 0, float(e.z))
 	rotation.y = float(e.get("rot", 0.0))
-	_model = load("res://models/%s.glb" % info.model).instantiate()
+	_settle_on()
+	_model = load("res://models/%s%s.glb" % [info.model, entry.shape]).instantiate()
+	_model.scale = Vector3.ONE * float(entry.size)
 	add_child(_model)
 	Look.dress_plant(_model)
 	Look.garden_dress(_model)   # (fruit are added later, so they stay as they are)
@@ -48,7 +50,7 @@ func setup(e: Dictionary) -> void:
 	var shape := CollisionShape3D.new()
 	if is_tree():
 		var cap := CapsuleShape3D.new()
-		cap.radius = 1.3
+		cap.radius = 1.45
 		cap.height = 4.2
 		shape.shape = cap
 		shape.position = Vector3(0, 2.1, 0)
@@ -60,6 +62,24 @@ func setup(e: Dictionary) -> void:
 	body.add_child(shape)
 	add_child(body)
 	_redraw()
+
+
+## The shape and size it has for good (saved with it): the shape its garden has
+## fewest of. Saves from before trees had shapes get theirs here too.
+func _settle_on() -> void:
+	var shapes: Array = Tune.PLANT_SHAPES[info.kind]
+	if not entry.get("shape") in shapes:
+		var start := absi(hash("%s %s" % [Game.garden_id, info.kind]))
+		var seen := shapes.map(func(s): return Game.decor.filter(func(o): return o.get("shape") == s and Tune.DECOR.get(o.get("id", ""), {}).get("plant") == info.kind).size())
+		var best := 0
+		for i in shapes.size():
+			var k := (start + i) % shapes.size()
+			if i == 0 or seen[k] < seen[best]:
+				best = k
+		entry.shape = shapes[best]
+	var sizes: Array = Tune.PLANT_SHAPES.SIZES
+	if not entry.get("size") is float or entry.size < sizes[0] or entry.size > sizes[1]:
+		entry.size = snappedf(randf_range(sizes[0], sizes[1]), 0.01)
 
 
 func is_tree() -> bool:

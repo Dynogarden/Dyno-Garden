@@ -27,10 +27,11 @@ const RIM_LINE := [-0.014, -100.0]   # the helmet's ink line isn't pushed back i
 const RIM_FROM := [0.30, 0.60]       # …once its rim stands clear of the head: it's drawn in from the first of these leans to the second (sooner, it showed through the skin as a black gash)
 const LINE_THICK := 0.025            # (m)
 const LINE_GROWS := 0.7              # a run dino's or flyno's new parts get their ink line at its full width from this lean: before that a line as fat as they are hid them
-const RUFF_GONE := 0.6       # a flyno's plain fluffy chest shrinks away by this much of a lean, sooner than the rest: its new mane grows in there
+const RUFF_GONE := 0.38      # a flyno's plain fluffy chest shrinks away by this much of a lean, sooner than the rest: its new mane grows in there
 const DRAGON_WINGS := 0.4    # a blob's or flyno's dragon wings are big already: they grow this much of what its own would
 
 const FULL_SOON := ["Evo_swim_Brolly", "Evo_fly_Cloud", "Evo_run_Bands", "Evo_power_Mane", "Evo_power_ManeTop"]
+const TUCKS_FROM := {"swim": 0.45, "fly": 0.45, "run": 0.45, "power": 0.75}   # from here on a mane folds out over a sweater's collar (Power's is too sparse sooner); till then the plain fluffy chest does
 const MANES := ["Evo_swim_Brolly", "Evo_fly_Cloud", "Evo_run_Bands", "Evo_power_Mane"]   # what each flyno has on its chest
 
 static var _at := {}   # species -> what's in its file
@@ -201,6 +202,9 @@ static func shape(mi: Node, lean: Dictionary) -> void:
 
 static func curl(mi: Node, lean: Dictionary, curled: float) -> void:
 	_set_all(mi, lean, "_curl", curled)
+	if mi.has_meta("tuck"):
+		mi.set_meta("curled", curled)
+		_press(mi, lean)
 
 
 static func swing(mi: Node, lean: Dictionary, a: float, b := 0.0) -> void:
@@ -216,6 +220,10 @@ static func _set_all(mi: Node, lean: Dictionary, what: String, by: float) -> voi
 			for k: String in lean:
 				all += lean[k]
 			by *= minf(1.0 / RUFF_GONE, 1.0 / maxf(all, 0.001))
+			if mi.get_meta("tuck", "") == "tuck":   # (folded over a collar it stays whole till the new mane takes its place there: shrinking, it was a few loose scraps)
+				by = 0.0
+			elif what == "":
+				mi.set_meta("left", maxf(0.0, 1.0 - all / RUFF_GONE))
 		var own := String(mi.name).get_slice("_", 1) if mi.name in FULL_SOON else ""
 		for k: String in KEYS:
 			var i: int = mi.find_blend_shape_by_name("lean_" + k + what)
@@ -287,15 +295,15 @@ static func _blob_skin(mi: MeshInstance3D, lean: Dictionary, high: float, grown:
 
 ## A swim dino's, run dino's or flyno's: the parts it has grown show, and its speckles make way for Swim's dots, Run's stripes or Power's
 ## shell (a run dino's for its feathers too). Power's helmet has an ink line round its rim, like a hat. A flyno's plain chest
-## goes once its new mane covers it, its tail gets rings (Run), its wings colored tips (Fly), and the pale patch under Power's mane goes.
+## goes once its new mane covers it, its tail gets rings (Run), its wings colored tips (Fly), and the pale patch above Power's and Run's manes goes.
 static func _neck_skin(who: String, mi: MeshInstance3D, lean: Dictionary, high: float) -> void:
 	var n := String(mi.name)
 	var on_it := mi.get_parent() as MeshInstance3D   # (the ones on its tail)
 	if n.begins_with("Evo_"):
 		mi.lod_bias = FINE
 		mi.visible = float(lean.get(n.get_slice("_", 1), 0.0)) > float(SHOWS_LATER.get(n, SHOWS_FROM) if who != "swim_dino" else SHOWS_FROM) and not mi.has_meta("covered")
-		if mi.has_meta("flat"):   # (a mane under a bandana)
-			Look.shape(mi, mi.find_blend_shape_by_name("flat"), _soon_full(lean, n.get_slice("_", 1)))
+		if n in MANES:
+			_show_mane(mi, lean)
 		if (who == "run_dino" or who == "flyno") and n != "Evo_power_Helmet":
 			var big := clampf(float(lean.get(n.get_slice("_", 1), 0.0)) / LINE_GROWS, 0.0, 1.0)
 			Look.param(mi, "most", 100.0 if big >= 1.0 else big * LINE_THICK, true)
@@ -310,7 +318,7 @@ static func _neck_skin(who: String, mi: MeshInstance3D, lean: Dictionary, high: 
 		Look.param(mi, "later", Vector2(_soon(lean, "swim"), _soon(lean, "run")))
 	if who == "flyno":
 		if n == "Body":
-			Look.param(mi, "bib_off", smoothstep(0.05, 0.4, float(lean.get("power", 0.0))))
+			Look.param(mi, "bib_off", smoothstep(0.05, 0.4, float(lean.get("power", 0.0)) + float(lean.get("run", 0.0))))
 		elif n == "Tail":
 			var ringed := _soon(lean, "run")
 			Look.param(mi, "rings", ringed)
@@ -322,7 +330,8 @@ static func _neck_skin(who: String, mi: MeshInstance3D, lean: Dictionary, high: 
 			var all := 0.0
 			for k: String in lean:
 				all += lean[k]
-			mi.visible = all < RUFF_GONE and not mi.has_meta("covered")
+			mi.visible = not KEYS.any(func(k): return float(lean.get(k, 0.0)) > TUCKS_FROM[k]) if mi.get_meta("tuck", "") == "tuck" else all < RUFF_GONE
+			mi.remove_meta("tucked")
 	if who == "run_dino" and n.begins_with("LegB"):   # (long legs would stretch the band round its ankles)
 		Look.param(mi, "band_wide", lerpf(1.0, LONG_LEGS, clampf(float(lean.get("run", 0.0)) + float(lean.get("fly", 0.0)), 0.0, 1.0)))
 	if n == "Body" or n.begins_with("Leg") or n.begins_with("Evo_"):
@@ -356,7 +365,6 @@ static func make_room(parts: Dictionary, worn: Dictionary, d: DinoData) -> void:
 	var on := String(worn.get("body", "")).get_slice(":", 0)
 	var behind := String(worn.get("back", "")).get_slice(":", 0)
 	var round_it: bool = on in ["tutu", "swim_ring"]   # (they go right round where a swim dino's shell is)
-	var dressed: bool = on != "" and not on in Gear.CHEST_FREE   # (…and others go over a flyno's mane)
 	var top := low and hat != "flower_crown" or hat in ["party_hat", "lily_pad", "top_hat", "little_crown"]   # (these sit where the middle of a flyno's crest is)
 	var hide := {"Evo_swim_Sail": back or spines, "Evo_power_Armor": back, "Evo_power_ArmorFront": back or worn.get("body", "") != "", "Evo_swim_TailSail": ball and spines,
 		"Evo_power_Shell": back or round_it, "Evo_run_BackFin": back or spines, "Evo_swim_TailFin": ball and spines,
@@ -365,15 +373,8 @@ static func make_room(parts: Dictionary, worn: Dictionary, d: DinoData) -> void:
 		"Evo_run_Mohawk": back or spines, "Evo_power_Plates": back or spines, "Evo_run_TailFuzz": ball and spines, "Evo_power_TailPlates": ball and spines or behind in ["hero_cape", "back_bow"],
 		"Evo_power_BootBL": on == "overalls", "Evo_power_BootBR": on == "overalls"}
 	for n: String in MANES:
-		hide[n] = dressed
 		if parts.has(n):
-			if worn.get("neck", "") != "":   # (it lies flat under a bandana, and makes way for the sleeping one, cut from the skin)
-				parts[n].set_meta("flat", true)
-				parts[n].set_meta("under", not Gear.kind_of(worn.neck).contains("bowtie"))
-			elif parts[n].has_meta("flat"):
-				parts[n].remove_meta("flat")
-				parts[n].remove_meta("under")
-				Look.shape(parts[n], parts[n].find_blend_shape_by_name("flat"), 0.0)
+			tuck(parts[n], worn)
 	for n: String in hide:
 		if parts.has(n):
 			if hide[n]:
@@ -381,6 +382,58 @@ static func make_room(parts: Dictionary, worn: Dictionary, d: DinoData) -> void:
 				parts[n].visible = false
 			else:
 				parts[n].remove_meta("covered")
+
+
+## Its mane as it leans: under a bandana, or tucked into a sweater (all inside, till there's enough of it: the plain chest stays till then).
+static func _show_mane(mane: MeshInstance3D, lean: Dictionary) -> void:
+	var k := String(mane.name).get_slice("_", 1)
+	var much := float(lean.get(k, 0.0))
+	mane.visible = much > (TUCKS_FROM[k] if mane.get_meta("tuck", "") == "tuck" else float(SHOWS_LATER.get(String(mane.name), SHOWS_FROM)))
+	mane.remove_meta("tucked")   # (asleep, Gear.nap puts it away again)
+	if mane.has_meta("tuck"):
+		_press(mane, lean)
+
+
+## How far its mane is pressed down (its "tuck" says which way). A plain chest ("Ruff"): as much of it as is left.
+static func _press(mane: MeshInstance3D, lean: Dictionary) -> void:
+	var how: String = mane.get_meta("tuck")
+	var much: float = (1.0 if how == "tuck" else mane.get_meta("left", 1.0)) if mane.name == "Ruff" else _soon_full(lean, String(mane.name).get_slice("_", 1))
+	if how == "band":   # (asleep, it fluffs up over a thin band again)
+		much *= 1.0 - float(mane.get_meta("curled", 0.0))
+	Look.shape(mane, mane.find_blend_shape_by_name(how), much)
+
+
+## The plain one's, curled up this much: a thin band lets it fluff up again.
+static func press_ruff(ruff: MeshInstance3D, curled: float) -> void:
+	if ruff.has_meta("tuck"):
+		ruff.set_meta("curled", curled)
+		_press(ruff, {})
+
+
+## A flyno's chest mane, or a plain one's fluffy chest, makes room for clothes (tools/tuck_manes.py makes these shapes): pressed down only right under a
+## bandana ("kerchief") or a scarf, bowtie or cape ("band"), and in a sweater its top row folds out over the collar ("tuck").
+static func tuck(mane: MeshInstance3D, worn: Dictionary) -> void:
+	var neck: String = worn.get("neck", "")
+	var on := String(worn.get("body", "")).get_slice(":", 0)
+	var dressed: bool = on != "" and not on in Gear.CHEST_FREE
+	var how := ""
+	if dressed:
+		how = "tuck" if neck == "" else "flat"
+	elif neck != "":
+		how = "kerchief" if Gear.kind_of(neck).contains("bandana") else "band"
+	elif String(worn.get("back", "")).begins_with("hero_cape"):
+		how = "band"
+	var was: String = mane.get_meta("tuck", "")
+	if was != "" and was != how:
+		Look.shape(mane, mane.find_blend_shape_by_name(was), 0.0)
+	if how != "":
+		mane.set_meta("tuck", how)
+	else:
+		mane.remove_meta("tuck")
+	if dressed or neck != "":   # (asleep it's all inside, or makes way for a sleeping bandana, cut from the skin)
+		mane.set_meta("under", dressed or not Gear.kind_of(neck).contains("bowtie"))
+	else:
+		mane.remove_meta("under")
 
 
 ## A small part's points as it leans (its horns: how far they reach).
@@ -394,6 +447,28 @@ static func points(mi: MeshInstance3D, lean: Dictionary) -> PackedVector3Array:
 			var to: PackedVector3Array = shapes[i][Mesh.ARRAY_VERTEX]
 			for j in out.size():
 				out[j] += (to[j] - was[j]) * lean[k]
+	return out
+
+
+## The same for only its underside: what's within `high` of its lowest point (quick, even for a whole body).
+static func underside(mi: MeshInstance3D, lean: Dictionary, high: float) -> PackedVector3Array:
+	var was: PackedVector3Array = mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var low := mi.mesh.get_aabb().end.y
+	for v in was:
+		low = minf(low, v.y)
+	var which := PackedInt32Array()
+	var out := PackedVector3Array()
+	for i in was.size():
+		if was[i].y < low + high:
+			which.append(i)
+			out.append(was[i])
+	var shapes: Array = mi.mesh.surface_get_blend_shape_arrays(0) if not lean.is_empty() else []
+	for i in shapes.size():
+		var k := String(mi.mesh.get_blend_shape_name(i)).trim_prefix("lean_")
+		if lean.has(k):
+			var to: PackedVector3Array = shapes[i][Mesh.ARRAY_VERTEX]
+			for j in which.size():
+				out[j] += (to[which[j]] - was[which[j]]) * lean[k]
 	return out
 
 

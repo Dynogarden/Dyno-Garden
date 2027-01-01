@@ -47,7 +47,7 @@ KINDS = {
             "frame": {"torso": ((0, -0.02, 0.560), (0.200, 0.27, 0.200)), "chest": ((0, -0.26, 0.57), (0.175, 0.20, 0.235)), "leg_r": 0.074},
             "tail_tip": (0, 1.42, 0.86), "tail_bend": (0, 0.03, -0.17)},
     # Long legs with little feathers at the heels, wings swept back, a crest swept back from its brow to its tail, a ringed
-    # tail (accents.py's RINGS), and its chest in bands of two colors.
+    # tail (accents.py's RINGS), and its chest in frills of two colors that melt into each other.
     "run": {"move": (-0.055, -0.035), "lift": 0.085, "nap": (0.0, 0.0, 0.0), "wing": (1.06, 0.80), "wing_up": (0.36, 0.52, 0.78), "shoulder": (0.00, 0.70),
             "frame": {"torso": ((0, -0.03, 0.560), (0.190, 0.28, 0.190)), "more": (((0, 0.20, 0.605), (0.130, 0.24, 0.110)), ((0, 0.37, 0.580), (0.175, 0.19, 0.165))), "chest": ((0, -0.29, 0.56), (0.165, 0.20, 0.215)),
                       "legs": {"FL": (-0.165, -0.20), "FR": (0.165, -0.20), "BL": (-0.170, 0.39), "BR": (0.170, 0.39)}, "thigh": (0.112, 0.180, 0.205), "leg_r": 0.070, "foot": (0.088, 0.128, 0.076)},
@@ -277,7 +277,7 @@ def parts_of(kind, skin, tail):
 
     def tiers(name, rows, color, dome=0.0, fade=None):
         """Soft scalloped sheets draped one over another, low to high: (how far up its neck, how far round each way, how
-        long, how far it stands out, scallops). color(tier, how far down it): accent. fade(how far down): the wings' color."""
+        long, how far it stands out, scallops). color(tier, how far down it): accent. fade(tier, how far down it): the wings' color."""
         all_ = []
         for tier, (step, half, long, open_, lobes) in enumerate(rows):
             A, B, D = [], [], []
@@ -289,7 +289,7 @@ def parts_of(kind, skin, tail):
             near = line_through(A, many=132)
             down = lambda v, near=near, f=long: min((v - q).length for q in near) / f
             blend = lambda w: 0.4 + 0.2 * (0.5 - math.sin(math.asin(1 - 2 * w) / 3))   # (undoes the dino shader's crisp edge between two colors)
-            all_.append(Part(name, "body", *fan(A, B, lobes, 0.036, deep=0.26, moon=9, dome=D if dome else None), lambda v, t=tier, d=down: color(t, d(v)), tone=(lambda v, d=down: blend(fade(d(v)))) if fade else WING))
+            all_.append(Part(name, "body", *fan(A, B, lobes, 0.036, deep=0.26, moon=9, dome=D if dome else None), lambda v, t=tier, d=down: color(t, d(v)), tone=(lambda v, t=tier, d=down: blend(fade(t, d(v)))) if fade else WING))
         return joined(name, all_)
 
     if kind == "swim":
@@ -310,7 +310,7 @@ def parts_of(kind, skin, tail):
             whiskers.append(rod("Whiskers", "body", line, 0.019, 0.014, tips(p, 0.105, 0.294, 0.95), hard=True))
         out += [joined("Ears", ears), joined("Whiskers", whiskers)]
         # (its own color at the neck, then one between, then the pale of its wings)
-        out.append(tiers("Brolly", ((-0.150, 1.60, 0.34, 1.05, 7), (-0.020, 2.10, 0.36, 1.90, 8)), lambda t, d: 0.0, 0.050, lambda d: 0.5 * ease(d, 0.16, 0.50) + 0.5 * ease(d, 0.62, 0.97)))
+        out.append(tiers("Brolly", ((-0.150, 1.60, 0.34, 1.05, 7), (-0.020, 2.10, 0.36, 1.90, 8)), lambda t, d: 0.0, 0.050, lambda t, d: 0.5 * ease(d, 0.16, 0.50) + 0.5 * ease(d, 0.62, 0.97)))
         for n in ("FL", "FR", "BL", "BR"):   # the webs between its toes
             x, y, _z = hip(n)
             pts, f, _r = R.lump(Vector((x, y - 0.095, 0.024 - lift)), (0.150, 0.135, 0.022))
@@ -356,7 +356,11 @@ def parts_of(kind, skin, tail):
                 p, w = Vector((x + s * 0.050, y + 0.035, dz - lift)), Vector((s * 0.30, 0.86, 0.78 - 0.40 * i)).normalized()
                 heel.append(quill("Heel", "Leg" + n, [p + w * long * 1.25 * u for u in line4], 0.046, 0.026, (s * 0.95, -0.3, 0.0), tips(p, long * 0.9, 0.03)))
             out.append(joined("Heel" + n, heel))
-        out.append(tiers("Bands", ((-0.285, 1.10, 0.19, 0.42, 6), (-0.215, 1.35, 0.19, 0.50, 7), (-0.140, 1.60, 0.19, 0.60, 8), (-0.065, 1.80, 0.18, 0.72, 8), (0.000, 1.95, 0.15, 0.86, 9)), lambda t, d: 0.90 if t % 2 == 0 else 0.0))
+        # (two colors in turn: each frill starts in the one above's and melts into its own, the top one out of its neck)
+        own = lambda t: 0.90 if t % 2 == 0 else 0.0
+        out.append(tiers("Bands", ((-0.285, 1.10, 0.19, 0.42, 6), (-0.215, 1.35, 0.19, 0.50, 7), (-0.140, 1.60, 0.19, 0.60, 8), (-0.065, 1.80, 0.18, 0.72, 8), (0.000, 1.95, 0.15, 0.86, 9)),
+                         lambda t, d: own(t) * ease(d, 0.10, 0.62) if t == 4 else own(t + 1) + (own(t) - own(t + 1)) * ease(d, 0.58, 0.92),
+                         fade=lambda t, d: ease(d, 0.10, 0.62) if t == 4 else 1.0))
     if kind == "power":
         rows = {"Mane": [], "ManeTop": []}   # (the row that stands up behind its head stays when a sweater or a bandana goes over the rest)
         for row, (step, count, long, wide, open_) in enumerate(((-0.190, 13, 0.340, 0.124, 0.75), (-0.080, 13, 0.350, 0.128, 1.05), (0.030, 12, 0.340, 0.124, 1.50), (0.130, 11, 0.300, 0.118, 2.60))):

@@ -100,12 +100,9 @@ static func nap(meshes: Array[MeshInstance3D], curl: float) -> void:
 		var both := mi.find_blend_shape_by_name("nap_over") if mi.visible and mi.mesh else -1
 		if both >= 0:   # (over a sweater, it needs tucking in further)
 			Look.shape(mi, both, curl * mi.get_blend_shape_value(mi.find_blend_shape_by_name("over")))
-		if mi.name == "Ruff" and mi.has_meta("under"):   # (its fluffy chest under a bandana, which is cut from the skin itself now)
-			if mi.get_meta("under"):
-				mi.visible = curl <= NAP_FROM
-			else:   # (a bowtie's band is thin: the fluff comes back over it)
-				Look.shape(mi, mi.find_blend_shape_by_name("flat"), 1.0 - down)
-		elif mi.has_meta("under") and mi.get_meta("under"):   # (an evolved one's mane does the same)
+		if mi.name == "Ruff":
+			Evolved.press_ruff(mi, down)
+		if mi.has_meta("under") and mi.get_meta("under"):   # (a flyno's chest or mane: put away under a bandana, which is cut from the skin itself now, or inside a sweater)
 			if curl > NAP_FROM and mi.visible:
 				mi.visible = false
 				mi.set_meta("tucked", true)
@@ -342,26 +339,16 @@ static func dress(model: Node, worn: Dictionary, on := "", who := "blob") -> Arr
 	return all
 
 
-## The flyno's fluffy chest makes room for clothes: tucked away under a sweater, lying flat under a bandana.
-## Returns it (it takes the body's shapes, like gear does), or nothing.
+## The flyno's fluffy chest makes room for clothes (Evolved.tuck). Returns it (it takes the body's shapes, like gear
+## does), or nothing.
 const CHEST_FREE := ["tutu", "swim_ring"]   # clothes that leave the chest bare
 
 static func chest(parts: Dictionary, worn: Dictionary) -> Array[MeshInstance3D]:
 	var ruff := parts.get("Ruff") as MeshInstance3D
-	var flat := ruff.find_blend_shape_by_name("flat") if ruff else -1
-	if flat < 0:
+	if not ruff or ruff.find_blend_shape_by_name("tuck") < 0:
 		return []
-	var on := String(worn.get("body", "")).get_slice(":", 0)
-	ruff.visible = on == "" or on in CHEST_FREE
-	if ruff.visible:
-		ruff.remove_meta("covered")
-	else:
-		ruff.set_meta("covered", true)   # (evolved.gd shows it again only without this)
-	Look.shape(ruff, flat, 1.0 if worn.get("neck", "") != "" else 0.0)
-	if ruff.visible and worn.get("neck", "") != "":
-		ruff.set_meta("under", not kind_of(worn.neck).contains("bowtie"))
-	else:
-		ruff.remove_meta("under")
+	Evolved.tuck(ruff, worn)
+	Evolved.press_ruff(ruff, 0.0)
 	return [ruff]
 
 

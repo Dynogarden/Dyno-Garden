@@ -59,6 +59,8 @@ func setup(d: DinoData, t: int, theme: Theme) -> void:
 	_build_ui(theme)
 	_load_bout(0)
 	_f[0].node.warm()
+	for f in _f:
+		f.node.find_feet()
 	_pow(Vector3(0, 1, 0), false, true)
 	Look.keep(self)
 	WarmUp.seen("bout")
@@ -700,11 +702,11 @@ func _water(pond: Node3D) -> void:
 	add_child(w)
 
 
-## The trees and bushes behind: the gardens' own models, one batch for each kind.
+## The trees and bushes behind: one batch for each kind.
 func _plants(pond: Node3D) -> void:
 	var all: Dictionary = pond.get_meta("plants")
 	for kind: String in all:
-		add_child(Look.grove(kind, all[kind], C.BLOSSOM.get(kind, "")))
+		add_child(Look.grove(kind, all[kind]))
 
 
 ## The koi: one batch, each swimming round its own oval (shaders/koi.gdshader).

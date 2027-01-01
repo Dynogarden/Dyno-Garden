@@ -172,11 +172,10 @@ func _build() -> void:
 	_gather(gx)
 
 
-## The cherry trees: the gardens' own models, one batch for each kind.
+## The cherry trees and bushes, one batch for each kind.
 func _plants(all: Dictionary) -> void:
 	for kind: String in all:
-		var grove := Look.grove(kind, all[kind], Tune.PLAZA.BLOSSOM.get(kind, ""))
-		_set.add_child(grove)
+		_set.add_child(Look.grove(kind, all[kind]))
 
 
 ## Petals drifting down (shaders/petals.gdshader moves them).

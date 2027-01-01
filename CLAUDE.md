@@ -359,8 +359,8 @@ logs "already in use" and exits.
   meets water (theme `"shore"`), little pink flowers and grass tufts
   dotted over the lawn (`build_lawn_bits`, `LAWN_BITS`; meshes named
   `Plain_…` get no ink line), trees and bushes with sunlit tops
-  (`plant_models.py`). Tree crowns and fruit bushes are even, round clouds of
-  puffs, nothing jutting out. In the
+  (`plant_models.py`). Tree crowns are round clouds on curving
+  branches, fruit bushes simple round domes of soft puffs. In the
   Orchard and Frostlands the pond is part of the one water sheet with an
   organic outline (`pond_wobble` / `pond_sx` in the layout, `pond_k`; the
   game's `GardenMap.in_pond` uses the same wobble), and little stones line
@@ -1286,7 +1286,7 @@ addresses, keys, or other people's material, in files or in messages.
   dinos of their own, to race other teams. The four areas of raceway island already
   split a course into quarters, with a turntable between them for the handover.
 - New rivals, drafted in `concepts/fly_power_rivals/`: **Holly** (top Power rival) and
-  **Edelweiss** (top Fly rival) are in the game. Keep Holly's head calm (the owner's
+  **Edelweiss** (top Fly rival; a flyno in its Fly evolution, the owner's idea) are in the game. Keep Holly's head calm (the owner's
   wish): candy cane horns with just a few stripes and one sprig of holly, no teacup, no
   berries on the horns, no eyebrows, subtle lashes joined to the eye, a soft v mouth.
 - Bramble wears the owner's two picks, and should stay this subtle: a plaster on one horn
@@ -1345,9 +1345,10 @@ addresses, keys, or other people's material, in files or in messages.
   `concepts/flyno_evolutions/12_final_four.png`), all with the feathered wings: Swim the sea dragon
   (whiskers stay, no fins on its tail), Fly the sky dragon without horns (dragonfruit gives those), Run the feathered one, Power the
   shaggy mane plus ridge plates. Each has its own chest mane: Swim fins opened out like an umbrella (body color,
-  a middle one, then pale), Fly a collar of cloud, Run bands of two colors like its tail. Power has no pale patch on its
+  a middle one, then pale), Fly a collar of cloud, Run frills of two colors that melt into each other (the owner's pick: not one long fade). Power has no pale patch on its
   chest (the owner's wish: it stuck out between the feathers). The earlier sets (6: feathered, 7: dragons) are kept there too.
-  Test `--evolving=flyno --lean=swim:1 --focus=0`; asleep and half-grown (.2, .45) too after changing a mane.
+  Clothes tuck the manes in instead of putting them away (the owner's idea; README "Manes and clothes", `tools/tuck_manes.py`; the plain Flyno's chest too).
+  Test `--evolving=flyno --lean=swim:1 --focus=0`; asleep, half-grown (.2, .45) and dressed too after changing a mane.
 - The swim dino has second evolutions too (`tools/swim_evolutions.py`; the owner's picks are in
   `concepts/swim_evolutions/6_final_four.png`), each a real sea reptile: Swim an elasmosaurus (a swan's neck), Fly four broad
   fins like wings, Run an ichthyosaur (its tail curves up as half a crescent with the ball at its point), Power a henodus
@@ -1380,9 +1381,11 @@ addresses, keys, or other people's material, in files or in messages.
   language, not floating words like "oops": use `Dino.strike` poses for new things
   (`Dino.gesture` for a moment). A nap in a nest leaves a dino well rested (`Tune.COZY`). No dino says a word over its head any more; emoji,
   hearts, notes and the "Lv" of a level up still float up.
-- Fruit trees and berry bushes are in that style too (`tools/plant_models.py`,
-  README): the owner likes their crowns round, about as tall as they are wide. The
-  first draft's pictures are in `concepts/fruit_trees/`.
+- Fruit trees, berry bushes and cherry trees are "cloud boughs" now (`tools/plant_models.py`,
+  README "Fruit trees and berry bushes"; all the drafts are in `concepts/tree_styles/`): round
+  clouds of leaves on curving branches, in several shapes and sizes, because the owner doesn't
+  want them to look all the same, especially in scenery. Bushes are one simple round shape with
+  soft puffs: never lumpy, low on the grass, the stems mostly hidden.
 - Wishes (README "Wishes", `scripts/wishes.gd`, `Tune.WISHES`): little things a dino
   would love to do today, by personality. A suggestion, never a chore: no penalty,
   no streaks, at most two at a time in a garden. When adding something new to do,

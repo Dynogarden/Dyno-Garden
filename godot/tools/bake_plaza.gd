@@ -27,7 +27,7 @@ const SHADE := Color(0.62, 0.53, 0.62)      # what the darkest corners are multi
 
 var faces: Array = []       # what's being built: [points, color]
 var rng := RandomNumberGenerator.new()
-var plants := {}            # kind -> where each stands (the game draws the garden's own models there)
+var plants := {}            # kind -> where each stands (the game draws them there)
 
 
 func _initialize() -> void:
@@ -686,13 +686,14 @@ func _back() -> void:
 			add(RaceShapes.lathe([[-0.35 * r, r * 0.75, Color("#e9f4fb")], [0.0, r, Color.WHITE], [r * 0.5, r * 0.85, Color.WHITE], [r * 0.85, r * 0.45, Color.WHITE], [r, 0.0, Color.WHITE]], 12, 0.0), Vector3(q[0] + x * q[3], q[1], q[2]), 0.0, q[3])
 
 
-## The cherry trees and bushes (drawn by the game from the gardens' own models).
+## The cherry trees and bushes (drawn by the game: tools/plant_models.py's "grove_…"), in mixed shapes and sizes.
 func _grove() -> void:
-	for q in [["peach_tree", -10.4, -6.4, 1.25, 0.0], ["peach_tree", -7.4, -9.6, 1.2, 1.4], ["apple_tree", -3.6, -12.2, 1.2, 2.2], ["peach_tree", 0.4, -13.4, 1.3, 0.6], ["apple_tree", 4.2, -12.4, 1.2, 4.1], ["peach_tree", 7.8, -9.6, 1.2, 3.0], ["peach_tree", 10.8, -6.2, 1.25, 5.1],
-			["apple_tree", -13.6, -9.6, 1.35, 0.4], ["apple_tree", 13.8, -9.8, 1.35, 1.9], ["peach_tree", -12.6, -0.8, 1.15, 2.7], ["peach_tree", 12.9, -0.6, 1.15, 3.9], ["apple_tree", -9.0, -17.0, 1.4, 1.0], ["apple_tree", 9.4, -17.0, 1.4, 2.0]]:
-		_grow(q[0], Vector3(q[1], 0, q[2]), q[3], q[4])
-	for q in [[-8.8, -5.6, 0.9], [8.9, -5.4, 0.9], [-9.4, 0.8, 0.8], [9.5, 0.9, 0.8]]:
-		_grow("blueberry_bush", Vector3(q[0], 0, q[1]), q[2], q[0])
+	for q in [["cherry_windswept", -10.4, -6.4, 1.12, 0.2], ["cherry", -7.4, -9.6, 1.05, 0.5], ["cherry_twin", -3.6, -12.2, 1.2, 0.2], ["cherry_umbrella", 0.4, -13.4, 1.3, 0.1], ["cherry", 4.2, -12.4, 1.1, 2.9], ["cherry_twin", 7.8, -9.6, 1.05, 3.3], ["cherry", 10.8, -6.2, 1.15, -0.3],
+			["cherry_umbrella", -13.6, -9.6, 1.4, 0.4], ["cherry_umbrella", 13.8, -9.8, 1.35, 2.9], ["cherry_twin", -12.6, -0.8, 1.05, 2.7], ["cherry_windswept", 12.9, -0.6, 1.1, 3.0], ["cherry", -9.0, -17.0, 1.55, 1.0], ["cherry_windswept", 9.4, -17.0, 1.5, 0.3],
+			["cherry_young", -5.6, -10.4, 0.85, 0.4], ["cherry_young", 6.2, -10.8, 0.8, 1.6]]:
+		_grow("grove_" + q[0], Vector3(q[1], 0, q[2]), q[3], q[4])
+	for q in [["blueberry", -8.8, -5.6, 0.95], ["raspberry", 8.9, -5.4, 1.0], ["raspberry", -9.4, 0.8, 0.8], ["blueberry", 9.5, 0.9, 0.85]]:
+		_grow("grove_" + q[0], Vector3(q[1], 0, q[2]), q[3], q[1])
 
 
 func _grow(kind: String, at: Vector3, k: float, turn: float) -> void:
@@ -724,7 +725,9 @@ func _proxies() -> Array:
 	for kind in plants:
 		for t: Transform3D in plants[kind]:
 			var k := t.basis.get_scale().x
-			if kind.ends_with("tree"):
+			if kind.contains("cherry") or kind.contains("apple"):
+				if kind.ends_with("young"):
+					k *= 0.65
 				ball(t.origin + Vector3(0, 2.6 * k, 0), 1.7 * k, GRASS, 8)
 				add(RaceShapes.lathe([[0.0, 0.4 * k, GRASS], [2.0 * k, 0.4 * k, GRASS]], 6), t.origin)
 			else:

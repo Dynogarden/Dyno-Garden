@@ -18,6 +18,8 @@ const SURFACE := {"run": Color("#e9bd86"), "power": Color("#d98f63")}
 const GOLD := Color("#ffd23f")
 static var WATER: Dictionary = Tune.GARDENS.beach.water   # the sea is Sunny Shores' water
 const LINE := 1.87               # the ink lines here (their own width, so they can thin out from high above)
+const FLOOR := 0.05              # how much higher than the tracks the stadium's floor is…
+const GREEN := 0.07              # …and the green in the middle of it (tools/bake_raceway.gd _stadium)
 const DISC := 0.2                # how high the turntables stand…
 const FOAM_Y := 0.03             # how high foam lies on the water
 const WIDE := 5.2                # …how big they are…
@@ -213,6 +215,9 @@ func spot(s: float, side := 0.0) -> Vector3:
 	for k in range(1, _starts.size(), 2):   # (up on the turntables they cross)
 		var wide := FLOAT if course[k - 1] == "lagoon" else WIDE
 		p.y += DISC * smoothstep(wide + 0.7, wide - 0.1, absf(s - _starts[k]))
+	if id.ends_with("_home"):   # (up onto the stadium's checkered floor, and the round green in the middle of it)
+		var out := Vector2(p.x, p.z).length()
+		p.y += FLOOR * smoothstep(7.5, 7.0, out) + (GREEN - FLOOR) * smoothstep(5.7, 5.3, out)
 	if e.skill == "fly":   # up in the middle of the hoops
 		p.y += Tune.RACEWAY.HOVER * smoothstep(0.0, 5.0, minf(in_it, float(e.m) - in_it))
 	return p
@@ -569,7 +574,11 @@ func _build_sets() -> void:
 
 func _build_trees(some: Array) -> void:
 	for p in some:
-		var tree: Node3D = Look.file("res://models/%s.glb" % {"palm": "palm_tree"}.get(p[0], p[0])).instantiate()
+		var model: String = {"palm": "palm_tree"}.get(p[0], p[0])
+		if model == "apple_tree":   # (in turns, all their shapes)
+			var shapes: Array = Tune.PLANT_SHAPES.tree
+			model += shapes[absi(roundi(float(p[1]) + float(p[3]))) % shapes.size()]
+		var tree: Node3D = Look.file("res://models/%s.glb" % model).instantiate()
 		add_child(tree)
 		tree.position = Vector3(p[1], p[2], p[3])
 		tree.rotation.y = p[4]

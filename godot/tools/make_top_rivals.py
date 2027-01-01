@@ -10,7 +10,7 @@ then `godot --headless --path godot --import`. What they wear is joined into a
 few parts, named for when it shows (Tune.LOOKS "before" / "after"): …_Worn
 always, …_Was until they're fond of you, …_Now from then on, and …_Just only
 for a moment (flying drops: "just"). Uses make_rivals.py's helpers."""
-import os, sys
+import copy, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 _r = os.path.join(HERE, "make_rivals.py")
 _s = open(_r, encoding="utf-8").read()
@@ -79,15 +79,24 @@ def leaf(bm, col, root, d, n, L, W, color, edge, spiny=False, bend=0.25, thick=0
 
 
 class Kind(Base):
-    """The game's triceratops or flyno, ready to dress."""
+    """The game's triceratops or flyno, ready to dress. leans: the second evolution it's in, all the way."""
 
-    def __init__(self, species, eyes=1.0):
-        global HEAD, CURL, FRILL
+    def __init__(self, species, eyes=1.0, leans=""):
         clear_scene()
+        self.evo, self.leans = flyno_evolutions() if species == "flyno" else None, leans
+        if not leans:
+            self.make(species, eyes)
+            return
+        self.evo.get_ready(globals(), None)
+        with self.evo.numbers(leans):
+            self.make(species, eyes)
+
+    def make(self, species, eyes):
+        global HEAD, CURL, FRILL
         FRILL = None
         self.species = species
         trike = species == "triceratops"
-        self.spec = dict(TRIKE_FACE if trike else dict(FLY, **FLY_FIRST))   # (Edelweiss keeps the flyno's first wings and tail)
+        self.spec = copy.deepcopy(TRIKE_FACE if trike else FLY)
         self.spec["eye_size"] = self.spec["eye_size"] * eyes
         HEAD = Vector((0, -0.42, 1.05)) if trike else Vector(FLY["head"])
         CURL = CURLS.get(species, CURL_BABY)
@@ -108,15 +117,19 @@ class Kind(Base):
         self.face = FaceCurve(self.body, species)
         self.on_body = []
 
+    def grown(self, name):
+        """Something its second evolution grows (flyno_evolutions.py)."""
+        return next(q for q in self.evo.parts_of(self.leans, self.body, self.tail) if q.name == name)
+
     def save(self, name):
         body, sp = self.body, self.species
         wings = []
         for side in ("L", "R"):
-            wings += dino_wings(side, body, dict(BABY, **TRIKE["wings"]) if sp == "triceratops" else self.spec)
-        if sp == "flyno":   # (his are always the big ones)
-            for w in [w for w in wings if not w.name.endswith("_big")]:
-                wings.remove(w)
-                bpy.data.objects.remove(w, do_unlink=True)
+            wings += dino_wings(side, body, dict(BABY, **TRIKE["wings"]) if sp == "triceratops" else FLY)
+        if self.leans:
+            for w in wings:
+                for v, q in zip(w.data.vertices, self.evo.wing_points(w, self.leans)):
+                    v.co = q
         wob = dino_wobble(body, self.eyes)
         if self.bare is not body:
             bpy.data.objects.remove(self.bare, do_unlink=True)
@@ -135,6 +148,22 @@ class Kind(Base):
             if p is not None and p.parent is None:
                 parent_keep(p, root)
         export(root, name + ".glb")
+
+
+def shaped(name, q, colors, look):
+    """One of flyno_evolutions.py's parts, all grown, as a part of its own."""
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(p) for p in q.pts], [], q.faces)
+    for f in me.polygons:
+        f.use_smooth = True
+    col = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    for c, k in zip(col.data, colors, strict=True):
+        c.color = (*k, 1.0)
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    use_colors(o)
+    material(o, look)
+    return o
 
 
 def in_few(parts):
@@ -343,8 +372,11 @@ def holly():
 
 # ---- Edelweiss: the grand old ace ----
 
+CLOUD_PUFFS = 21   # (10 and 11 round his neck)
+
+
 def edelweiss():
-    D = Kind("flyno")
+    D = Kind("flyno", leans="fly")   # (a grand old ace: he's grown into its Fly evolution, with its big wings, kite of a fin and collar of cloud)
     body, face = D.body, D.face
     WOOL, WOOL2, BUD = (0.985, 0.98, 0.95), (0.80, 0.86, 0.80), (0.98, 0.80, 0.30)
 
@@ -448,20 +480,38 @@ def edelweiss():
         for s, nm in ((-1, "L"), (1, "R")):
             D.add(puff("Paint_Brow%s%s" % (nm, tag), [(lambda u: (s * (26 + 34 * u), h0 + (dh * u if tag == "__b" else 0.020 * math.sin(math.pi * u) + dh * 0.4 * u), 0.012), lambda u: 0.030 * (1 - 0.55 * u))], 0.013))
 
-    def bloom(bm, col):   # a flying jacket's woolly collar, in the shape of the flower
-        ring = body_loop(body, (0, -0.24), lambda a: 0.765 - 0.10 * (0.5 + 0.5 * math.cos(a)), 0.0, n=132)
-        for row, (cnt, L, W, drop, out) in enumerate(((11, 0.250, 0.066, 0.62, 0.0), (11, 0.185, 0.058, 0.20, 0.022))):
+    cloud = D.grown("Cloud")   # a flying jacket's woolly collar: a cloud, only its two lower rows, a bit bluer than the petals so they stand out
+    n = CLOUD_PUFFS * len(D.evo.puff(Vector(), (1, 1, 1))[0])
+    cloud.pts, cloud.faces = cloud.pts[:n], [f for f in cloud.faces if max(f) < n]
+    D.add(shaped("Paint_Cloud", cloud, [(0.80, 0.85, 0.94)] * n, "Scenery"))
+    wool, skin = BVHTree.FromPolygons(cloud.pts, cloud.faces), BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
+    neck = Vector((0, -0.62, 0.785)).normalized()
+
+    def bloom(bm, col):   # …and over it, the petals of his flower, lying on the wool
+        def on_wool(o, high):
+            c = Vector((0, -0.235, 0.845)) + neck * high
+            hits = [t.ray_cast(c + o * 0.9, -o)[0] for t in (wool, skin)]
+            return max((h for h in hits if h is not None), key=lambda h: (h - c).dot(o))
+        for row, (cnt, L, W, high) in enumerate(((13, 0.270, 0.080, -0.010), (13, 0.190, 0.066, 0.030))):
             for i in range(cnt):
-                j = int((i + 0.5 * row) * 132 / cnt) % 132
-                p = ring[j]
-                a = math.tau * j / 132
-                o = Vector((math.sin(a), -math.cos(a), 0))
-                petal(bm, col, p + o * (out - 0.03) + Vector((0, 0, 0.018 * row)), o + Vector((0, 0, -drop)), L * (1.0 if i % 2 else 0.86), W, 0.028, Vector((0, 0, 1)).cross(o), WOOL2, WOOL, 0.0)
-        c = min(ring, key=lambda q: q.y) + Vector((0, -0.070, 0.012))
+                a = math.tau * (i + 0.5 * row) / cnt
+                o = Vector((math.sin(a), 0, 0)) - neck.cross(Vector((1, 0, 0))).normalized() * math.cos(a) * (1 if neck.cross(Vector((1, 0, 0))).y > 0 else -1)
+                up = high + 0.115 * (0.5 + 0.5 * math.cos(a)) ** 1.5   # (higher under his chin, where the wool juts out)
+                p, q = on_wool(o, up), on_wool(o, up - L * 0.62)
+                d = (q - p).normalized() + o * (0.50 + 0.25 * row)   # (down along the wool, its tip lifting off it)
+                petal(bm, col, p + o * 0.004, d, L * (1.0 if i % 2 else 0.88), W, 0.028, neck.cross(o), WOOL2, WOOL, 0.0)
+        o = Vector((0, neck.z, -neck.y)) * -1
+        c = on_wool(o, 0.105) + o * 0.060
         for k in range(6):
             a = math.tau * k / 5
-            ball_at(bm, col, c + (Vector((math.cos(a) * 0.036, -0.004, math.sin(a) * 0.036)) if k < 5 else Vector((0, -0.016, 0))), 0.0225, BUD, 1.0, 10, 6)
+            ball_at(bm, col, c + (Vector((math.cos(a) * 0.036, 0, 0)) + neck * math.sin(a) * 0.036 if k < 5 else o * 0.016), 0.0225, BUD, 1.0, 10, 6)
     D.add(part("Paint_Collar", bloom))
+
+    kite = D.grown("Kite")
+    fin = shaped("Kite", kite, [(0, 0, k) for k in kite.tone], "Skin")
+    D.evo.F.paint_uvs(fin.data, list(zip(kite.show, kite.nail)))
+    set_origin(fin, D.tail.matrix_world.translation.copy())
+    parent_keep(fin, D.tail)
 
     def tail(bm, col, at):
         n, u, s = basis((0, 0.80, 0.60))
