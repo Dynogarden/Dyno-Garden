@@ -48,10 +48,16 @@ func _setup() -> void:
 				jobs.append([id, func(): return D.scenery_piece(pieces[id])])
 			continue
 		jobs.append([id, func(): return load("res://models/%s.glb" % id).instantiate()])
+		for s in tune.PLANT_STAGES.get(info.get("plant", ""), []):   # (and growing up; seeds have a packet instead: make_packets.py)
+			if not s.id in ["", "seed"]:
+				jobs.append(["%s_%s" % [id, s.id], func(): return load("res://models/%s_%s.glb" % [id, s.id]).instantiate(), "growing"])
 		for g in tune.GARDEN_ORDER:
 			var own := "res://models/%s_%s.glb" % [id, g]
 			if ResourceLoader.exists(own):
 				jobs.append(["%s_%s" % [id, g], func(): return load(own).instantiate()])
+	for id in tune.TOOLS.ORDER:   # (for the race results, when you win one)
+		if only.is_empty() or id in only:
+			jobs.append([id, func(): return load("res://models/%s.glb" % id).instantiate(), "tool"])
 	vp = SubViewport.new()
 	vp.size = Vector2i(BIG, BIG)
 	vp.transparent_bg = true
@@ -81,7 +87,7 @@ func _show(job: Array) -> void:
 	thing = job[1].call()
 	vp.add_child(thing)
 	var info: Dictionary = root.get_node("Tune").DECOR.get(job[0], {})
-	if info.has("plant"):
+	if info.has("plant") or job.size() > 2:
 		L.dress_plant(thing, 2.5)
 	else:
 		L.dress(thing, float(info.get("line", 2.5)), info.get("smooth_line", false))

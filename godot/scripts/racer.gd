@@ -701,7 +701,7 @@ func _process(delta: float) -> void:
 		pitch += gr.pitch + sin(_stride + 0.7) * 0.1 * gr.gallop   # (a galloper rocks front to back)
 	match mode:
 		"swim":
-			lift = -0.42 - gs.sink + sin(_t * 3.0) * 0.03 + sin(_t * 5.2) * gs.wave
+			lift = 0.30 - 0.66 * Tune.DINO_SIZE + (sin(_t * 3.0) * 0.03 + sin(_t * 5.2) * gs.wave - gs.sink) * Tune.DINO_SIZE   # (0.30: where the water is)
 			pitch = gs.pitch - cos(_t * 5.2) * gs.dive
 			swing = sin(_t * gs.rate) * gs.stroke
 			roll = sin(_t * gs.rate) * gs.roll
@@ -714,7 +714,7 @@ func _process(delta: float) -> void:
 		"cheer":
 			lift = absf(sin(_t * 5.0)) * 0.35 * ps.bounce
 		"nap":   # curled low, breathing slowly
-			lift = -0.18 + sin(_t * 1.6) * 0.02
+			lift = (-0.18 + sin(_t * 1.6) * 0.02) * Tune.DINO_SIZE
 			pitch = 0.22
 	if boosting and mode in ["run", "swim", "push"]:
 		pitch += 0.14

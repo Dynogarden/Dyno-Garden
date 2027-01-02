@@ -72,6 +72,7 @@ func egg(e: Dictionary) -> Texture2D:
 static func egg_model(e: Dictionary) -> Egg:
 	var it := Egg.new()
 	it.setup({"color": e.color, "tummy": e.tummy, "finish": e.finish, "left": 9999.0})
+	it.scale = Vector3.ONE / Tune.FITS.EGG   # (its picture was framed for a bigger one)
 	it.set_process(false)
 	return it
 

@@ -30,6 +30,7 @@ var _bar_name: Label
 var _bar_note: Label
 var _pop: PanelContainer     # a picked thing's buttons
 var _another: Control
+var _water: Control        # (only for a growing plant that could do with it)
 var _undo: Button
 var _turn := 0               # a turn button's held: which way
 var _turn_s := 0.0
@@ -104,6 +105,8 @@ func _ready() -> void:
 	p.add_child(_named(_dot("✋", func(): garden.move_picked()), "Move"))
 	_another = _named(_dot("＋", _take_another), "Another")
 	p.add_child(_another)
+	_water = _named(_dot("💧", func(): garden.water(garden.picked_item)), "Water")
+	p.add_child(_water)
 	p.add_child(_named(_dot("📦", func(): garden.put_away_picked()), "Put away"))
 
 	_undo = Ui.pill("Undo", Ui.PAPER, 14)
@@ -210,22 +213,22 @@ func open() -> void:
 	_scroll.scroll_horizontal = 0
 
 
-## Which things a tab holds, in order.
+## Which things a tab holds, in order (fruit trees and bushes as seeds: Plant.kind_of).
 static func things(of: String) -> Array:
-	var all := Tune.DECOR.keys().filter(func(id): return not Tune.DECOR[id].get("scenery", false))
+	var all := Tune.DECOR.keys().filter(func(id): return not Tune.DECOR[id].get("scenery", false) and not Tune.DECOR[id].get("prize", false))
 	match of:
 		"mine":
 			var out := []
 			for e in Game.storage:
-				if Tune.DECOR.has(e.id) and e.id not in out:
-					out.append(e.id)
+				if Tune.DECOR.has(e.id) and Plant.kind_of(e) not in out:
+					out.append(Plant.kind_of(e))
 			return out
 		"special":   # (each garden's own, this garden's first)
 			var out := []
 			for gid in [Game.garden_id] + Tune.GARDEN_ORDER.filter(func(o): return o != Game.garden_id):
 				out.append_array(all.filter(func(id): return Tune.DECOR[id].get("garden", "") == gid))
 			return out
-	return all.filter(func(id): return _kind(id) == of)
+	return all.filter(func(id): return _kind(id) == of).map(func(id): return Plant.for_sale(id))
 
 
 static func _kind(id: String) -> String:
@@ -256,7 +259,7 @@ func refresh() -> void:
 	var ids := things(tab)
 	var set_of := ""
 	for id in ids:
-		var gid: String = Tune.DECOR[id].get("garden", "")
+		var gid: String = Tune.DECOR[Plant.id_of(id)].get("garden", "")
 		if tab == "special":
 			color = Hud.GARDEN_COLORS.get(gid, Ui.MINT)
 			if gid != set_of:
@@ -284,14 +287,14 @@ func _sign(text: String, color: Color) -> Control:
 
 ## A slim tile: the picture, the name, and the price or how many you have.
 func _tile(id: String, color: Color) -> Button:
-	var info: Dictionary = Tune.DECOR[id]
 	var have: int = garden.stored(id).size()
-	var off: bool = have == 0 and Game.coins < int(info.get("price", 0))
+	var price := Plant.price_of(id)
+	var off: bool = have == 0 and Game.coins < price
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = TILE
 	b.mouse_filter = Control.MOUSE_FILTER_PASS   # (so a swipe that starts on it moves the row)
-	b.tooltip_text = info.get("about", "")
+	b.tooltip_text = Plant.about(id)
 	var c := color.lightened(0.35) if not off else Color("#e1dce6")
 	for st in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(st, Ui.box({"normal": c, "hover": c.lightened(0.35), "pressed": Ui.hot(color)}[st], 18, 8, 4))
@@ -306,7 +309,7 @@ func _tile(id: String, color: Color) -> Button:
 	pic.position = Vector2(8, 4)
 	pic.size = Vector2(TILE.x - 16.0, 47)
 	b.add_child(pic)
-	var l := Ui.words(String(info.label).replace("berry bush", "berries"), 10)
+	var l := Ui.words(Plant.called(id).replace("berry bush", "berries"), 10)
 	var wide := Ui.title_font().get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	if wide > TILE.x - 10.0:   # (a long name: a little smaller)
 		l.scale = Vector2.ONE * (TILE.x - 10.0) / wide
@@ -317,7 +320,7 @@ func _tile(id: String, color: Color) -> Button:
 	l.size = Vector2(maxf(wide, TILE.x) + 4.0, 24.0)
 	l.position = Vector2(TILE.x * 0.5, 59.5) - l.size * l.scale * 0.5
 	b.add_child(l)
-	var tag := Ui.price_tag(-1, "×%d" % have) if have > 0 else Ui.price_tag(int(info.get("price", 0)), "", off)
+	var tag := Ui.price_tag(-1, "×%d" % have) if have > 0 else Ui.price_tag(price, "", off)
 	tag.scale = Vector2(0.84, 0.84)
 	b.add_child(tag)
 	tag.ready.connect(func():   # (its real size is only known in the menu, with the menu's lettering)
@@ -337,12 +340,11 @@ func _fill_bar() -> void:
 	var p: Dictionary = garden._placing
 	if p.is_empty():
 		return
-	var id: String = p.entry.id
-	var info: Dictionary = Tune.DECOR[id]
+	var id := Plant.kind_of(p.entry)
 	_bar_pic.texture = Ui.thing_pic(id, Game.garden_id)
-	_bar_name.text = info.label
+	_bar_name.text = Plant.called(id)
 	var left: int = garden.stored(id).size()
-	var price := int(info.get("price", 0))
+	var price := Plant.price_of(id)
 	if p.get("moving", false):
 		_bar_note.text = "Tap its new spot" if Screen.touch else "Click its new spot"
 	elif left > 0 and price > 0:
@@ -365,7 +367,7 @@ func show_picked(on: bool) -> void:
 		_let_go()
 		_owed = 0.0
 	elif garden.picked_item:
-		_another.visible = not Tune.DECOR[garden.picked_item.entry.id].get("scenery", false)
+		_another.visible = not Tune.DECOR[garden.picked_item.entry.id].get("scenery", false) and not Tune.DECOR[garden.picked_item.entry.id].get("prize", false)
 		_pop.reset_size()
 
 
@@ -375,6 +377,10 @@ func _follow() -> void:
 	_pop.visible = picking and it != null and is_instance_valid(it) and garden._placing.is_empty()
 	if not _pop.visible:
 		return
+	var dry: bool = it is Plant and it.thirsty()
+	if _water.visible != dry:
+		_water.visible = dry
+		_pop.reset_size()
 	if not it.has_meta("box"):
 		var b := Look.box_of(it)
 		it.set_meta("box", AABB(b.position - it.global_position, b.size))

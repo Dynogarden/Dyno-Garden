@@ -228,7 +228,7 @@ func _about(d: Dino, id: String) -> String:
 		"fruit":
 			var some := []
 			for f in ["apple", "peach", "blueberry", "raspberry"]:
-				if Game.basket.get(f, 0) > 0 or garden.plants.any(func(p): return p.fruit_id() == f):
+				if Game.basket.get(f, 0) > 0 or garden.plants.any(func(p): return p.grown() and p.fruit_id() == f):
 					some.append(f)
 			if d.data.favorite in some and randf() < 0.5:
 				return d.data.favorite
@@ -238,7 +238,7 @@ func _about(d: Dino, id: String) -> String:
 
 func _possible(d: Dino, id: String, about: String) -> bool:
 	match id:
-		"tree": return garden.plants.any(func(p): return p.is_tree())
+		"tree": return garden.plants.any(func(p): return p.is_tree() and p.grown())
 		"dress": return not Game.wardrobe.is_empty()
 		"fetch": return toy("ball") != null
 		"bounce": return toy("bounce") != null
@@ -246,6 +246,7 @@ func _possible(d: Dino, id: String, about: String) -> bool:
 		"castle", "snowman", "sled", "lounge": return toy(id) != null
 		"dance": return garden.music_spot() != null
 		"lap": return garden.practice != null
+		"tend": return garden.plants.any(func(p): return not p.grown())
 		"cards": return d.data.fortune.is_empty() and Game.coins >= Tune.TAROT.PRICE
 		"decor": return not Game.storage.is_empty() or Game.coins >= Tune.WISHES.DECOR_COINS
 		"pal": return garden.dinos.any(func(o): return o != d and o.data.id == about)
@@ -275,7 +276,7 @@ func start(d: Dino) -> bool:
 				return true
 			var best: Plant = null
 			for p: Plant in garden.plants:
-				if p.is_tree() and (best == null or p.position.distance_to(d.position) < best.position.distance_to(d.position)):
+				if p.is_tree() and p.grown() and (best == null or p.position.distance_to(d.position) < best.position.distance_to(d.position)):
 					best = p
 			if best:
 				d.raid(best, true)
@@ -292,15 +293,19 @@ func start(d: Dino) -> bool:
 			if d._ready_to_train("say hello"):
 				for o: Dino in garden.dinos:
 					if o.data.id == w.about:
-						if o.is_asleep() or not o.is_free():
-							Game.say("%s is %s just now. Try again in a little while." % [o.data.name, "asleep" if o.is_asleep() else "busy"])
-						else:
-							d.say_hello(o, true)
+						d.go_see(o)   # (even if it's busy with some little thing)
 		"bounce", "run", "castle", "snowman", "sled", "lounge": d.play_with_toy(toy(w.id), true)
 		"dance":
 			if d._ready_to_train("dance"):
 				d.dance(garden.music_spot(), false, true)
 		"lap": garden.practice.use(d, "lap", true)
+		"tend":
+			if d._ready_to_train("help"):
+				var p: Plant = garden.care.nearest(d)
+				if p:
+					garden.care.tend(d, p, true)
+				else:
+					Game.say("The plants %s can get to have just been looked after. Try again in a little while. 🌱" % d.data.name)
 		"decor":
 			garden.zoom_out()
 			hud.toggle_tray("decorate")
@@ -342,6 +347,7 @@ func _show(d: Dino) -> void:
 		cloud.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		cloud.no_depth_test = true
 		cloud.render_priority = 10
+		cloud.layers = Snaps.HIDDEN   # (it isn't in photos)
 		n.add_child(cloud)
 		n.visible = false
 		_bubbles[d] = {"node": n, "icon": null, "until": 0.0, "next": 0.0, "for": "", "k": 0.01}
@@ -351,6 +357,7 @@ func _show(d: Dino) -> void:
 		if b.icon:
 			b.icon.queue_free()
 		b.icon = _icon(w)
+		b.icon.layers = Snaps.HIDDEN
 		b.node.add_child(b.icon)
 	b.until = _t + Tune.WISHES.SHOW
 	b.next = b.until + randf_range(Tune.WISHES.EVERY[0], Tune.WISHES.EVERY[1])

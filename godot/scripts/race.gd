@@ -1044,6 +1044,14 @@ func _finish() -> void:
 			lines.append({"news": "🏆 You beat %s in all five rival races!" % Cups.rival_name(level_id, event_id)})
 		elif tier == 4 and first:
 			lines.append({"news": "🏆 %s %s cup won!" % [Cups.level(level_id).label, Tune.CUPS.EVENTS[event_id].label]})
+		var tool := Cups.next_tool(level_id) if tier == 4 and first else ""
+		if tool != "":
+			Game.unlocks.append(tool)
+			lines.append({"news": Tune.TOOLS[tool].news, "pic": Ui.thing_pic(tool)})
+		if tier == 4 and first and not lvd.has("rival"):
+			for r in _racers:
+				if r.place == 0:
+					Snaps.take(self, "cup", [r.node], Tune.BOOK.MOMENTS.cup.say % [player.name, "%s %s" % [lvd.label, Tune.CUPS.EVENTS[event_id].label]], 0.8, 2.4)
 		if tier == 4 and first:
 			lines.append({"news": _give_prize(Cups.prize(level_id, event_id))})
 		var coat := Cups.give_jacket(Cups.key(level_id, event_id)) if tier == 4 else ""
@@ -1215,7 +1223,7 @@ func _cam_goal() -> Array:
 	var me := _me()
 	var p: Vector3 = me.node.position
 	var side := Vector3(-_heading.z, 0, _heading.x)
-	var look: Vector3 = p + _heading * C.AHEAD + Vector3.UP * 0.9
+	var look: Vector3 = p + _heading * C.AHEAD + Vector3.UP * 0.55
 	var pos: Vector3 = p - _heading * C.BACK + side * C.SIDE + Vector3.UP * C.UP
 	if me.doing == "climb":
 		look = p + _heading * 1.5 + Vector3.UP * 0.8
@@ -1223,12 +1231,12 @@ func _cam_goal() -> Array:
 	if _state == "done":   # up in the room over the results, where you can see how it took it
 		var sz := Screen.size()
 		var room := clampf(_result_panel.position.y / sz.y, 0.2, 1.0)   # (how much of the screen is above the panel)
-		var from := (-_heading * 0.94 + side * 0.34) * lerpf(9.5, 6.4, smoothstep(0.35, 0.7, room))
-		pos = p + from + Vector3.UP * 2.5
+		var from := (-_heading * 0.94 + side * 0.34) * lerpf(5.6, 3.9, smoothstep(0.35, 0.7, room))
+		pos = p + from + Vector3.UP * 1.5
 		var dist := pos.distance_to(p)
 		var down := (0.5 - room * 0.62) * 2.0 * tan(deg_to_rad(_cam.fov) * 0.5) * dist   # (its middle this far down the screen)
-		look = p + Vector3.UP * (0.75 - down)
-		pos.y = maxf(pos.y, Raceway.ground(pos) + 1.2)
+		look = p + Vector3.UP * (0.52 - down)
+		pos.y = maxf(pos.y, Raceway.ground(pos) + 0.8)
 		return [pos, look]
 	# Flying off the falls: beside it, from out over the sea, and back behind it
 	# by the time it lands.
@@ -1251,9 +1259,9 @@ func _cam_goal() -> Array:
 	_low = move_toward(_low, 1.0 if way.inside else 0.0, 0.03)
 	if _low > 0.0:   # in the cave: low, under its roof
 		var u := smoothstep(0.0, 1.0, _low)
-		pos = pos.lerp(p - _heading * 6.6 + side * 0.9 + Vector3.UP * 3.0, u)
+		pos = pos.lerp(p - _heading * 4.8 + side * 0.8 + Vector3.UP * 2.3, u)
 	pos = pos.lerp(look, Tune.RACE_SKILL.RUSH.CLOSER * smoothstep(0.0, 1.0, me.node._rush_k))
-	pos.y = maxf(pos.y, Raceway.ground(pos) + 1.8)
+	pos.y = maxf(pos.y, Raceway.ground(pos) + 1.3)
 	return [pos, look]
 
 

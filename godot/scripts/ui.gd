@@ -290,6 +290,7 @@ static func price_tag(price: int, word := "", off := false) -> PanelContainer:
 
 ## A decoration's picture (each garden's own version of it where there is one).
 static func thing_pic(id: String, garden := "") -> Texture2D:
+	id = id.replace(":", "_")   # (a plant that's growing: Plant.kind_of)
 	for p in ["res://art/ui/things/%s_%s.webp" % [id, garden], "res://art/ui/things/%s.webp" % id]:
 		if ResourceLoader.exists(p):
 			return load(p)

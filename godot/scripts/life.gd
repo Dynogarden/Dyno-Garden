@@ -111,6 +111,8 @@ func birthday(d: Dino) -> void:
 		Music.sting("birthday")
 		Game.say("🎶 Happy birthday, %s! 🎶" % d.data.name)
 		for beat in 6:
+			if beat == 2:
+				Snaps.take(garden, "birthday", come.filter(there) + [cake], Tune.BOOK.MOMENTS.birthday.say % [d.data.name, ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][year - 1] if year <= 10 else str(year)], 0.0, 1.9)
 			await get_tree().create_timer(0.62).timeout
 			for p: Dino in come.filter(there):
 				p._happy = 1.5

@@ -102,7 +102,7 @@ func think(d: Dino) -> bool:
 	if bossy >= N.HOG_FROM and randf() < N.HOG * bossy:
 		var nests: Array = garden.decor.filter(func(dc): return dc.info.get("use", "") == "nap" and not dc.has_meta("held") and not _taken(dc) and _near(d, dc.position, 14.0))
 		if nests.is_empty():
-			nests = garden.plants.filter(func(p): return p.is_tree() and not p.has_meta("held") and _near(d, p.position, 14.0))
+			nests = garden.plants.filter(func(p): return p.is_tree() and p.grown() and not p.has_meta("held") and _near(d, p.position, 14.0))
 		if not nests.is_empty() and _due("hog", N.HOG_GAP):
 			hog(d, nests.pick_random())
 			return true
@@ -161,7 +161,7 @@ func _size_of(it: Node) -> float:
 
 
 func _called(it: Node) -> String:
-	return "egg" if it is Egg else String(Tune.DECOR[it.entry.id].label).to_lower()
+	return "egg" if it is Egg else Plant.called(Plant.kind_of(it.entry)).to_lower()
 
 
 ## Dry, clear ground `r` m from `p`, on the side `from` is on if it can be (INF if there's none).
@@ -214,7 +214,7 @@ func inspect(d: Dino, thing: Node3D, is_new := false) -> void:
 			d._done(job)
 			return
 		d.hop(1.8)
-		var back: Vector3 = garden.clamp_to_lawn(d.position + (d.position - thing.position).normalized() * 0.9)
+		var back: Vector3 = garden.clamp_to_lawn(d.position + (d.position - thing.position).normalized() * 0.6)
 		if not await d._walk(job, back, Tune.IDLE.RUN_SPEED) or not is_instance_valid(thing):
 			d._done(job)
 			return
@@ -336,7 +336,7 @@ func hide(d: Dino, at: Vector3) -> void:
 
 ## Things near it that a dino could hide behind, nearest first.
 func _big_things(d: Dino, reach: float) -> Array:
-	var big: Array = garden.items().filter(func(it): return _size_of(it) >= 0.6 and not Tune.DECOR[it.entry.id].get("walk_over", false) and not it.has_meta("held") and _near(d, it.position, reach))
+	var big: Array = garden.items().filter(func(it): return _size_of(it) >= 0.6 and not (it is Plant and not it.is_big()) and not Tune.DECOR[it.entry.id].get("walk_over", false) and not it.has_meta("held") and _near(d, it.position, reach))
 	big.sort_custom(func(a, b): return a.position.distance_to(d.position) < b.position.distance_to(d.position))
 	return big
 
@@ -363,7 +363,7 @@ func comfort(b: Dino, d: Dino) -> void:
 	var job := b._start_job("comfort")
 	if not await b._wait(job, 0.8):
 		return
-	var spot := beside(d.position, 1.15, b.position) if is_instance_valid(d) else Vector3.INF
+	var spot := beside(d.position, 0.75, b.position) if is_instance_valid(d) else Vector3.INF
 	if spot == Vector3.INF or not await b._walk(job, spot, Tune.IDLE.WALK_SPEED * 1.5) or not is_instance_valid(d) or d.action != "hide":
 		b._done(job)
 		return
@@ -392,7 +392,7 @@ func keep_close(d: Dino, pal: Dino) -> void:
 		if not is_instance_valid(pal) or pal.is_asleep() or pal.action in ["cocoon", "carried"] or GardenMap.side(pal.position) != GardenMap.side(d.position):
 			break
 		if pal.position.distance_to(d.position) > 1.9:
-			var spot := beside(pal.position, 1.3, d.position)
+			var spot := beside(pal.position, 0.8, d.position)
 			if spot == Vector3.INF or not await d._walk(job, spot, Tune.IDLE.WALK_SPEED * 1.3):
 				break
 			if not is_instance_valid(pal):
@@ -470,7 +470,7 @@ func _tag_along(d: Dino, leader: Dino, gap: float) -> void:
 func coax(b: Dino, s: Dino, thing: Node3D) -> void:
 	var job := b._start_job("coax")
 	var to_it := beside(thing.position, _size_of(thing) + 0.8, s.position)
-	var by_it := beside(s.position, 1.2, b.position)
+	var by_it := beside(s.position, 0.75, b.position)
 	if to_it == Vector3.INF or by_it == Vector3.INF or not await b._walk(job, by_it, Tune.IDLE.WALK_SPEED * 1.2) or not is_instance_valid(s) or not s.is_free():
 		b._done(job)
 		return
@@ -688,9 +688,9 @@ func _let_go(d: Dino, nest: Decor) -> void:
 ## "That's for everyone!" True if the bossy one gives in.
 func _object(o: Dino, d: Dino, job: int, what: String) -> bool:
 	var ojob := o._start_job("object")
-	var spot := beside(d.position, 1.5, o.position)
+	var spot := beside(d.position, 0.9, o.position)
 	if spot == Vector3.INF:
-		spot = garden.clamp_to_lawn(d.position + (o.position - d.position).normalized() * 1.5)
+		spot = garden.clamp_to_lawn(d.position + (o.position - d.position).normalized() * 0.9)
 	if not await o._walk(ojob, spot, Tune.IDLE.WALK_SPEED * 1.3) or not is_instance_valid(d) or not d._alive(job):
 		if is_instance_valid(o):
 			o._done(ojob)

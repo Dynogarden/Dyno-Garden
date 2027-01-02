@@ -647,7 +647,7 @@ static func dress(root: Node, line := 3.0, smooth_line := false) -> void:
 static func dress_plant(root: Node, line := 3.0) -> void:
 	dress(root, line, true)
 	for mi in meshes(root):
-		if mi.name == "InkLine" and mi.get_parent().name != "Trunk":
+		if mi.name == "InkLine" and not mi.get_parent().name in ["Trunk", "Soil"]:
 			mi.material_override = outline_behind(line, Tune.INK.CROWN_PUSH)
 
 

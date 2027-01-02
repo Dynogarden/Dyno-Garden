@@ -73,7 +73,7 @@ func setup(e: Dictionary) -> void:
 		var themed := "res://models/%s_%s.glb" % [e.id, Game.garden_id]
 		_themed = ResourceLoader.exists(themed)
 		_model = load(themed if _themed else "res://models/%s.glb" % e.id).instantiate()
-	_model.scale = Vector3.ONE * float(info.get("scale", 1.0))   # (Tune.DECOR "scale")
+	_model.scale = Vector3.ONE * float(info.get("scale", 1.0)) * fit()   # (Tune.DECOR "scale")
 	_base_scale = _model.scale
 	add_child(_model)
 	if is_fence():
@@ -100,7 +100,7 @@ func setup(e: Dictionary) -> void:
 	var shape := CollisionShape3D.new()
 	var cyl := CylinderShape3D.new()
 	cyl.radius = maxf(0.45, radius() * 0.8)
-	cyl.height = (1.2 if e.id in ["flowers", "nest", "rock", "fence"] or info.get("low", false) else 2.8) * maxf(1.0, float(info.get("scale", 1.0)) * 0.5)
+	cyl.height = (1.2 if e.id in ["flowers", "nest", "rock", "fence"] or info.get("low", false) else 2.8) * maxf(1.0, float(info.get("scale", 1.0)) * 0.5) * fit()
 	if info.get("tiny", false):   # (small, so tapping the grass round it still taps the grass)
 		cyl.radius = maxf(0.25, radius() * 0.6)
 		cyl.height = 0.5
@@ -265,11 +265,11 @@ func squash() -> void:
 func _roll(delta: float) -> void:
 	var B: Dictionary = Tune.TOYS.BALL
 	if user and is_instance_valid(user):   # (being carried)
-		var at: Vector3 = user.ball_point(float(B.RADIUS))
+		var at: Vector3 = user.ball_point(float(B.RADIUS) * fit())
 		move_to(at)
-		_up = maxf(0.0, at.y - float(B.RADIUS))
+		_up = maxf(0.0, at.y - float(B.RADIUS) * fit())
 		if _spin:
-			_spin.position.y = float(B.RADIUS) + _up
+			_spin.position.y = float(B.RADIUS) + _up / fit()   # (in its own, scaled, units)
 		return
 	if _up > 0.0 or _up_v != 0.0:
 		_up += _up_v * delta
@@ -294,11 +294,11 @@ func _roll(delta: float) -> void:
 		else:
 			var axis := Vector3.UP.cross(_vel.normalized())
 			if _spin:
-				_spin.rotate(axis.normalized(), _vel.length() * delta / float(B.RADIUS))
+				_spin.rotate(axis.normalized(), _vel.length() * delta / (float(B.RADIUS) * fit()))
 			move_to(next)
 		_vel *= exp(-float(B.FRICTION) * delta)
 	if _spin:
-		_spin.position.y = float(B.RADIUS) + _up
+		_spin.position.y = float(B.RADIUS) + _up / fit()   # (in its own, scaled, units)
 
 
 func _free_spot(p: Vector3) -> bool:
@@ -417,6 +417,15 @@ static func _halo_texture() -> Texture2D:
 
 
 func radius() -> float:
+	return _made_radius() * fit()
+
+
+## Things made for dinos are as big as suits them (Tune.FITS).
+func fit() -> float:
+	return Tune.FITS.NEST if String(entry.id).begins_with("nest") else float(Tune.FITS.TOYS.get(toy(), 1.0))
+
+
+func _made_radius() -> float:
 	if info.has("model"):
 		return float(_kind().radius)
 	return float(entry.get("r", info.radius))

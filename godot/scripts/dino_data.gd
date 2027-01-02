@@ -331,8 +331,13 @@ func grow_wing(mi: MeshInstance3D) -> float:
 	return lerpf(1.0, Tune.WINGS.BIGGEST, ws[1])
 
 
-## How big it is: babies grow from START_SIZE to full size.
+## How big it is in the world: everything that shows a dino goes by this (Tune.DINO_SIZE).
 func size() -> float:
+	return Tune.DINO_SIZE * grown_by()
+
+
+## How big it is for a dino (1: a young grown one): babies grow from START_SIZE to full size.
+func grown_by() -> float:
 	if baby:
 		return lerpf(Tune.EVOLVE.START_SIZE, 1.0, grow) * build
 	return build + minf(Tune.LIFE.GROWS_MOST, years() * Tune.LIFE.GROWS)   # (grown dinos grow a little with age)

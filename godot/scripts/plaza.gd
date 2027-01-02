@@ -643,7 +643,7 @@ func _fill() -> void:
 		var note: String = "🔒 " + Cups.why_locked(lv.id, ev).trim_suffix(" to open it.")
 		if open:
 			note = "Race %d of 5 · %s" % [race_n + 1, Raceway.title(Cups.course(lv.id, ev, race_n))] if picked else ("Cup won! 🏆" if won >= 5 else "%d of 5 won" % won)
-			var prize := Cups.prize_text(Cups.prize(lv.id, ev) if won < 5 else {}, Cups.jacket(Cups.key(lv.id, ev)))
+			var prize := Cups.prize_text(Cups.prize(lv.id, ev) if won < 5 else {}, Cups.jacket(Cups.key(lv.id, ev)), Cups.next_tool(lv.id) if won < 5 else "")
 			if picked and race_n == 4 and prize != "":
 				note += " · 🎁 " + prize
 		var ticket := _ticket(Tune.CUPS.EVENTS[ev].label if not lv.has("rival") else "%s · %s" % [Cups.rival_name(lv.id, ev), Tune.CUPS.EVENTS[ev].label], note, open, picked, won, race_n if picked else -1, func(n: int):

@@ -246,8 +246,30 @@ static func late_jackets(all: Array) -> void:
 			Game.wardrobe.append(it)
 
 
-static func prize_text(p: Dictionary, coat := "") -> String:
+## The tool your next Beginner cup wins you ("": you have them all). Any dino's
+## cup counts, but only the first time it wins that one.
+static func next_tool(level_id: String) -> String:
+	for id in Tune.TOOLS.ORDER if level_id == "beginner" else []:
+		if not Game.has_tool(id):
+			return id
+	return ""
+
+
+## Tools for Beginner cups won before there were any. Returns the new ones.
+static func late_tools(all: Array) -> Array:
+	var cups := 0
+	for d: DinoData in all:
+		for ev in level("beginner").events:
+			cups += 1 if won(d, "beginner", ev) >= 5 else 0
+	var out: Array = Tune.TOOLS.ORDER.slice(0, cups).filter(func(id): return not Game.has_tool(id))
+	Game.unlocks.append_array(out)
+	return out
+
+
+static func prize_text(p: Dictionary, coat := "", tool := "") -> String:
 	var bits := []
+	if tool != "":
+		bits.append(Tune.TOOLS[tool].a)
 	if coat != "":
 		bits.append(a_jacket(coat))
 	if p.has("egg"):

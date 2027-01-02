@@ -263,6 +263,8 @@ func castle(d: Dino, toy: Decor, asked: bool) -> void:
 	if not await d._wait(job, 0.5):
 		return
 	garden.color_puff(toy.position + Vector3(0, 1.3, 0), Color("#ffe08a"), 8)
+	var shot := "splat" if naughty else "castle"
+	Snaps.take(garden, shot, [d, toy], Tune.BOOK.MOMENTS[shot].say % d.data.name, 1.2)
 	if not await _proud(d, job, toy, naughty):
 		return
 	_enjoyed(d, "castle", asked)
@@ -319,6 +321,7 @@ func snowman(d: Dino, toy: Decor, asked: bool) -> void:
 			toy.wave()
 		if i == 2:
 			d._love = 2.0   # (its tail's a heart)
+			Snaps.take(garden, "snowman", [d, toy], Tune.BOOK.MOMENTS.snowman.say % d.data.name, 0.3, 1.9)
 			d._nod = 0.5
 		d.data.change("rest", P.REST)
 		if d.data.lean("shy") > 0.5 and i == 2:
@@ -343,7 +346,7 @@ func _duck(d: Dino) -> Dictionary:
 
 ## The middle of the igloo, under its dome.
 func _inside(toy: Decor) -> Vector3:
-	return toy.to_global(Vector3(0, 0, -0.45)) * Vector3(1, 0, 1)
+	return toy.to_global(Vector3(0, 0, -0.45 * toy.fit())) * Vector3(1, 0, 1)
 
 
 ## In it goes… and out pops a head: BOO!
@@ -359,7 +362,7 @@ func peekaboo(d: Dino, toy: Decor, asked: bool) -> void:
 		return
 	_tell(d, asked, "%s crawled into the igloo… 👀" % d.data.name)
 	var inside := _inside(toy)
-	var peek: Vector3 = (toy.stand() + toy.global_basis.z * 1.45) * Vector3(1, 0, 1)   # (far enough out to clear the arch)
+	var peek: Vector3 = (toy.stand() + toy.global_basis.z * 1.45 * toy.fit()) * Vector3(1, 0, 1)   # (far enough out to clear the arch)
 	d.strike(_duck(d))
 	if not await _step(d, job, inside, 1.6):
 		return
@@ -482,7 +485,7 @@ func sled(d: Dino, toy: Decor, asked: bool) -> void:
 		puff += speed * delta
 		if puff > 0.55:
 			puff = 0.0
-			garden.color_puff(toy.to_global(Vector3(randf_range(-0.4, 0.4), 0.08, -0.8)), _sand(), 3)
+			garden.color_puff(toy.to_global(Vector3(randf_range(-0.3, 0.3), 0.08, -0.55)), _sand(), 3)
 	toy.lean = 0.0
 	toy.go_home()
 	_ride(d, toy)
@@ -641,7 +644,7 @@ func bell(d: Dino) -> void:
 	d._head_goal_up = 0.0
 	var g := 14.0   # (dino.gd's gravity: just high enough for its head to reach the bell)
 	var up := maxf(0.5, b.y - Tune.PASTIMES.bell.HANGS - Tune.PASTIMES.bell.STEP - d.height())
-	d.hop(sqrt(2.0 * g * up))
+	d.hop(sqrt(2.0 * g * up), true)
 	if not await d._wait(job, sqrt(2.0 * up / g)):
 		return
 	Sfx.play("bonk", 1.2)

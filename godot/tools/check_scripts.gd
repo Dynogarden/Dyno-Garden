@@ -8,7 +8,9 @@ extends Node
 
 func _ready() -> void:
 	var bad: Array[String] = []
-	for dir: String in ["res://scripts"]:
+	for dir: String in ["res://scripts", "res://player"]:
+		if not DirAccess.dir_exists_absolute(dir):
+			continue
 		for f: String in DirAccess.get_files_at(dir):
 			if not f.ends_with(".gd"):
 				continue

@@ -4224,6 +4224,24 @@ def build_plants():
         export(make(globals()), name + ".glb")
 
 
+def build_plant_stages():
+    """Each of them growing up, from a seed: tools/plant_stages.py."""
+    plant_models()   # (finds the tools folder)
+    import plant_stages
+    for name, make in plant_stages.everything().items():
+        clear_scene()
+        export(make(globals()), name + ".glb")
+
+
+def build_tools():
+    """The shovel and the watering can: tools/garden_tools.py."""
+    plant_models()   # (finds the tools folder)
+    import garden_tools
+    for name, make in garden_tools.everything().items():
+        clear_scene()
+        export(make(globals()), name + ".glb")
+
+
 def build_minigame():
     """The minigames' stars, fish, balloons, cloud and basket: tools/game_models.py."""
     clear_scene()
@@ -7288,7 +7306,7 @@ def main():
         pieces = {"nest": build_nest, "pond": build_pond, "terrain": build_terrain,
                   "beach": lambda: build_terrain("beach"), "frost": lambda: build_terrain("frost"),
                   "hero": lambda: build_terrain("hero"), "neon": lambda: build_terrain("neon"), "stone_bridge": build_stone_bridge, "fence": build_fence, "egg": build_egg, "themed": build_themed_decor, "minigame": build_minigame,
-                  "lantern": build_lantern, "plants": build_plants}
+                  "lantern": build_lantern, "plants": build_plants, "plant_stages": build_plant_stages, "tools": build_tools}
         for k in DECO_PROPS:
             pieces[k] = (lambda n: lambda: build_deco_prop(n))(k)
         if only[0] == "deco":
@@ -7318,6 +7336,8 @@ def main():
     if "--land-only" in sys.argv:
         return
     build_plants()
+    build_plant_stages()
+    build_tools()
     for kind in ("blueberry", "raspberry"):   # apples and peaches: the owner's models (import_models.py)
         build_fruit(kind, kind)
     build_pond()

@@ -44,6 +44,8 @@ var decorating := false               # 🪴 Decorate is on (its strip and butto
 var deco: Decorate                     # (scripts/decorate.gd)
 var _shop_btn: Button
 var _deco_btn: Button
+var _book_btn: Button
+var _book_new: HudParts.News          # …how many new stickers and photos are in it
 var _help_btn: Button
 var _put_away: PanelContainer
 var _cam_pad: HFlowContainer
@@ -71,6 +73,12 @@ func setup(g: Node) -> void:
 	_deco_btn.tooltip_text = "Place, move and put away decorations; buy new ones"
 	_deco_btn.pressed.connect(toggle_tray.bind("decorate"))
 	_root.add_child(_deco_btn)
+	_book_btn = Ui.pill("Scrapbook", Ui.PINK)
+	_book_btn.tooltip_text = "Your sticker album: everything you've found, grown and seen"
+	_book_btn.pressed.connect(func(): garden.open_scrapbook())
+	_root.add_child(_book_btn)
+	_book_new = HudParts.News.new()
+	_book_btn.add_child(_book_new)
 	# ?: how to play, always there (it swells gently until it's been opened once).
 	_help_btn = Ui.pill("?", Ui.PEACH)
 	_help_btn.tooltip_text = "How to play"
@@ -463,6 +471,8 @@ func _on_wheel(level: String, id: String) -> void:
 			elif garden.cocoon_busy():
 				_say("Wait for the cocoon to open first. 💙")
 				Sfx.play("no")
+			elif garden.girl:   # (she goes herself, and whoever's in her arms with her)
+				garden.girl.travel(id)
 			else:
 				Game.switch_garden(id)
 		"settings":
@@ -684,7 +694,7 @@ func _fill_saves() -> void:
 	save.custom_minimum_size.y = 50
 	save.pressed.connect(func():
 		Game.save_game()
-		SaveBox.save(Game.save_text(), func(ok: bool):
+		SaveBox.save(Game.save_text(true), func(ok: bool):
 			if ok:
 				Sfx.play("pop")
 				Game.say("Your game's saved to a file! 💾")))
@@ -777,10 +787,17 @@ func _fill_extras() -> void:
 	add.call("Passing on: %s" % ("on" if Game.passing_on else "off"), Ui.PURPLE if Game.passing_on else Color.WHITE, func():
 		Game.passing_on = not Game.passing_on
 		_fill_tray("extras"))
+	if garden.girl_ready():   # (optional: off until you switch her on)
+		add.call("Play as sheepy girl: %s" % ("on" if garden.girl_out else "off"), Ui.PINK if garden.girl_out else Color.WHITE, func():
+			garden.play_as_girl(not garden.girl_out)
+			if garden.girl_out:
+				close_tray()
+			else:
+				_fill_tray("extras"))
 	add.call("+500 coins", Ui.PEACH, func(): Game.add_coins(500))
 	var over: Button = add.call("Start over…", Ui.PINK, func(): pass)
 	over.pressed.connect(_start_over.bind(over))
-	_tray_box.add_child(Ui.note("Fast growing: babies grow up in 3 minutes instead of an hour, and triceratopses, grown blobs, swim dinos and run dinos change shape with their training 10 times as fast, at any age. Passing on: when it's off, every dino is born again at the end of its long life. When it's on, only the ones with a strong bond and a good friend come back. Starting over wipes this save (it's kept in the backups)."))
+	_tray_box.add_child(Ui.note("Fast growing: babies grow up in 3 minutes instead of an hour, seeds grow up in under two, and triceratopses, grown blobs, swim dinos and run dinos change shape with their training 10 times as fast, at any age. Passing on: when it's off, every dino is born again at the end of its long life. When it's on, only the ones with a strong bond and a good friend come back. Starting over wipes this save (it's kept in the backups)."))
 
 
 ## How to play (how_to.gd): a tile for each lesson, and the lesson that's open.
@@ -1114,12 +1131,13 @@ func _layout() -> void:
 	# Shop and Decorate, and the level bar (they step aside where they'd be in the way).
 	var ph := (46.0 if tall else 56.0) * u
 	var x := area.position.x + (8.0 if tall else 18.0) * u
-	for q in [[_shop_btn, 112.0 if tall else 160.0, 0], [_deco_btn, 146.0 if tall else 204.0, 1], [_help_btn, 62.0 if tall else 74.0, 2]]:
+	for q in [[_shop_btn, 112.0 if tall else 160.0, 0], [_deco_btn, 146.0 if tall else 204.0, 1], [_book_btn, 154.0 if tall else 212.0, 2], [_help_btn, 62.0 if tall else 74.0, 3]]:
 		var b: Button = q[0]
 		b.visible = not carded and garden._placing.is_empty() and not busy
 		Ui.px(b, int((([14.0, 18.0] if b != _help_btn else [20.0, 25.0])[0 if tall else 1]) * u))
 		b.size = Vector2(q[1] * u, ph)
 		b.position = Vector2(x, area.position.y + (20.0 if tall else 18.0) * u + q[2] * (ph + 6.0 * u))
+	_book_new.place(Vector2(_book_btn.size.x - 9.0 * u, 7.0 * u), (11.0 if tall else 13.0) * u, Game.book["new"].size())
 	_bar.visible = garden.arrived and garden.chosen != null and is_instance_valid(garden.chosen) and not carded and not busy
 	if _bar.visible:
 		_bar.show_dino(garden.chosen.data, portraits.of(garden.chosen.data))
@@ -1227,6 +1245,8 @@ func _layout() -> void:
 	if wheel.is_open() and tall:
 		_toast_bottom = _chip.position.y - 6.0
 	var gy := _toast_bottom
+	if garden.girl:
+		gy = minf(gy, frame.strip_top() - garden.girl.stick_room())
 	for k in _gains:
 		var g: Control = _gains[k]
 		g.size = g.custom_minimum_size

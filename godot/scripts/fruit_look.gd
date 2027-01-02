@@ -48,6 +48,12 @@ static func set_tint(root: Node, tint: Color) -> void:
 		Look.param(mi, "tint", tint)
 
 
+## Still growing: green (0 ripe … 1).
+static func set_unripe(root: Node, amount: float) -> void:
+	for mi in Look.meshes(root):
+		Look.param(mi, "unripe", amount)
+
+
 static func set_glow(root: Node, glow: float) -> void:
 	for mi in Look.meshes(root):
 		Look.param(mi, "glow", glow)

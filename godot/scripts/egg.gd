@@ -20,7 +20,7 @@ func setup(e: Dictionary) -> void:
 	entry = e
 	position = Vector3(float(e.get("x", 0.0)), 0.0, float(e.get("z", 0.0)))
 	_model = load("res://models/egg.glb").instantiate()
-	_model.scale = Vector3.ONE * 1.35
+	_model.scale = Vector3.ONE * 1.35 * Tune.FITS.EGG
 	add_child(_model)
 	add_child(Look.contact_shadow(Tune.SHADOW.EGG))
 	for mi in Look.meshes(_model):
@@ -35,23 +35,23 @@ func setup(e: Dictionary) -> void:
 		heart.text = "💗"
 		heart.font = Ui.title_font()
 		heart.font_size = 64
-		heart.pixel_size = 0.005
+		heart.pixel_size = 0.0038
 		heart.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		heart.position.y = 1.35
+		heart.position.y = 0.9
 		add_child(heart)
 		var tw := heart.create_tween().set_loops()
-		tw.tween_property(heart, "position:y", 1.5, 0.8).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(heart, "position:y", 1.35, 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(heart, "position:y", 1.02, 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(heart, "position:y", 0.9, 0.8).set_trans(Tween.TRANS_SINE)
 	# Something to tap.
 	var body := StaticBody3D.new()
 	body.collision_layer = 32
 	body.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.38
-	cap.height = 0.95
+	cap.radius = 0.34
+	cap.height = 0.8
 	shape.shape = cap
-	shape.position.y = 0.45
+	shape.position.y = 0.36
 	body.add_child(shape)
 	add_child(body)
 

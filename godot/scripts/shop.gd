@@ -170,7 +170,7 @@ func _wear_stock() -> Array:
 ## race track), or the ones that are just to look at, this garden's own first.
 func _garden_stock(used: bool) -> Array:
 	var out := []
-	var ids := Tune.DECOR.keys().filter(func(id): return not Tune.DECOR[id].get("scenery", false) and Decor.used(Tune.DECOR[id]) == used)
+	var ids := Tune.DECOR.keys().filter(func(id): return not Tune.DECOR[id].get("scenery", false) and not Tune.DECOR[id].get("prize", false) and Decor.used(Tune.DECOR[id]) == used)
 	var here := func(g: String) -> Array: return ids.filter(func(id): return Tune.DECOR[id].get("garden", "") == g)
 	var add := func(head: String, list: Array) -> void:
 		if not list.is_empty():
@@ -178,7 +178,7 @@ func _garden_stock(used: bool) -> Array:
 			for id in list:
 				out.append(_thing(id))
 	if used:
-		add.call("Trees and bushes", ids.filter(func(id): return Tune.DECOR[id].has("plant")))
+		add.call("Seeds to plant", ids.filter(func(id): return Tune.DECOR[id].has("plant")))
 		add.call("Toys and beds", ids.filter(func(id): return not Tune.DECOR[id].has("plant")))
 		out.append({"head": "Race tracks"})
 		for gid in _gardens():
@@ -205,17 +205,19 @@ func _garden_name(gid: String) -> String:
 	return ("the " if Tune.GARDENS[gid].get("the", false) else "") + String(Tune.GARDENS[gid].label)
 
 
-func _mine(id: String) -> Array:
-	return Game.storage.filter(func(e): return e.id == id)
+func _mine(kind: String) -> Array:
+	return garden.stored(kind)
 
 
 func _thing(id: String) -> Dictionary:
 	var info: Dictionary = Tune.DECOR[id]
-	return {"key": id, "name": info.label, "pic": Ui.thing_pic(id, Game.garden_id), "color": Hud.GARDEN_COLORS.get(info.get("garden", ""), Ui.MINT), "price": int(info.price),
-		"about": info.about, "have": _mine(id).size(), "place": id,
+	var kind := Plant.for_sale(id)   # (a fruit tree or bush: its seed)
+	var called := Plant.called(kind)
+	return {"key": kind, "name": called, "pic": Ui.thing_pic(kind, Game.garden_id), "color": Hud.GARDEN_COLORS.get(info.get("garden", ""), Ui.MINT), "price": int(info.price),
+		"about": Plant.about(kind), "have": _mine(kind).size(), "place": kind,
 		"buy": func():
-			Game.storage.append({"id": id})
-			_thanks("The %s is yours! Place it now, or later from Decorate." % String(info.label).to_lower())}
+			Game.storage.append(Plant.fresh(kind))
+			_thanks("The %s is yours! %s it now, or later from Decorate." % [called.to_lower(), "Plant" if info.has("plant") else "Place"])}
 
 
 func _track(gid: String) -> Dictionary:
@@ -584,7 +586,7 @@ func _fill_card() -> void:
 		b.pressed.connect(_buy)
 		buttons.add_child(b)
 	if it.has("place") and int(it.have) > 0:
-		var b := Ui.pill("Place it now", Ui.LEMON, px)
+		var b := Ui.pill("Plant it now" if String(it.place).ends_with(":seed") else "Place it now", Ui.LEMON, px)
 		b.name = "Place"
 		b.custom_minimum_size.y = px * 2.9
 		b.pressed.connect(_place)

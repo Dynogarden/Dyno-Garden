@@ -1386,10 +1386,38 @@ addresses, keys, or other people's material, in files or in messages.
   clouds of leaves on curving branches, in several shapes and sizes, because the owner doesn't
   want them to look all the same, especially in scenery. Bushes are one simple round shape with
   soft puffs: never lumpy, low on the grass, the stems mostly hidden.
+- Fruit trees and bushes are bought as seeds and grow up (README "Fruit trees and berry bushes", `Tune.PLANT_STAGES`,
+  `tools/plant_stages.py`; the owner's pick, "looked after": pebbles, a name tag, a stake with a ribbon). Nothing wilts and tending is never a
+  chore. The first Beginner cup wins a shovel (it digs seeds in by itself), the second a watering can (tap a growing plant): the owner's idea,
+  `Tune.TOOLS`, `scripts/garden_tool.gd`, `tools/garden_tools.py`, test `--tools`; they only ever speed growing up. Dinos
+  help too, each in its own way by personality (`scripts/plant_care.gd`, `Tune.CARE`, test `--tend=shy`; no personality is better at it: keep it so). Planned next, only when the
+  owner says so: a player character. Anything dinos do with a tree: check `Plant.grown()`.
 - Wishes (README "Wishes", `scripts/wishes.gd`, `Tune.WISHES`): little things a dino
   would love to do today, by personality. A suggestion, never a chore: no penalty,
   no streaks, at most two at a time in a garden. When adding something new to do,
   think about a wish for it. Never one that gives a surprise away.
+- The scrapbook (README "The scrapbook", `scripts/scrapbook.gd`, `book.gd`, `snaps.gd`, `Tune.BOOK`, `tools/make_stickers.py`: rerun after changing how a
+  dino, rival or plant looks): a sticker album, the owner's pick of `concepts/scrapbook/`. Stickers for dinos, second evolutions, rivals and plants, real
+  photos of big moments, and a prize for a full page. New kinds, rivals, plants and moments need a sticker or a line there. Never hint at surprises in it.
+  Dino dreams (`concepts/dino_dreams/`) were drafted as another tab: only if the owner says so.
+- Sheepy girl is playable (`godot/player/`: `girl.gd`, `girl.glb`, `signpost.gd`; README "Sheepy girl, the playable demo"), in the published game too, but only
+  as an option: Settings → Extras → "Play as sheepy girl", off until switched on (the owner's wish). Nothing outside that folder may `preload` from it, so she's only loaded when wanted. Test `--girl=hold --baby=none --who=-1`.
+- Dinos are half the size they were (`Tune.DINO_SIZE` 0.5; the owner's wish, everywhere: gardens, races, Colosseum). `DinoData.size()` is how big one is in
+  the world, `grown_by()` how big for a dino. What's made for dinos is sized by `Tune.FITS` / `Decor.fit()` (nests, eggs, toys, chairs): do the same for new
+  things, measure gaps with the dino's own size, and bring cameras in close. README "How big dinos are".
+- She can shake trees, pick fruit, feed dinos by hand, water growing plants, carry any dino, and use her signpost for other gardens, the Shop and the races. The plaza, Shop, races and
+  bouts keep the view they have: no walking round in there as her (the owner's wish, for now). The owner may send more characters to prototype: keep `girl.gd` easy to reuse.
+- The player character (sheepy girl, the owner's own) is being drafted in `concepts/sheepy_girl/`. The goal is the owner's
+  "dream" picture (soft clay: big petal locks with hooked tips, C-shaped horns, hair-colored ears, whites in her eyes, chunky cuffs and pleats): `make_dream.py` is
+  modeled from it (`show_dream.gd`, `clay.gdshader`, sheets 16 to 32). Never put that picture or their sketches in the repo. Earlier drafts: G, H, G2. The owner
+  likes wide round cheeks. The clay model is far too detailed for the game.
+  The owner wants her to mesh with the dinos' early-2000s console feel: `make_dream.py -- --console` makes `girl_console.glb`, the same girl in about 34,000
+  triangles with flat colors and hair that fades to an accent color at its tips, shown with the dinos' own shading and line (`con_…` views and `--garden=`
+  in `show_dream.gd`; sheets 33 to 42). The bold line goes only round her outside: across her face it looked like cross eyebrows.
+  Her side profile is traced from the owner's picture (`SIDE` in `make_dream.py`: keep it). She has to be able to pick up, cuddle and rock at least baby dinos
+  (the owner's wish): her arms bend by shape keys (`HOLDS`: "Reach", "Under", "Round"), poses `reach`, `cuddle`, `rock` in `show_dream.gd`. A baby fits in her arms at about 40%
+  of its size in the game, where dinos beside her are 60%.
+  The dinos are a kind of pet to the people of this world, so they may be a bit smaller next to her than real dinosaurs would be (the owner's idea; the newest try, sheet 32, shows them at 60% of their size in the game).
 - Pearl and Opal dinos (README "Pearl and Opal"; once Shiny and Jewel, which looked like balloon animals): Pearl is the
   owner's favorite, and Opal is pearl with glitter that flashes only where the light catches it (the owner's wish). The
   other sheens drafted, all liked and kept for later, are in `concepts/sheen/` (`NOTES.md`).

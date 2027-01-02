@@ -332,15 +332,112 @@ const PLANT_SHAPES := {
 	"SIZES": [0.92, 1.08],
 }
 
+# They're bought as seeds and grow up (the owner's pick of the drafts in concepts/growing_plants/; models:
+# tools/plant_stages.py, <kind>_<stage>.glb). from: seconds in the garden until it's that far ("": grown, and it bears
+# fruit); called: its name then (%s: the fruit); room: how much of the ground it takes up for now (when placing
+# things it always gets the room it'll need grown); tap: how far round it and how high a tap counts; shadow: how wide.
+# Nothing ever wilts. A plant that's growing has its "age" (seconds) saved; one without is grown.
+const PLANT_STAGES := {
+	"tree": [
+		{"id": "seed", "from": 0.0, "called": "%s seed", "room": 0.7, "tap": [0.85, 0.7], "shadow": 0.42},
+		{"id": "sprout", "from": 90.0, "called": "%s sprout", "room": 0.7, "tap": [0.85, 0.9], "shadow": 0.5},
+		{"id": "sapling", "from": 600.0, "called": "%s sapling", "room": 0.7, "tap": [0.85, 2.0], "shadow": 0.62},
+		{"id": "young", "from": 1260.0, "called": "young %s tree", "room": 0.9, "tap": [1.1, 3.1], "shadow": 0.85},
+		{"id": "", "from": 2100.0, "called": "%s tree", "tap": [1.45, 4.2]},
+	],
+	"bush": [
+		{"id": "seed", "from": 0.0, "called": "%s seed", "room": 0.7, "tap": [0.85, 0.7], "shadow": 0.42},
+		{"id": "sprout", "from": 60.0, "called": "%s sprout", "room": 0.7, "tap": [0.85, 0.9], "shadow": 0.5},
+		{"id": "little", "from": 360.0, "called": "little %s bush", "room": 0.75, "tap": [0.9, 1.0], "shadow": 0.72},
+		{"id": "", "from": 900.0, "called": "%s bush", "tap": [0.95, 1.45]},
+	],
+	"FAST": 20.0,         # with "Fast growing" on in Settings (for testing): this many times as fast
+	"FIRST_FRUIT": 0.3,   # just grown, its blossoms have set: the first fruit are up to this far along
+	"LOOK_S": 2.5,        # a dino may come and look at what's changed after this long
+}
+
+# ---- The scrapbook (scripts/book.gd what's in it, scrapbook.gd the screen, snaps.gd its photos) ----
+const BOOK := {
+	"EVERY": 3.0,            # it looks for something new this often (seconds)
+	"EVOLVED": 0.5,          # a second evolution gets its sticker once this much of it shows (see LEANING)
+	"PHOTOS": 36,            # this many photos at most: then an older everyday one makes room
+	"PHOTO": [480, 454], "PHOTO_QUALITY": 0.8,
+	"AGAIN_DAYS": 7.0,       # everyday moments: a new photo of the same thing after this many days…
+	"GAP_MIN": 8.0,          # …and never two everyday ones within this many minutes
+	# What gets its picture taken. always: every time; the others once in a while.
+	"MOMENTS": {
+		"hatch": {"always": true, "say": "Hello, %s!"}, "reborn": {"always": true, "say": "Welcome back, %s!"},
+		"grown": {"always": true, "say": "%s grew up"}, "birthday": {"always": true, "say": "%s turns %s"},
+		"cup": {"always": true, "say": "%s wins the %s cup!"}, "tree": {"say": "Grown from a seed: %s"},
+		"huddle": {"say": "Everybody's noses!"}, "nap": {"say": "%s and %s, all tired out"}, "sing": {"say": "A song for the %s"},
+		"castle": {"say": "%s's sandcastle"}, "splat": {"say": "%s couldn't help it"}, "snowman": {"say": "%s and the snowman"},
+	},
+	# A full page's prize. (egg: what's rolled for it, Eggs.roll; things: these go to your storage.)
+	"PRIZES": {
+		"dinos": {"word": "a Pearl egg", "icon": "🥚", "egg": {"finish": "shiny"}},
+		"evolved": {"word": "an Opal egg", "icon": "🥚", "egg": {"finish": "jewel"}},
+		"rivals": {"word": "a trophy", "icon": "🏆", "things": ["trophy"], "said": "A golden trophy! Put it in your garden from Decorate, under Put away. 🏆"},
+		"garden": {"word": "4 seeds", "icon": "🌱", "things": ["apple_tree", "peach_tree", "blueberry_bush", "raspberry_bush"], "said": "One of every seed! They're in Decorate, under Put away. 🌱"},
+	},
+	# Each kind's page: how babies become one (a hint until you've had one).
+	"KINDS": {
+		"blob": {"about": "Babies who like a bit of everything grow up to be blobs.", "hint": "Every baby starts out as one of these…"},
+		"triceratops": {"about": "A baby that trains Power most grows into one.", "hint": "Some babies never walk past a tree without bashing it…"},
+		"flyno": {"about": "A baby that trains Fly most grows into one.", "hint": "Some babies keep looking up at the sky…"},
+		"swim_dino": {"about": "A baby that trains Swim most grows into one.", "hint": "Some babies won't come out of the pond…"},
+		"run_dino": {"about": "A baby that trains Run most grows into one.", "hint": "Some babies just can't sit still…"},
+	},
+	"TURNS": {"swim": "Never leaves the pond…", "fly": "Loves a good breeze…", "run": "Can't sit still…", "power": "Never skips a tree…"},   # hints for second evolutions
+	# What rivals write beside their names.
+	"SIGNED": {"bramble": "…fine. You win.", "thistle": "Lucky wind.", "burr": "Again! AGAIN!", "nettle": "I let you win!",
+		"holly": "Well raced!", "edelweiss": "Fine flying!", "teasel": "0.2 seconds!", "sundew": "Zzz… well swum."},
+}
+
+
+# Tools for looking after plants, won with your first and second Beginner cups (any dino's, any kind: Cups.give_tool),
+# and yours for good (Game.unlocks). They only ever make things grow faster: nothing needs them. faster: how many times
+# as fast a plant grows. The shovel works by itself whenever a seed is planted, and its plant keeps growing faster all
+# the way up; water lasts until the plant's next stage (a tap on it, or 💧 in Decorate). Models: tools/garden_tools.py.
+const TOOLS := {
+	"ORDER": ["shovel", "watering_can"],
+	"shovel": {"a": "a shovel", "faster": 1.25, "news": "🎁 You won a shovel! It digs your seeds in for you, so they grow a quarter faster."},
+	"watering_can": {"a": "a watering can", "faster": 2.0, "news": "🎁 You won a watering can! Tap a growing plant to water it: it grows twice as fast until its next stage."},
+	"DROPS": 30, "POUR_S": 1.1,        # the can's sprinkle: how many drops, for how long
+	"WET": Color(0.60, 0.55, 0.60),    # how dark watered earth gets
+}
+
+# Dinos looking after growing plants, each in its own way (scripts/plant_care.gd): by themselves now and then, or when
+# you tap a plant that doesn't need water. It's always the same help, whoever gives it: no personality is better at it.
+const CARE := {
+	"CHANCE": 0.16, "REACH": 16.0,     # each idle moment; how far off it notices a plant (m)
+	"GROWS_S": 60.0,                   # a visit is worth this many more seconds of growing…
+	"GAP_S": 120.0,                    # …but the same plant not again for this long
+	"AFFECTION": 3,
+	"MANNER": 1.5, "PLAIN": 0.15,      # how surely it's its strongest trait's way; how likely just a pat is, if it has none
+	"SWAYS": 8, "SING_WITH": 12.0, "PAL_REACH": 14.0, "FRIENDSHIP": 2.0,   # singing: with a friend at least this close, this near
+	"HOPS": 8, "STOMPS": 3, "PATS": 5,
+	# gap: how far from the earth round it the dino stands (times its size).
+	"WAYS": {
+		"": {"gap": 0.72, "say": "%s is patting down the earth round the %s. 🐾"},
+		"social": {"gap": 0.78, "say": "%s is singing to the %s. 🎵"},
+		"curious": {"gap": 0.65, "say": "%s is checking how tall the %s is today. 🔍"},
+		"playful": {"gap": 0.6, "say": "%s is dancing round the %s. 🎈"},
+		"shy": {"gap": 0.8, "say": "%s is quietly keeping the %s company. 🌱"},
+		"brave": {"gap": 0.6, "say": "%s is standing guard over the %s. 🦁"},
+		"bossy": {"gap": 0.72, "say": "%s is telling the %s to grow. NOW. 😤"},
+	},
+}
+
 const DECOR := {
-	"apple_tree": {"label": "Apple tree", "price": 400, "icon": "🍎", "plant": "tree", "fruit": "apple", "radius": 1.3, "about": "Grows apples. Tap it to send your dino to bash it."},
-	"peach_tree": {"label": "Peach tree", "price": 400, "icon": "🍑", "plant": "tree", "fruit": "peach", "radius": 1.3, "about": "Grows peaches."},
-	"blueberry_bush": {"label": "Blueberry bush", "price": 250, "icon": "🫐", "plant": "bush", "fruit": "blueberry", "radius": 0.9, "about": "Grows blueberries."},
-	"raspberry_bush": {"label": "Raspberry bush", "price": 250, "icon": "🍓", "plant": "bush", "fruit": "raspberry", "radius": 0.9, "about": "Grows raspberries."},
+	"apple_tree": {"label": "Apple tree", "price": 150, "icon": "🍎", "plant": "tree", "fruit": "apple", "radius": 1.3, "about": "Grows apples. Tap it to send your dino to bash it."},
+	"peach_tree": {"label": "Peach tree", "price": 150, "icon": "🍑", "plant": "tree", "fruit": "peach", "radius": 1.3, "about": "Grows peaches."},
+	"blueberry_bush": {"label": "Blueberry bush", "price": 90, "icon": "🫐", "plant": "bush", "fruit": "blueberry", "radius": 0.9, "about": "Grows blueberries."},
+	"raspberry_bush": {"label": "Raspberry bush", "price": 90, "icon": "🍓", "plant": "bush", "fruit": "raspberry", "radius": 0.9, "about": "Grows raspberries."},
 	"nest": {"label": "Cozy nest", "price": 300, "icon": "🪺", "radius": 0.9, "use": "nap", "walk_over": true, "line": 1.4, "about": "Dinos rest twice as fast in here, and wake up well rested. Put a few together, and friends nap side by side."},   # (line: a thin ink line, the straws are fine)
 	"pine_tree": {"label": "Pine tree", "price": 150, "icon": "🌲", "radius": 1.5, "line": 3.0, "smooth_line": true, "about": "A big pine (the owner's model)."},
 	"little_pine": {"label": "Little pine", "price": 80, "icon": "🌲", "radius": 0.9, "line": 3.0, "smooth_line": true, "about": "A small pine."},
 	"flowers": {"label": "Daisies", "price": 50, "icon": "🌼", "radius": 0.45, "walk_over": true, "about": "A clump of daisies."},
+	"trophy": {"label": "Rivals' trophy", "icon": "🏆", "radius": 0.5, "prize": true, "low": true, "about": "Golden and very shiny. Every rival signed for it."},   # (prize: never sold)
 	"rock": {"label": "Mossy rock", "price": 90, "icon": "🪨", "radius": 0.8, "about": "A round boulder with moss on top."},
 	"lantern": {"label": "Lantern", "price": 120, "icon": "🏮", "radius": 0.9, "scale": 2.25,   # scale: about 3/4 of a fruit tree's height
 		"about": "A glowing lamp: a paper lantern, a tiki torch, a snow lantern, a brazier or a neon orb, to suit its garden."},
@@ -732,7 +829,7 @@ const TOYS := {
 	# early once Rest is down to STOP_REST.
 	"TRAMPOLINE": {
 		"MAT": 0.42,             # mat height (make_models.py TOY_MAT_Z)
-		"HOP": 6.5,              # how hard each bounce (up to ~1.5 m)
+		"HOP": 5.2,              # how hard each bounce (up to ~1 m)
 		"PUFFS": ["#ffc2dc", "#cdb6ff", "#a9d3ff", "#fff0c0"],   # a puff of cloud in one of these at every bounce
 		"PLAY_CHANCE": 0.04,
 		"SECONDS": [10.0, 16.0], "EXP_EVERY": 3.0, "STAMINA_EVERY": 6.0,
@@ -872,7 +969,7 @@ const MINIGAMES := {
 	"BALLOONS": [Color("#ff5a78"), Color("#4fb4ff"), Color("#ff8fd0"), Color("#5fe0a8"), Color("#b58cff")],
 	"STAR": {"EVERY": [0.7, 1.2], "MOST": 5, "LIFE": 4.5, "GOLD_LIFE": 3.0, "NEAR": [2.0, 9.0]},
 	# The camera follows the dino: [how close (share of the usual distance), degrees from above].
-	"CAMERA": {"star": [0.75, 35.0], "fish": [0.6, 42.0], "balloon": [0.8, 36.0], "boulder": [0.7, 38.0]},
+	"CAMERA": {"star": [0.65, 35.0], "fish": [0.52, 42.0], "balloon": [0.72, 36.0], "boulder": [0.72, 40.0]},
 	# Fish: at the Beach they stay within SEA_OUT m of the shore.
 	"FISH": {"SEA_OUT": 7.0, "EVERY": [0.9, 1.5], "MOST": 4, "LIFE": 7.0, "SPEED": 1.3, "GOLD_SPEED": 2.1, "TURN": [0.7, 1.5]},
 	"BALLOON": {"EVERY": [0.7, 1.1], "MOST": 5, "LIFE": 5.0, "DRIFT": 0.5,
@@ -948,6 +1045,13 @@ const FRIENDS := {
 	"GRUMPY_BELOW": 22.0,      # Fullness or Rest below this: grumpy
 	"SQUABBLE_CHANCE": 0.5,    # a grumpy hello turns into a squabble this often...
 	"SQUABBLE": -6.0,          # ...which sours it this much
+	# A wish to see a friend (dino.go_see): it goes after it, whatever little thing the friend's up to. Only these
+	# can't be called on; these stop for a moment; any other goes on with what it's doing and is greeted there.
+	"SEE_NOT": ["sleep", "cocoon", "carried", "party", "minigame", "court", "fly", "practice", "spar"],
+	"SEE_STOPS": ["walk", "inspect", "follow", "peek", "greet", "what_now"],
+	"SEE_S": 25.0, "SEE_SPEED": 3.4,   # how long it'll keep after it, how fast (m/s)
+	"SEE_NEAR": 2.2, "SEE_OVER_WATER": 4.5,   # this near is there (m), and from the bank to one that's swimming
+	"SEE_DROP": 4.0,           # set down this near each other counts as well
 }
 # Things dinos do together (dino.gd "Together"; garden.gd checks).
 const TOGETHER := {
@@ -1181,14 +1285,14 @@ const SHADOW := {
 	"DINO": 0.78,                     # radius under a grown dino (meters, scales with size)
 	"TREE": 1.05, "BUSH": 0.95,       # under trees and bushes
 	"DECOR": 0.75,                    # × the decor's room (Tune.DECOR radius)
-	"EGG": 0.42,
+	"EGG": 0.27,
 	"FLY_SHRINK": 0.25,               # how fast it shrinks as the dino rises (per meter)
 }
 
 const CAMERA := {
 	"FOV": 38.0,
-	"TARGET": Vector3(-5.0, 2.0, -3.0),  # the whole-garden view (the owner's favorite angle) looks here...
-	"DISTANCE": 20.0,                 # ...from this far away...
+	"TARGET": Vector3(-5.0, 1.4, -1.0),  # the whole-garden view (the owner's favorite angle) looks here...
+	"DISTANCE": 17.5,                 # ...from this far away...
 	"PITCH": 26.0,                    # ...this many degrees from above...
 	"YAW": 9.5,                       # ...turned this many degrees...
 	"NARROW_X": -2.5,                 # ...and nearer the middle (x) on phones held upright, so the dinos stay in view. (A garden can have its own: "view" in GARDENS, [x, yaw, x upright])
@@ -1203,9 +1307,9 @@ const CAMERA := {
 	"DRAG_TURN": 0.3,                 # degrees per pixel of right-drag
 	"EDGE": 0.04,                     # mouse this close to a side pans (share of the width)
 	"EDGE_SPEED": 6.0,                # m per second
-	"FOCUS_VIEW": 3.0,                # zoomed in on a dino: the open space beside its card shows at least this many m of garden top to bottom...
-	"FOCUS_VIEW_W": 3.2,              # ...and this many across
-	"FOCUS_PITCH": 20.0,              # ...this many degrees from above (and shifted so the dino sits in the open space beside or above its card)
+	"FOCUS_VIEW": 1.8,                # zoomed in on a dino: the open space beside its card shows at least this many m of garden top to bottom...
+	"FOCUS_VIEW_W": 1.75,              # ...and this many across
+	"FOCUS_PITCH": 25.0,              # ...this many degrees from above (and shifted so the dino sits in the open space beside or above its card)
 	"FOCUS_WATER": 16.0,              # ...and this much more from above while it's in the water, to see over the bank
 	"SMOOTH": 4.0,                    # how quickly the camera eases (higher = snappier)
 	"SMOOTH_FLYING": 7.0, "FLYING_BACK": 1.3,   # following a dino that's flying: quicker than that, and from this many times as far
@@ -1297,6 +1401,14 @@ const GROWN := {
 }
 
 # ---- Species ----
+# How big every dino is beside the world around it (the owner's wish: half of what it was, 1.0,
+# before sheepy girl came along). Anything that has to fit a dino is measured with this too.
+const DINO_SIZE := 0.5
+# Being so little: quicker steps, a bit slower over the ground, hops that suit it (1: as when they were big).
+# What's made for them (nests, eggs, and these toys) is this much of the size its model was made.
+const FITS := {"NEST": 0.65, "EGG": 0.6, "TOYS": {"ball": 0.65, "bounce": 0.65, "run": 0.62, "igloo": 0.65, "sled": 0.65, "lounge": 0.7}}
+const LITTLE := {"STEPS": 1.5, "PACE": 0.8, "HOPS": 0.75}
+
 # scale: how big the model shows; speed: walk speed multiplier.
 const SPECIES := {
 	# model: which 3D model; shape: hint shapes shown in full (0 to 1);
@@ -1460,6 +1572,7 @@ const WISHES := {
 		"dance": {"icon": "💃", "say": "wants to dance today", "hint": "Tap Go to send it to the music.", "likes": {"social": 0.4, "playful": 0.6}},
 		"lap": {"icon": "⏱", "say": "wants to run a lap of the track", "hint": "Tap Go, or drop it on the track.", "likes": {"brave": 0.8}},
 		"cards": {"icon": "🔮", "say": "wonders what the cards say", "hint": "Take it to the Fortune Teller.", "likes": {"curious": 0.9}},
+		"tend": {"icon": "🌱", "say": "wants to help a plant grow today", "hint": "Tap Go, or tap a plant that's growing.", "likes": {"social": 0.4, "curious": 0.4, "shy": 0.5}},
 		"decor": {"icon": "🪴", "say": "wants to see something new in the garden", "hint": "Place anything from Decorate.", "likes": {"curious": 0.9}},
 	},
 }
@@ -1474,7 +1587,7 @@ const NATURE := {
 		"play": {"playful": 0.012}, "tag": {"playful": 0.006, "social": 0.003}, "bounce": {"playful": 0.004}, "ball": {"playful": 0.004}, "fetch": {"playful": 0.006, "social": 0.002}, "pounce": {"playful": 0.005}, "castle": {"playful": 0.004, "curious": 0.003}, "snowman": {"social": 0.004}, "peekaboo": {"playful": 0.005}, "lounge": {"shy": -0.002}, "minigame": {"playful": 0.012}, "prank": {"playful": 0.005},
 		"fly": {"brave": 0.012}, "race": {"brave": 0.012}, "won": {"brave": 0.010}, "bout": {"brave": 0.015}, "comfort": {"brave": 0.008}, "bash": {"brave": 0.003}, "jog": {"playful": 0.004}, "flutter": {"brave": 0.004}, "sled": {"brave": 0.006}, "statue": {"brave": 0.004}, "bell": {"brave": 0.003, "curious": 0.003},
 		"inspect": {"curious": 0.003}, "explore": {"curious": 0.012}, "paddle": {"curious": 0.006}, "float": {"shy": -0.002, "social": 0.002}, "track": {"curious": 0.008}, "new_garden": {"curious": 0.03}, "strange_food": {"curious": 0.010},
-		"coaxed": {"shy": -0.012, "curious": 0.004}, "soothed": {"shy": -0.008}, "scared": {"shy": 0.004}, "lonely": {"shy": 0.004},
+		"tend": {"social": 0.003, "curious": 0.002}, "coaxed": {"shy": -0.012, "curious": 0.004}, "soothed": {"shy": -0.008}, "scared": {"shy": 0.004}, "lonely": {"shy": 0.004},
 	},
 	"BABY": 2.5,                 # childhood counts this much more
 	"PER_HOUR": [0.08, 0.30],    # at most this much for each trait in an hour of play: grown, a baby
@@ -1837,7 +1950,7 @@ const COLOSSEUM := {
 	"WIND_UP": 0.42, "CHARGE": 0.24, "IMPACT": 0.72, "SETTLE": 0.22,   # seconds, as watched
 	"RING_R": 3.1,              # the mat's radius in meters
 	"HEELS": 0.58,              # pushed all the way, its middle is this far inside the edge (heels right on it)
-	"GAP": 0.38,                # between clashes each stands this far (m) from where they meet
+	"GAP": 0.24,                # between clashes each stands this far (m) from where they meet
 	"STEP_BACK": 0.14,          # …and steps back this much more to wind up
 	"KNOCK_PAST": 0.3,          # a knocked-back dino flies up to this much farther, then steps in again
 	"OUT_PAST": 1.05,           # out of the ring: it lands this far past the edge, on the lower ring
@@ -1878,7 +1991,7 @@ const RACEWAY := {
 	"FLAG_EVERY": 7.0,           # flags (or balloons) down both sides of a race's way, this far apart (m)
 	"NEXT_S": 4.5,               # the "Next" sign comes up this long before a new piece (s)
 	"HOOP": 4.6,                 # the hoops' size (m from the middle)
-	"CAMERA": {"BACK": 8.8, "SIDE": 1.8, "UP": 5.0, "AHEAD": 4.5},   # behind your dino (m)
+	"CAMERA": {"BACK": 5.9, "SIDE": 1.3, "UP": 3.3, "AHEAD": 3.6},   # behind your dino (m)
 	"MAP_FOV": 24.0,             # the view of the whole island before a race
 	"OWN_RIVALS": [6.0, 1.0],    # a race of your own: rivals at least this good, else this × your dino
 	# Your dinos against each other: how far apart they are is squeezed (1: not at

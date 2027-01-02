@@ -97,6 +97,8 @@ class Frame extends Control:
 		_say.text = text
 		_say_t = 7.0
 
+	func saying() -> bool: return _say_t > 0.5
+
 	func side() -> float: return (9.0 if tall else 16.0) * u
 	func top() -> float: return (58.0 if tall else 50.0) * u
 	func tongue() -> float: return _tongue
@@ -401,6 +403,40 @@ class StripButton extends BaseButton:
 				line.call([Vector2(-9, 9), Vector2(-9, 2), Vector2(-3, 3)])
 		pen.done(self)
 		draw_string(Ui.title_font(), Vector2(42.0 * u, size.y * 0.5 + 5.4 * u), word, HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * u), Ui.INK)
+
+
+# ---- How many new things ----
+
+## A little round badge with a number, on the corner of a button. It pops when the number goes up.
+class News extends Control:
+	var _n := 0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func place(at: Vector2, r: float, n: int) -> void:
+		visible = n > 0
+		position = at
+		if r != size.x:
+			size = Vector2(r, r)   # (its middle is its corner: r is how big round it is)
+			queue_redraw()
+		if n == _n:
+			return
+		if n > _n:
+			scale = Vector2.ONE * 1.6
+			create_tween().tween_property(self, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_n = n
+		queue_redraw()
+
+	func _draw() -> void:
+		var r := size.x
+		if r < 4.0:
+			return
+		var pen := Pen.new()
+		pen.dot(Vector2.ZERO, r, Ui.INK)
+		pen.dot(Vector2.ZERO, r - 2.5, Color.WHITE)
+		pen.done(self)
+		draw_string(Ui.title_font(), Vector2(-r, r * 0.40), str(mini(_n, 99)), HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, int(r * (1.1 if _n < 10 else 0.9)), Ui.INK)
 
 
 # ---- A coin ----
@@ -975,7 +1011,7 @@ class Sheet extends PanelContainer:
 
 	## What to say, top to bottom: words (a line in the hand font),
 	## {"tags": [[what, how much, color], …]} (black tags side by side),
-	## {"news": words} (something opened or won, on a bright strip) or
+	## {"news": words} (something opened or won, on a bright strip; "pic": with its picture) or
 	## {"small": words} (a quieter line).
 	func fill(items: Array) -> void:
 		for c in said.get_children():
@@ -990,7 +1026,7 @@ class Sheet extends PanelContainer:
 				said.add_child(_words(it.small, 17, Ui.SOFT))
 			elif it.has("news"):
 				for t in String(it.news).split("\n", false):
-					said.add_child(_news(t))
+					said.add_child(_news(t, it.get("pic")))
 			elif it.has("tags"):
 				var row := HFlowContainer.new()
 				row.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -1019,11 +1055,28 @@ class Sheet extends PanelContainer:
 		row.add_child(Ui.words(much, 21, c))
 		return p
 
-	func _news(t: String) -> Control:
+	func _news(t: String, pic: Texture2D = null) -> Control:
 		var p := PanelContainer.new()
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		p.add_theme_stylebox_override("panel", Ui.pad(Ui.box(Ui.LEMON, 16, 7, 3), 12, 5))
-		p.add_child(_words(t, 19, Ui.INK))
+		if pic == null:
+			p.add_child(_words(t, 19, Ui.INK))
+			return p
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		p.add_child(row)
+		var r := TextureRect.new()
+		r.texture = pic
+		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		r.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		r.custom_minimum_size = Vector2(72, 72)
+		r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(r)
+		var l := _words(t, 19, Ui.INK)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(l)
 		return p
 
 

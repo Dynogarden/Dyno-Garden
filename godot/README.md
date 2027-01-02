@@ -605,6 +605,35 @@ anything that would now stand in the water steps onto the bank. Then run
   puffs (`BUSH`): never lumpy, and low, with just a hint of stem (the owner's
   wishes). Fruit hang where you can see them (five on a tree, three on a bush:
   saves count on that).
+- They're bought as seeds and grow up by themselves (`Tune.PLANT_STAGES`; the owner's pick, "C, looked after", of the drafts
+  in `concepts/growing_plants/`). A tree: seed, sprout, sapling tied to a stake, young tree in blossom, grown (35 minutes). A bush: seed,
+  sprout, little bush in blossom, grown (15). Until it's grown it has a ring of pebbles and a name tag with its fruit. Nothing wilts.
+  - Models: `tools/plant_stages.py` (`make_models.py -- --only=plant_stages`, then import and rerun `draw_things.gd`),
+	`<kind>_<stage>.glb`. Pebbles and the painting on the tag get no ink line (`Plain_Bits`), and no snow lies on the earth or wood.
+  - A growing plant's entry has its "age" in seconds; one without is grown, so older saves' and the gardens' own first trees are. It grows
+	while its garden is open, for up to an hour of time away, and not in your hand or your things (`Plant._grow_up`). "Fast growing" in
+	Settings is 20 times as fast.
+  - Each stage is a kind of its own in Decorate and the Shop: "apple_tree:seed", "apple_tree:sapling", "apple_tree" (`Plant.kind_of`,
+	`called`, `price_of`). Only seeds are for sale. The packets: `tools/make_packets.py`, with the owner's fruit drawings.
+  - It always gets the room it'll need grown (`Plant.space`); dinos walk round what there is now (`radius`). They bash, raid and hog
+	only grown ones (`grown`), and one may come to look when it's grown a stage.
+  - Fruit still growing are green (`FruitLook.set_unripe`; tinting a red apple green made it brown).
+- Tools (`Tune.TOOLS`, `scripts/garden_tool.gd`, `plant.gd`): your first Beginner cup (any dino's, any kind) wins a shovel, the next
+  one a watering can (`Cups.next_tool`; given in `race.gd`, kept in `Game.unlocks`). Cups won before there were any count: `Cups.late_tools`
+  gives them on loading and the garden says so once (`Game.late_tools`).
+  - The shovel digs in whatever seed or growing plant you put down, by itself ("dug" in its entry): it grows 1.25 times as fast until it's
+	grown. Water (a tap on a growing plant, or 💧 in Decorate; "wet") doubles that until its next stage, and its earth stays dark meanwhile.
+	With both, always watered, a tree takes 14 minutes instead of 35. Nothing needs either: they only speed things up.
+  - Models: `tools/garden_tools.py` (`make_models.py -- --only=tools`, then import and `draw_things.gd -- --check --only=shovel,watering_can`
+	for the pictures on the results). The heap of earth is a piece of its own, "Soil". Test `--tools`.
+  - Test: `--decor=apple_tree:sapling,0,3`.
+- Dinos help growing plants (`scripts/plant_care.gd`, `garden.care`, `Tune.CARE`), each as its personality would: friendly ones sing to it (a friend
+  comes to sing along), curious ones sniff and check who's taller, playful ones hop all the way round it, shy ones lie down and keep it company,
+  brave ones stand guard, bossy ones stomp and tell it to grow, and one with no clear leaning pats the earth down (`way_of`). By themselves now and then,
+  or tap a growing plant with a dino chosen (one that's thirsty gets water first, if you have the can). Each visit is worth `GROWS_S` of growing
+  (`Plant.cared_for`), the same whoever helps, and a plant isn't helped again for `GAP_S` ("cared" in its entry). There's a wish for it ("tend").
+  The plant stays solid while the dino you're watching tends it (`_fade_around_focus`).
+  Test `--tend=social|curious|playful|shy|brave|bossy --decor=apple_tree:sapling,0,1`. Still to come, if the owner says so: a player character.
 - Scenery trees and bushes (the koi pond, the plaza) are lighter ones without fruit,
   `grove_….glb`, with real cherry trees and a young shape too, placed in mixed shapes
   and sizes by `tools/bake_arena.gd` (`_trees`) and `tools/bake_plaza.gd` (`_grove`)
@@ -883,12 +912,38 @@ with a Go button that starts it.
   dino; the celebration waits until the garden is showing.
 - "Misses" is for a friend in another garden (or Dino Storage, once it's open);
   it comes true when they live in the same one.
+- Seeing a friend ("pal", `Dino.go_see`, `Tune.FRIENDS` "SEE_…"): the owner wants it lenient. The dino goes after its friend wherever that one's off to; one that's
+  strolling or sniffing stops a moment, one that's eating, swimming, bouncing or tending a plant is greeted as it goes on, and they never squabble. Only
+  `SEE_NOT` (asleep, flying, racing…) has to wait. Setting either down near the other does it too. Zoomed in, the friend stays solid (`Dino.sees`) instead of fading.
 - A new kind: a line in `KINDS`, when it's possible, what Go does (`start`), and
   `Wishes.did` where it happens. Nothing that gives a surprise away (the hole,
   Riff's face, dragonfruit).
 - Saved per dino (`wish`, `wishes`: how many came true, on the About page).
 
 Test: `--wish=swim` (or any other kind).
+
+## The scrapbook
+
+A sticker album of everything you've found (`scripts/scrapbook.gd`, `garden.open_scrapbook`; the owner's pick, "sticker album", of the drafts
+in `concepts/scrapbook/`). A screen of its own like the shop, from the Scrapbook button under Decorate, which counts what's new.
+
+- What's in it: `scripts/book.gd` (`Book`), saved as `Game.book`: "got" (a sticker's id → who, when), "photos", "prizes" taken, and "new".
+  `Book.look()` runs every `Tune.BOOK.EVERY` s and finds dinos, second evolutions (leaning at least `EVOLVED`), rivals beaten in all five
+  races and plants growing from seed; `Plant._grow_up` adds each stage. An older save gets what it can show for itself, without dates.
+- Tabs: Dinos (five kinds, four second evolutions each), Rivals (they sign it), Garden (each plant's stages, your five gardens) and Memories.
+  What you haven't found is a dashed gray shape with a hint (`Tune.BOOK.KINDS`, `TURNS`, `Scrapbook._how`). Never hint at the hole, Riff's
+  face or dragonfruit. Wide windows show two pages, upright phones one.
+- Full pages have a prize, taken with a button (`Tune.BOOK.PRIZES`, `Book.take_prize`): five kinds → a Pearl egg, then all twenty second
+  evolutions → an Opal egg; eight rivals → a golden trophy (Tune.DECOR "trophy", "prize": never for sale); all the plants → one of every seed.
+- Memories are real photos, taken by themselves (`scripts/snaps.gd`, `Snaps.take`, `Tune.BOOK.MOMENTS`): a second small camera looks for an
+  angle with nothing in the way. Hatching, growing up, birthdays, cups and grown trees always; huddles, naps, songs and the like only
+  once every `AGAIN_DAYS` days. At most `PHOTOS`; the everyday ones go first. They're files in `user://photos`, and travel in a saved file
+  ("Save to a file", `Book.pack`) but not in the ordinary save. To leave something out of photos, put it on `Snaps.HIDDEN` (the gold ring is).
+- Stickers: `python tools/make_stickers.py` (`art/ui/book/`, each with its gray shape). Rerun it after changing how a dino, rival or plant looks:
+  first `concepts/scrapbook/take_photos.gd` for the pictures it cuts out.
+- Dreams (`concepts/dino_dreams/`) would be a fifth tab: only if the owner says so.
+
+Test: `--scrapbook[=dinos|rivals|garden|memories[,page]] [--found=all|some[,old]] [--bookat=SECONDS]`; photos in tests go to `user://test_photos`.
 
 ## The sweater and what goes over it
 
@@ -2100,3 +2155,46 @@ the green in its middle are a little higher than the tracks (`Raceway.FLOOR`,
   under it. An accessory can have colors of its own besides the usual ones
   (`looks`: brown with a reddish-brown band, cream and coral; `Gear.colors`,
   `color_of`, `color_label`), and `first` is what the shop sells until you own it.
+
+## Sheepy girl, the playable demo
+
+Settings → Extras → "Play as sheepy girl" puts the player character in the garden (`player/girl.gd`, `player/girl.glb`, which is a copy of
+`concepts/sheepy_girl/models/girl_console.glb`: build it with `make_dream.py -- --console` and copy it over again after changing her). She's
+optional, in the published game too: off in a new game and after every reload, until you switch her on. She's loaded only then.
+
+- **You steer her**: WASD / arrows, a stick under the left thumb on touch, or a tap on the grass. Dragging looks round her, zooming works as usual.
+- **Sprint and jump**: Shift or the stick pushed right to its edge (it turns yellow) to run; Space or Jump to jump, also on the run and with a baby in her
+  arms, unless it's asleep. She runs by herself to anywhere far off.
+- **Her happy face**: eyes shut and a small smile while she pets, hugs and cuddles (`POSES` "shut"). She picks a side of the dino where you can see it (`_hidden`).
+- **Up to four buttons** (X, C, V, B, plus Jump on Space; `_choices`) change with what's near. A dino: Pet, Pick up, Feed, Hug (grown ones). In her arms:
+  Rock, Put down, Twirl, Feed. A tree or bush: Shake, Pick fruit; still growing: Water (needs the watering can). Fruit on the grass: Gather. The signpost:
+  Gardens, Shop, Races. Nobody near: "Come here!", Ball. On upright phones they stand in pairs beside the stick, so they never cover who she's with.
+- **Tapping** a dino, tree, bush, fallen fruit or the signpost sends her over (while she's out, a tapped tree sends her and not your dino). A tapped signpost
+  keeps its buttons even with a dino beside her (`tapped_post`).
+- **Any dino can be picked up**, grown ones and second evolutions too.
+- **Trees and fruit**: `_shake` drops three ripe fruits at her feet; `_pick_fruit` puts one in her hands, and it counts in the basket straight away. She stands
+  beside the trunk, a bit in front, and the view rises for the crown (`view_up`); what she's busy with doesn't fade (`busy_with`).
+- **Feeding** (`_feed`, `_feed_held`): the dino eats from her hands or in her arms (`Dino.feed(id, by_hand)`). She gives what she's holding, else its favorite,
+  else whatever there's most of (`_food`); never special fruit by herself.
+- **Her signpost** (`signpost.gd`, `SPOTS` per garden, else the nearest free spot) opens the Gardens wheel, the Shop and the races. Those, and bouts, keep the
+  view they always had: she doesn't walk round in there (the owner's wish). A dino in her arms comes along to another garden if there's room (`travel`) and
+  is the one picked for the races.
+- **To the dinos she's "you"**: `garden.camera_position()` and `near_you()` answer with her while she's out, so they look at her and bring the ball to her.
+- A baby in her arms has the action "carried" (so everything that leaves a carried dino alone leaves this one alone); `Dino.lulled` is asleep in her arms. It
+  eases to a size that suits her arms (`_arm_scale`), and its ink line comes closer (`LINE_CLOSE`) or it would be lost inside her.
+- Her own ball is never saved and can't be picked, moved or put away with the garden's things (meta "hers").
+- She isn't saved either: she comes along to the next garden, and is gone after a reload.
+
+Test: `--girl[=pet|hug|hold|rock|nap|up|down|ball|throw|call|walk|run|jump|runjump|holdjump|off|card|feed|trip|
+give|feedheld|shake|pick|gather|water|post|travel|races]` with `--shot`, `--who=N` (-1: the newest dino, with `--baby=none`), `--near=6` (camera distance),
+`--plant=N` (which tree; -1 the newest: `--tools --decor=apple_tree:sapling,0,1 --girl=water --plant=-1`), `--freeze=S` (stop S seconds in), `--fruit=ID`, `--to=GARDEN`, `--full` (no room there).
+
+## How big dinos are
+
+`Tune.DINO_SIZE` (0.5) is how big every dino is beside the world; it was 1 until sheepy girl came along. It goes into `DinoData.size()`, which the garden, races,
+crowd, portraits, shop and wardrobe all measure with (`grown_by()` is the same without it: how grown a dino is). Besides that:
+
+- `Tune.LITTLE`: quicker steps, a slightly slower walk and lower hops. `Dino.hop(v, true)` is exact, for reaching something (the bell, the trampoline's mat).
+- `Tune.FITS`: nests, eggs, balls, trampolines, the treadmill, igloo, sled and chairs are smaller to match (`Decor.fit()`, which `radius()` includes). Trees,
+  fruit, the sandcastle, the snowman, race tracks and other scenery kept their size.
+- Cameras: `CAMERA.FOCUS_VIEW`, `DISTANCE`, `RACEWAY.CAMERA` and `MINIGAMES.CAMERA` are closer. What you tap a dino by stayed larger than it is, for phones.

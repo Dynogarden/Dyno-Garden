@@ -30,6 +30,7 @@ var post := ""                   # a dino code that came in the page's link, not
 var records := {}                # the best time anyone's run each race in: Cups.time_key -> {"time", "id", "who"}
 var minigames := {}              # garden minigames: id -> {"day", "today" (today's best), "best" (ever)}
 var unlocks: Array = []            # things opened for good (patterned bandanas)
+var book := Book.empty()         # your scrapbook: what you've found, grown and seen (Book)
 var eggs := []                           # eggs in the garden: an egg (see Eggs) + "x", "z", "left" (seconds), "rocks"
 var shop := {"eggs": [], "restock_at": 0.0}   # eggs on sale (each with "sold"), and when they're restocked
 var passing_on := false                  # Settings → Extras: dinos without a strong bond don't come back at the end of their life
@@ -266,6 +267,14 @@ func all_dinos() -> Array:
 	return out
 
 
+## The shovel and the watering can (Tune.TOOLS), won in the Beginner cups.
+func has_tool(id: String) -> bool:
+	return id in unlocks
+
+
+var late_tools := []          # just given for cups won before there were any: the garden tells you
+
+
 func has_track(gid: String) -> bool:
 	return "track_" + gid in unlocks
 
@@ -438,6 +447,7 @@ func new_game() -> void:
 	storage = []
 	wardrobe = []
 	unlocks = []
+	book = Book.empty()
 	shop = {"eggs": [], "restock_at": 0.0}
 	var colors := Tune.COLORS.keys()
 	colors.erase("teal")
@@ -505,6 +515,7 @@ func rename_dino(d: DinoData, text: String) -> bool:
 	for k in records:
 		if records[k].get("id", "") == d.id:
 			records[k].who = to
+	Book.renamed(d)
 	var lap: Dictionary = minigames.get("lap", {})
 	if lap.get("id", "") == d.id or not lap.has("id") and lap.get("who", "") == was and not same:
 		lap["who"] = to
@@ -549,8 +560,9 @@ func save_game() -> void:
 		f.store_string(save_text())
 
 
-## The whole game as text: what a save file holds.
-func save_text() -> String:
+## The whole game as text: what a save file holds. whole: with the scrapbook's
+## photos in it, for a file to keep or take to another device.
+func save_text(whole := false) -> String:
 	saved_at = Time.get_unix_time_from_system()
 	var gs := {}
 	for id in gardens:
@@ -561,8 +573,10 @@ func save_text() -> String:
 		"storage": storage, "muted": muted, "music": music_on, "fastGrow": fast_grow, "passingOn": passing_on,
 		"shop": shop, "wardrobe": wardrobe, "unlocks": unlocks, "minigames": minigames, "records": records, "visitors": visitors.map(func(d): return DinoCode.kept(d)),
 		"garden": garden_id, "gardens": gs,
-		"box": box.map(func(d): return d.to_dict()), "pit": pit.map(func(d): return d.to_dict()), "hole": hole,
+		"box": box.map(func(d): return d.to_dict()), "pit": pit.map(func(d): return d.to_dict()), "hole": hole, "book": book,
 	}
+	if whole:
+		data["pictures"] = Book.pack()
 	return JSON.stringify(data, "\t")
 
 
@@ -587,6 +601,7 @@ func load_game() -> void:
 	unlocks = data.get("unlocks", [])
 	minigames = data.get("minigames", {})
 	records = data.get("records", {})
+	book = Book.read(data.get("book"))
 	visitors.clear()
 	for code in data.get("visitors", []):
 		var v: Variant = DinoCode.read(str(code))
@@ -643,6 +658,9 @@ func load_game() -> void:
 	if all_dino_count() == 0 and not gardens.values().any(func(g): return not g.eggs.is_empty()):   # (the last one may be an egg just now)
 		new_game()
 	Cups.late_jackets(all_dinos())
+	late_tools = Cups.late_tools(all_dinos())
+	if not data.has("book"):   # (from before there was a scrapbook: everything you've found already is in it)
+		Book.look(true)
 	saved_at = float(data.get("savedAt", Time.get_unix_time_from_system()))
 	loaded_away = maxf(0.0, Time.get_unix_time_from_system() - saved_at)
 	_catch_up(loaded_away)
@@ -705,7 +723,7 @@ func check_save(text: String) -> Dictionary:
 	if typeof(data.get("version", 1)) == TYPE_FLOAT and float(data.get("version", 1)) > 3.0:
 		return no.call("That save is from a newer version of the game.")
 	var kinds := {"coins": TYPE_FLOAT, "basket": TYPE_DICTIONARY, "storage": TYPE_ARRAY, "wardrobe": TYPE_ARRAY, "unlocks": TYPE_ARRAY,
-		"minigames": TYPE_DICTIONARY, "records": TYPE_DICTIONARY, "visitors": TYPE_ARRAY, "shop": TYPE_DICTIONARY, "box": TYPE_ARRAY, "pit": TYPE_ARRAY, "hole": TYPE_DICTIONARY, "gardens": TYPE_DICTIONARY,
+		"minigames": TYPE_DICTIONARY, "records": TYPE_DICTIONARY, "visitors": TYPE_ARRAY, "shop": TYPE_DICTIONARY, "box": TYPE_ARRAY, "pit": TYPE_ARRAY, "hole": TYPE_DICTIONARY, "gardens": TYPE_DICTIONARY, "book": TYPE_DICTIONARY, "pictures": TYPE_DICTIONARY,
 		"dinos": TYPE_ARRAY, "decor": TYPE_ARRAY, "eggs": TYPE_ARRAY, "savedAt": TYPE_FLOAT, "garden": TYPE_STRING}
 	for k in kinds:
 		if data.has(k) and typeof(data[k]) != kinds[k]:
@@ -746,6 +764,11 @@ func switch_to(text: String) -> bool:
 		return false
 	save_game()
 	_backup(FileAccess.get_file_as_string(save_path), "before_load")
+	var data: Dictionary = JSON.parse_string(text)
+	if data.has("pictures"):   # (the scrapbook's photos go back beside the save)
+		Book.unpack(data.pictures)
+		data.erase("pictures")
+		text = JSON.stringify(data, "\t")
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if not f:
 		return false

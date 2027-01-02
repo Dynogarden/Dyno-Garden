@@ -388,7 +388,7 @@ func prey_for(d: Dino) -> Dino:
 ## all along.
 func stalk(d: Dino, o: Dino, noticed := randf() < Tune.POUNCE.NOTICED) -> void:
 	_last_stalk = _t
-	var behind: Vector3 = garden.nature.beside(o.position, 2.7, o.position - Vector3(sin(o._face), 0, cos(o._face)) * 3.0)
+	var behind: Vector3 = garden.nature.beside(o.position, 1.8, o.position - Vector3(sin(o._face), 0, cos(o._face)) * 3.0)
 	if behind == Vector3.INF:
 		return
 	var job := d._start_job("stalk")
@@ -429,7 +429,7 @@ func stalk(d: Dino, o: Dino, noticed := randf() < Tune.POUNCE.NOTICED) -> void:
 		return
 	var way := (o.position - d.position) * Vector3(1, 0, 1)
 	Sfx.play("jump", 1.2)
-	var land := d.position + way.normalized() * maxf(way.length() - 1.25, 0.2)
+	var land := d.position + way.normalized() * maxf(way.length() - 0.75, 0.2)
 	if not await d.leap(job, land if _clear(d, land) else d.position + way.normalized() * 0.1, 0.8):
 		return
 	Game.live(d.data, "pounce")

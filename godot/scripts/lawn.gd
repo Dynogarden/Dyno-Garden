@@ -98,6 +98,9 @@ func _mow() -> void:
 		if not d.info.get("tiny", false):
 			var r: float = d.radius() * Tune.LAWN.CLEAR
 			spots.append(Vector3(snappedf(d.position.x, 0.05), snappedf(d.position.z, 0.05), r * r))
+	for p in garden.plants:
+		if not p.grown():   # (its soil, inside the ring of pebbles)
+			spots.append(Vector3(snappedf(p.position.x, 0.05), snappedf(p.position.z, 0.05), 0.4))
 	var now := str(spots)
 	if now == _mown:
 		return

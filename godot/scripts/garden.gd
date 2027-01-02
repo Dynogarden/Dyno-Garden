@@ -65,6 +65,7 @@ var _garden_env: Environment
 var _shot := {}                      # testing: --shot=path takes a screenshot and quits
 var wishes: Wishes
 var nature: Nature                   # what their personalities make them do
+var care: PlantCare                  # how they look after growing plants
 var play: Play                       # the ball, and pouncing
 var pastimes: Pastimes               # what they do with the decorations (pastimes.gd)
 var life: Life                       # birthdays, and the ends of lives
@@ -76,6 +77,7 @@ var practice: Practice = null         # the practice course on the front lawn
 var plaza: Plaza = null               # the race hub, while you're there
 var shop: Shop = null                 # the shop, while you're in it
 var wardrobe: Wardrobe = null         # a dino's wardrobe, while it's open
+var scrapbook: Scrapbook              # your scrapbook, open
 var garage: Garage = null             # Dino Storage, while you're down there
 var _came_from := ""                 # races started from the plaza go back to it
 var _land: Node3D                    # the garden's ground, cliffs and water
@@ -119,7 +121,7 @@ func _ready() -> void:
 	add_child(Glow.new())   # (glowing things lighting up what's round them)
 	for p in plants:
 		if Game.loaded_away > 0.0:
-			p.grow(minf(Game.loaded_away, 3600.0))   # fruit keeps growing while you're away
+			p.grow(minf(Game.loaded_away, 3600.0), false)   # plants and fruit keep growing while you're away
 	for d in Game.dinos:
 		_spawn(d)
 	for e in Game.eggs:
@@ -130,6 +132,9 @@ func _ready() -> void:
 	nature = Nature.new()
 	add_child(nature)
 	nature.setup(self)
+	care = PlantCare.new()
+	add_child(care)
+	care.setup(self)
 	wishes = Wishes.new()
 	add_child(wishes)
 	wishes.setup(self)
@@ -151,6 +156,8 @@ func _ready() -> void:
 	Game.trained.connect(_on_trained)
 	home_view(true)
 	_read_test_args()
+	if girl_out or _shot.has("girl"):
+		play_as_girl(true)
 	Music.play(Game.garden_id)
 	Screen.place(Game.garden_id)
 	if arrived:
@@ -179,6 +186,11 @@ func _greet() -> void:
 		Game.say("%s Welcome to %s%s! Tap a dino to pet it, double-tap to see its card." % [gi.icon, "the " if gi.get("the", false) else "", gi.label])
 		if _shot.is_empty():
 			nature.welcome()
+	if not Game.late_tools.is_empty() and not dinos.is_empty():   # (for cups won before there were any)
+		Music.sting("win")
+		Game.say("🎁 For the Beginner cups you've won: %s! %s" % [" and ".join(Game.late_tools.map(func(id): return Tune.TOOLS[id].a)),
+			"Seeds get dug in by themselves now, and you can tap a growing plant to water it." if Game.late_tools.size() > 1 else String(Tune.TOOLS[Game.late_tools[0]].news).get_slice("! ", 1)])
+		Game.late_tools = []
 
 
 func _exit_tree() -> void:
@@ -332,6 +344,8 @@ func _solids() -> Array[Node3D]:
 				_solid.append(it)
 		if hole:   # (they know better than to walk into it)
 			_solid.append(hole)
+		if girl and girl.sign_post:
+			_solid.append(girl.sign_post)
 	return _solid
 
 
@@ -690,7 +704,7 @@ func color_puff(at: Vector3, color: Color, amount: int) -> void:
 	pm.scale_curve = curve
 	p.process_material = pm
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.22, 0.22)
+	quad.size = Vector2(0.15, 0.15)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -767,6 +781,7 @@ func _process(delta: float) -> void:
 			_open_post()
 		_time_together(_friend_tick)
 		_friend_tick = 0.0
+	_fill_scrapbook(delta)
 	_share_tick += delta
 	if _share_tick >= Tune.TOGETHER.SHARE_CHECK_S:
 		_share_tick = 0.0
@@ -822,10 +837,16 @@ func _update_camera(delta: float) -> void:
 	if focus and is_instance_valid(focus):
 		var high := focus.altitude()   # (flying: up with it, a little further back and quicker to keep up)
 		_soar = lerpf(_soar, clampf(high / 1.5, 0.0, 1.0), 1.0 - exp(-8.0 * delta))
-		var target := focus.global_position + Vector3(0, 0.6 + high + focus.taller() * 0.65, 0)
+		var target := focus.global_position + Vector3(0, 0.6 * Tune.DINO_SIZE + high + focus._perch * 0.85 + focus.taller() * 0.65, 0)
 		look = target + _focus_shift()
 		_over_water = move_toward(_over_water, 1.0 if focus._wade_goal > 0.0 and minigame == null else 0.0, delta * 0.8)
 		pos = look + _orbit(_yaw, deg_to_rad(c.FOCUS_PITCH + c.FOCUS_WATER * smoothstep(0.0, 1.0, _over_water)), _focus_dist())
+	elif girl and not hud.decorating and _placing.is_empty():   # (along with her)
+		_soar = 0.0
+		_target_v = Vector2.ZERO
+		_target = girl.position * Vector3(1, 0, 1) + Vector3(0, c.TARGET.y, 0)
+		look = girl.position + Vector3(0, GIRL_VIEW.UP + girl.view_up(delta), 0)
+		pos = look + _orbit(_yaw, _pitch, _dist)
 	else:
 		_soar = 0.0
 		if _touch.get("mode") != "pan":
@@ -841,7 +862,10 @@ func _update_camera(delta: float) -> void:
 			var down := camera.global_transform.basis.y * hud.deco.lift() * 0.6 * 2.0 * _dist * tan(deg_to_rad(camera.fov) * 0.5) / maxf(Screen.size().y, 1.0)
 			look -= down
 			pos -= down
-	var k := 1.0 - exp(-lerpf(c.SMOOTH, c.SMOOTH_FLYING, _soar) * delta)
+	var quick := lerpf(c.SMOOTH, c.SMOOTH_FLYING, _soar)
+	if girl and focus == null and not hud.decorating:   # (she's quick on her feet)
+		quick = GIRL_VIEW.SMOOTH
+	var k := 1.0 - exp(-quick * delta)
 	_cam_pos = _cam_pos.lerp(pos, k)
 	_cam_look = _cam_look.lerp(look, k)
 	camera.look_at_from_position(_cam_pos, _cam_look)
@@ -925,7 +949,7 @@ func _steer(delta: float) -> void:
 		_pitch = clampf(_pitch + tilt * deg_to_rad(c.TILT_SPEED) * delta, deg_to_rad(c.MIN_PITCH), deg_to_rad(c.MAX_PITCH))
 	if zoom != 0.0:
 		zoom_view(pow(c.ZOOM_STEP, zoom * delta * 6.0))
-	if move != Vector2.ZERO:
+	if move != Vector2.ZERO and (girl == null or hud.decorating):   # (they're hers to walk with)
 		if focus:
 			zoom_out()
 		_target += (_cam_right() * move.x + _cam_forward() * move.y) * c.MOVE_SPEED * delta
@@ -1011,15 +1035,16 @@ func _fade_around_focus(delta: float) -> void:
 	var fd: Dino = focus if focus else (minigame.dino if minigame and is_instance_valid(minigame.dino) else null)
 	var cam := camera.global_position
 	var fd_rect := Rect2()
-	if fd:
-		var fp := fd.global_position
+	var who: Node3D = fd if fd else girl
+	if who:
+		var fp := who.global_position
 		fd_rect = _screen_rect(AABB(fp - Vector3(0.6, 0.0, 0.6), Vector3(1.2, 1.5, 1.2)))
 	var things: Array = []
 	for it: Node3D in items() + (practice.parts if practice else []):
 		if it is Decor and (it.info.get("tiny", false) or it.toy() == "ball"):
 			continue   # (little ground things never hide a dino, and the ball is half the fun)
 		var f0 := float(it.get_meta("fade", 0.0))
-		if fd == null and f0 == 0.0:
+		if who == null and f0 == 0.0:
 			continue
 		if not it.has_meta("box"):   # (its box round its own middle, measured once)
 			var b := Look.box_of(it)
@@ -1029,12 +1054,16 @@ func _fade_around_focus(delta: float) -> void:
 	things.append_array(_props)
 	for t in things:
 		var goal := 0.0
-		if fd:
+		if who:
 			var box: AABB = t.box
 			var base := Vector3(box.get_center().x, 0.0, box.get_center().z)
-			if t.get("node") != null and t.node == fd._toy:
+			if fd and t.get("node") != null and t.node == fd._toy:
 				pass   # (what it's bouncing or running on stays solid)
-			elif cam.distance_to(base) < cam.distance_to(fd.global_position) and _screen_rect(box).intersects(fd_rect):
+			elif fd and t.get("node") is Plant and care.helper(t.node) == fd:
+				pass   # (so does the plant it's looking after)
+			elif girl and who == girl and girl.busy_with(t.get("node")):
+				pass   # (and the tree she's picking from)
+			elif cam.distance_to(base) < cam.distance_to(who.global_position) and _screen_rect(box).intersects(fd_rect):
 				goal = 1.0 if practice and t.get("node") in practice.parts else Tune.FADE_IN_FRONT   # (the course stands right by the camera: all gone)
 		var f := move_toward(float(t.f), goal, delta * 3.0)
 		if is_equal_approx(f, float(t.f)) and f == goal:
@@ -1047,12 +1076,15 @@ func _fade_around_focus(delta: float) -> void:
 			_fade_meshes(t.meshes, f)
 	for d in dinos:
 		var goal := 0.0
-		if fd and d != fd and not (d.action == "party" and fd.action == "party"):   # (guests stay in the picture)
+		if fd and d != fd and not (d.action == fd.action and d.action in ["party", "tend"]) and not fd.sees(d):   # (guests, fellow singers and a friend it wished to see stay in the picture)
 			var nearer := cam.distance_to(d.global_position) < cam.distance_to(fd.global_position)
 			var a := camera.unproject_position(d.global_position + Vector3(0, 0.6, 0))
 			var b := camera.unproject_position(fd.global_position + Vector3(0, 0.6, 0))
 			if nearer and a.distance_to(b) < 420.0:
 				goal = 0.88
+		if girl and fd == null and not girl.with(d) and cam.distance_to(d.global_position) < cam.distance_to(girl.position) - 0.6 \
+				and _screen_rect(AABB(d.global_position - Vector3(0.5, 0, 0.5), Vector3(1, 1.3, 1))).intersects(fd_rect):
+			goal = 0.88   # (in front of her, and nothing to do with her)
 		if _shot.has("fade") and d == dinos[0]:   # testing: --fade=0.5 holds dino 0 part faded
 			goal = float(_shot.fade)
 		d.set_fade(move_toward(d._fade, goal, delta * 3.0))
@@ -1077,8 +1109,39 @@ func _edge_pan(delta: float) -> float:
 	return dir * Tune.CAMERA.EDGE_SPEED * delta if _edge_wait > 0.4 else 0.0
 
 
+## Where you are, as far as the dinos can tell: the camera, or your girl while she's out.
 func camera_position() -> Vector3:
-	return camera.global_position
+	return girl.position + Vector3(0, 1.5, 0) if girl else camera.global_position
+
+
+# ---- A player character (player/girl.gd) ----
+# Optional: off until you switch her on in Settings, Extras.
+
+const GIRL := "res://player/girl.gd"
+const GIRL_VIEW := {"DIST": 8.0, "PITCH": 17.0, "UP": 1.05, "SMOOTH": 10.0}   # how the camera follows her
+static var girl_out := false   # (she comes along to the next garden; not saved)
+var girl: Node3D = null
+
+
+static func girl_ready() -> bool:
+	return ResourceLoader.exists(GIRL)
+
+
+func play_as_girl(on: bool) -> void:
+	girl_out = on and girl_ready()
+	if girl_out and girl == null:
+		if focus:
+			zoom_out()
+		girl = load(GIRL).new()
+		add_child(girl)
+		girl.setup(self)
+		_dist = GIRL_VIEW.DIST
+		_pitch = deg_to_rad(GIRL_VIEW.PITCH)
+	elif not girl_out and girl:
+		girl.leave()
+		girl = null
+		_solid_dirty = true
+		home_view()
 
 
 # ---- Choosing and zooming ----
@@ -1541,6 +1604,8 @@ func spot_problem(p: Vector3, r: float, except: Node3D = null) -> String:
 		return "There's a hole there. Try a little further away. 🌱"
 	if except is Plant and GardenMap.lawn_distance(p) > P.PLANT_REACH:
 		return "The dinos couldn't reach its fruit there. Try a little closer to the middle. 🌱"
+	if except is Plant:
+		r = except.space()   # (a seed too: it won't stay small)
 	var fence: bool = except is Decor and except.is_fence()
 	for it in items():
 		if it == except or (it is Decor and it.info.get("tiny", false)):   # (things may go over little flowers, grass and stones)
@@ -1549,8 +1614,8 @@ func spot_problem(p: Vector3, r: float, except: Node3D = null) -> String:
 			if Vector2(p.x - it.position.x, p.z - it.position.z).length() < Tune.FENCE.CELL * 0.5:
 				return "There's already a piece of fence there. 🌱"
 			continue
-		if Vector2(p.x - it.position.x, p.z - it.position.z).length() < (r + it.radius()) * P.OVERLAP:
-			var what: String = Tune.DECOR[it.entry.id].label.to_lower() if "entry" in it else "something"
+		if Vector2(p.x - it.position.x, p.z - it.position.z).length() < (r + (it.space() if it is Plant else it.radius())) * P.OVERLAP:
+			var what: String = _called(it.entry) if "entry" in it else "something"
 			return "That's too close to the %s. Try a little further away. 🌱" % what
 	return ""
 
@@ -1573,6 +1638,12 @@ func held_item() -> Node3D:
 func turning_item() -> Node3D:
 	var it := held_item()
 	return null if it and it == picked_item and focus else it
+
+
+## The watering can, for a plant that's growing (a tap on it, or Water in Decorate).
+func water(p: Plant) -> void:
+	p.water()
+	Game.say("Watered the %s! It grows twice as fast until its next stage: all grown up in about %d min. 🌱" % [_called(p.entry), p.minutes_left()])
 
 
 ## Whether tapping a tree or toy should also pick it, to move or put away:
@@ -1645,10 +1716,14 @@ func _turn_of(node: Node3D) -> float:
 	return float(node.entry.get("rot", 0.0)) if node is Decor and node.is_fence() else node.rotation.y
 
 
-## Your put-away things of this kind, oldest first (one in hand counts: it's
-## yours to place until it's down).
-func stored(id: String) -> Array:
-	return Game.storage.filter(func(e): return e.id == id)
+## Your put-away things of this kind (Plant.kind_of), oldest first (one in hand
+## counts: it's yours to place until it's down).
+func stored(kind: String) -> Array:
+	return Game.storage.filter(func(e): return Tune.DECOR.has(e.id) and Plant.kind_of(e) == kind)
+
+
+func _called(e: Dictionary) -> String:
+	return Plant.called(Plant.kind_of(e)).to_lower()
 
 
 ## Takes one from an array: this very one, not one that only looks like it.
@@ -1661,14 +1736,19 @@ static func _take_from(list: Array, e: Dictionary) -> void:
 
 ## Decorate: one of these in hand, from your things or (none left) a new one,
 ## which is only paid for when it's put down. `rot`: turned like the last one;
-## `at`: where it shows until you point somewhere. False: can't have one.
-func take_in_hand(id: String, rot := INF, at := Vector3.INF) -> bool:
+## `at`: where it shows until you point somewhere. False: can't have one. (None
+## of this grown tree left: one of its seeds.)
+func take_in_hand(kind: String, rot := INF, at := Vector3.INF) -> bool:
 	if not hud.decorating:
 		hud.toggle_tray("decorate")
-	var mine := stored(id)
-	if mine.is_empty() and (Tune.DECOR[id].get("scenery", false) or not hud._can_pay(int(Tune.DECOR[id].price))):
+	var id := Plant.id_of(kind)
+	var mine := stored(kind)
+	if mine.is_empty():
+		kind = Plant.for_sale(id)
+		mine = stored(kind)
+	if mine.is_empty() and (Tune.DECOR[id].get("scenery", false) or Tune.DECOR[id].get("prize", false) or not hud._can_pay(Plant.price_of(kind))):
 		return false
-	var e: Dictionary = mine[0] if not mine.is_empty() else {"id": id}
+	var e: Dictionary = mine[0] if not mine.is_empty() else Plant.fresh(kind)
 	if rot != INF:
 		e["rot"] = rot
 	start_placing(e, mine.is_empty(), at)
@@ -1694,7 +1774,7 @@ func start_placing(entry: Dictionary, buy := false, at := Vector3.INF) -> void:
 	if entry.id == "fence":
 		Game.say("%s where the fence should go: it snaps to a grid and joins the pieces next to it." % ("Tap" if Screen.touch else "Click"))
 	else:
-		Game.say("%s where the %s should go." % ["Tap" if Screen.touch else "Click", Tune.DECOR[entry.id].label.to_lower()])
+		Game.say("%s where the %s should go." % ["Tap" if Screen.touch else "Click", _called(entry)])
 	_place_follow(hud.open_space().get_center() if Screen.touch else get_viewport().get_mouse_position())
 
 
@@ -1758,7 +1838,8 @@ func _place_here(screen: Vector2) -> void:
 		pick_item(node)
 		hud.done_placing()
 		return
-	var price := int(Tune.DECOR[id].get("price", 0)) if was.get("buy", false) else 0
+	var kind := Plant.kind_of(e)
+	var price := Plant.price_of(kind) if was.get("buy", false) else 0
 	if price > 0 and not hud._can_pay(price):
 		return
 	_placing = {}
@@ -1770,17 +1851,20 @@ func _place_here(screen: Vector2) -> void:
 		Game.add_coins(-price)
 	Sfx.play("pop")
 	nature.placed(node)
+	if node is Plant:
+		node.dig_in()
 	for d in dinos:
 		Wishes.did(d.data, "decor")
 	# Another of the same goes in hand, if there is one or you can buy it.
 	var step := node.position - (was.last as Vector3) if was.has("last") else Vector3.ZERO
-	if hud.decorating and (not stored(id).is_empty() or (not Tune.DECOR[id].get("scenery", false) and Game.coins >= int(Tune.DECOR[id].price))):
+	var put := "Planted" if node is Plant else "Placed"
+	if hud.decorating and (not stored(kind).is_empty() or (Plant.price_of(kind) > 0 and Game.coins >= Plant.price_of(kind))):
 		var at := _beside(node, step) if Screen.touch else node.position
-		take_in_hand(id, float(e.get("rot", 0.0)), at)
+		take_in_hand(kind, float(e.get("rot", 0.0)), at)
 		_placing["last"] = node.position
 		FruitLook.set_tint(_placing.node, Color.WHITE)   # (not "no room": you haven't pointed anywhere yet)
 		if not was.has("last"):
-			Game.say("Placed the %s! Place another, or press Done." % Tune.DECOR[id].label.to_lower())
+			Game.say("%s the %s! %s another, or press Done." % [put, _called(e), "Plant" if node is Plant else "Place"])
 		return
 	match Tune.DECOR[id].get("toy", ""):
 		"ball":
@@ -1788,14 +1872,14 @@ func _place_here(screen: Vector2) -> void:
 		"bounce", "run", "castle", "snowman", "igloo", "sled", "lounge", "statue":
 			Game.say("Placed the %s! Tap it to send your dino over (they'll use it on their own too). 🎉" % Tune.DECOR[id].label.to_lower())
 		_:
-			Game.say("Placed the %s! That was the last one. 🏡" % Tune.DECOR[id].label.to_lower())
+			Game.say("%s the %s! %s" % [put, _called(e), "It'll be all grown up in about %d min. 🌱" % node.minutes_left() if node is Plant and not node.grown() else "That was the last one. 🏡"])
 	hud.done_placing()
 
 
 ## Where the next one waits on a touch screen (there's no pointer to follow):
 ## a step further the way you're going, or beside the last one where there's room.
 func _beside(node: Node3D, step: Vector3) -> Vector3:
-	var far: float = Tune.FENCE.CELL if node is Decor and node.is_fence() else node.radius() * 2.0 * float(Tune.PLACING.OVERLAP) + 0.4
+	var far: float = Tune.FENCE.CELL if node is Decor and node.is_fence() else (node.space() if node is Plant else node.radius()) * 2.0 * float(Tune.PLACING.OVERLAP) + 0.4
 	var ways := [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]
 	if step.length() > 0.1:
 		ways.push_front(step.normalized())
@@ -1840,7 +1924,7 @@ func put_away(node: Node3D, from := Vector3.INF) -> void:
 	Game.storage.append(node.entry)
 	hud.show_put_away(false)
 	Sfx.play("pop")
-	Game.say("Put the %s away. It's in Decorate, under My things." % Tune.DECOR[node.entry.id].label.to_lower())
+	Game.say("Put the %s away. It's in Decorate, under My things." % _called(node.entry))
 	hud.done_placing()
 
 
@@ -1891,7 +1975,7 @@ func undo() -> void:
 	unpick_item()
 	var was: Dictionary = _undo.pop_back()
 	var e: Dictionary = was.entry
-	var what: String = Tune.DECOR[e.id].label.to_lower()
+	var what := _called(e)
 	var node: Node3D = null
 	for it in items():
 		if is_same(it.entry, e):
@@ -1923,7 +2007,7 @@ func undo() -> void:
 			Game.say("The %s is back in the garden." % what)
 	Sfx.play("pop")
 	if not hand.is_empty():   # (and what you were placing is still in hand)
-		take_in_hand(hand.entry.id, float(hand.entry.get("rot", 0.0)), hand_at)
+		take_in_hand(Plant.kind_of(hand.entry), float(hand.entry.get("rot", 0.0)), hand_at)
 		if hand.has("last"):
 			_placing["last"] = hand.last
 	hud.done_placing()
@@ -1952,6 +2036,8 @@ func ball_noticed(ball: Decor) -> void:
 ## A spot on the grass in front of you (toward the bottom of the screen), for
 ## bringing you things. INF: nowhere good.
 func near_you(from: Vector3) -> Vector3:
+	if girl:
+		return girl.front(from)
 	var view := hud.open_space()
 	for k in [0.8, 0.66, 0.52]:
 		for side in [0.68, 0.5, 0.36] if view.size.x < view.size.y else [0.5, 0.36, 0.64]:   # (on phones, clear of the exp note)
@@ -2245,13 +2331,13 @@ func float_text(d: Node3D, text: String, color: Color) -> void:
 	l.outline_modulate = Ui.INK
 	l.outline_size = 20
 	l.font_size = 56
-	l.pixel_size = 0.006
+	l.pixel_size = 0.0048
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	add_child(l)
-	l.global_position = d.global_position + Vector3(randf_range(-0.2, 0.2), 1.7, 0)
+	l.global_position = d.global_position + Vector3(randf_range(-0.15, 0.15), 0.35 + (d.height() if d is Dino else 1.3), 0)
 	var tw := create_tween().set_parallel()
-	tw.tween_property(l, "position:y", l.position.y + 0.9, 1.4)
+	tw.tween_property(l, "position:y", l.position.y + 0.7, 1.4)
 	tw.tween_property(l, "modulate:a", 0.0, 1.4).set_delay(0.5)
 	tw.chain().tween_callback(l.queue_free)
 
@@ -2472,6 +2558,8 @@ func huddle(caller: Dino, pals: Array[Dino]) -> void:
 				d._happy = 1.4   # eyes shut, tails wagging, hearts
 				if b % 2 == 0:
 					d._nod = 0.6   # (a nuzzle)
+			if b == 2:
+				Snaps.take(self, "huddle", together.duplicate(), Tune.BOOK.MOMENTS.huddle.say)
 			if b % 2 == 1:
 				float_text(together[(b / 2) % together.size()], ["💞", "♥", "💗"][(b / 2) % 3], Color("#f06292"))
 			await get_tree().create_timer(1.0).timeout
@@ -2651,6 +2739,7 @@ func _hatch_again(egg: Egg) -> void:
 	Sfx.play("crack")
 	Music.sting("well_done")
 	float_text(dino, "🐣💗", Color.WHITE)
+	Snaps.take(self, "reborn", [dino], Tune.BOOK.MOMENTS.reborn.say % d.name, 2.2, 1.2)
 	Game.say("🐣 %s is born again! Life number %d. Welcome back, %s! 💗" % [d.name, d.lives, d.name])
 	if not chosen or not is_instance_valid(chosen):
 		choose(dino)
@@ -2698,6 +2787,7 @@ func _hatch(egg: Egg) -> void:
 	var dino := _spawn(d)
 	Sfx.play("crack")
 	float_text(dino, "🐣✨", Color.WHITE)
+	Snaps.take(self, "hatch", [dino], Tune.BOOK.MOMENTS.hatch.say % d.name, 2.2, 1.0)
 	if not chosen:
 		choose(dino)
 	var special := DinoFace.words(d.face)
@@ -2751,9 +2841,10 @@ func _take_leave(d: Dino) -> void:
 	if chosen == d:
 		choose(dinos[0] if not dinos.is_empty() else null)
 	d.set_process(false)
+	var id := d.get_instance_id()   # (it may be gone by then, with the whole garden)
 	get_tree().create_timer(4.0).timeout.connect(func():
-		if is_instance_valid(d):
-			d.queue_free())
+		if is_instance_id_valid(id):
+			instance_from_id(id).queue_free())
 
 
 ## A dino brought out of Dino Storage, to where the bronto let it off (lift.gd).
@@ -2875,7 +2966,7 @@ func _to_plaza(which: String, event: String) -> void:
 ## A friend's dino came in the page's link (Game.post): here it is. (Races and
 ## the like first: the garden isn't running meanwhile.)
 func _open_post() -> void:
-	if race or colosseum or plaza or shop or wardrobe or garage or minigame or not visible:
+	if race or colosseum or plaza or shop or wardrobe or scrapbook or garage or minigame or not visible:
 		return
 	var got := Visitors.welcome(Game.post)
 	Game.post = ""
@@ -2895,7 +2986,7 @@ func _open_post() -> void:
 ## 🛒 Into the shop (scripts/shop.gd): a screen of its own. The garden waits
 ## outside, and isn't drawn meanwhile.
 func open_shop(tab := "") -> void:
-	if race or colosseum or plaza or shop or wardrobe or garage or minigame:
+	if race or colosseum or plaza or shop or wardrobe or scrapbook or garage or minigame:
 		return
 	hud.close_all()
 	if focus:
@@ -2918,7 +3009,7 @@ func _leave_shop() -> void:
 ## 🧣 The chosen dino's wardrobe (scripts/wardrobe.gd), from its card's Wear
 ## page: a screen of its own, like the shop, and back to the card after.
 func open_wardrobe(tab := "") -> void:
-	if race or colosseum or plaza or shop or wardrobe or garage or minigame or not is_instance_valid(chosen):
+	if race or colosseum or plaza or shop or wardrobe or scrapbook or garage or minigame or not is_instance_valid(chosen):
 		return
 	hud.close_tray()
 	wardrobe = Wardrobe.new()
@@ -2941,10 +3032,49 @@ func _leave_wardrobe() -> void:
 		hud.card._show_page("wear")
 
 
+## 📔 Your scrapbook (scripts/scrapbook.gd): a screen of its own, like the shop.
+func open_scrapbook(tab := "", page := 0) -> void:
+	if race or colosseum or plaza or shop or wardrobe or scrapbook or garage or minigame:
+		return
+	hud.close_all()
+	if focus:
+		zoom_out()
+	scrapbook = Scrapbook.new()
+	get_tree().root.add_child(scrapbook)
+	scrapbook.setup(self, tab, page)
+	scrapbook.leave.connect(_leave_scrapbook)
+	_step_inside()
+
+
+func _leave_scrapbook() -> void:
+	if not scrapbook:
+		return
+	scrapbook.queue_free()
+	scrapbook = null
+	_step_out()
+	_sync_eggs()   # (a full page's prize may be one)
+
+
+var _book_tick := 0.0
+var _untold := []          # new stickers you haven't been told about yet
+
+## Every few seconds: anything new for the scrapbook? You're told once nobody's saying anything else.
+func _fill_scrapbook(delta: float) -> void:
+	_book_tick += delta
+	if _book_tick < Tune.BOOK.EVERY:
+		return
+	_book_tick = 0.0
+	_untold.append_array(Book.look())
+	if _untold.is_empty() or hud.frame.saying():
+		return
+	Game.say("📔 A new sticker for your scrapbook: %s!" % Book.called(_untold[-1]) if _untold.size() == 1 else "📔 %d new stickers for your scrapbook!" % _untold.size())
+	_untold.clear()
+
+
 ## 📦 Down into Dino Storage (scripts/garage.gd): a parking garage of its own,
 ## with its own light and music.
 func open_storage() -> void:
-	if race or colosseum or plaza or shop or wardrobe or garage or minigame or Loading.up:
+	if race or colosseum or plaza or shop or wardrobe or scrapbook or garage or minigame or Loading.up:
 		return
 	hud.close_all()
 	if focus:
@@ -3129,7 +3259,7 @@ func _pick(screen: Vector2) -> Dictionary:
 		if hit.is_empty() or hits.size() >= 5:
 			break
 		q.exclude = q.exclude + [hit.rid]
-		if not _just_to_look_at(hit.collider.get_parent()):
+		if not _just_to_look_at(hit.collider.get_parent()) and not hit.collider.get_parent().has_meta("hers"):
 			hits.append(hit)
 	var best := {"kind": "ground", "node": null, "screen": screen}
 	var best_rank := 99
@@ -3212,7 +3342,7 @@ func _set_glow(node: Variant, on: bool) -> void:
 
 func _hover_text(p: Dictionary) -> String:
 	if hud.decorating and p.kind in ["plant", "decor"]:
-		return "%s · click to turn, move or put away" % Tune.DECOR[p.node.entry.id].label
+		return "%s · click to turn, move or put away" % Plant.called(Plant.kind_of(p.node.entry))
 	var who := chosen.data.name if chosen else ""
 	match p.kind:
 		"dino":
@@ -3233,6 +3363,10 @@ func _hover_text(p: Dictionary) -> String:
 		"plant":
 			var pl: Plant = p.node
 			var nm: String = pl.info.model.replace("_", " ")
+			if not pl.grown():
+				if who != "" and not pl.thirsty() and not pl.just_cared_for() and care.helper(pl) == null:
+					return "Send %s to look after the %s · grown in about %d min" % [who, _called(pl.entry), pl.minutes_left()]
+				return "%s%s · grown in about %d min" % ["Water the " if pl.thirsty() else "", _called(pl.entry) if pl.thirsty() else Plant.called(Plant.kind_of(pl.entry)), pl.minutes_left()]
 			if who == "":
 				return nm.capitalize() + " · hold to move"
 			return "Send %s to %s the %s" % [who, "bash" if pl.info.kind == "tree" else "forage", nm]
@@ -3254,7 +3388,7 @@ func ground_point(screen: Vector2) -> Vector3:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if minigame or shop or wardrobe or garage:
+	if minigame or shop or wardrobe or scrapbook or garage:
 		return
 	# Scrolling over the card or a menu: not a zoom. (Buttons and lists pass on
 	# scrolls they don't need, like at the end of a page.)
@@ -3291,12 +3425,14 @@ func _unhandled_input(e: InputEvent) -> void:
 					turn_item(turning_item(), -deg_to_rad(Tune.DECOR_TURN.WHEEL_STEP))
 				else:
 					zoom_view(Tune.CAMERA.ZOOM_STEP)
+	elif e is InputEventScreenTouch and e.pressed and girl and girl.owns(e.index, e.position):
+		pass   # (that thumb's on her stick)
 	elif e is InputEventScreenTouch and e.pressed:
 		# A second finger on the garden: pinch to zoom, twist to turn, both up
 		# or down to tilt (or twist to turn a held decoration).
 		if _pinch.is_empty():
 			for i in Screen.fingers:
-				if i != e.index:
+				if i != e.index and not (girl and girl.owns(i, Screen.fingers[i])):
 					_start_pinch(i, Screen.fingers[i], e.index, e.position)
 					break
 	elif e is InputEventMagnifyGesture:
@@ -3320,7 +3456,7 @@ func _unhandled_input(e: InputEvent) -> void:
 ## Moving and letting go are heard everywhere (even over the menus), so a
 ## carry or drag always ends.
 func _input(e: InputEvent) -> void:
-	if shop or wardrobe or garage or plaza:
+	if shop or wardrobe or scrapbook or garage or plaza:
 		return
 	if _shot.has("hold"):
 		return   # testing: the real mouse over the window mustn't interfere
@@ -3331,7 +3467,7 @@ func _input(e: InputEvent) -> void:
 	# button that was clicked keeps the keyboard and would take the arrows to
 	# move between buttons instead (so they only worked until a button was
 	# clicked). Not while typing a name.
-	if e is InputEventKey and (e.is_action("next_dino") or e.is_action("prev_dino")) \
+	if e is InputEventKey and (girl == null or focus) and (e.is_action("next_dino") or e.is_action("prev_dino")) \
 			and not get_viewport().gui_get_focus_owner() is LineEdit:
 		get_viewport().set_input_as_handled()
 		if e.is_action_pressed("next_dino"):
@@ -3363,7 +3499,7 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		_motion(e.position, e.relative)
 	elif e is InputEventMouseButton and not e.pressed:
-		if _touch.mode == "orbit" and e.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+		if _touch.mode == "orbit" and (girl or e.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]):
 			_touch = {}
 		elif e.button_index == MOUSE_BUTTON_LEFT and _touch.mode != "orbit":
 			_release(e.position)
@@ -3481,6 +3617,9 @@ func _motion(pos: Vector2, rel: Vector2) -> void:
 		return
 	if mode == "longpet" and pos.distance_to(_touch.start) > Tune.TOUCH.PET_THEN_CARRY_PX:
 		mode = "pending"   # held still (a long pet), then moved off: pick it up after all
+	if mode == "pending" and girl and not hud.decorating and _touch.kind != "fruit" and pos.distance_to(_touch.start) > Tune.TOUCH.DRAG_PX:
+		_touch.mode = "orbit"   # (with her out, dragging looks round her, and she's the one who picks dinos up)
+		return
 	if mode == "pending" and pos.distance_to(_touch.start) > Tune.TOUCH.DRAG_PX:
 		match _touch.kind:
 			"dino" when _touch.node.can_carry():
@@ -3610,6 +3749,8 @@ func _tap(t: Dictionary) -> void:
 	if _is_gone(t.get("node")):
 		return   # (the egg hatched under your finger)
 	var now := Time.get_ticks_msec() / 1000.0
+	if girl and t.kind != "dino" and girl.tapped_post(t.screen):
+		return
 	match t.kind:
 		"dino":
 			var d: Dino = t.node
@@ -3618,12 +3759,18 @@ func _tap(t: Dictionary) -> void:
 			elif _last_tap.dino == d and now - _last_tap.at < Tune.TOUCH.DOUBLE_TAP_MS / 1000.0:
 				focus_dino(d)
 				_last_tap = {"dino": null, "at": -10.0}
+			elif girl and not hud.decorating:   # (she goes over and does it)
+				girl.tapped(d)
+				_last_tap = {"dino": d, "at": now}
 			else:
 				d.pet()
 				hud.pat_hand(t.screen)
 				_last_tap = {"dino": d, "at": now}
 		"fruit":
-			collect_ground_fruit(t.node)
+			if girl and not hud.decorating:
+				girl.tapped_fruit(t.node)
+			else:
+				collect_ground_fruit(t.node)
 		"bell":
 			ring_bell()
 		"memorial":
@@ -3647,8 +3794,20 @@ func _tap(t: Dictionary) -> void:
 					return
 			else:
 				unpick_item()
-			if chosen and not chosen.is_asleep():
-				var p: Plant = t.node
+			var p: Plant = t.node
+			if girl and not hud.decorating:
+				girl.tapped_plant(p)
+			elif p.thirsty():
+				water(p)
+			elif not p.grown() and chosen and not chosen.is_asleep() and not hud.decorating and not p.just_cared_for() and care.helper(p) == null:
+				if chosen._ready_to_train("help"):
+					Game.say("%s is off to look after the %s! 🌱" % [chosen.data.name, _called(p.entry)])
+					care.tend(chosen, p, true)
+			elif not p.grown():
+				p.shake()
+				Sfx.play("rustle")
+				Game.say("%s: it's nicely watered, and it'll be all grown up in about %d min. 🌱" % [Plant.called(Plant.kind_of(p.entry)), p.minutes_left()] if p.entry.has("wet") else "%s: it'll be all grown up in about %d min. 🌱" % [Plant.called(Plant.kind_of(p.entry)), p.minutes_left()])
+			elif chosen and not chosen.is_asleep():
 				Game.say("%s ran over to the %s! 💨" % [chosen.data.name, p.info.model.replace("_", " ")])
 				chosen.raid(p, true)
 			elif chosen:
@@ -3688,6 +3847,8 @@ func _tap(t: Dictionary) -> void:
 			unpick_item()
 			if focus:
 				zoom_out()
+			elif girl and not hud.decorating:
+				girl.go(ground_point(t.screen))
 
 
 ## A long press: on a dino the hand stays and pats; on a tree, bush or
@@ -3695,7 +3856,7 @@ func _tap(t: Dictionary) -> void:
 func _update_touch(_delta: float) -> void:
 	if _is_gone(_touch.get("node")):
 		return
-	if _touch.get("mode") == "pending" and _touch.kind in ["dino", "plant", "decor"]:
+	if _touch.get("mode") == "pending" and _touch.kind in ["dino", "plant", "decor"] and not (girl and _touch.kind == "dino" and not hud.decorating):
 		if Time.get_ticks_msec() - _touch.at > Tune.TOUCH.HOLD_MS:
 			if _touch.kind == "dino":
 				_touch.mode = "longpet"
@@ -3785,6 +3946,9 @@ func _read_test_args() -> void:
 
 
 func _run_test(delta: float) -> void:
+	# --girl[=pet|hug|hold|rock|up|down|ball|throw|walk|call] (--who=N): sheepy girl (demo).
+	if _shot.has("girl") and girl:
+		girl.test(_shot)
 	# --race=level,event,tier: run a race with dino 0 (--go starts it, with
 	# --auto your dino boosts by itself; --egg buys an egg; --hatch hatches it).
 	# --colosseum=TIER[,BOUT] (0 Beginner … 3 Champion): into the Colosseum;
@@ -3998,6 +4162,27 @@ func _run_test(delta: float) -> void:
 	if _shot.has("shop") and not _shot.has("shopped") and _shot.t > 0.5:
 		_shot["shopped"] = true
 		open_shop(_shot.shop if _shot.shop is String and _shot.shop != "" and _shot.shop != "1" else "")
+	# --found=all|some[,old]: that much is in the scrapbook already (old: not new any more).
+	if _shot.has("found") and not _shot.has("found_it"):
+		_shot["found_it"] = true
+		var ids := Book.KINDS + Book.RIVALS.map(func(r): return "rival_" + r)
+		for k in Book.KINDS:
+			ids.append_array(Book.TURNS.map(func(t): return "%s_%s" % [k, t]))
+		for pl in Book.PLANTS:
+			ids.append_array(Book.stages(pl).map(func(st): return Book.sticker(pl, st)))
+		for f in DirAccess.get_files_at(Book.dir()):   # (and every photo earlier tests took)
+			if f.ends_with(".webp") and Game.book.photos.size() < Tune.BOOK.PHOTOS:
+				Game.book.photos.append({"pic": f, "what": "tree", "say": "A day with %s" % dinos[0].data.name, "when": Book.today(), "at": 0.0})
+		for i in ids.size():
+			if String(_shot.found).begins_with("all") or (i * 7) % 5 < 3:
+				Game.book.got[ids[i]] = {"who": dinos[i % dinos.size()].data.name, "id": "", "when": Book.today()}
+				if not String(_shot.found).ends_with("old"):
+					Game.book["new"].append(ids[i])
+	# --scrapbook[=dinos|rivals|garden|memories[,page]]: into the scrapbook.
+	if _shot.has("scrapbook") and not _shot.has("scrapped") and _shot.t > float(_shot.get("bookat", 0.5)):
+		_shot["scrapped"] = true
+		var q := String(_shot.scrapbook).split(",") if _shot.scrapbook is String and _shot.scrapbook != "1" else PackedStringArray([""])
+		open_scrapbook(q[0], int(q[1]) if q.size() > 1 else 0)
 	# --hour=H: the garden's time of day is H o'clock (e.g. 21.5).
 	if _shot.has("hour") and Daylight.test_hour != float(_shot.hour):
 		Daylight.test_hour = float(_shot.hour)
@@ -4032,6 +4217,9 @@ func _run_test(delta: float) -> void:
 		for q in String(_shot.lean).split(",", false):
 			who.data.align[q.get_slice(":", 0)] = float(q.get_slice(":", 1))
 		who._build_model()
+	# --tools: you have the shovel and the watering can.
+	if _shot.has("tools") and not Game.has_tool("shovel"):
+		Game.unlocks.append_array(Tune.TOOLS.ORDER)
 	# --unlock: everything the rivals open is in the shop.
 	if _shot.has("unlock") and not Game.unlocks.has("bandana_dots"):
 		for id in Tune.CUPS.CAST:
@@ -4282,11 +4470,19 @@ func _run_test(delta: float) -> void:
 			if dc.entry.id == _shot.toy:
 				dinos[0].play_with_toy(dc, true)
 				break
+	# --tend[=social|curious|playful|shy|brave|bossy]: dino 0 looks after the nearest growing plant, that way.
+	if _shot.has("tend") and not _shot.has("tended") and _shot.t > 1.0 and care.nearest(dinos[0]):
+		_shot["tended"] = true
+		care.tend(dinos[0], care.nearest(dinos[0]), true)
 	if _shot.has("decor") and not _shot.has("decored"):
 		_shot["decored"] = true
 		for one in String(_shot.decor).split(";"):
 			var a := one.split(",")
-			var e := {"id": a[0], "x": float(a[1]), "z": float(a[2]), "rot": 0.0}
+			var e := {"id": Plant.id_of(a[0]), "x": float(a[1]), "z": float(a[2]), "rot": 0.0}
+			if ":" in a[0]:   # (a plant that's still growing: apple_tree:sprout)
+				for s in Tune.PLANT_STAGES[Tune.DECOR[e.id].plant]:
+					if s.id == a[0].get_slice(":", 1):
+						e["age"] = s.from
 			Game.decor.append(e)
 			_add_item(e)
 	if _shot.has("place") and not _shot.has("placed") and _shot.t > 0.5:

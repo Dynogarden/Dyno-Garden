@@ -12,7 +12,9 @@ uniform sampler2D albedo_tex : source_color, hint_default_white;
 uniform float emit = 0.0;                                 // lanterns glow
 uniform float shadow_strength = 0.3;
 uniform vec4 shadow_tint : source_color = vec4(0.55, 0.6, 0.85, 1.0);
-uniform vec4 tint : source_color = vec4(1.0);   // per object (unripe fruit look greener)
+uniform vec4 tint : source_color = vec4(1.0);   // per object (pink: it can't go there)
+uniform float unripe = 0.0;                      // fruit still growing: green, whatever color it'll be
+uniform vec4 unripe_color : source_color = vec4(0.66, 0.87, 0.36, 1.0);
 uniform float glow = 0.0;                        // huge fruit shine
 uniform float gloss = 0.0;                       // a crisp cartoon highlight (the apple's glossy coat)
 uniform float sheen = 0.0;                       // a soft light rim (the peach's velvety skin)
@@ -46,6 +48,9 @@ void fragment() {
 	}
 	if (use_texture) {
 		c *= texture(albedo_tex, UV).rgb;
+	}
+	if (unripe > 0.0) {
+		c = mix(c, unripe_color.rgb * tint.rgb, unripe);
 	}
 	if (leaf_amount > 0.0) {
 		float green = smoothstep(0.02, 0.12, COLOR.g - max(COLOR.r, COLOR.b));
