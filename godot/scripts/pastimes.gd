@@ -41,7 +41,7 @@ func use(d: Dino, toy: Decor, asked: bool) -> void:
 		return
 	if toy.user and is_instance_valid(toy.user) and toy.user != d:
 		if asked:
-			Game.say("%s is there right now. Wait for a turn!" % toy.user.data.name)
+			Game.say("%s is there right now. Wait for a turn!" % toy.who())
 		return
 	if asked and kind == "igloo" and d.data.rest < Tune.PASTIMES.igloo.NAP_BELOW:
 		d.nap(toy)

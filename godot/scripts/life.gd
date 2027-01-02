@@ -93,6 +93,10 @@ func birthday(d: Dino) -> void:
 		var job: int = p._start_job("party")
 		jobs[p] = job
 		_come(p, job, middle + Vector3(sin(a), 0, cos(a)) * reach, middle, here)
+	var girl = garden.girl   # (sheepy girl comes too, at the side, so she's not in front of the cake)
+	if girl:
+		var side: float = toward - 1.9
+		girl.fun.invited(middle, middle + Vector3(sin(side), 0, cos(side)) * (reach + 0.45), d)
 	var there := func(p) -> bool: return is_instance_valid(p) and p._alive(jobs[p])
 	var cake := _cake(year)
 	add_child(cake)
@@ -108,6 +112,8 @@ func birthday(d: Dino) -> void:
 		for p: Dino in come:
 			p.party_hat(true)
 			p.hop(2.4)
+		if garden.girl:
+			garden.girl.fun.celebrate(true, middle)
 		Music.sting("birthday")
 		Game.say("🎶 Happy birthday, %s! 🎶" % d.data.name)
 		for beat in 6:
@@ -118,6 +124,8 @@ func birthday(d: Dino) -> void:
 				p._happy = 1.5
 				if (beat + come.find(p)) % 2 == 0:
 					p.hop(2.0)
+			if garden.girl and garden.girl.fun.partying() and beat in [0, 3]:
+				garden.girl.fun.toot()
 			if beat == 3:
 				_blow_out(cake)
 				garden.color_puff(middle + Vector3(0, 1.3, 0), Color("#fff3c4"), 10)
@@ -132,6 +140,8 @@ func birthday(d: Dino) -> void:
 		d.data.change("affection", L.PARTY_AFFECTION)
 		d.data.add_bond(L.PARTY_BOND)
 		await get_tree().create_timer(1.8).timeout
+	if garden.girl:
+		garden.girl.fun.celebrate(false)
 	for p in party:
 		if is_instance_valid(p):
 			p.party_hat(false)

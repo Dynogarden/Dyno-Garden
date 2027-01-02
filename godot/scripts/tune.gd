@@ -298,6 +298,8 @@ const EATING := {
 	# how much longer they reach (STRETCH); HOLD is where the fruit is held
 	# (height, forward) and STOOP how far it leans to pick one off the grass.
 	"POSE": {"HEAD": 0.60, "BOW": 0.21, "FEET": 0.30, "PAST": 0.10},
+	# Out of someone's hand (sheepy girl's): the head tips down to it for each bite, and up this much past level to chew.
+	"HAND": {"HEAD": 0.30, "LIFT": 1.55, "LEAN": 0.10},   # (LEAN: and it leans in this far)
 	"DOWN_S": 0.4,          # seconds to bend down (and back up)
 	"LIFT": 0.4,           # between bites the head comes up this much of the way to chew
 	"SIDE": 1.0,            # fed by you, it turns this far from facing you, so you can see it eat

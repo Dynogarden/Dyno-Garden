@@ -141,6 +141,11 @@ func toy() -> String:
 	return info.get("toy", "")
 
 
+## Whoever's on it, by name.
+func who() -> String:
+	return user.data.name if user is Dino else "Sheepy girl"
+
+
 ## Where a dino's feet go when it gets up on this, in the garden (its middle if it has no spot of its own).
 func stand() -> Vector3:
 	return _stand.global_position if _stand else global_position

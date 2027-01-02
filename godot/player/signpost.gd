@@ -82,8 +82,23 @@ func put_up(garden: Node) -> void:
 
 
 func _fits(garden: Node, p: Vector3) -> bool:
+	for dc: Decor in garden.decor:   # (room round whatever she and the dinos play with or dance to)
+		if (dc.toy() in ["bounce", "run"] or dc.info.get("music", false)) and Vector2(dc.position.x - p.x, dc.position.z - p.z).length() < dc.radius() + 2.6:
+			return false
 	return GardenMap.on_lawn(p) and not garden.in_water(p, 0.9) and not garden.blocked(p, 0.7) and not (garden.practice and garden.practice.covers(p, 0.5))
 
 
 func radius() -> float:
 	return 0.35
+
+
+## Its words fade along with it, when it's in front of her.
+func _process(_delta: float) -> void:
+	var seen := 1.0 - float(get_meta("fade", 0.0))
+	if seen != _seen:
+		_seen = seen
+		for l: Label3D in find_children("*", "Label3D", true, false):
+			l.modulate.a = seen * seen
+			l.outline_modulate.a = seen * seen
+
+var _seen := 1.0

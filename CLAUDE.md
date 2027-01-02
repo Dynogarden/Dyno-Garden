@@ -1405,6 +1405,8 @@ addresses, keys, or other people's material, in files or in messages.
 - Dinos are half the size they were (`Tune.DINO_SIZE` 0.5; the owner's wish, everywhere: gardens, races, Colosseum). `DinoData.size()` is how big one is in
   the world, `grown_by()` how big for a dino. What's made for dinos is sized by `Tune.FITS` / `Decor.fit()` (nests, eggs, toys, chairs): do the same for new
   things, measure gaps with the dino's own size, and bring cameras in close. README "How big dinos are".
+- She joins in with what dinos do (`godot/player/girl_play.gd`, README "Sheepy girl, the playable demo": treadmill, trampoline, dancing, huddles, naps, birthdays with a party
+  hat and horn). Dinos mustn't clip into her in her arms (the owner noticed): after changing a dino's body or her arms, measure with `tools/girl_clip.gd`.
 - She can shake trees, pick fruit, feed dinos by hand, water growing plants, carry any dino, and use her signpost for other gardens, the Shop and the races. The plaza, Shop, races and
   bouts keep the view they have: no walking round in there as her (the owner's wish, for now). The owner may send more characters to prototype: keep `girl.gd` easy to reuse.
 - The player character (sheepy girl, the owner's own) is being drafted in `concepts/sheepy_girl/`. The goal is the owner's

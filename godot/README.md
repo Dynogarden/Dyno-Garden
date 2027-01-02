@@ -2174,8 +2174,18 @@ optional, in the published game too: off in a new game and after every reload, u
 - **Any dino can be picked up**, grown ones and second evolutions too.
 - **Trees and fruit**: `_shake` drops three ripe fruits at her feet; `_pick_fruit` puts one in her hands, and it counts in the basket straight away. She stands
   beside the trunk, a bit in front, and the view rises for the crown (`view_up`); what she's busy with doesn't fade (`busy_with`).
-- **Feeding** (`_feed`, `_feed_held`): the dino eats from her hands or in her arms (`Dino.feed(id, by_hand)`). She gives what she's holding, else its favorite,
+- **No dinos inside her**: each kind has its own distance from her while held, rocked and asleep (`FIT`, `_fit`), and swings out a little while she changes
+  from one to the other (`_in_arms`). `tools/girl_clip.gd` measures how deep each kind goes into her head, hair, body and arms, in cm, and can look for
+  better distances (`--fit`, `--search`, `--where`). Run it after changing a dino's body or her arms:
+  `godot --path godot --fixed-fps 30 -- --shot=x.png --wait=9999 --girl=clip [--kinds=baby,flyno/fly]`. About 10 cm of "arms" is her sleeves holding on.
+- **Feeding** (`_feed`, `_feed_held`): the dino eats from her hands or in her arms (`Dino.feed(id, by_hand, from)`). It leans in, bites, lifts its head and
+  chews (`Tune.EATING.HAND`; `Dino.offered` is where its mouth wants the fruit). If she walks off, it finishes the fruit off the grass (`onto_grass`). She gives what she's holding, else its favorite,
   else whatever there's most of (`_food`); never special fruit by herself.
+- **Joining in** (`girl_play.gd`, `fun`; one more button when there's something to join): she runs on the treadmill (Faster!) with a dino on the next one,
+  bounces on the trampoline (Flip!), dances by the boombox (Spin), helps with sandcastles and snowmen, poses by the broken pillar, sits with a napping dino,
+  joins a huddle, and cheers for a dino on a toy. `TOYS` and `WITH` say what goes with what: add new activities there. Tapping a treadmill, trampoline or boombox
+  sends her while she's out, not your dino. Walking, tapping elsewhere or Stop ends it, and a dino may take its turn after.
+- **Birthdays**: she comes along (`Life.birthday` → `fun.invited`, `celebrate`) in a striped party hat and toots a party horn (Toot!).
 - **Her signpost** (`signpost.gd`, `SPOTS` per garden, else the nearest free spot) opens the Gardens wheel, the Shop and the races. Those, and bouts, keep the
   view they always had: she doesn't walk round in there (the owner's wish). A dino in her arms comes along to another garden if there's room (`travel`) and
   is the one picked for the races.
@@ -2186,8 +2196,10 @@ optional, in the published game too: off in a new game and after every reload, u
 - She isn't saved either: she comes along to the next garden, and is gone after a reload.
 
 Test: `--girl[=pet|hug|hold|rock|nap|up|down|ball|throw|call|walk|run|jump|runjump|holdjump|off|card|feed|trip|
-give|feedheld|shake|pick|gather|water|post|travel|races]` with `--shot`, `--who=N` (-1: the newest dino, with `--baby=none`), `--near=6` (camera distance),
+give|feedheld|shake|pick|gather|water|post|travel|races|clip|swap|on|join|none]` with `--shot`, `--who=N` (-1: the newest dino, with `--baby=none`), `--near=6` (camera distance),
 `--plant=N` (which tree; -1 the newest: `--tools --decor=apple_tree:sapling,0,1 --girl=water --plant=-1`), `--freeze=S` (stop S seconds in), `--fruit=ID`, `--to=GARDEN`, `--full` (no room there).
+Joining in: `--girl=on --on=trampoline --decor=trampoline,0,3 [--press=1]`, `--girl=join --who=0 --huddle=4 --after=6`, `--birthday --girl=none` (she's just
+there), `--awkward=away|gone|walk|tap|dino|trip|off` (things that interrupt her), `--girl=give --kind=blob --leave` (walks off halfway through feeding).
 
 ## How big dinos are
 

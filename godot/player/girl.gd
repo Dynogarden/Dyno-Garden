@@ -39,9 +39,25 @@ const POSES := {
 }
 ## Where a baby is in her arms (her own units): spot, turn (degrees).
 const SPOTS := {
-	"hold": [Vector3(-0.02, 0.575, 0.205), Vector3(-52, 38, 0)],
+	"hold": [Vector3(-0.015, 0.560, 0.205), Vector3(-45, 65, 0)],
 	"rock": [Vector3(-0.01, 0.600, 0.222), Vector3(4, 76, 0)],
 	"up": [Vector3(0.0, 0.86, 0.50), Vector3(-12, 180, 0)],
+}
+## How far out each kind has to be there, held, rocked and asleep, so its head and hers stay clear of each other
+## (measured: tools/girl_clip.gd --fit; do that again after changing her or a dino's shape).
+const FIT := {
+	"baby": [0.24, 0.22, 0.21],
+	"blob": [0.24, 0.21, 0.22], "blob/swim": [0.24, 0.28, 0.21], "blob/fly": [0.24, 0.31, 0.30], "blob/run": [0.25, 0.27, 0.28], "blob/power": [0.26, 0.24, 0.24],
+	"triceratops": [0.22, 0.32, 0.21], "triceratops/swim": [0.27, 0.33, 0.23], "triceratops/fly": [0.26, 0.33, 0.22], "triceratops/run": [0.22, 0.35, 0.29], "triceratops/power": [0.30, 0.34, 0.26],
+	"flyno": [0.20, 0.18, 0.18], "flyno/swim": [0.23, 0.18, 0.18], "flyno/fly": [0.19, 0.18, 0.18], "flyno/run": [0.20, 0.20, 0.18], "flyno/power": [0.23, 0.24, 0.19],
+	"run_dino": [0.23, 0.20, 0.20], "run_dino/swim": [0.23, 0.20, 0.20], "run_dino/fly": [0.23, 0.19, 0.18], "run_dino/run": [0.24, 0.21, 0.18], "run_dino/power": [0.22, 0.23, 0.22],
+	"swim_dino": [0.22, 0.20, 0.20], "swim_dino/swim": [0.26, 0.23, 0.27], "swim_dino/fly": [0.27, 0.30, 0.34], "swim_dino/run": [0.22, 0.18, 0.18], "swim_dino/power": [0.31, 0.29, 0.29],
+}
+const ROCK_OUT := 0.265
+## …and how it settles there (Dino.strike).
+const SETTLED := {
+	"hold": {"flop": 0.45, "tuck": 0.6, "head": 0.02},
+	"rock": {"flop": 0.7, "head": 0.12, "tuck": 0.6},
 }
 const SLEEPY_AFTER := 4.5      # seconds of rocking before a baby nods off
 const LINE_CLOSE := [0.02, 1.2]
@@ -67,6 +83,9 @@ var ball: Decor = null         # her own ball (never saved)
 var state := "free"            # free, busy (petting, hugging, lifting…), rock, up
 var snoozing := false          # the baby in her arms is asleep
 
+const Joining := preload("girl_play.gd")
+var fun: Joining                 # the treadmill, parties, joining in with the dinos (girl_play.gd)
+
 var _m: Node3D
 var _parts := {}
 var _home := {}
@@ -80,6 +99,7 @@ var _speed := 0.0
 var _stride := 0.0
 var _running := false
 var _dust := 0.0
+var _perch := 0.0              # how high up she's standing (on a treadmill or a trampoline)
 var _up := 0.0                 # how high she's jumped…
 var _up_v := 0.0
 var _land := 0.0               # …and the give in her knees as she lands
@@ -117,6 +137,7 @@ var _stick_way := Vector2.ZERO
 
 func setup(g: Node) -> void:
 	garden = g
+	fun = Joining.new(self)
 	process_priority = 10   # (after the dinos, so one in her arms goes where her arms go)
 	_m = (load("res://player/girl.glb") as PackedScene).instantiate()
 	_m.scale = Vector3.ONE * SIZE
@@ -239,6 +260,7 @@ func leave() -> void:
 
 
 func _exit_tree() -> void:
+	fun.stop()
 	_let_go()
 	_drop_ball()
 
@@ -268,7 +290,9 @@ func _process(delta: float) -> void:
 		_path.clear()
 		_chasing = null
 		_then = Callable()
-	if state == "busy":
+	if state == "play":   # (what she's at: fun)
+		fun.tick(delta)
+	elif state == "busy":
 		way = Vector3.ZERO
 		_speed = move_toward(_speed, 0.0, delta * 14.0)
 		if not _has:
@@ -304,6 +328,12 @@ func _run() -> float:
 
 
 func _jump() -> void:
+	if state == "play" and _plain():   # (on the trampoline: a somersault)
+		if fun.kind == "bounce":
+			fun.flip()
+			return
+		if fun.kind != "party":
+			fun.stop()
 	if _up > 0.0 or state == "busy" or not _plain():
 		return
 	if snoozing:
@@ -327,7 +357,8 @@ func _fly_up(delta: float) -> void:
 			_up = 0.0
 			_up_v = 0.0
 			_land = 1.0
-			garden.color_puff(position + Vector3(0, 0.1, 0), Color("#efe3c4"), 5)
+			if state != "play":
+				garden.color_puff(position + Vector3(0, 0.1, 0), Color("#efe3c4"), 5)
 	_shadow.scale = Vector3.ONE * (1.0 - 0.3 * minf(_up, 1.2))
 	_dust -= delta
 	if _run() > 0.8 and _up <= 0.0 and _dust <= 0.0:
@@ -527,7 +558,7 @@ func _can_touch(d: Dino) -> bool:
 
 ## Whose buttons are up: the nearest dino within reach (the one she's with stays it a little longer).
 func _find_near() -> void:
-	if state == "busy" or _chasing:
+	if state in ["busy", "play"] or _chasing:
 		return
 	at_post = sign_post != null and _flat(sign_post.position - position).length() < (1.6 if held and not _asked_post else 2.4)   # (holding someone: only right beside it)
 	fallen = null
@@ -594,10 +625,10 @@ var _asked_post := false
 
 ## A tree or bush she's busy with (garden keeps it from fading), and how far the view rises for its crown.
 func busy_with(it) -> bool:
-	return it == plant or it == sign_post
+	return it == plant or it == sign_post and at_post and state != "play" or it != null and (it == fun.toy or it == fun._off or it == fun.pal or it == fun.music)
 
 func view_up(delta: float) -> float:
-	_view_up = lerpf(_view_up, 0.75 if plant and is_instance_valid(plant) and plant.is_tree() else 0.0, 1.0 - exp(-3.0 * delta))
+	_view_up = lerpf(_view_up, 0.9 if fun.kind == "bounce" else 0.75 if plant and is_instance_valid(plant) and plant.is_tree() else 0.0, 1.0 - exp(-3.0 * delta))
 	return _view_up
 
 var _view_up := 0.0
@@ -615,6 +646,19 @@ func tapped_fruit(f: Node3D) -> void:
 
 
 ## A tree or bush: a fruit off it, or a shake if none is ripe. One that's still growing gets some water.
+## A toy for her to use. False: a dino's sent to it instead.
+func tapped_toy(dc: Decor) -> bool:
+	return fun.tapped(dc)
+
+
+## (Whatever she's standing on is being put away, or moved.)
+func cancel() -> void:
+	fun.stop()
+
+func is_asleep() -> bool:
+	return false
+
+
 func tapped_plant(p: Plant) -> void:
 	if state == "busy":
 		return
@@ -686,6 +730,7 @@ func go(p: Vector3) -> void:
 
 ## Walking off: no more rocking or twirling (one that's asleep sleeps on).
 func _steady() -> void:
+	fun.stop()
 	if state in ["rock", "up"] and held:
 		state = "free"
 		if not snoozing:
@@ -697,6 +742,7 @@ func _steady() -> void:
 func _go_to(d: Dino, what: Callable) -> void:
 	if state == "busy":
 		return
+	fun.stop()
 	_pal = d
 	_tries = 0
 	_then = what
@@ -833,9 +879,24 @@ func _spot(what: String) -> Transform3D:
 	var s: Array = SPOTS[what]
 	var q := Basis.from_euler(s[1] * (PI / 180.0))
 	var bigger := 0.0
+	var at: Vector3 = s[0]
+	if held and what != "up":
+		at.z = _fit(held, 0 if what == "hold" else (2 if snoozing else 1))
+		if what == "rock" and at.z > ROCK_OUT:   # (never so far out that it's off her arms: lower instead)
+			at.y -= (at.z - ROCK_OUT) * 0.9
+			at.z = ROCK_OUT
 	if held:
 		bigger = maxf(0.0, _arm_scale(held) * held.data.size() - 0.45)
-	return Transform3D(q, s[0] + Vector3(0, -0.10, 0.16) * bigger)
+	return Transform3D(q, at + Vector3(0, -0.10, 0.16) * bigger)
+
+
+func _fit(d: Dino, i: int) -> float:
+	var kind: String = "baby" if d.data.baby else d.data.species
+	var out: float = FIT.get(kind, FIT.blob)[i]
+	var z := out
+	for k: String in d._evo:   # (as far as it's evolved again)
+		z += (float(FIT.get(kind + "/" + k, FIT.blob)[i]) - out) * float(d._evo[k]) if FIT.has(kind + "/" + k) else 0.0
+	return z
 
 
 func _hold(what: String) -> void:
@@ -851,6 +912,10 @@ func _lull(d: Dino) -> void:
 	d.lulled = true
 	d._happy = 0.0
 	d.strike({"flop": 0.7, "head": 0.55, "tuck": 1.0})
+	if held == d and _hold_k >= 1.0:
+		_hold_from = _in_arms()
+		_hold_at = _spot("rock")
+		_hold_k = 0.0
 
 
 ## A dino's ink line sits well behind it, so it would be lost inside her: closer while she's holding it.
@@ -883,7 +948,8 @@ func _show_you() -> void:
 func _in_arms() -> Transform3D:
 	var k := smoothstep(0.0, 1.0, _hold_k)
 	var t := _hold_from.interpolate_with(_hold_at, k)
-	t.origin.y += sin(k * PI) * 0.03
+	t.origin.y += sin(k * PI) * 0.03 * (-1.0 if state == "rock" or _pose == "hold" else 1.0)
+	t.origin.z += sin(k * PI) * (0.17 if held and held.data.species == "triceratops" else 0.10)   # (round her face, not through it)
 	return t
 
 
@@ -920,6 +986,7 @@ func _take_up(d: Dino) -> void:
 	d.data.asleep = false
 	d._start_job("carried")
 	held = d
+	d.snug = true
 	_has = true
 	_scale_from = 1.0
 	_line(d, true)
@@ -945,6 +1012,8 @@ func _mind_baby(delta: float) -> void:
 	if _hold_k >= 1.0:
 		_scale_from = _arm_scale(held)
 	held._next_think = held._t + 1.0
+	if held._pose_goal.is_empty() and not snoozing:   # (settled in, whatever it's just been doing)
+		held.strike(SETTLED["rock" if state == "rock" else "hold"])
 	if snoozing:
 		held._blink = 0.2
 		if held.data.rest < 90.0:
@@ -990,8 +1059,11 @@ func _carry(_delta: float) -> void:
 	held._face = held.rotation.y
 	held._shadow.visible = false
 	held._ring.visible = false
-	if held._held_fruit and is_instance_valid(held._held_fruit):
-		held._held_fruit.global_position = held.mouth_point()
+	if held._held_fruit and is_instance_valid(held._held_fruit):   # (her hand brings it to its mouth: _pose_her)
+		if held._fruit_in == "hand":
+			held._held_fruit.global_position = held.offered()
+		elif held._fruit_in == "hands":
+			held._held_fruit.global_position = held._hands_point()
 
 
 func _rock() -> void:
@@ -1006,7 +1078,7 @@ func _rock() -> void:
 	_show_you()
 	_hold("rock")
 	if not snoozing:
-		held.strike({"flop": 0.7, "head": 0.12, "tuck": 0.6})
+		held.strike(SETTLED.rock)
 		Game.say("Rock-a-bye, %s…" % held.data.name)
 
 
@@ -1106,6 +1178,7 @@ func _set_free(d: Dino, at: Vector3, turn: float) -> void:
 	d._face_goal = turn
 	d._ring.visible = d.selected
 	d.lulled = false
+	d.snug = false
 	_line(d, false)
 	if d.action == "carried":
 		d.action = "idle"
@@ -1291,20 +1364,21 @@ func _feed(d: Dino) -> void:
 	d._next_think = d._t + 3.0
 	d._face_toward(position)
 	_take("give")
-	_to_height(d)
-	_more.erase("armR_x")
-	if not await _wait(job, 0.45) or not is_instance_valid(d):
+	if not await _hold_out(job, d):
 		_end(job)
 		return
-	d.feed(id, true)
+	d.feed(id, true, _hands())
 	if d.action != "eat":   # (no, thank you)
+		_to_height(d)
 		await _wait(job, 0.8)
 		_end(job)
 		return
 	_show_fruit("")
 	while is_instance_valid(d) and d.action == "eat":
 		await get_tree().process_frame
-		if job != _job or not is_inside_tree():
+		if job != _job or not is_inside_tree():   # (she's walked off: it finishes off the grass)
+			if is_instance_valid(d):
+				d.onto_grass()
 			return
 	if is_instance_valid(d):
 		_more["shut"] = 1.0
@@ -1315,6 +1389,37 @@ func _feed(d: Dino) -> void:
 	_end(job)
 
 
+## Holds what's in her hands right where its mouth will be: as low as it takes, and a step back if she's too close.
+func _hold_out(job: int, d: Dino) -> bool:
+	var at := d.offered(FruitLook.bottom(_fruit) if _fruit else 0.1) if not d.has_hands() else d._hands_point()
+	var bow := 0.0
+	while bow < 50.0 and _hands_low(bow).y * SIZE > at.y:
+		bow += 1.0
+	_more = {"bow": bow, "legs": bow, "head_x": -bow * 0.35}
+	var to_me := _flat(position - d.position)
+	to_me = to_me.normalized() if to_me.length() > 0.05 else Vector3.BACK
+	var stand := d.position + to_me * (_flat(at - d.position).length() + _hands_low(bow).x * SIZE + (0.12 if d.has_hands() else 0.0))
+	var t := 0.0
+	while t < 0.5:
+		await get_tree().process_frame
+		if job != _job or not is_instance_valid(d) or not is_inside_tree():
+			return false
+		var dt := get_process_delta_time()
+		t += dt
+		var to := _flat(stand - position)
+		var by := to.limit_length(1.3 * dt)
+		if by.length() > 0.0005 and _can_be(position + by):
+			position += by
+	return true
+
+
+## How far ahead (x) and up (y) her hands are, reaching out and bent down this far.
+func _hands_low(bow: float) -> Vector2:
+	var a := deg_to_rad(bow)
+	var at := Vector2(0.44, 0.64 - HIP.y)
+	return Vector2(at.x * cos(a) + at.y * sin(a), HIP.y + at.y * cos(a) - at.x * sin(a) - LEG * (1.0 - cos(a * 1.05)) * 0.9)
+
+
 ## Fed in her arms.
 func _feed_held() -> void:
 	var id := _food(held)
@@ -1323,7 +1428,7 @@ func _feed_held() -> void:
 	if state == "rock":
 		_rock()
 	_show_you()
-	held.feed(id, true)
+	held.feed(id, true, _hands())
 
 
 ## Something in her hands for someone ("": nothing any more).
@@ -1583,7 +1688,7 @@ func _upper() -> Transform3D:
 
 
 const CHANNELS := ["reachL", "reachR", "underL", "underR", "roundL", "roundR", "bow", "twist", "sway", "legs", "head_x", "head_y", "head_z",
-	"armL_x", "armL_z", "armR_x", "armR_z", "shut", "open", "stream"]
+	"armL_x", "armL_z", "armR_x", "armR_z", "shut", "open", "stream", "sit"]
 
 func _pose_her(delta: float) -> void:
 	var goal: Dictionary = POSES[_pose].duplicate()
@@ -1602,6 +1707,7 @@ func _pose_her(delta: float) -> void:
 		goal["reachR"] = float(goal.get("reachR", 0.0)) + run * 0.3
 	if _up > 0.0:
 		goal["open"] = 1.0
+	fun.pose(goal)
 	if state == "busy" and _pose in ["pet", "hug"]:   # (her face a little toward you)
 		var you: float = Vector3(sin(_face), 0, cos(_face)).signed_angle_to(-garden._cam_forward(), Vector3.UP)
 		goal["head_y"] = clampf(rad_to_deg(you), -24.0, 24.0)
@@ -1622,11 +1728,19 @@ func _pose_her(delta: float) -> void:
 	var l := _v("legs") + 26.0 * sin(_land * PI)
 	var legs := 30.0 + 14.0 * run
 	var crouch := LEG * (1.0 - cos(deg_to_rad(l * 1.05))) * 0.9
-	_m.position.y = (_bounce - LEG * (1.0 - cos(deg_to_rad(legs * swing))) * 0.55 - crouch) * SIZE + _up
-	_m.rotation.y = _face + turn
+	var sit := _v("sit")
+	_perch = move_toward(_perch, fun.perch(), delta * 3.0)
+	_m.position = Vector3(0, _perch, 0)
+	_m.position.y += -sit * 0.385 * SIZE
+	_m.position.y += (_bounce - LEG * (1.0 - cos(deg_to_rad(legs * swing))) * 0.55 - crouch) * SIZE + _up
+	var spun: Array = fun.turns(delta)
+	_m.rotation = Vector3(0, _face + turn + spun[0], 0)
+	if spun[1] > 0.0:   # (head over heels, round her middle)
+		_m.basis = (_m.basis.orthonormalized() * Basis(Vector3.RIGHT, spun[1])).scaled(Vector3.ONE * SIZE)
+		_m.position += Vector3(0, 1.0, 0) - _m.basis.orthonormalized() * Vector3(0, 1.0, 0)
 	var up := _upper()
 	var breathe := sin(_t * 2.0)
-	var free_arms := 1.0 - clampf(maxf(_v("underL"), maxf(_v("reachL"), _v("reachR")) - run * 0.3), 0.0, 1.0)
+	var free_arms := 0.0 if state == "play" and fun.kind != "run" else 1.0 - clampf(maxf(_v("underL"), maxf(_v("reachL"), _v("reachR")) - run * 0.3), 0.0, 1.0)
 	var arms := 26.0 + 18.0 * run
 	var out := 48.0 * air * free_arms   # (arms flung out as she jumps)
 	_set_part("Torso", up, Vector3(0, swing * -4.0, 0))
@@ -1634,8 +1748,18 @@ func _pose_her(delta: float) -> void:
 	var pat := sin(_t * 9.0) * 9.0 * _stroke
 	_set_part("ArmL", up, Vector3(_v("armL_x") + swing * arms * free_arms, 0, _v("armL_z") + breathe * 0.8 + going * 3.0 + out))
 	_set_part("ArmR", up, Vector3(_v("armR_x") - swing * arms * free_arms + pat + (sin(_t * 13.0) * 10.0 if _pose == "wave" else 0.0), 0, _v("armR_z") - breathe * 0.8 - going * 3.0 - out))
-	_set_part("LegL", Transform3D.IDENTITY, Vector3(-legs * swing - l * 1.05 - 30.0 * air, 0, l * 0.1))
-	_set_part("LegR", Transform3D.IDENTITY, Vector3(legs * swing - l * 1.05 + 14.0 * air, 0, -l * 0.1))
+	_set_part("LegL", Transform3D.IDENTITY, Vector3(-legs * swing - l * 1.05 - 30.0 * air - 84.0 * sit, 0, l * 0.1 + 5.0 * sit))
+	_set_part("LegR", Transform3D.IDENTITY, Vector3(legs * swing - l * 1.05 + 14.0 * air - 84.0 * sit, 0, -l * 0.1 - 5.0 * sit))
+	_bring_hand(up, delta)
+	var horn := fun.horn(delta)
+	if horn > 0.0:   # (the party horn, up to her mouth)
+		var hand := Vector3(0.094, 0.135, 0.285) + Vector3(0.0, -_v("head_x") * 0.003, 0.0)
+		_now["reachR"] = lerpf(_v("reachR"), 0.5, horn)
+		_now["underR"] = lerpf(_v("underR"), 0.0, horn)
+		_key("reachR", _v("reachR"))
+		_key("underR", _v("underR"))
+		var aim := Quaternion(Vector3(-0.099, -0.234, 0.220).normalized(), hand.normalized())
+		(_parts.ArmR as Node3D).transform = up * (_home.ArmR as Transform3D) * Transform3D(Basis(Quaternion.IDENTITY.slerp(aim, horn)), Vector3.ZERO)
 	var knee := (0.42 + 0.35 * run) * going * (1.0 - air)
 	_key("bendL", l / 74.0 + maxf(0.0, cos(step + 0.5)) * knee + 0.5 * air)
 	_key("bendR", l / 74.0 + maxf(0.0, -cos(step + 0.5)) * knee + 0.6 * air)
@@ -1653,9 +1777,30 @@ func _pose_her(delta: float) -> void:
 		_parts[n].visible = not shut
 	var open := _v("open") > 0.5
 	_parts["Plain_MouthOpen"].visible = open
-	_parts["Plain_MouthSmile"].visible = not open
+	_parts["Plain_MouthSmile"].visible = not open and horn <= 0.0
 	_parts["Plain_MouthNeutral"].visible = false
-	_parts["Plain_MouthSmall"].visible = false
+	_parts["Plain_MouthSmall"].visible = horn > 0.0
+
+
+## Feeding someone in her arms: her left hand comes up to where the fruit is.
+var _hand_up := 0.0
+
+func _bring_hand(up: Transform3D, delta: float) -> void:
+	var on: bool = held != null and held._held_fruit != null and is_instance_valid(held._held_fruit)
+	_hand_up = move_toward(_hand_up, 1.0 if on else 0.0, delta * 4.0)
+	if _hand_up <= 0.0:
+		return
+	var k := smoothstep(0.0, 1.0, _hand_up)
+	_now["reachL"] = maxf(_v("reachL"), k)
+	_now["underL"] = minf(_v("underL"), 1.0 - k)
+	var home: Transform3D = _home.ArmL
+	if on:
+		_hand_to = (_m.global_transform * up * home).affine_inverse() * held._held_fruit.global_position + Vector3(0.045, -0.075, -0.01)
+	var turn := Quaternion(HAND_L.normalized(), _hand_to.normalized())
+	(_parts.ArmL as Node3D).transform = up * home * Transform3D(Basis(Quaternion.IDENTITY.slerp(turn, k)), Vector3.ZERO)
+
+const HAND_L := Vector3(0.025, -0.202, 0.363)   # where that hand is from her shoulder, reaching out
+var _hand_to := HAND_L
 
 
 func _set_part(n: String, up: Transform3D, turn: Vector3) -> void:
@@ -1679,15 +1824,33 @@ func test(shot: Dictionary) -> void:
 	garden._dist = float(shot.get("near", garden._dist))
 	var d: Dino = garden.dinos[int(shot.get("who", 0))] if not garden.dinos.is_empty() else null
 	match String(shot.girl):
+		"clip":
+			set_meta("clip", load("res://tools/girl_clip.gd").new())
+			get_meta("clip").run(self, shot)   # (how deep dinos go into her: see there)
 		"pet": _go_to(d, _pet.bind(d))
 		"hug": _go_to(d, _hug.bind(d))
-		"hold", "rock", "up", "down", "nap", "off", "card", "feed", "trip", "feedheld":
+		"hold", "rock", "up", "down", "nap", "off", "card", "feed", "trip", "feedheld", "swap":
 			d.position = garden.clamp_to_lawn(position + Vector3(1.2, 0, 0))
+			if shot.has("kind"):
+				load("res://tools/girl_clip.gd").make(d, String(shot.kind))
 			_go_to(d, _pick_up.bind(d))
+			var waited := 0.0
 			while not (_has and state == "free"):
 				await get_tree().process_frame
+				waited += get_process_delta_time()
+				if waited > 4.0 and not held:   # (it wandered off meanwhile)
+					waited = 0.0
+					_go_to(d, _pick_up.bind(d))
 			match String(shot.girl):
 				"rock": _rock()
+				"swap":   # (from holding to rocking, or with --back the other way; --freeze=S: that far into it)
+					await get_tree().create_timer(0.8).timeout
+					_rock()
+					if shot.has("back"):
+						await get_tree().create_timer(2.0).timeout
+						_rock()
+					await get_tree().create_timer(float(shot.get("freeze", 0.2))).timeout
+					shot["t"] = 999.0
 				"nap":
 					_rock()
 					await get_tree().create_timer(SLEEPY_AFTER + 1.0).timeout
@@ -1710,6 +1873,50 @@ func test(shot: Dictionary) -> void:
 				"down":
 					await get_tree().create_timer(0.6).timeout
 					_put_down()
+		"on", "join":   # (on: --on=trampoline puts one down and she gets on it; join: with what dino --who is doing; --freeze=S after she starts)
+			if shot.girl == "on":
+				var it: Decor = null
+				for dc: Decor in garden.decor:
+					if dc.entry.id == String(shot.on):
+						it = dc
+				fun.go(String(shot.get("does", fun.TOYS.get(it.toy(), ["", "dance"])[1])), it, null)
+			else:
+				await get_tree().create_timer(float(shot.get("after", 3.0))).timeout
+				print("OFFER ", d.action, " ", fun.doing(d))
+				position = garden.clamp_to_lawn(d.position + Vector3(-1.6, 0, 0.6))
+				if not fun.doing(d).is_empty():
+					fun.go(fun.doing(d)[1], d._toy if fun.doing(d)[1] in ["pat", "pose"] else null, d)
+			var since := 0.0
+			while fun.kind == "" and since < 9.0:
+				await get_tree().process_frame
+				since += get_process_delta_time()
+			print("DOES ", fun.kind, " ", _choices().map(func(c): return c[0]))
+			if shot.has("awkward"):   # (--awkward=away|walk|race|trip|off|party|decorate)
+				await get_tree().create_timer(1.3).timeout
+				var was := fun.toy
+				match String(shot.awkward):
+					"away": garden._get_off(was)
+					"gone": garden.put_away(was) if garden.has_method("put_away") else was.queue_free()
+					"walk": _stick_way = Vector2(1, 0)
+					"tap": go(position + Vector3(3, 0, 1))
+					"dino": _go_to(d, _pick_up.bind(d))
+					"trip": Game.switch_garden("beach")
+					"off": garden.play_as_girl(false)
+					"decorate": garden.hud.decorate() if garden.hud.has_method("decorate") else null
+				if not is_inside_tree():
+					return
+				await get_tree().create_timer(1.6).timeout
+				if not is_inside_tree():
+					return
+				print("AFTER ", state, " '", fun.kind, "' user ", was.user if is_instance_valid(was) else "gone", " perch %.2f up %.2f at %s" % [_perch, _up, position])
+				shot["t"] = 999.0
+				return
+			if shot.has("press"):
+				await get_tree().create_timer(0.8).timeout
+				_press(int(shot.press))
+			if shot.has("freeze"):
+				await get_tree().create_timer(float(shot.freeze)).timeout
+				shot["t"] = 999.0
 		"ball": _ball_button()
 		"throw":
 			_ball_button()
@@ -1732,10 +1939,22 @@ func test(shot: Dictionary) -> void:
 				shot["t"] = 999.0
 		"walk": go(position + Vector3(5, 0, 0.5))
 		"give":
+			if shot.has("kind"):   # (--kind=run_dino, --kind=baby, --kind=flyno/fly)
+				load("res://tools/girl_clip.gd").make(d, String(shot.kind))
 			if Game.basket.is_empty() or shot.has("fruit"):
 				Game.add_fruit(String(shot.get("fruit", "apple")))
 			d.data.fullness = 40.0
 			_go_to(d, _feed.bind(d))
+			if shot.has("leave"):   # (--leave: walks off halfway)
+				while d.action != "eat":
+					await get_tree().process_frame
+				await get_tree().create_timer(1.2).timeout
+				_job += 1
+				state = "free"
+				_take("stand")
+				go(position + Vector3(2.5, 0, 0))
+				await get_tree().create_timer(0.8).timeout
+				shot["t"] = 999.0
 		"shake", "pick", "gather", "water":   # (--plant=N: which one)
 			var p: Plant = garden.plants[int(shot.get("plant", 0))]
 			for i in p.growth.size():
@@ -1803,6 +2022,20 @@ func _build_ui() -> void:
 
 ## What the buttons do now: [words, what it does], at most four, the main one first.
 func _choices() -> Array:
+	if state == "play":
+		return fun.choices()
+	var out := _here()
+	if fun.partying() and not held and not at_post:   # (never squeezed out)
+		out.insert(mini(out.size(), 3), ["Toot!", fun.toot])
+	var offer := fun.offer()
+	if at_post and not offer.is_empty():   # (after the signpost's own three)
+		out.append(offer)
+	elif not offer.is_empty():
+		out.insert(0 if near == null and plant == null else mini(out.size(), 3 if not fun.partying() else 2), offer)
+	return out.slice(0, 4)
+
+
+func _here() -> Array:
 	var out := []
 	if at_post:
 		out = [["Gardens", _to_gardens], ["Shop", _to_shop], ["Races", _to_races]]

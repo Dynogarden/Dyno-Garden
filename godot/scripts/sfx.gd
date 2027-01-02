@@ -59,6 +59,7 @@ const RECIPES := {
 	"gulp": [[430, 210, 0.09, "sine", 0.3], [190, 290, 0.07, "sine", 0.26]],
 	"eek": [[720, 1550, 0.09, "tri", 0.26], [1550, 1250, 0.2, "tri", 0.24]],
 	"wee": [[620, 1050, 0.2, "sine", 0.22], [1050, 520, 0.4, "sine", 0.22]],
+	"toot": [[300, 410, 0.07, "square", 0.10], [415, 440, 0.34, "square", 0.13], [440, 330, 0.10, "square", 0.08]],   # a party horn
 	"bell": [[523, 523, 2.2, "bell", 0.4]],   # the temple garden's bell (a big bong with ringing overtones)
 }
 

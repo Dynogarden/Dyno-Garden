@@ -1040,7 +1040,7 @@ func _fade_around_focus(delta: float) -> void:
 		var fp := who.global_position
 		fd_rect = _screen_rect(AABB(fp - Vector3(0.6, 0.0, 0.6), Vector3(1.2, 1.5, 1.2)))
 	var things: Array = []
-	for it: Node3D in items() + (practice.parts if practice else []):
+	for it: Node3D in items() + (practice.parts if practice else []) + ([girl.sign_post] if girl and girl.sign_post else []):
 		if it is Decor and (it.info.get("tiny", false) or it.toy() == "ball"):
 			continue   # (little ground things never hide a dino, and the ball is half the fun)
 		var f0 := float(it.get_meta("fade", 0.0))
@@ -3814,6 +3814,9 @@ func _tap(t: Dictionary) -> void:
 				Game.say("%s is asleep. Let it rest first. 💤" % chosen.data.name)
 		"decor":
 			var dc: Decor = t.node
+			if girl and not hud.decorating and girl.tapped_toy(dc):   # (she gets on it herself)
+				unpick_item()
+				return
 			var use: bool = dc.toy() != "" or dc.info.get("use", "") == "nap" and chosen and not chosen.is_asleep() and chosen.data.rest < 70.0
 			if not use or hud.decorating or chosen == null and dc.toy() != "ball":   # (tapping a ball only kicks it)
 				pick_item(dc)
